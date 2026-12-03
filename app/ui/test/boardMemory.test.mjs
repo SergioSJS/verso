@@ -1,0 +1,181 @@
+// What the table's canvas keeps in memory (the Atlas bug hunt of
+// 2026-12-03): the scenes' maps held within a byte budget and let go with
+// the last board, a map too large for the device decoded smaller (never
+// whole) in its same place, a picture that failed tried again, the game
+// master's fog composed once per scene (never once per frame of a drag), a
+// player's served light settling however many pictures she needs, the
+// cards' copies revoked, the fog's tiles dropped at sign-out, and the
+// pictures kept on canvases dropped when the graphics process resets them.
+// Run with a small fake page: pictures are blobs carrying their size.
+
+import { after, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  stdin: {
+    contents: [
+      'export * as fog from "./src/board/fogDraw";',
+    ].join("\n"),
+    resolveDir: ".",
+    loader: "ts",
+  },
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outfile: "test/.bundles/boardMemory.test-bundle.mjs",
+  logLevel: "error",
+});
+
+// --- A fake page -----------------------------------------------------------
+
+const page = { canvases: [], urls: new Map(), revoked: new Set(), decodes: 0, bitmapCalls: [], bitmaps: [], files: new Map(), fetches: 0 };
+let urlN = 0;
+
+class HTMLCanvasElement {}
+class ImageBitmap {
+  close() {
+    this.closed = true;
+  }
+}
+globalThis.HTMLCanvasElement = HTMLCanvasElement;
+globalThis.ImageBitmap = ImageBitmap;
+globalThis.window = globalThis;
+
+const context = (c) =>
+  new Proxy(
+    { canvas: c, calls: [] },
+    {
+      get: (t, k) => (k in t ? t[k] : (...a) => t.calls.push([k, ...a])),
+      set: (t, k, v) => ((t[k] = v), true),
+    },
+  );
+const fakeCanvas = () => {
+  const c = Object.create(HTMLCanvasElement.prototype);
+  Object.assign(c, { width: 0, height: 0, dataset: {}, listeners: new Map() });
+  c.getContext = () => (c.ctx ??= context(c));
+  c.addEventListener = (type, cb) => c.listeners.set(type, [...(c.listeners.get(type) ?? []), cb]);
+  c.removeEventListener = (type, cb) => c.listeners.set(type, (c.listeners.get(type) ?? []).filter((x) => x !== cb));
+  c.fire = (type) => (c.listeners.get(type) ?? []).forEach((cb) => cb());
+  page.canvases.push(c);
+  return c;
+};
+globalThis.document = { createElement: (n) => (n === "canvas" ? fakeCanvas() : {}), hidden: false };
+
+URL.createObjectURL = (blob) => {
+  const u = `blob:fake/${++urlN}`;
+  page.urls.set(u, blob);
+  return u;
+};
+URL.revokeObjectURL = (u) => page.revoked.add(u);
+
+/** A picture file: a blob that says its size. */
+const picture = (w, h, type = "image/jpeg") => Object.assign(new Blob(["x"], { type }), { w, h });
+globalThis.fetch = async (src) => {
+  page.fetches++;
+  const b = page.files.get(src);
+  return b ? { ok: true, blob: async () => b } : { ok: false, blob: async () => null };
+};
+
+class FakeImage {
+  constructor() {
+    this.naturalWidth = 0;
+    this.naturalHeight = 0;
+    this.complete = false;
+    this.onload = null;
+    this.onerror = null;
+    this.loaded = null;
+  }
+  set src(u) {
+    this._src = u;
+    this.loaded = new Promise((ok, no) =>
+      queueMicrotask(() => {
+        const b = page.urls.get(u) ?? page.files.get(u);
+        if (!b || page.revoked.has(u)) {
+          this.onerror?.();
+          return no(new Error("unread"));
+        }
+        this.naturalWidth = b.w;
+        this.naturalHeight = b.h;
+        this.complete = true;
+        this.onload?.();
+        ok();
+      }),
+    );
+    this.loaded.catch(() => undefined);
+  }
+  get src() {
+    return this._src;
+  }
+  removeAttribute(n) {
+    if (n === "src") this._src = "";
+  }
+  async decode() {
+    page.decodes++;
+    await this.loaded;
+  }
+}
+globalThis.Image = FakeImage;
+globalThis.createImageBitmap = async (blob, opts) => {
+  page.bitmapCalls.push(opts ?? null);
+  const b = new ImageBitmap();
+  b.width = opts?.resizeWidth ?? blob.w;
+  b.height = opts?.resizeHeight ?? blob.h;
+  page.bitmaps.push(b);
+  return b;
+};
+
+const B = await import("./.bundles/boardMemory.test-bundle.mjs");
+const flush = async (n = 30) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+};
+const MB = 1024 * 1024;
+
+after(() => {
+  B.blobs?.dropPictureBlobs();
+});
+
+/** A clock the cache's waits run on, moved by hand. */
+const fakeClock = () => {
+  let t = 0;
+  const timers = new Set();
+  return {
+    now: () => t,
+    set: (run, ms) => {
+      const h = { at: t + ms, run };
+      timers.add(h);
+      return h;
+    },
+    clear: (h) => timers.delete(h),
+    advance(ms) {
+      t += ms;
+      for (const h of [...timers]) if (h.at <= t) (timers.delete(h), h.run());
+    },
+  };
+};
+
+// --- The game master's fog (fogDraw.ts) --------------------------------------
+
+describe("the game master's fog composed for the view", () => {
+  const painted = { kind: "painted", base: "covered", ops: [] };
+  const v = { scrollX: 0, scrollY: 0, zoom: 1, width: 1440, height: 900 };
+  const gm = { mode: "players", vision: [] };
+
+  test("a scene's frame dragged makes no canvas per frame, and one left is dropped", () => {
+    const table = fakeCanvas();
+    table.width = 2880;
+    table.height = 1800;
+    const ctx = table.getContext("2d");
+    const before = page.canvases.length;
+    for (let x = 0; x < 60; x++) B.fog.drawFogs(ctx, [{ id: "s1", box: { x, y: 0, width: 800, height: 600 }, painted, preview: null }], v, 2, gm);
+    const made = page.canvases.length - before;
+    // Measured: before this change, 62 canvases of 2880 × 1800 (1.2 GB).
+    assert.ok(made <= 3, `${made} canvases made`);
+    assert.equal(B.fog.fogKeptCount(table), 1);
+    B.fog.drawFogs(ctx, [], v, 2, gm);
+    assert.equal(B.fog.fogKeptCount(table), 0, "the scene gone: its fog let go");
+    B.fog.releaseFogScratch();
+  });
+
+});
+

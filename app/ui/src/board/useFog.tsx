@@ -30,7 +30,7 @@ import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToS
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type Fog, type FogItem, type Served, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, rectOnScene, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
-import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
+import { type FogDrawn, type GmVeil, drawFogs, fogKeptCount } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { servedRound } from "./lightEdge";
@@ -225,7 +225,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   drawnOf.current = fogs.flatMap(({ s, fog }) => (fog ? [s.id] : []));
   drawn.current = fogs.flatMap(({ s, fog }): FogDrawn[] => {
     if (!fog) return [];
-    if (fog.kind === "painted") return [{ box: s.box, painted: fog, preview: null }];
+    if (fog.kind === "painted") return [{ id: s.id, box: s.box, painted: fog, preview: null }];
     return [{ box: s.box, squares: shownOf(s, fog), own: own(s.box) }];
   });
   useEffect(() => paint(), [fogs, decoded, on, paint]);
@@ -279,12 +279,14 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op } : d)) : drawn.current;
     // A scene's first stroke: no fog yet to draw it over.
     const bare = p && !ids.includes(p.scene) ? scenesRef.current.find((x) => x.id === p.scene) : undefined;
-    if (p && bare) list = [...list, { box: bare.box, painted: NO_FOG, preview: p.op }];
+    if (p && bare) list = [...list, { id: bare.id, box: bare.box, painted: NO_FOG, preview: p.op }];
     const ms = drawFogs(ctx, list, v, dpr, on ? PAINTING : gm);
     ctx.canvas.dataset["fogMs"] = ms.toFixed(2);
     // How many decoded pictures of a player's squares are held (one a scene,
     // and the one coming): never one per move (the phone test of 2026-11-22).
     ctx.canvas.dataset["fogKept"] = String(decodedRef.current.size);
+    // His fog composed for the view: one a scene drawn, never one a frame.
+    ctx.canvas.dataset["fogComposed"] = String(fogKeptCount(ctx.canvas));
   };
 
   /** The scene as the board holds it now. */

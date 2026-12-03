@@ -36,7 +36,7 @@ import { SHADE } from "./softMask";
 
 /** A scene's fog as the canvas draws it. */
 export type FogDrawn =
-  | { box: Box; painted: Painted; preview: FogOp | null }
+  | { id: string; box: Box; painted: Painted; preview: FogOp | null }
   | { box: Box; squares: { cols: number; rows: number; step: number; image: CanvasImageSource } | null; own: readonly Box[] };
 
 /** How the game master's own painted fog is drawn (see above): not at all
@@ -60,9 +60,29 @@ const EDGE = "rgba(251,191,36,0.95)";
 let off: HTMLCanvasElement | null = null;
 let rim: HTMLCanvasElement | null = null;
 /** His fog composed for a view, per canvas drawn on and scene: copied while
- *  the view, the canvas and the strokes stay (a drag's frames). */
+ *  the view, the canvas and the strokes stay (a drag's frames). Kept by the
+ *  scene's id, never its box: a scene's frame dragged or resized made a new
+ *  canvas of the view's size each frame, none dropped (the Atlas bug hunt
+ *  of 2026-12-03: 60 frames of a drag held 1.2 GB). A scene not drawn in a
+ *  frame is dropped. */
 type Kept = { painted: Painted; key: string; alpha: number; image: HTMLCanvasElement };
 const kept = new WeakMap<HTMLCanvasElement, Map<string, Kept>>();
+
+/** The scratch canvases let go (a board closed): made again when needed. */
+export function releaseFogScratch(): void {
+  for (const c of [off, rim]) {
+    if (!c) continue;
+    c.width = 0;
+    c.height = 0;
+  }
+  off = null;
+  rim = null;
+}
+
+/** How many composed fogs are kept for `canvas` (a test's measure). */
+export function fogKeptCount(canvas: HTMLCanvasElement): number {
+  return kept.get(canvas)?.size ?? 0;
+}
 
 /** The shape being painted, live (a preview, not his fog yet): the fog's
  *  shade for a cover, a light one for a reveal, and a dashed edge round it. */
@@ -150,7 +170,7 @@ const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.wid
 export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDrawn[], v: ViewNow, dpr: number, gm?: GmVeil | null): number {
   const t0 = typeof performance !== "undefined" ? performance.now() : 0;
   const z = v.zoom * dpr;
-  if (v.width <= 0 || z <= 0 || scenes.length === 0) return 0;
+  if (v.width <= 0 || z <= 0) return 0;
   const sx = (x: number): number => (x + v.scrollX) * z;
   const sy = (y: number): number => (y + v.scrollY) * z;
   const vx0 = -v.scrollX;
@@ -158,6 +178,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
   const vx1 = vx0 + v.width / v.zoom;
   const vy1 = vy0 + v.height / v.zoom;
   const inView = (b: Box): boolean => b.x < vx1 && b.x + b.width > vx0 && b.y < vy1 && b.y + b.height > vy0;
+  const drawnNow = new Set<string>();
   for (const s of scenes) {
     if (!inView(s.box)) continue;
     const b = s.box;
@@ -173,10 +194,11 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       const W = ctx.canvas.width;
       const H = ctx.canvas.height;
       const key = `${b.x},${b.y},${b.width},${b.height}|${v.scrollX},${v.scrollY},${v.zoom}|${W}x${H}@${dpr}`;
-      let mine = kept.get(ctx.canvas);
-      if (!mine) kept.set(ctx.canvas, (mine = new Map()));
-      const sid = `${b.x},${b.y},${b.width},${b.height}`;
-      let k = mine.get(sid);
+      let held = kept.get(ctx.canvas);
+      if (!held) kept.set(ctx.canvas, (held = new Map()));
+      const sid = s.id;
+      drawnNow.add(sid);
+      let k = held.get(sid);
       if (!k || k.painted !== s.painted || k.key !== key || k.alpha !== alpha) {
         off ??= document.createElement("canvas");
         if (off.width !== W || off.height !== H) {
@@ -209,7 +231,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
         g.clearRect(0, 0, W, H);
         gmFog(g, off, dpr, alpha);
         k = { painted: s.painted, key, alpha, image };
-        mine.set(sid, k);
+        held.set(sid, k);
       }
       ctx.drawImage(k.image, 0, 0);
       if (s.preview) {
@@ -247,5 +269,15 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
     ctx.globalCompositeOperation = "source-over";
     ctx.restore();
   }
+  // The scenes not drawn in this frame (out of view, gone, his fog hidden):
+  // their composed fog let go.
+  const now = kept.get(ctx.canvas);
+  if (now)
+    for (const [sid, k] of now) {
+      if (drawnNow.has(sid)) continue;
+      k.image.width = 0;
+      k.image.height = 0;
+      now.delete(sid);
+    }
   return typeof performance !== "undefined" ? performance.now() - t0 : 0;
 }
