@@ -40,7 +40,8 @@ import { cardAt, notesIn } from "./playCards";
 import { PING, holdState } from "./ping";
 import { reading } from "./ruler";
 import { type RailStrings } from "./railStrings";
-import { dropAt } from "./tokenMove";
+import { contextClick, dropAt } from "./tokenMove";
+import { MAC } from "../platform";
 import { tokenNote, tokensOf } from "./token";
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -229,8 +230,9 @@ export function TokensMode(p: Props): JSX.Element {
       touch,
     );
     const token = hit && "token" in hit ? hit.token : null;
-    // The right button: the token's floating buttons, or none.
-    if (e.button === 2) {
+    // The right button: the token's floating buttons, or none. On a Mac,
+    // Ctrl+click is the right click (WebKit gives it as the left button).
+    if (contextClick(e, MAC)) {
       e.preventDefault();
       if (token) {
         p.select(token);

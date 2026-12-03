@@ -291,3 +291,10 @@ export class MoveQueue {
     }
   }
 }
+
+/** A press that asks for a token's buttons, as the right click: the right
+ *  button, or on a Mac Ctrl+click (WebKit gives it as the left button, and
+ *  a trackpad's user has no other; Atlas bug hunt 2026-12-03). */
+export function contextClick(e: { button: number; ctrlKey: boolean; pointerType: string }, mac: boolean): boolean {
+  return e.button === 2 || (mac && e.button === 0 && e.ctrlKey && e.pointerType === "mouse");
+}

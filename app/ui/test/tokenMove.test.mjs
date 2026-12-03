@@ -288,3 +288,18 @@ describe("a drag let go before its last move was drawn", () => {
     assert.doesNotMatch(src.replace(/const putDrag[\s\S]*?\n  \};/, ""), /\bsetDrag\(/, "every change goes through putDrag");
   });
 });
+
+describe("Ctrl+click on a Mac is the right click (Atlas bug hunt 2026-12-03)", () => {
+  const press = (button, ctrlKey, pointerType = "mouse") => ({ button, ctrlKey, pointerType });
+  test("the right button anywhere; Ctrl with the left only on a Mac, only a mouse or trackpad", () => {
+    assert.equal(m.contextClick(press(2, false), false), true);
+    assert.equal(m.contextClick(press(0, true), true), true);
+    assert.equal(m.contextClick(press(0, true), false), false, "Ctrl+click elsewhere is a click");
+    assert.equal(m.contextClick(press(0, false), true), false);
+    assert.equal(m.contextClick(press(0, true, "touch"), true), false);
+  });
+  test("Jogar's press asks it", () => {
+    const src = readFileSync(new URL("../src/board/tokensMode.tsx", import.meta.url), "utf8");
+    assert.match(src, /if \(contextClick\(e, MAC\)\) \{/);
+  });
+});
