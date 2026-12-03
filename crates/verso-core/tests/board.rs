@@ -43,6 +43,16 @@ mod support {
         .unwrap()
         .write()
     }
+
+    /// A cellar whose scene plays `ambience` and has a positional source
+    /// playing `source`, as Obsidian lays a canvas out.
+    pub fn cellar(ambience: &str, source: &str) -> String {
+        verso_core::canvas::Canvas::parse(&format!(
+            "{{\n\t\"nodes\":[\n\t\t{{\"id\":\"s\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":700,\"height\":700,\"verso\":{{\"scene\":{{\"version\":1,\"sound\":{{\"src\":\"{ambience}\",\"loop\":true,\"volume\":70}},\"sounds\":[{{\"id\":\"f\",\"x\":10,\"y\":20,\"radius\":30,\"src\":\"{source}\",\"volume\":90}},{{\"id\":\"g\",\"x\":40,\"y\":20,\"radius\":30,\"src\":\"Sons/vento.mp3\"}}]}}}}}}\n\t],\n\t\"edges\":[]\n}}"
+        ))
+        .unwrap()
+        .write()
+    }
 }
 use support::*;
 
@@ -316,4 +326,79 @@ fn a_teleport_point_to_another_board_is_left_alone_by_other_moves() {
     );
     // Opening the hall rewrote nothing (invariant 7).
     assert_eq!(on_disk(vault.path(), "Salão.canvas"), hall("Torre.canvas"));
+}
+
+/// A scene's ambience and its positional sources follow their file renamed
+/// or moved, or the folder that holds it (Atlas bug hunt 2026-12-03: they
+/// kept the old path and played nothing), and a playlist note renamed: only
+/// those `src` change, the rest of the board keeps its bytes.
+#[test]
+fn a_scenes_sounds_follow_their_files_renamed_or_moved() {
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+    ws.create_folder("Sons").unwrap();
+    for f in ["dragao.mp3", "rugido.mp3", "vento.mp3"] {
+        let _ = file(&vault.path().join("Sons"), f, "ID3").keep().unwrap();
+    }
+    let _l = file(vault.path(), "Lista.md", "![[Sons/vento.mp3]]\n");
+    let _c = file(
+        vault.path(),
+        "Porão.canvas",
+        &cellar("Sons/dragao.mp3", "Sons/rugido.mp3"),
+    );
+    ws.index().unwrap();
+    // The ambience's file renamed.
+    let r = ws
+        .rename_entry("Sons/dragao.mp3", "Sons/dragão.mp3")
+        .unwrap();
+    assert_eq!(r.rewrites.len(), 1, "{:?}", r.rewrites);
+    assert_eq!(
+        r.rewrites[0].after,
+        cellar("Sons/dragão.mp3", "Sons/rugido.mp3")
+    );
+    ws.write_text(
+        &r.rewrites[0].path,
+        &r.rewrites[0].after,
+        &r.rewrites[0].revision,
+    )
+    .unwrap();
+    // The folder that holds them all: every `src`.
+    let r = ws.rename_entry("Sons", "Áudio").unwrap();
+    for w in r.rewrites.iter().filter(|w| w.path != "Porão.canvas") {
+        ws.write_text(&w.path, &w.after, &w.revision).unwrap();
+    }
+    let board = r
+        .rewrites
+        .iter()
+        .find(|w| w.path == "Porão.canvas")
+        .unwrap_or_else(|| panic!("{:?}", r.rewrites));
+    assert_eq!(
+        board.after,
+        cellar("Áudio/dragão.mp3", "Áudio/rugido.mp3").replace("Sons/vento.mp3", "Áudio/vento.mp3")
+    );
+    ws.write_text(&board.path, &board.after, &board.revision)
+        .unwrap();
+    // A playlist note as the ambience, renamed.
+    let text = on_disk(vault.path(), "Porão.canvas");
+    let revision = ws.read_text("Porão.canvas").unwrap().revision;
+    ws.write_text(
+        "Porão.canvas",
+        &text.replace("Áudio/dragão.mp3", "Lista.md"),
+        &revision,
+    )
+    .unwrap();
+    ws.index().unwrap();
+    let r = ws.rename_note("Lista", "Trilha").unwrap();
+    let board = r
+        .rewrites
+        .iter()
+        .find(|w| w.path == "Porão.canvas")
+        .unwrap_or_else(|| panic!("{:?}", r.rewrites));
+    assert!(
+        board.after.contains("\"src\":\"Trilha.md\""),
+        "{}",
+        board.after
+    );
+    assert!(!board.after.contains("Lista.md"), "{}", board.after);
 }

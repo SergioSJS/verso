@@ -350,6 +350,78 @@ impl Canvas {
         }
     }
 
+    /// The sound files a scene plays (ADR 0124 item 11,
+    /// `board_sound`): its ambience's `src` (`verso.scene.sound`, a file or
+    /// a playlist note) and each positional source's (`verso.scene.sounds`),
+    /// paths from the folder's root as written. A rename or a move of what
+    /// they name follows them, as a teleport point's far board.
+    #[must_use]
+    pub fn scene_sounds(&self) -> Vec<SceneSound> {
+        let mut out = Vec::new();
+        for (node, n) in self.nodes().iter().enumerate() {
+            let Some(scene) = n.get("verso").and_then(|v| v.get("scene")) else {
+                continue;
+            };
+            if let Some(target) = scene
+                .get(crate::board_sound::SOUND)
+                .and_then(|a| a.get("src"))
+                .and_then(Json::as_str)
+            {
+                out.push(SceneSound {
+                    node,
+                    source: None,
+                    target: target.to_owned(),
+                });
+            }
+            if let Some(Json::Array(sources)) = scene.get(crate::board_sound::SOUNDS) {
+                for (i, p) in sources.iter().enumerate() {
+                    if let Some(target) = p.get("src").and_then(Json::as_str) {
+                        out.push(SceneSound {
+                            node,
+                            source: Some(i),
+                            target: target.to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Point a scene's sound (`source`: `None` its ambience, else that
+    /// positional source) at `value` (its `"src"`, the rest of the file
+    /// keeping its bytes); false when there is no such string there.
+    pub fn set_scene_sound(&mut self, node: usize, source: Option<usize>, value: String) -> bool {
+        let Json::Object(root) = &mut self.root else {
+            return false;
+        };
+        let Some((_, Json::Array(nodes))) = root.iter_mut().rev().find(|(k, _)| k == "nodes")
+        else {
+            return false;
+        };
+        let Some(scene) = nodes
+            .get_mut(node)
+            .and_then(|n| field(n, "verso"))
+            .and_then(|v| field(v, "scene"))
+        else {
+            return false;
+        };
+        let slot = match source {
+            None => field(scene, crate::board_sound::SOUND),
+            Some(i) => match field(scene, crate::board_sound::SOUNDS) {
+                Some(Json::Array(sources)) => sources.get_mut(i),
+                _ => None,
+            },
+        };
+        match slot.and_then(|o| field(o, "src")) {
+            Some(slot @ Json::String(_)) => {
+                *slot = Json::String(Str::new(value));
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The canvas the window sends on save, laid over this one: every
     /// value equal to the one read keeps its token and every object its key
     /// order, so a save changes only what changed (ADR 0057 point 2). The
@@ -386,6 +458,18 @@ pub struct TeleportBoard {
     /// The point's position in its scene's `teleports`.
     pub point: usize,
     /// The other board's path from the folder's root, as written.
+    pub target: String,
+}
+
+/// A scene's sound file, as [`Canvas::scene_sounds`] lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneSound {
+    /// The scene node's position in `nodes`.
+    pub node: usize,
+    /// `None`: the scene's ambience; else the positional source's position
+    /// in its scene's `sounds`.
+    pub source: Option<usize>,
+    /// The file's path from the folder's root, as written.
     pub target: String,
 }
 
