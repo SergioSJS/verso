@@ -44,6 +44,18 @@ async function openFile(app, path, text, mode) {
   await app.quickOpen(path.replace(/\.md$/, ""));
   if (mode) await modeOn(app.page, mode);
   await expect(app.page.locator(".leaf:not([hidden]) .cm-content")).toBeVisible();
+  // A text file's tab shows its editor empty and reads the file into it
+  // after (leaves/textfile.ts): the test starts once the file's last line
+  // is in the editor and the file is long enough to scroll — not on the
+  // empty editor, where no scroller is found yet (a phone in WebKit got
+  // there first, 2026-12-03).
+  const last = text.trimEnd().split("\n").pop();
+  await expect
+    .poll(() => app.page.evaluate(([src, line]) => {
+      const { view, scroller } = eval(src);
+      return !!view && view.state.doc.toString().includes(line) && scroller !== null;
+    }, [VIEW, last]), { message: `${path} is read into its editor, which scrolls` })
+    .toBe(true);
 }
 
 /** The visible tab's editor (CodeMirror's view) and its scroller (the
