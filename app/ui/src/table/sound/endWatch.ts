@@ -1,0 +1,57 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Who moves the table's music on when a track ends (run.ts `watchEnd`),
+// with no DOM. Every window of the game master checks the end once a
+// second, but only the one that asked for the track knows the scene it came
+// from: that one plays the next or stops it; any other does nothing (the
+// game master's desktop and phone at one table: the phone, knowing no
+// scene, stopped the playlist after its first track, Atlas bug hunt
+// 2026-12-03). Each track is moved on once; a revision that went back (the
+// server's music dropped and started again, another table) is a new track.
+
+export type Heard = { path: string | null; revision: number };
+
+export class EndWatch {
+  /** The track this window asked for, not yet heard back. */
+  private asked: string | null = null;
+  /** The track playing that this window asked for. */
+  private ours: string | null = null;
+  /** The track (path and revision) already moved on. */
+  private done: string | null = null;
+  private last = -1;
+
+  /** This window asks the table to play `path`. */
+  asking(path: string): void {
+    this.asked = path;
+  }
+
+  /** What the table plays now, as this window was told. */
+  heard(m: Heard | null): void {
+    const path = m?.path ?? null;
+    if (path !== null && path === this.asked) {
+      this.ours = path;
+      this.asked = null;
+    } else if (path !== this.ours) this.ours = null;
+    if (m && m.revision < this.last) this.done = null;
+    this.last = m ? m.revision : -1;
+  }
+
+  /** Another source (a table joined or left): nothing of the last one holds. */
+  reset(): void {
+    this.asked = null;
+    this.ours = null;
+    this.done = null;
+    this.last = -1;
+  }
+
+  /** Whether this window moves the ended track `m` on now (once). */
+  moveOn(m: Heard): boolean {
+    if (m.path === null || m.path !== this.ours) return false;
+    const key = `${m.path}\u0000${m.revision}`;
+    if (this.done === key) return false;
+    this.done = key;
+    return true;
+  }
+}

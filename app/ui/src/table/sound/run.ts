@@ -23,6 +23,7 @@ import { type Scene, nextIn, previousIn, trackName } from "./scene";
 import { type Music, type SoundSource, type Wish, localSound } from "./source";
 import { st } from "./strings";
 import { ended, gain, settleLength } from "./sync";
+import { EndWatch } from "./endWatch";
 
 /** Whether the table's music exists in this window: its switch and the Table's. */
 export function soundOn(): boolean {
@@ -70,6 +71,7 @@ export function setSoundSource(next: SoundSource | null, folder: string | null =
   offActive?.();
   active = to;
   scene = null;
+  ends.reset();
   offActive = active.onChange(changed);
   changed();
 }
@@ -166,6 +168,7 @@ function changed(): void {
     if (cannotHere && m) active.cannotPlay(m.revision);
   }
   if (m && m.revision !== lastRevision) lastRevision = m.revision;
+  ends.heard(m);
   apply();
   say(m);
   tell();
@@ -260,6 +263,7 @@ export async function playTrack(path: string, from: Scene | null, unheard: Unhea
   unlockAudio();
   if (!active.controls()) return st.onlyMaster;
   scene = from;
+  ends.asking(path);
   const opts = { looping: false, durationMs: null, ask: true, positionMs };
   const first = await active.play(path, opts);
   if (first.error) return first.error;
@@ -311,17 +315,17 @@ export async function step(dir: 1 | -1, unheard: Unheard): Promise<string | null
 }
 
 /** The game master's window plays the next track of the scene when one ends,
- *  or stops it (item 11): checked once a second. */
-let advancedFor = -1;
+ *  or stops it (item 11): checked once a second, and only by the window
+ *  that asked for the track (endWatch.ts): another knows no scene. */
+const ends = new EndWatch();
 let unheardAsk: Unheard = () => Promise.resolve("cancel");
 export function askUnheardWith(fn: Unheard): void {
   unheardAsk = fn;
 }
 function watchEnd(): void {
   const m = active.music();
-  if (!m || !active.controls() || !soundOn() || advancedFor === m.revision) return;
-  if (!ended(m, active.serverNow())) return;
-  advancedFor = m.revision;
+  if (!m || !active.controls() || !soundOn()) return;
+  if (!ended(m, active.serverNow()) || !ends.moveOn(m)) return;
   const to = neighbour(1);
   if (to) void playTrack(to, scene, unheardAsk);
   else void active.change("stop");

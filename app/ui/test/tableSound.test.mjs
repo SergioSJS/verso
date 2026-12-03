@@ -10,7 +10,7 @@ import * as esbuild from "esbuild";
 import { readFileSync } from "node:fs";
 
 await esbuild.build({
-  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library"; export * from "./src/table/sound/ambienceEnds";`, resolveDir: ".", loader: "ts" },
+  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library"; export * from "./src/table/sound/ambienceEnds"; export * from "./src/table/sound/endWatch";`, resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -309,23 +309,33 @@ describe("the server's music", () => {
 
 describe("a scene's sound that ends, and one that cannot be played (Fable 2026-11-21 sound-web I1, I2)", () => {
   const door = (over = {}) => ({ revision: 3, path: "verso:sound/porta-abrindo-1", unseen: false, state: "playing", positionMs: 0, anchorMs: 10_000, master: 80, looping: false, durationMs: 1200, by: "", byId: "", unheard: [], cannot: [], ...over });
+  const played = (states) => new Map([...states].map(([k, v]) => [k, v.path]));
   test("an effect played once is stopped when it ends, so Tocar and Tocar ao chamar play it again", () => {
     const states = new Map([["b\u0000s", door()]]);
-    assert.deepEqual(m.endSteps(states, new Map(), 10_500), [], "still sounding");
-    assert.deepEqual(m.endSteps(states, new Map(), 11_300), [{ key: "b\u0000s", to: null }], "ended: stopped");
+    assert.deepEqual(m.endSteps(states, new Map(), 10_500, played(states)), [], "still sounding");
+    assert.deepEqual(m.endSteps(states, new Map(), 11_300, played(states)), [{ key: "b\u0000s", to: null }], "ended: stopped");
     assert.equal(m.sounding(door(), 10_500), true);
     assert.equal(m.sounding(door(), 11_300), false, "ended: the button says Tocar");
     assert.equal(m.sounding(door({ state: "stopped" }), 10_100), false);
     assert.equal(m.sounding(door({ looping: true }), 99_000), true, "a loop never ends");
-    assert.deepEqual(m.endSteps(new Map([["k", door({ looping: true })]]), new Map(), 99_000), []);
-    assert.deepEqual(m.endSteps(new Map([["k", door({ durationMs: null })]]), new Map(), 99_000), [], "a length not known yet: not ended");
+    assert.deepEqual(m.endSteps(new Map([["k", door({ looping: true })]]), new Map(), 99_000, new Map([["k", door().path]])), []);
+    assert.deepEqual(m.endSteps(new Map([["k", door({ durationMs: null })]]), new Map(), 99_000, new Map([["k", door().path]])), [], "a length not known yet: not ended");
   });
   test("a playlist goes on to its next track, wraps when it loops, and stops at its end", () => {
     const list = { tracks: ["a.mp3", "b.mp3"], loop: false };
-    const at = (path, loop = false) => m.endSteps(new Map([["k", door({ path })]]), new Map([["k", { ...list, loop }]]), 20_000);
+    const at = (path, loop = false) => m.endSteps(new Map([["k", door({ path })]]), new Map([["k", { ...list, loop }]]), 20_000, new Map([["k", path]]));
     assert.deepEqual(at("a.mp3"), [{ key: "k", to: "b.mp3" }]);
     assert.deepEqual(at("b.mp3"), [{ key: "k", to: null }]);
     assert.deepEqual(at("b.mp3", true), [{ key: "k", to: "a.mp3" }]);
+  });
+  // The game master with two windows at the table (Atlas bug hunt 2026-12-03):
+  // the one that did not play the scene knows no playlist and never stops it.
+  test("only the window that played a scene moves it on at its end", () => {
+    const states = new Map([["k", door({ path: "a.mp3" })]]);
+    const lists = new Map([["k", { tracks: ["a.mp3", "b.mp3"], loop: false }]]);
+    assert.deepEqual(m.endSteps(states, lists, 20_000, new Map([["k", "a.mp3"]])), [{ key: "k", to: "b.mp3" }]);
+    assert.deepEqual(m.endSteps(states, new Map(), 20_000, new Map()), [], "the other window: nothing, never a stop");
+    assert.deepEqual(m.endSteps(states, new Map(), 20_000, new Map([["k", "z.mp3"]])), [], "a track another window played since");
   });
   test("a scene's sound that cannot be played tells the table on the ambience channel and says it, in both languages", () => {
     const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
@@ -341,5 +351,54 @@ describe("a scene's sound that ends, and one that cannot be played (Fable 2026-1
     const ask = src.slice(src.indexOf("async function askHeard"), src.indexOf("async function askHeard") + 400);
     assert.match(ask, /document\.hidden\) return;/);
     assert.match(src, /visibilitychange", \(\) => void \(document\.hidden \|\| askHeard\(\)\)/);
+  });
+});
+
+describe("which window moves the table's music on at a track's end (Atlas bug hunt 2026-12-03)", () => {
+  const at = (path, revision) => ({ path, revision });
+  test("the window that asked for the track moves it on, once", () => {
+    const w = new m.EndWatch();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 4));
+    assert.equal(w.moveOn(at("a.mp3", 4)), true);
+    assert.equal(w.moveOn(at("a.mp3", 4)), false, "once");
+    w.asking("b.mp3");
+    w.heard(at("a.mp3", 4));
+    w.heard(at("b.mp3", 5));
+    assert.equal(w.moveOn(at("b.mp3", 5)), true, "the next one too");
+  });
+  test("another window of the game master, which knows no scene, never stops it", () => {
+    const other = new m.EndWatch();
+    other.heard(at("a.mp3", 4));
+    assert.equal(other.moveOn(at("a.mp3", 4)), false);
+  });
+  test("a track another window played since is no longer this one's", () => {
+    const w = new m.EndWatch();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 4));
+    w.heard(at("c.mp3", 6));
+    assert.equal(w.moveOn(at("c.mp3", 6)), false);
+  });
+  test("another table, or the server's music begun again: the revision counted afresh", () => {
+    const w = new m.EndWatch();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), true);
+    w.reset();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), true, "after a table switch the same revision moves on again");
+    w.heard(at("a.mp3", 3));
+    assert.equal(w.moveOn(at("a.mp3", 3)), true);
+    w.heard(null);
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), true, "a revision that went back is a new track");
+  });
+  test("run.ts asks the watch, and forgets it when the source changes", () => {
+    const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+    assert.match(src, /active = to;\n  scene = null;\n  ends\.reset\(\);/);
+    assert.match(src, /ends\.asking\(path\)/);
+    assert.match(src, /!ends\.moveOn\(m\)\) return;/);
   });
 });

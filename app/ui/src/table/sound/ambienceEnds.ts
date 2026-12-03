@@ -15,11 +15,14 @@ import { ended } from "./sync";
 export type Playlist = { tracks: readonly string[]; loop: boolean };
 export type EndStep = { key: string; to: string | null };
 
-/** Each scene whose track ended now: its next track, or null (stop it). */
-export function endSteps(states: ReadonlyMap<string, Music>, lists: ReadonlyMap<string, Playlist>, now: number): EndStep[] {
+/** Each scene whose track ended now: its next track, or null (stop it).
+ *  Only the scenes whose track this window asked for (`mine`, scene to
+ *  path): another window of the game master knows none of their playlists
+ *  and leaves them alone (Atlas bug hunt 2026-12-03: it stopped them). */
+export function endSteps(states: ReadonlyMap<string, Music>, lists: ReadonlyMap<string, Playlist>, now: number, mine: ReadonlyMap<string, string>): EndStep[] {
   const out: EndStep[] = [];
   for (const [key, m] of states) {
-    if (!m.path || !ended(m, now)) continue;
+    if (!m.path || mine.get(key) !== m.path || !ended(m, now)) continue;
     const list = lists.get(key);
     if (!list) {
       out.push({ key, to: null });

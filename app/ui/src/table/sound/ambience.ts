@@ -58,6 +58,8 @@ let table: { table: string; controls: boolean } | null = null;
 const states = new Map<string, Music>();
 /** A note's playlist the game master's window walks, by scene. */
 const lists = new Map<string, { tracks: string[]; loop: boolean }>();
+/** The track this window asked each scene to play: only it moves the scene on at its end. */
+const mine = new Map<string, string>();
 /** The positional sounds heard here now, by file. */
 let heard: { path: string; gain: number }[] = [];
 const subs = new Set<() => void>();
@@ -99,6 +101,7 @@ function hearEvents(): void {
 export function setAmbienceTable(t: { table: string; controls: boolean; playback: readonly TablePlayback[] } | null): void {
   states.clear();
   lists.clear();
+  mine.clear();
   heard = [];
   table = t ? { table: t.table, controls: t.controls } : null;
   if (t) {
@@ -195,6 +198,7 @@ export async function playAmbience(at: At, src: string, o: { loop: boolean; volu
 }
 
 async function playTrackAt(at: At, path: string, looping: boolean, volume: number, unheard: Unheard): Promise<string | null> {
+  mine.set(keyOf(at), path);
   if (!table) {
     const was = states.get(keyOf(at));
     states.set(keyOf(at), { revision: (was?.revision ?? 0) + 1, path, unseen: false, state: "playing", positionMs: 0, anchorMs: Date.now(), master: volume, looping, durationMs: null, by: "", byId: "", unheard: [], cannot: [] });
@@ -252,7 +256,7 @@ const stopping = new Set<string>();
 function watchEnds(): void {
   if (!runsAmbience()) return;
   const now = table ? sound().serverNow() : Date.now();
-  for (const { key, to } of endSteps(states, lists, now)) {
+  for (const { key, to } of endSteps(states, lists, now, mine)) {
     if (stopping.has(key)) continue;
     const m = states.get(key);
     if (!m) continue;
