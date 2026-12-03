@@ -69,9 +69,9 @@ function highestOf(notation: string): number {
   for (const part of notation.split(/(?=[+-])/)) {
     const sign = part.startsWith("-") ? -1 : 1;
     const term = part.replace(/^[+-]/, "");
-    const m = /^(\d*)d(\d+|F)/.exec(term);
+    const m = /^(\d*)d(\d+|F|%)/.exec(term);
     if (!m) sum += sign * Number(term);
-    else if (sign > 0) sum += (m[1] === "" ? 1 : Number(m[1])) * (m[2] === "F" ? 1 : Number(m[2]));
+    else if (sign > 0) sum += (m[1] === "" ? 1 : Number(m[1])) * (m[2] === "F" ? 1 : m[2] === "%" ? 100 : Number(m[2]));
   }
   return sum;
 }

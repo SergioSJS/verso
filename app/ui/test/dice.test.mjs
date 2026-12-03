@@ -125,6 +125,10 @@ test("a table with a die column chooses by range; others every row alike (item 3
   assert.equal(rowOf(ranged, 1).text, "Nada");
   assert.equal(rowOf(ranged, 51).text, "[[Lobos]]");
   assert.equal(rowOf(ranged, 100).text, "Um dragão");
+  // The percentile die reaches 100 too: `00` is 100 (Atlas bug hunt, 2026-12-03).
+  const pct = readTable(["| d% | Tesouro |", "| --- | --- |", "| 01-95 | Nada |", "| 96-00 | Uma espada |"]);
+  assert.equal(rowOf(pct, 100).text, "Uma espada");
+  assert.equal(rowOf(pct, 96).text, "Uma espada");
   // The README's header is read too, and a comma list of totals.
   const lookup = readTable(["| dice: 1d20 | Heading |", "| --- | --- |", "| 1-2 | Um |", "| 13,14 | Dois |"]);
   assert.equal(lookup.notation, "1d20");
