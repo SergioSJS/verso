@@ -720,17 +720,43 @@ pub async fn revoke_token(ctx: Ctx, Path(id): Path<String>) -> ApiResult<Respons
 }
 
 /// The person's settings as the window keeps them, with the account
-/// (ADR 0073 item 5): read before the window starts in another browser.
+/// (ADR 0073 item 5): read before the window starts in another browser,
+/// with their `revision`, which a write names as its `base`.
 pub async fn settings(ctx: Ctx) -> ApiResult<Response> {
     let who = ctx.person()?;
+    let settings = ctx.server.db.person_settings(&who.account.id)?;
     Ok(ok(
-        json!({ "settings": ctx.server.db.person_settings(&who.account.id)? }),
+        json!({ "revision": settings_revision(settings.as_deref()), "settings": settings }),
     ))
+}
+
+/// The revision of the settings kept (none: the revision of nothing): a
+/// digest of their text, so it needs no column and two equal texts are one
+/// revision.
+fn settings_revision(settings: Option<&str>) -> String {
+    use sha2::Digest;
+    settings.map_or_else(
+        || "none".to_owned(),
+        |text| {
+            sha2::Sha256::digest(text.as_bytes())
+                .iter()
+                .take(16)
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        },
+    )
 }
 
 #[derive(Deserialize)]
 pub struct Settings {
     settings: String,
+    /// The revision this write was made over (Atlas bug hunt 2026-12-03:
+    /// a browser holding its start-up copy undid what another changed
+    /// since). Another one is refused with 409, and the window reads the
+    /// account's again and makes its change over them. A window from
+    /// before revisions names none, and writes as it did.
+    #[serde(default)]
+    base: Option<String>,
 }
 
 /// The largest settings a person keeps: the window's own fit in a few
@@ -749,10 +775,22 @@ pub async fn set_settings(ctx: Ctx, Json(body): Json<Settings>) -> ApiResult<Res
             "settings are a JSON object of 256 KB at most",
         ));
     }
-    ctx.server
-        .db
-        .set_person_settings(&who.account.id, &body.settings)?;
-    Ok(ok(json!(null)))
+    let wrote = ctx.server.db.set_person_settings(&who.account.id, |kept| {
+        body.base
+            .as_deref()
+            .is_none_or(|base| base == settings_revision(kept))
+            .then(|| body.settings.clone())
+    })?;
+    if !wrote {
+        return Err(ApiError::new(
+            axum::http::StatusCode::CONFLICT,
+            "stale",
+            "the settings changed in another window: read them again",
+        ));
+    }
+    Ok(ok(
+        json!({ "revision": settings_revision(Some(&body.settings)) }),
+    ))
 }
 
 /// How long a sign-in link sent by e-mail works.

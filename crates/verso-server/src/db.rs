@@ -1276,15 +1276,33 @@ impl Db {
             .map_err(e)
     }
 
-    pub fn set_person_settings(&self, account: &str, json: &str) -> R<()> {
-        self.conn()
-            .execute(
-                "INSERT INTO account_settings (account, json, updated) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (account) DO UPDATE SET json = excluded.json, updated = excluded.updated",
-                params![account, json, now()],
+    /// Write the settings `swap` makes of the account's, read under the
+    /// same lock (a compare and set: no write lands between); `None` from
+    /// it writes nothing, and answers false.
+    pub fn set_person_settings(
+        &self,
+        account: &str,
+        swap: impl FnOnce(Option<&str>) -> Option<String>,
+    ) -> R<bool> {
+        let conn = self.conn();
+        let kept: Option<String> = conn
+            .query_row(
+                "SELECT json FROM account_settings WHERE account = ?1",
+                [account],
+                |r| r.get(0),
             )
+            .optional()
             .map_err(e)?;
-        Ok(())
+        let Some(json) = swap(kept.as_deref()) else {
+            return Ok(false);
+        };
+        conn.execute(
+            "INSERT INTO account_settings (account, json, updated) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account) DO UPDATE SET json = excluded.json, updated = excluded.updated",
+            params![account, json, now()],
+        )
+        .map_err(e)?;
+        Ok(true)
     }
 
     /* ---------- passkeys (ADR 0074 item 3) ---------- */

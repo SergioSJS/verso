@@ -10,15 +10,30 @@ import * as esbuild from "esbuild";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://verso.test/" });
-for (const name of ["window", "document", "location", "localStorage", "addEventListener", "dispatchEvent"]) {
-  globalThis[name] = name === "window" ? win : win[name];
+for (const name of ["window", "document", "location", "localStorage", "addEventListener", "dispatchEvent", "Event"]) {
+  const v = name === "window" ? win : win[name];
+  globalThis[name] = typeof v === "function" && name !== "Event" ? v.bind(win) : v;
 }
 
-/** What `GET /api/me/settings` answers. */
+/** What `GET /api/me/settings` answers, and its revision: a write over
+ *  another revision is refused (409), as the server does. */
 let kept = null;
+let revision = 0;
+/** The settings each accepted write sent. */
+const writes = [];
 globalThis.fetch = async (path, init = {}) => {
   const key = `${init.method ?? "GET"} ${path}`;
-  if (key === "GET /api/me/settings") return new Response(JSON.stringify({ settings: kept }), { status: 200 });
+  if (key === "GET /api/me/settings") return new Response(JSON.stringify({ settings: kept, revision: `r${revision}` }), { status: 200 });
+  if (key === "PUT /api/me/settings") {
+    const body = JSON.parse(init.body);
+    if (body.base !== undefined && body.base !== `r${revision}`) {
+      return new Response(JSON.stringify({ error: "stale", message: "stale" }), { status: 409 });
+    }
+    kept = body.settings;
+    revision += 1;
+    writes.push(body.settings);
+    return new Response(JSON.stringify({ revision: `r${revision}` }), { status: 200 });
+  }
   return new Response("null", { status: 200 });
 };
 
@@ -30,7 +45,7 @@ await esbuild.build({
   outfile: "test/.bundles/settingsSync.test-bundle.mjs",
   logLevel: "error",
 });
-const { pullSettings, forgetSettings } = await import("./.bundles/settingsSync.test-bundle.mjs");
+const { pullSettings, forgetSettings, pushSettings } = await import("./.bundles/settingsSync.test-bundle.mjs");
 
 const ana = { id: "ana" };
 const bia = { id: "bia" };
@@ -41,6 +56,8 @@ const stored = () => localStorage.getItem("verso.settings");
 beforeEach(() => {
   localStorage.clear();
   kept = null;
+  revision = 0;
+  writes.length = 0;
 });
 
 describe("The settings this browser keeps", () => {
@@ -83,5 +100,60 @@ describe("The settings this browser keeps", () => {
     kept = null;
     await pullSettings(ana);
     assert.equal(stored(), null, "nothing of before comes back");
+  });
+});
+
+pushSettings();
+
+/** The window saves `text` as its settings and asks for them to be written
+ *  back at once; resolves when they were. */
+function save(text) {
+  localStorage.setItem("verso.settings", text);
+  dispatchEvent(new Event("verso:settings-saved"));
+  return new Promise((done) => {
+    addEventListener("verso:settings-pushed", () => done(), { once: true });
+    dispatchEvent(new Event("verso:settings-flush"));
+  });
+}
+
+describe("A change written back to the account (Atlas bug hunt 2026-12-03)", () => {
+  test("never undoes what another browser changed since this one read them", async () => {
+    kept = JSON.stringify({ theme: "dark", embedOrigins: ["http://192.168.1.20:8123"], lang: "pt" });
+    await pullSettings(ana);
+    // The phone revokes the origin meanwhile.
+    kept = JSON.stringify({ theme: "dark", embedOrigins: [], lang: "pt" });
+    revision += 1;
+    // This browser, on its start-up copy, changes the language.
+    await save(JSON.stringify({ theme: "dark", embedOrigins: ["http://192.168.1.20:8123"], lang: "en" }));
+    assert.deepEqual(JSON.parse(kept), { theme: "dark", embedOrigins: [], lang: "en" }, "the revoked origin came back");
+  });
+
+  test("whose start-up read failed, writes only what it changed", async () => {
+    localStorage.setItem("verso.settings.account", "https://verso.test ana");
+    localStorage.setItem("verso.settings", JSON.stringify({ theme: "light", lang: "pt" }));
+    const fetched = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new TypeError("no network");
+    };
+    await pullSettings(ana);
+    globalThis.fetch = fetched;
+    kept = JSON.stringify({ theme: "dark", lang: "pt" });
+    await save(JSON.stringify({ theme: "light", lang: "en" }));
+    assert.deepEqual(JSON.parse(kept), { theme: "dark", lang: "en" });
+  });
+
+  test("of an account with none kept writes them all", async () => {
+    localStorage.setItem("verso.settings.account", "https://verso.test ana");
+    localStorage.setItem("verso.settings", JSON.stringify({ theme: "light" }));
+    await pullSettings(ana);
+    await save(JSON.stringify({ theme: "light", lang: "en" }));
+    assert.deepEqual(JSON.parse(kept), { theme: "light", lang: "en" });
+  });
+
+  test("with nothing changed writes nothing", async () => {
+    kept = JSON.stringify({ theme: "dark" });
+    await pullSettings(ana);
+    await save(JSON.stringify({ theme: "dark" }));
+    assert.equal(writes.length, 0);
   });
 });
