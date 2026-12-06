@@ -101,16 +101,22 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
     undoneTokens([]);
     const moves = marks.filter((m): m is Extract<typeof m, { kind: "m" }> => m.kind === "m");
     // Kept back in the order they were made (the oldest first), whichever came back first.
-    void Promise.all(moves.map((m) => mv.replay(m.move, redo))).then((oks) => {
-      busy.current = false;
-      if (oks.some((ok) => !ok)) forgetUndo();
-      for (let i = moves.length - 1; i >= 0; i--) {
-        const m = moves[i]!;
-        if (oks[i]) (redo ? order.redone : order.undone).call(order, m);
-        else (redo ? order.keptRedo : order.keptUndo).call(order, m);
-      }
-      tell();
-    });
+    // A replay the move queue let go unasked comes back not done, its marks
+    // given back here; `busy` ends whatever happens, or ⌘Z and the board's
+    // buttons would do nothing for the board's life (review of 2026-12-06).
+    void Promise.all(moves.map((m) => mv.replay(m.move, redo).catch(() => false)))
+      .then((oks) => {
+        if (oks.some((ok) => !ok)) forgetUndo();
+        for (let i = moves.length - 1; i >= 0; i--) {
+          const m = moves[i]!;
+          if (oks[i]) (redo ? order.redone : order.undone).call(order, m);
+          else (redo ? order.keptRedo : order.keptUndo).call(order, m);
+        }
+      })
+      .finally(() => {
+        busy.current = false;
+        tell();
+      });
   };
   const runRef = useRef(run);
   runRef.current = run;

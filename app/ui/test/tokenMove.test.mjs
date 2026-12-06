@@ -234,6 +234,32 @@ test("presses go one at a time, and a refusal drops what still waits", async () 
   while (q3.pending) await new Promise((r) => setTimeout(r, 1));
 });
 
+test("every move the queue drops is told so: by a refusal before it, or with the queue full", async () => {
+  // An undo's replay waits behind a key step a wall refuses: it settles,
+  // else ⌘Z stays busy for the board's life (review of 2026-12-06).
+  const dropped = [];
+  const q = new m.MoveQueue(() => {});
+  q.push(() => Promise.resolve("blocked"));
+  q.push(() => Promise.resolve("ok"), { dropped: (why) => dropped.push(["second", why]) });
+  q.push(() => Promise.resolve("ok"), { dropped: (why) => dropped.push(["third", why]) });
+  while (q.pending) await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual(dropped, [
+    ["second", "refused"],
+    ["third", "refused"],
+  ]);
+  // A queue already full drops the new ask at once, and says so.
+  let open;
+  const gate = new Promise((r) => (open = r));
+  const q2 = new m.MoveQueue(() => {});
+  for (let i = 0; i < 9; i++) q2.push(() => gate.then(() => "ok"));
+  const full = [];
+  q2.push(() => Promise.resolve("ok"), { dropped: (why) => full.push(why) });
+  assert.deepEqual(full, ["full"]);
+  open();
+  while (q2.pending) await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual(full, ["full"]);
+});
+
 test("the words, in both languages, never say where", () => {
   const pt = moveStrings("pt-BR");
   const en = moveStrings("en");

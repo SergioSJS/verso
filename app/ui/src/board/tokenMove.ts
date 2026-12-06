@@ -251,20 +251,31 @@ export function dropAt(box: Box, scene: { box: Box; grid: Grid | null } | null, 
   return { x: round(to.x + scene.box.x), y: round(to.y + scene.box.y) };
 }
 
+/** Why the queue let a move go unasked: a refusal before it, or the queue full. */
+export type Dropped = "refused" | "full";
+
+/** A move waiting its turn, and who is told if it is let go unasked. */
+type Waiting = { ask: () => Promise<MoveAnswer> | null; dropped: ((why: Dropped) => void) | undefined };
+
 /** Moves asked one at a time (item 5): `ask` makes the next move from where
  *  the token is now (null: nothing to ask), `send` asks the room; a refusal
- *  drops what still waits. `told` hears every answer that is not "ok". */
+ *  drops what still waits. `told` hears every answer that is not "ok"; each
+ *  move let go unasked hears why through its own `dropped`, so that one
+ *  waiting on its answer (an undo's replay) is never left waiting. */
 export class MoveQueue {
-  private waiting: (() => Promise<MoveAnswer> | null)[] = [];
+  private waiting: Waiting[] = [];
   private busy = false;
 
   constructor(private readonly told: (a: MoveAnswer) => void) {}
 
   /** A move after those before it. At most `most` wait at once: a key held
    *  down is not a hundred moves queued. */
-  push(ask: () => Promise<MoveAnswer> | null, most = 8): void {
-    if (this.waiting.length >= most) return;
-    this.waiting.push(ask);
+  push(ask: () => Promise<MoveAnswer> | null, opts: { most?: number; dropped?: (why: Dropped) => void } = {}): void {
+    if (this.waiting.length >= (opts.most ?? 8)) {
+      opts.dropped?.("full");
+      return;
+    }
+    this.waiting.push({ ask, dropped: opts.dropped });
     if (!this.busy) void this.drain();
   }
 
@@ -278,12 +289,14 @@ export class MoveQueue {
     try {
       while (this.waiting.length > 0) {
         const next = this.waiting.shift()!;
-        const sent = next();
+        const sent = next.ask();
         if (!sent) continue;
         const a = await sent.catch((): MoveAnswer => "refused");
         if (a !== "ok") {
+          const gone = this.waiting;
           this.waiting = [];
           this.told(a);
+          for (const w of gone) w.dropped?.("refused");
         }
       }
     } finally {

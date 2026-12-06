@@ -52,7 +52,7 @@ import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
 import { fitToken } from "./tokenFit";
-import { HexChord, type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
+import { type Dropped, HexChord, type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
 
@@ -466,11 +466,18 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const replay = (m: OwnMove, redo: boolean): Promise<boolean> =>
     new Promise((done) => {
       const target = redo ? (m.via ?? m.to) : m.from;
+      // Let go unasked by the queue (a refusal before it, said already; or
+      // the queue full): not done, so its marks go back to the order
+      // (useUndo.ts), and ⌘Z is free again.
+      const dropped = (why: Dropped): void => {
+        if (why === "full") say(ms.undoBusy);
+        done(false);
+      };
       // A player's: the room may be taking its state in again just then (a
       // refusal of something else, as her window's word after a teleport):
       // its plain "refused" is asked once more a moment later, unsaid.
-      const tryIt = (again: boolean): void =>
-        queue.current?.push(() => {
+      const tryIt = (again: boolean): void => {
+        const ask = (): Promise<MoveAnswer> | null => {
           quiet.current = again && !master;
           const p = send(m.id, () => target, m.judged, { kind: redo ? "again" : "back", move: m });
           if (!p) {
@@ -487,7 +494,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
             () => done(false),
           );
           return p;
-        });
+        };
+        if (queue.current) queue.current.push(ask, { dropped });
+        else done(false);
+      };
       tryIt(true);
     });
   /** Whether nobody moved the move's token since this window left it. */
