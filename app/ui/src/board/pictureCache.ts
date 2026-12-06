@@ -26,6 +26,32 @@
 // - a file changed on disk is read again, the old picture drawn meanwhile;
 // - every board waiting on a picture hears when it can be drawn.
 
+/** What a device can be asked about itself (the page's, by default). */
+export type DeviceEnv = {
+  matchMedia?: (query: string) => { matches: boolean };
+  navigator?: { userAgent?: string; maxTouchPoints?: number; deviceMemory?: number };
+};
+
+/** Whether the table's pictures get a phone's limits here (the review of
+ *  2026-12-06, *chosen in the code*): a device whose main pointer is a
+ *  finger (a phone, a tablet: an iPad's web view holds far less canvas
+ *  memory than a computer's, whatever its width), an iPad that says it is
+ *  a Mac (a Mac has no touch points), or a browser that says it has 4 GB or
+ *  less (`navigator.deviceMemory`, Chromium's only). Asked of the device,
+ *  never of the window's width: a computer's window narrowed past the
+ *  phone's breakpoint is still a computer. */
+export function smallDevice(env: DeviceEnv = globalThis as DeviceEnv): boolean {
+  try {
+    if (env.matchMedia?.("(pointer: coarse)").matches === true) return true;
+    const nav = env.navigator;
+    if (!nav) return false;
+    if ((nav.maxTouchPoints ?? 0) > 1 && /Macintosh/.test(nav.userAgent ?? "")) return true;
+    return typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4;
+  } catch {
+    return false;
+  }
+}
+
 /** The waits before each new try of a picture that could not be read, in
  *  ms (~15 s in all): a file that reaches the room before it reaches this
  *  folder by sync, a server restarting, a phone's Wi-Fi. */

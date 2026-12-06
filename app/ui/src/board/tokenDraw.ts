@@ -15,7 +15,7 @@
 // here (`TokenFaces`), and the canvas draws it.
 
 import { createContext } from "react";
-import { type Held, type Holder, PictureCache } from "./pictureCache";
+import { type Held, type Holder, PictureCache, smallDevice } from "./pictureCache";
 import { pictureBlob } from "./pictureBlob";
 import { fitName, nameStrip, stripBox } from "./tokenName";
 
@@ -73,9 +73,10 @@ async function readArt(src: string): Promise<Held<HTMLImageElement> | null> {
   return { value: img, bytes: img.naturalWidth * img.naturalHeight * 4 };
 }
 
-/** A board's hold on the tokens' art; `again` draws the board again. */
-export function holdTokenArt(phone: boolean, again: () => void): Holder {
-  artBudget = (phone ? 32 : 96) * MB;
+/** A board's hold on the tokens' art; `again` draws the board again. The
+ *  budget is the device's (`smallDevice`), never the window's layout. */
+export function holdTokenArt(again: () => void, small: boolean = smallDevice()): Holder {
+  artBudget = (small ? 32 : 96) * MB;
   return art.hold(again);
 }
 /** A token's art file changed: read it again (the art before drawn meanwhile). */

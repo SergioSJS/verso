@@ -10,6 +10,7 @@
 
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
@@ -302,7 +303,7 @@ describe("the scenes' maps", () => {
   const live = () => page.canvases.filter((c) => c.width > 0 && c.height > 0).reduce((n, c) => n + c.width * c.height * 4, 0);
 
   test("held within the budget, and all let go when the board closes", async () => {
-    const h = B.maps.holdMaps(false, () => undefined);
+    const h = B.maps.holdMaps(() => undefined, false);
     const urlsBefore = page.urls.size;
     for (let i = 0; i < 10; i++) {
       const src = `verso://m/${i}.jpg`;
@@ -324,7 +325,7 @@ describe("the scenes' maps", () => {
   });
 
   test("a map larger than a phone decodes is decoded smaller, never whole, in its same place", async () => {
-    const h = B.maps.holdMaps(true, () => undefined);
+    const h = B.maps.holdMaps(() => undefined, true);
     const src = "verso://m/huge.jpg";
     page.files.set(src, picture(16000, 9000));
     const decodes = page.decodes;
@@ -363,7 +364,7 @@ describe("the scenes' maps", () => {
   });
 
   test("a map that could not be read is tried again when its file changes", async () => {
-    const h = B.maps.holdMaps(false, () => undefined);
+    const h = B.maps.holdMaps(() => undefined, false);
     const src = "verso://m/late.png";
     B.maps.mapPicture(src, () => undefined, h);
     await flush();
@@ -379,7 +380,7 @@ describe("the scenes' maps", () => {
 
   test("the canvases reset by the graphics process: the maps dropped, the board drawn again", async () => {
     let again = 0;
-    const h = B.maps.holdMaps(false, () => again++);
+    const h = B.maps.holdMaps(() => again++, false);
     const src = "verso://m/lost.jpg";
     page.files.set(src, picture(1024, 1024));
     B.maps.mapPicture(src, () => undefined, h);
@@ -422,7 +423,7 @@ describe("the maps of one open board, asked for frame by frame", () => {
   test("on a phone, the maps out of view are let go past the budget; the one in view stays", async () => {
     const scenes = row("phone");
     for (const s of scenes) page.files.set(s.src, picture(4000, 4000));
-    const h = B.maps.holdMaps(true, () => undefined);
+    const h = B.maps.holdMaps(() => undefined, true);
     await frames(h, scenes, at(0));
     // Measured before this change: 4 × 85 MB = 340 MB held, every map "drawn".
     assert.ok(B.maps.mapBytes() <= B.maps.PHONE_MAPS.bytes, `${(B.maps.mapBytes() / MB).toFixed(0)} MB held on a phone`);
@@ -441,7 +442,7 @@ describe("the maps of one open board, asked for frame by frame", () => {
   test("maps in view together are all kept over the budget, and never read again", async () => {
     const scenes = row("near");
     for (const s of scenes) page.files.set(s.src, picture(4000, 4000));
-    const h = B.maps.holdMaps(true, () => undefined);
+    const h = B.maps.holdMaps(() => undefined, true);
     // Zoomed out over three scenes (255 MB): none is let go for the budget.
     await frames(h, scenes, at(0, 0.03));
     const d = decodes();
@@ -455,7 +456,7 @@ describe("the maps of one open board, asked for frame by frame", () => {
     const scenes = row("desk");
     for (const s of scenes) page.files.set(s.src, picture(4000, 4000));
     const before = decodes();
-    const h = B.maps.holdMaps(false, () => undefined);
+    const h = B.maps.holdMaps(() => undefined, false);
     const v = (x) => ({ scrollX: -x, scrollY: 0, zoom: 0.5, width: 1440, height: 900 });
     await frames(h, scenes, v(0), 10);
     assert.equal(decodes() - before, 4, "the maps out of view read ahead too");
@@ -470,6 +471,32 @@ describe("the maps of one open board, asked for frame by frame", () => {
     assert.equal(B.maps.nearView({ x: 1000 + 2880 + 100, y: 500, width: 10, height: 10 }, v), true, "within half a view of it");
     assert.equal(B.maps.nearView({ x: 1000 + 2880 + 1500, y: 500, width: 10, height: 10 }, v), false, "farther");
     assert.equal(B.maps.nearView({ x: 1000, y: 500 - 900 - 20, width: 10, height: 10 }, v), false, "above, farther");
+  });
+});
+
+// --- The limits follow the device, not the window (the review of 2026-12-06) --
+
+describe("the maps' and the art's limits", () => {
+  const env = (coarse, nav = {}) => ({ matchMedia: (q) => ({ matches: q === "(pointer: coarse)" && coarse }), navigator: { userAgent: "x", maxTouchPoints: 0, ...nav } });
+
+  test("are a phone's on a touch device or a small one, whatever the window's width", () => {
+    assert.equal(B.cache.smallDevice(env(true)), true, "a phone or a tablet (an iPad wider than 760 px)");
+    assert.equal(B.cache.smallDevice(env(false, { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 5 })), true, "an iPad with a trackpad says it is a Mac");
+    assert.equal(B.cache.smallDevice(env(false, { deviceMemory: 4 })), true, "a browser that says it has 4 GB");
+    assert.equal(B.cache.smallDevice(env(false, { deviceMemory: 8 })), false, "a computer");
+    assert.equal(B.cache.smallDevice(env(false, { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" })), false, "a Mac");
+    assert.equal(B.cache.smallDevice(env(false, { maxTouchPoints: 10 })), false, "a computer with a touch screen and a mouse");
+    assert.equal(B.cache.smallDevice({}), false, "nothing to ask: a computer's");
+  });
+
+  test("a window crossing the phone's width keeps the board's maps and art", () => {
+    // The hold is made once with the board (useTableMemory.ts): before, it
+    // hung on the window's phone layout, and crossing 760 px let every map
+    // and every token's art go and read them again.
+    const src = readFileSync(new URL("../src/board/useTableMemory.ts", import.meta.url), "utf8");
+    const hold = src.slice(src.indexOf("holdMaps("), src.indexOf("useEffect(() => () => releaseFogScratch()"));
+    assert.match(hold, /\}, \[\]\);\s*$/, "the holders made once, for the board's life");
+    assert.doesNotMatch(src.slice(src.indexOf("export function useTableMemory(")), /phone/, "nothing hangs on the window's layout");
   });
 });
 
@@ -577,8 +604,8 @@ describe("the tokens' art", () => {
     const src = (p) => `verso://t/${p}`;
     let a = 0;
     let b = 0;
-    const one = B.tokens.holdTokenArt(false, () => undefined);
-    const two = B.tokens.holdTokenArt(false, () => undefined);
+    const one = B.tokens.holdTokenArt(() => undefined, false);
+    const two = B.tokens.holdTokenArt(() => undefined, false);
     const c1 = fakeCanvas().getContext("2d");
     B.tokens.drawToken(c1, face("orc.png"), box, v, 1, ink, src, () => a++, one);
     await flush();
@@ -603,7 +630,7 @@ describe("the tokens' art", () => {
 
   test("art changed on disk is read again", async () => {
     const src = (p) => `verso://t/${p}`;
-    const h = B.tokens.holdTokenArt(false, () => undefined);
+    const h = B.tokens.holdTokenArt(() => undefined, false);
     page.files.set(src("elf.png"), picture(100, 100, "image/png"));
     const c = fakeCanvas().getContext("2d");
     B.tokens.drawToken(c, face("elf.png"), box, v, 1, ink, src, () => undefined, h);

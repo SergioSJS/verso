@@ -7,7 +7,10 @@
 // let go when the last board closes; a file changed on disk read again; a
 // picture that gave up tried again when the folder's files are listed; the
 // table's canvases drawn again, and the pictures kept on canvases dropped,
-// when the graphics process gave their contexts back blank.
+// when the graphics process gave their contexts back blank. The holds are
+// made once for the board's life: they hung on the window's phone layout,
+// and a window crossing 760 px let every map and art go and read it again
+// (the review of 2026-12-06); the limits are the device's (`smallDevice`).
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { watchCanvas } from "./canvasLoss";
@@ -28,22 +31,25 @@ export type TableMemory = {
   saw: (ids: readonly string[]) => void;
 };
 
-export function useTableMemory(fileSrc: (path: string) => string, phone: boolean, paint: () => void, ready: boolean, canvases: readonly RefObject<HTMLCanvasElement | null>[]): TableMemory {
+export function useTableMemory(fileSrc: (path: string) => string, paint: () => void, ready: boolean, canvases: readonly RefObject<HTMLCanvasElement | null>[]): TableMemory {
   const maps = useRef<Holder | null>(null);
   const tokens = useRef<Holder | null>(null);
+  const paintNow = useRef(paint);
+  paintNow.current = paint;
   useEffect(() => {
-    const m = holdMaps(phone, paint);
-    const t = holdTokenArt(phone, paint);
+    const again = (): void => paintNow.current();
+    const m = holdMaps(again);
+    const t = holdTokenArt(again);
     maps.current = m;
     tokens.current = t;
-    paint();
+    again();
     return () => {
       m.release();
       t.release();
       maps.current = null;
       tokens.current = null;
     };
-  }, [phone, paint]);
+  }, []);
   useEffect(() => () => releaseFogScratch(), []);
   useEffect(() => {
     const off = onFilesChanged((paths) => {

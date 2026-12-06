@@ -18,7 +18,7 @@
 // 2026-12-03).
 
 import { onCanvasesLost } from "./canvasLoss";
-import { type Held, type Holder, PictureCache } from "./pictureCache";
+import { type Held, type Holder, PictureCache, smallDevice } from "./pictureCache";
 import { pictureBlob } from "./pictureBlob";
 
 /** A picture read for the table: its levels, the full one first, each half
@@ -40,7 +40,7 @@ export type MapLimits = { pixels: number; bytes: number };
 const MB = 1024 * 1024;
 export const DESKTOP_MAPS: MapLimits = { pixels: 64_000_000, bytes: 640 * MB };
 export const PHONE_MAPS: MapLimits = { pixels: 16_000_000, bytes: 192 * MB };
-export const mapLimits = (phone: boolean): MapLimits => (phone ? PHONE_MAPS : DESKTOP_MAPS);
+export const mapLimits = (small: boolean): MapLimits => (small ? PHONE_MAPS : DESKTOP_MAPS);
 
 /** The size a picture `w` × `h` is decoded at: itself up to `most` pixels,
  *  else scaled down to fit them, its proportions kept. */
@@ -62,9 +62,10 @@ const cache = new PictureCache<MapPicture>({
 onCanvasesLost(() => cache.drop());
 
 /** A board's hold on the maps (released when the board closes: every map
- *  let go with the last board); `again` draws the board again. */
-export function holdMaps(phone: boolean, again: () => void): Holder {
-  limits = mapLimits(phone);
+ *  let go with the last board); `again` draws the board again. The limits
+ *  are the device's (`smallDevice`), never the window's layout. */
+export function holdMaps(again: () => void, small: boolean = smallDevice()): Holder {
+  limits = mapLimits(small);
   return cache.hold(again);
 }
 
