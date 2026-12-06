@@ -688,7 +688,11 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   the server serves her) for the scene; one she is not served is never
   opened: *O mestre chamou você para uma cena que você não vê. Você ficou
   onde estava.* No contract or server change (the rectangle was on the
-  wire). Only her view moves, never her token. Tested in
+  wire). Only her view moves, never her token. Since 2026-12-06 the server
+  leaves her out of such a call and sends her nothing (the call carried
+  the scene's id and rectangle to her); the game master's status line
+  names her and says to show the scene first (`TableSummoned.scene_hidden`).
+  Her window's own line stays only as a guard against an older server. Tested in
   `test/where.test.mjs` and `e2e-server/board-rail.spec.mjs`.
 - **R5, the phone** (built 2026-11-20): the bottom bar, the tools' row
   and Excalidraw's own phone toolbar in Desenho were built with R1 and the
