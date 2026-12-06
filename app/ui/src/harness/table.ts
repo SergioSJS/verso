@@ -276,6 +276,11 @@ export class Table {
       paced();
       const name = typeof a["name"] === "string" ? a["name"].trim() : null;
       if (name !== null && (name === "" || [...name].length > 200 || /[\u0000-\u001f\u007f]/.test(name))) refuse("an oracle table's name is one line of at most 200 characters");
+      // The note the oracle table lives in: the server refuses a path that is
+      // not a note's, and keeps the name for whoever sees that note; the one
+      // window of the harness sees every note, so the name is kept.
+      const source = a["source"] === null || a["source"] === undefined ? null : String(a["source"]);
+      if (source !== null && (source === "" || source.startsWith("/") || source.split("/").includes(".."))) refuse("not a note of this folder");
       const draw = oracleDrawHere(a["ask"] as OracleAsk, this.name, new Date().toISOString());
       if (draw.kind === "table") draw.table_name = name;
       const path = typeof a["path"] === "string" ? a["path"] : null;
