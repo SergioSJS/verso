@@ -91,7 +91,7 @@ async function joinSound(table: ServerTable | null, folder: string | null): Prom
   }
   const { play, playback, share, broadcast } = table.joinedSound();
   // A scene's ambience (ADR 0124 item 11): the same join, its own channel.
-  setAmbienceTable({ table: table.table, controls: play, playback });
+  setAmbienceTable({ table: table.table, controls: play, playback, folder });
   // The live share (ADR 0116 section B): its listening is its own.
   joinShare(table.table, share);
   setMayShare(table.table, broadcast);

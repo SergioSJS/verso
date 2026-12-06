@@ -34,6 +34,15 @@ export function endSteps(states: ReadonlyMap<string, Music>, lists: ReadonlyMap<
   return out;
 }
 
+/** The scenes whose track ended by `then` (a few seconds ago) and that
+ *  this window did not ask for (`mine`): the window that did may be gone,
+ *  and nobody moves them on (review 2026-12-06). */
+export function unownedEnds(states: ReadonlyMap<string, Music>, then: number, mine: ReadonlyMap<string, string>): string[] {
+  const out: string[] = [];
+  for (const [key, m] of states) if (m.path && mine.get(key) !== m.path && ended(m, then)) out.push(key);
+  return out;
+}
+
 /** Whether a scene's ambience sounds now: played and not past its end. */
 export const sounding = (m: Music | null | undefined, now: number): boolean => !!m && m.state !== "stopped" && !ended(m, now);
 

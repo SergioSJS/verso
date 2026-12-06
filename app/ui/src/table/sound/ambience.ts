@@ -39,11 +39,11 @@ import { builtinUrl, isTrack } from "./builtin";
 import { onSound, ownSound, setAmbienceWaiting, sound, soundOn, watchAmbienceAudible } from "./run";
 import { gain } from "./sync";
 import { soundError } from "./words";
-import { afterFailure } from "./endWatch";
+import { UNOWNED_MS, afterFailure } from "./endWatch";
 import { HeardOwners } from "./heardOwners";
 import { scenesOf, trackName } from "./scene";
 import { st } from "./strings";
-import { endSteps, lengthsWanted, sounding } from "./ambienceEnds";
+import { endSteps, lengthsWanted, sounding, unownedEnds } from "./ambienceEnds";
 import { canPlay } from "./formats";
 import { fail } from "../../errors";
 import { LANG } from "../../strings";
@@ -100,12 +100,30 @@ function hearEvents(): void {
   }).catch(() => undefined);
 }
 
+/** The table joined (its folder and name); none: alone. */
+let joined: string | null = null;
+/** What this window ran at the last table it left: the track it asked
+ *  each scene to play, the playlists, the tracks that failed. A rejoin of
+ *  the same table (a reconnect, a switch flipped) takes them up again;
+ *  before, the rejoin forgot them and no window moved a scene's list on at
+ *  the end of its track (review 2026-12-06). */
+let away: { key: string; mine: Map<string, string>; lists: Map<string, { tracks: string[]; loop: boolean }>; failedAt: Map<string, Set<string>> } | null = null;
+
 /** The table joined, its ambience states as the join told them; none: alone. */
-export function setAmbienceTable(t: { table: string; controls: boolean; playback: readonly TablePlayback[] } | null): void {
+export function setAmbienceTable(t: { table: string; controls: boolean; playback: readonly TablePlayback[]; folder?: string | null } | null): void {
+  const key = t ? `${t.folder ?? ""}\u0000${t.table}` : null;
+  if (joined !== null) away = { key: joined, mine: new Map(mine), lists: new Map(lists), failedAt: new Map(failedAt) };
   states.clear();
   lists.clear();
   mine.clear();
   failedAt.clear();
+  if (key !== null && away?.key === key) {
+    for (const [k, v] of away.mine) mine.set(k, v);
+    for (const [k, v] of away.lists) lists.set(k, v);
+    for (const [k, v] of away.failedAt) failedAt.set(k, v);
+    away = null;
+  }
+  joined = key;
   heard = [];
   table = t ? { table: t.table, controls: t.controls } : null;
   if (t) {
@@ -279,7 +297,22 @@ function watchEnds(): void {
     if (to) void playTrackAt(at, to, false, m.master, () => Promise.resolve("without")).finally(done);
     else void changeAmbience(at, "stop").finally(done);
   }
+  // A scene's track nobody moved on (the window that asked for it
+  // closed): stopped after a few seconds, once here; the server takes the
+  // first stop of the game master's windows, which names its revision.
+  if (!table) return;
+  for (const key of unownedEnds(states, now - UNOWNED_MS, mine)) {
+    const m = states.get(key);
+    const once = m ? `${m.path ?? ""}\u0000${m.revision}` : "";
+    if (!m || stopping.has(key) || unownedDone.get(key) === once) continue;
+    unownedDone.set(key, once);
+    const [board, scene] = key.split("\u0000") as [string, string];
+    stopping.add(key);
+    void changeAmbience({ board, scene }, "stop").finally(() => void stopping.delete(key));
+  }
 }
+/** The track of each scene this window stopped as nobody's, so once. */
+const unownedDone = new Map<string, string>();
 
 /** A track this window asked a scene to play, whose length nobody told the
  *  table: its element plays where the scene is in view, and nowhere here

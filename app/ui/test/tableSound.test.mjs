@@ -395,11 +395,16 @@ describe("which window moves the table's music on at a track's end (Atlas bug hu
     w.heard(at("a.mp3", 1));
     assert.equal(w.moveOn(at("a.mp3", 1)), true, "a revision that went back is a new track");
   });
-  test("run.ts asks the watch, and forgets it when the source changes", () => {
-    const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
-    assert.match(src, /active = to;\n  scene = null;\n  ends\.reset\(\);/);
-    assert.match(src, /ends\.asking\(path\)/);
-    assert.match(src, /!ends\.moveOn\(m\)\) return;/);
+  // run.ts with the watch, across a rejoin and between windows: soundRejoin.test.mjs.
+  test("a track another window asked for is stopped once, and only once", () => {
+    const w = new m.EndWatch();
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), false);
+    assert.equal(w.unowned(at("a.mp3", 1)), true);
+    assert.equal(w.unowned(at("a.mp3", 1)), false);
+    w.asking("b.mp3");
+    w.heard(at("b.mp3", 2));
+    assert.equal(w.unowned(at("b.mp3", 2)), false, "its own track is moved on, never stopped as nobody's");
   });
 });
 

@@ -10,6 +10,17 @@
 // scene, stopped the playlist after its first track, Atlas bug hunt
 // 2026-12-03). Each track is moved on once; a revision that went back (the
 // server's music dropped and started again, another table) is a new track.
+//
+// The window keeps what it asked for across a rejoin of the same table (a
+// reconnect, a switch flipped: run.ts `setSoundSource`); and a track past
+// its end for `UNOWNED_MS` that nobody moved on (the window that asked for
+// it closed) is stopped by any window of the game master's, the server
+// refusing all but the first stop, which names the track's revision
+// (review 2026-12-06).
+
+/** How long past its end a track nobody moves on waits before a window of
+ *  the game master's that did not ask for it stops it. */
+export const UNOWNED_MS = 3000;
 
 export type Heard = { path: string | null; revision: number };
 
@@ -49,6 +60,16 @@ export class EndWatch {
   /** Whether this window moves the ended track `m` on now (once). */
   moveOn(m: Heard): boolean {
     if (m.path === null || m.path !== this.ours) return false;
+    const key = `${m.path}\u0000${m.revision}`;
+    if (this.done === key) return false;
+    this.done = key;
+    return true;
+  }
+
+  /** Whether this window stops the ended track `m`, which it did not ask
+   *  for and nobody moved on (once; the caller waits `UNOWNED_MS`). */
+  unowned(m: Heard): boolean {
+    if (m.path === null || m.path === this.ours) return false;
     const key = `${m.path}\u0000${m.revision}`;
     if (this.done === key) return false;
     this.done = key;

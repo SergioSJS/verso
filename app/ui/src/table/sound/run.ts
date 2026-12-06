@@ -23,7 +23,7 @@ import { type Scene, nextIn, previousIn, trackName } from "./scene";
 import { type Music, type SoundSource, type Wish, localSound } from "./source";
 import { st } from "./strings";
 import { ended, gain, settleLength } from "./sync";
-import { EndWatch, afterFailure } from "./endWatch";
+import { EndWatch, UNOWNED_MS, afterFailure } from "./endWatch";
 import { fail } from "../../errors";
 
 /** Whether the table's music exists in this window: its switch and the Table's. */
@@ -56,6 +56,14 @@ export function sound(): SoundSource {
 
 /** The folder the window's own music was played in: another folder stops it. */
 let localFolder: string | null = null;
+/** The table the source is (its folder and name); none: this window alone. */
+let activeKey: string | null = null;
+/** What this window ran at the last table it left: the track it asked
+ *  for, the scene and the scene's loop. A rejoin of the same table (a
+ *  reconnect, a switch flipped, a drop to the window's own music and back)
+ *  takes them up again; before, the rejoin forgot them and the scene's list
+ *  stopped at the end of its track (review 2026-12-06). */
+let away: { key: string; ends: EndWatch; scene: Scene | null; sceneLoop: boolean } | null = null;
 
 /** The server's table joined (its music), or none: this window alone in `folder`. */
 export function setSoundSource(next: SoundSource | null, folder: string | null = null): void {
@@ -70,9 +78,17 @@ export function setSoundSource(next: SoundSource | null, folder: string | null =
   }
   if (active !== local) active.close();
   offActive?.();
+  const key = next ? `${folder ?? ""}\u0000${next.table ?? ""}` : null;
+  if (activeKey !== null) away = { key: activeKey, ends, scene, sceneLoop };
+  if (key !== null && away?.key === key) {
+    ({ ends, scene, sceneLoop } = away);
+    away = null;
+  } else {
+    ends = new EndWatch();
+    scene = null;
+  }
+  activeKey = key;
   active = to;
-  scene = null;
-  ends.reset();
   offActive = active.onChange(changed);
   changed();
 }
@@ -355,8 +371,9 @@ export async function step(dir: 1 | -1, unheard: Unheard): Promise<string | null
 
 /** The game master's window plays the next track of the scene when one ends,
  *  or stops it (item 11): checked once a second, and only by the window
- *  that asked for the track (endWatch.ts): another knows no scene. */
-const ends = new EndWatch();
+ *  that asked for the track (endWatch.ts): another knows no scene, and
+ *  stops it only when nobody moved it on for a few seconds. */
+let ends = new EndWatch();
 let unheardAsk: Unheard = () => Promise.resolve("cancel");
 export function askUnheardWith(fn: Unheard): void {
   unheardAsk = fn;
@@ -364,7 +381,12 @@ export function askUnheardWith(fn: Unheard): void {
 function watchEnd(): void {
   const m = active.music();
   if (!m || !active.controls() || !soundOn()) return;
-  if (!ended(m, active.serverNow()) || !ends.moveOn(m)) return;
+  const now = active.serverNow();
+  if (!ended(m, now)) return;
+  if (!ends.moveOn(m)) {
+    if (active.shared && ended(m, now - UNOWNED_MS) && ends.unowned(m)) void active.change("stop");
+    return;
+  }
   const to = neighbour(1);
   if (to) void playTrack(to, scene, unheardAsk);
   else void active.change("stop");

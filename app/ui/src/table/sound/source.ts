@@ -65,6 +65,8 @@ export type Played = { error?: string; unheard?: string[] };
 export interface SoundSource {
   /** The server's: everyone at the table hears it. False: this window alone. */
   readonly shared: boolean;
+  /** The server's table, as its join named it; none: this window alone. */
+  readonly table?: string;
   /** Whether this person controls it (the game master; anyone alone). */
   controls(): boolean;
   /** The music channel now; none when nothing was played. */
@@ -213,6 +215,7 @@ export async function serverSound(deps: {
   const failed = (e: unknown): R<never> => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError });
   return {
     shared: true,
+    table,
     controls: () => deps.controls,
     music: () => m,
     serverNow: () => clock.serverNow(now()),
