@@ -28,7 +28,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ContractError, type SceneAt, type TablePlayback } from "../../bindings";
-import { audioContext, unlockAudio } from "../../dice3d/audio";
+import { audioContext, unlockAudio, whenContext } from "../../dice3d/audio";
 import { retryPlain, routeMedia, unrouteMedia } from "../../dice3d/ownOutput";
 import { clearSource, setSource } from "../../audio/source";
 import { onPlace, placeNow } from "../../play/where";
@@ -512,6 +512,13 @@ async function askHeard(): Promise<void> {
 /** Start: the place followed, the person's volume, the first gesture, the
  *  playlists' ends and a player's sources. */
 export function installAmbience(): void {
+  // The loops made before the window's audio context (an iPhone before its
+  // first tap) went by `el.volume`, which iOS ignores: once the context
+  // runs they are routed and given their gain (review 2026-12-06).
+  whenContext((c) => {
+    changed();
+    c.addEventListener("statechange", () => void (c.state === "running" && changed()));
+  });
   // A context put to sleep while only a scene's sound plays is said too.
   watchAmbienceAudible(() => {
     const m = ambienceHere();

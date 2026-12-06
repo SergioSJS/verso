@@ -516,3 +516,19 @@ describe("a scene's sound waiting for a gesture asks for it as the music does (r
     assert.match(mini, /this\.hear\.hidden = !\(\(track && blocked && !!m\?\.path\) \|\| shareWaiting \|\| ambienceWaiting\);/);
   });
 });
+
+// A positional loop made before the window's audio context exists (an
+// iPhone before its first tap) is given its gain through `el.volume`, which
+// iOS ignores; the first tap made the context and replayed the loops but
+// never routed them, so they played at full volume until something else
+// re-ran `loopsFor` (review 2026-12-06). The loops are routed, and their
+// gain set, once the context runs.
+describe("a scene's loops made before the first tap get their gain once the context runs (review 2026-12-06)", () => {
+  const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+  test("loopsFor routes only with a running context; the context's start runs it again", () => {
+    assert.match(amb, /l\.node \?\?= ctx \? routeMedia\(l\.el, ctx\) : null;/);
+    const own = readFileSync(new URL("../src/dice3d/ownOutput.ts", import.meta.url), "utf8");
+    assert.match(own, /if \(ctx\.state !== "running"\) return null;/, "a context not running yet routes nothing");
+    assert.match(amb, /whenContext\(\(c\) => \{\n\s+changed\(\);\n\s+c\.addEventListener\("statechange", \(\) => void \(c\.state === "running" && changed\(\)\)\);/);
+  });
+});
