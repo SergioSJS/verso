@@ -185,6 +185,37 @@ impl TileStore {
         Ok(())
     }
 
+    /// Make room for `reserve` bytes of the tiles of `path` within `budget`
+    /// bytes for the whole store: the tiles of the least recently asked
+    /// other pictures go until the others hold at most `budget - reserve`.
+    /// `path`'s own tiles are never let go here.
+    pub fn make_room(&mut self, path: &str, reserve: u64, budget: u64) -> Result<(), IndexError> {
+        let tx = self.conn.transaction()?;
+        let others: Vec<(String, i64)> = {
+            let mut st = tx.prepare(
+                "SELECT m.path, coalesce((SELECT sum(length(t.png)) FROM tiles t WHERE t.path = m.path), 0)
+                 FROM maps m WHERE m.path <> ?1 ORDER BY m.used, m.path",
+            )?;
+            st.query_map(params![path], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?
+        };
+        let mut held: u64 = others
+            .iter()
+            .map(|(_, b)| u64::try_from(*b).unwrap_or(0))
+            .sum();
+        let room = budget.saturating_sub(reserve);
+        for (gone, bytes) in &others {
+            if held <= room {
+                break;
+            }
+            tx.execute("DELETE FROM tiles WHERE path = ?1", params![gone])?;
+            tx.execute("DELETE FROM maps WHERE path = ?1", params![gone])?;
+            held = held.saturating_sub(u64::try_from(*bytes).unwrap_or(0));
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Keep the tiles `(level, x, y, png)` of `path`, in one transaction.
     pub fn put(
         &mut self,
@@ -305,5 +336,32 @@ mod tests {
         assert_eq!(kept, MAPS_KEPT);
         assert!(s.map("0.png").unwrap().is_none());
         assert_eq!(s.count("0.png").unwrap(), 0);
+    }
+
+    #[test]
+    fn room_is_made_from_the_least_recently_asked_others() {
+        let mut s = TileStore::memory().unwrap();
+        for (i, path) in (0_i64..).zip(["a", "b", "c"]) {
+            s.begin(path, "v", (10, 10, 256, 1)).unwrap();
+            s.put(path, &[(0, 0, 0, vec![0; 100])]).unwrap();
+            s.conn
+                .execute(
+                    "UPDATE maps SET used = ?2 WHERE path = ?1",
+                    params![path, i],
+                )
+                .unwrap();
+        }
+        // (Counted, not asked: asking a picture makes it the latest used.)
+        let held = |s: &TileStore| ["a", "b", "c"].map(|p| s.count(p).unwrap());
+        // Room enough: nothing goes.
+        s.make_room("c", 100, 300).unwrap();
+        assert_eq!(held(&s), [1, 1, 1]);
+        // 250 more for "c" within 400: "a" (the oldest) goes, "b" stays;
+        // "c" itself is never let go.
+        s.make_room("c", 250, 400).unwrap();
+        assert_eq!(held(&s), [0, 1, 1]);
+        assert!(s.map("a").unwrap().is_none());
+        s.make_room("c", 10_000, 400).unwrap();
+        assert_eq!(held(&s), [0, 0, 1]);
     }
 }

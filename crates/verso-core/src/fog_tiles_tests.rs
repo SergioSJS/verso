@@ -117,6 +117,45 @@ fn the_pyramid_s_tiles_have_their_sizes() {
     assert_eq!(tile_size(600, 300, (0, 3, 0)), None);
 }
 
+/// The bound raised on 2026-12-06: up to 16,384 a side, its tiles' bytes
+/// bound by its pixels (a map of at most 8,192 a side as before).
+#[test]
+fn a_map_up_to_16384_a_side_is_taken_its_bytes_bound_by_its_pixels() {
+    assert!(size_ok(16_384, 16_384));
+    assert!(size_ok(16_384, 1));
+    assert!(size_ok(8193, 600));
+    assert!(!size_ok(16_385, 10));
+    assert!(!size_ok(10, 16_385));
+    assert!(!size_ok(0, 10));
+    let mb = 1024 * 1024;
+    assert_eq!(map_bytes_most(8192, 8192), 96 * mb);
+    assert_eq!(map_bytes_most(800, 600), 96 * mb);
+    assert_eq!(map_bytes_most(12_288, 12_288), 3 * 96 * mb);
+    assert_eq!(map_bytes_most(16_384, 16_384), 4 * 96 * mb);
+    // Its top level, the seventh: one tile of 256.
+    assert_eq!(tile_size(16_384, 16_384, (6, 0, 0)), Some((256, 256)));
+    assert_eq!(tile_size(16_384, 16_384, (7, 0, 0)), None);
+    assert_eq!(tile_size(16_384, 16_384, (0, 63, 63)), Some((256, 256)));
+    // Its tiles land on the same squares: on an 8,192-unit scene, the right
+    // half covered, a tile of the right half is covered, one of the left
+    // clear, the top level in part, its covered pixels the right half's.
+    let ra = Raster::of(&[0.0, 0.0, 8192.0, 8192.0]).unwrap();
+    let pl = Placed::fitted([0.0, 0.0, 8192.0, 8192.0], 16_384, 16_384).unwrap();
+    let mut bits = Bits::new(ra.cols, ra.rows, false);
+    for r in 0..ra.rows {
+        bits.fill(r, ra.cols / 2, ra.cols - 1, true);
+    }
+    assert_eq!(
+        cover(&ra, Some(&bits), &pl, (0, 32, 5)),
+        Some(Cover::Covered)
+    );
+    assert_eq!(cover(&ra, Some(&bits), &pl, (0, 31, 5)), Some(Cover::Clear));
+    let Some(Cover::Part(m)) = cover(&ra, Some(&bits), &pl, (6, 0, 0)) else {
+        panic!("the top level is masked in part");
+    };
+    assert!(!m.get(10 * 256 + 127) && m.get(10 * 256 + 128));
+}
+
 #[test]
 fn a_masked_tile_keeps_its_uncovered_pixels_and_blanks_the_rest() {
     let png = png_of(256, 256, |x, y| [(x % 251) as u8, (y % 241) as u8, 7]);

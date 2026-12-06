@@ -30,8 +30,10 @@
 //!   which picture to cut and how far its tiles are; tiles uploaded within
 //!   bounds (item 15): each tile's header read before anything is decoded
 //!   (its format, its exact pixel size for its place, at most 320 KiB), at
-//!   most [`PUT_MOST`] tiles a call, the picture at most 8,192 pixels a
-//!   side, its tiles at most 96 MB together.
+//!   most [`PUT_MOST`] tiles a call, the picture at most
+//!   [`fog_tiles::SIDE_MOST`] (16,384) pixels a side, its tiles at most
+//!   96 MB together per 8,192 × 8,192 pixels of it
+//!   ([`fog_tiles::map_bytes_most`]).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -346,7 +348,7 @@ fn ready_row(
         let hash = src.hash(ws)?;
         let row = ws
             .fog_tiles_row(&b, &s)?
-            .filter(|r| r.hash == hash && r.ready && r.width.max(r.height) <= SIDE_MOST);
+            .filter(|r| r.hash == hash && r.ready && fog_tiles::size_ok(r.width, r.height));
         Ok((hash, row))
     })
 }
@@ -812,7 +814,7 @@ fn put(
     if up.tiles.len() > PUT_MOST {
         return Err(refused("too many tiles at once"));
     }
-    if up.width == 0 || up.height == 0 || up.width.max(up.height) > SIDE_MOST {
+    if !fog_tiles::size_ok(up.width, up.height) {
         return Err(refused(&format!(
             "a fogged map is at most {SIDE_MOST} pixels on its longest side"
         )));

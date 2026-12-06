@@ -228,26 +228,66 @@ describe("a fogged map past 8,192 pixels (review 2026-12-06, render-fog-light 2)
   // says the true reason, with the size.
   test("the refusal kept by the picture's hash", () => {
     assert.equal(t.tooLargeOf("h-big"), undefined);
-    const e = new t.PictureTooLarge(9000, 6000);
+    const e = new t.PictureTooLarge(20000, 6000, 16384);
     assert.equal(e instanceof Error, true);
-    assert.deepEqual([e.width, e.height], [9000, 6000]);
+    assert.deepEqual([e.width, e.height, e.most], [20000, 6000, 16384]);
     t.keepTooLarge("h-big", e);
-    assert.deepEqual(t.tooLargeOf("h-big"), { width: 9000, height: 6000 });
+    assert.deepEqual(t.tooLargeOf("h-big"), { width: 20000, height: 6000, most: 16384 });
     assert.equal(t.tooLargeOf("h-other"), undefined, "another picture (or the same one made smaller) is cut");
     assert.equal(t.tooLargeOf(""), undefined, "no hash: nothing kept");
   });
-  test("a size within the side is not refused", () => {
-    assert.equal(t.sideRefused(8192, 4000), false);
-    assert.equal(t.sideRefused(8193, 10), true);
-    assert.equal(t.sideRefused(0, 10), true);
-  });
-  test("the words say the size, not 'try again', in both languages", () => {
+  test("the words say the size and the side, not 'try again', in both languages", () => {
     const pt = words.fogStrings("pt-BR");
     const en = words.fogStrings("en");
-    assert.match(pt.tooLarge("Cripta", 9000, 6000), /Cripta.*9000 × 6000.*8\.192/);
-    assert.match(en.tooLarge("Crypt", 9000, 6000), /Crypt.*9000 × 6000.*8,192/);
-    assert.doesNotMatch(en.tooLarge("Crypt", 9000, 6000), /try again/);
+    assert.match(pt.tooLarge("Cripta", 20000, 6000, 16384), /Cripta.*20000 × 6000.*16\.384/);
+    assert.match(en.tooLarge("Crypt", 20000, 6000, 16384), /Crypt.*20000 × 6000.*16,384/);
+    assert.match(en.tooLarge("Crypt", 9000, 6000, 8192), /Crypt.*9000 × 6000.*8,192.*this device or this server/);
+    assert.match(pt.tooLarge("Cripta", 9000, 6000, 8192), /8\.192.*neste aparelho ou neste servidor/);
+    assert.doesNotMatch(en.tooLarge("Crypt", 20000, 6000, 16384), /try again|this device/);
     assert.match(pt.tooLargeShort, /grande demais/);
     assert.match(en.tooLargeShort, /too large/);
+  });
+});
+
+describe("a fogged map up to 16,384 pixels a side (decided 2026-12-06: the limit raised)", () => {
+  // A computer cuts up to 16,384 a side (what its web view decodes into
+  // one bitmap); a phone or tablet keeps 8,192; the server takes 16,384.
+  test("a computer cuts up to 16,384 a side, a phone or tablet up to 8,192", () => {
+    assert.equal(t.cutSideMost(false), 16384);
+    assert.equal(t.cutSideMost(true), 8192);
+    for (const [w, h] of [[8192, 8192], [8193, 600], [12288, 12288], [16384, 16384], [16384, 300]]) {
+      assert.equal(t.sideRefused(w, h, t.cutSideMost(false)), false, `${w} × ${h} on a computer`);
+    }
+    assert.equal(t.sideRefused(16385, 10, t.cutSideMost(false)), true);
+    assert.equal(t.sideRefused(8192, 4000, t.cutSideMost(true)), false);
+    assert.equal(t.sideRefused(8193, 10, t.cutSideMost(true)), true);
+    assert.equal(t.sideRefused(0, 10, 16384), true);
+  });
+  test("the drawn scene and the poster stay at 8,192: drawn whole on one canvas", () => {
+    assert.equal(t.SIDE_MOST, 8192);
+  });
+  test("the tile plan of a 12,288 and a 16,384 map: levels, tiles, sizes", () => {
+    assert.deepEqual(t.pyramid(12288, 12288), { levels: 7, total: 48 * 48 + 24 * 24 + 12 * 12 + 6 * 6 + 3 * 3 + 2 * 2 + 1 });
+    assert.deepEqual(t.pyramid(16384, 16384), { levels: 7, total: 4096 + 1024 + 256 + 64 + 16 + 4 + 1 });
+    assert.deepEqual(t.levelSize(16384, 16384, 6), [256, 256]);
+    assert.deepEqual(t.levelSize(12288, 12288, 6), [192, 192]);
+    assert.deepEqual(t.pyramid(16384, 300), { levels: 7, total: 64 * 2 + 32 + 16 + 8 + 4 + 2 + 1 });
+  });
+  test("a 16,384 map on the board: the level for the zoom and the tiles where they lie", () => {
+    // Laid in an 8,192-unit box: two pixels a unit.
+    const m = map({ width: 16384, height: 16384, levels: 7, x: 0, y: 0, w: 8192, h: 8192 });
+    assert.equal(t.levelFor(m, 2), 0, "a screen pixel a picture pixel: the first level");
+    assert.equal(t.levelFor(m, 1 / 32), 6, "zoomed far out: the top level");
+    assert.equal(t.levelFor(m, 1 / 4096), 6, "never past the top level");
+    const top = t.tilesIn(m, 6, [0, 0, 8192, 8192]);
+    assert.deepEqual(top.map((x) => [x.level, x.x, x.y, x.box.w]), [[6, 0, 0, 8192]]);
+    // The last tile of the first level: its square on the board.
+    const corner = t.tilesIn(m, 0, [8191, 8191, 8192, 8192]);
+    assert.deepEqual(corner.map((x) => [x.x, x.y, x.box]), [[63, 63, { x: 8064, y: 8064, w: 128, h: 128 }]]);
+  });
+  test("an older server's refusal names the side it takes", () => {
+    assert.equal(t.serverSideMost("a fogged map is at most 8192 pixels on its longest side"), 8192);
+    assert.equal(t.serverSideMost("a fogged map is at most 16384 pixels on its longest side"), 16384);
+    assert.equal(t.serverSideMost("the picture changed since it was cut: cut it again"), null);
   });
 });

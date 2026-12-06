@@ -257,7 +257,11 @@ fn the_upload_is_bounded_and_of_the_picture_as_it_is() {
             ),
             (
                 "too large a picture",
-                json!({ "hash": hash, "width": 9000, "height": 600, "tiles": [], "last": false }),
+                json!({ "hash": hash, "width": 16_385, "height": 600, "tiles": [], "last": false }),
+            ),
+            (
+                "a picture of no size",
+                json!({ "hash": hash, "width": 0, "height": 600, "tiles": [], "last": false }),
             ),
             (
                 "a tile of another size",
@@ -285,6 +289,80 @@ fn the_upload_is_bounded_and_of_the_picture_as_it_is() {
         }
         let after = m.owner.call("table_fog_tiles", args(json!({}))).await;
         assert_eq!(after["ok"]["have"], 0, "{after}");
+    });
+}
+
+/// A fogged map up to 16,384 pixels a side is taken (raised from 8,192 on
+/// 2026-12-06): its pyramid's tiles, the top one of its seventh level
+/// included, are kept; past it, refused with the side named, as a window
+/// reads it (`fogTiles.ts` `serverSideMost`).
+#[test]
+fn a_map_up_to_sixteen_thousand_pixels_a_side_is_taken() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let state = m.owner.call("table_fog_tiles", args(json!({}))).await;
+        let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
+        let put = |w: u32, h: u32, tiles: Vec<Value>| json!({ "upload": { "hash": hash, "width": w, "height": h, "tiles": tiles, "last": false } });
+        let tile = |size: (u32, u32), at: (u32, u32, u32)| {
+            let data = cut_of(size, at, colour).unwrap_or_default();
+            json!({ "level": at.0, "x": at.1, "y": at.2, "data": STANDARD.encode(data) })
+        };
+        for (w, h) in [
+            (8192, 8192),
+            (8193, 600),
+            (12_288, 12_288),
+            (16_384, 16_384),
+            (16_384, 300),
+        ] {
+            let got = m
+                .owner
+                .call("table_fog_tiles_put", args(put(w, h, Vec::new())))
+                .await;
+            assert_eq!(
+                got["ok"]["total"],
+                json!(verso_core::maptiles::pyramid(w, h).1),
+                "{w} × {h}: {got}"
+            );
+        }
+        // 16,384 a side: seven levels, 5,461 tiles; the last level's one
+        // tile and a corner tile of the first are taken, a level past the
+        // pyramid is not.
+        let side = (16_384, 16_384);
+        assert_eq!(verso_core::maptiles::pyramid(side.0, side.1), (7, 5461));
+        let got = m
+            .owner
+            .call(
+                "table_fog_tiles_put",
+                args(put(
+                    side.0,
+                    side.1,
+                    vec![tile(side, (6, 0, 0)), tile(side, (0, 63, 63))],
+                )),
+            )
+            .await;
+        assert_eq!(got["ok"]["have"], 2, "{got}");
+        let outside = json!({ "level": 7, "x": 0, "y": 0, "data": STANDARD.encode(cut_of((256, 256), (0, 0, 0), colour).unwrap_or_default()) });
+        let got = m
+            .owner
+            .call(
+                "table_fog_tiles_put",
+                args(put(side.0, side.1, vec![outside])),
+            )
+            .await;
+        assert!(got.get("err").is_some(), "{got}");
+        // Past the side: refused, the side named as a window reads it.
+        for (w, h) in [(16_385, 16_385), (16_385, 10), (10, 20_000)] {
+            let got = m
+                .owner
+                .call("table_fog_tiles_put", args(put(w, h, Vec::new())))
+                .await;
+            let said = got["err"]["message"].as_str().unwrap_or_default();
+            assert!(
+                said.contains("a fogged map is at most 16384 pixels on its longest side"),
+                "{w} × {h}: {got}"
+            );
+        }
     });
 }
 

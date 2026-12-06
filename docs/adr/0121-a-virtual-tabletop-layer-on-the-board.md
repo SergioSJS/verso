@@ -2973,8 +2973,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    server its data directory), a store of its own (`.fogtiles`, the same
    schema as 0090's tiles) so a board's own map tiles never push them out;
    keyed by (board, scene) with the picture's SHA-256 as the stamp, 48 scenes
-   kept (the least recently asked go), at most 96 MB a picture; the picture's
-   hash kept by its length and time.
+   kept (the least recently asked go), at most 96 MB a picture (per 8,192 ×
+   8,192 pixels of it since 2026-12-06, and 4.5 GB for all of them, item
+   15); the picture's hash kept by its length and time.
    *The server* (`table_fog_tiles.rs`): `table_fog_map` (how a scene's map
    stands for the asker: none, whole — no covered square and no players'
    picture, or the asker is the game master or a co-game-master —, ready,
@@ -2983,7 +2984,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    game master's `table_fog_tiles` / `table_fog_tiles_put`
    (`Action::FogTiles`: his alone, **never a phone**, item 22 — the rule and
    its vector now refuse a phone; at most 64 tiles a call, the picture at
-   most 8,192 pixels a side and its hash the picture's as it is now). The
+   most 16,384 pixels a side — 8,192 until 2026-12-06, item 15 — and its
+   hash the picture's as it is now). The
    squares are **the room's** when the board is open — the room's base file
    with the elements its windows put laid over it by id — else the file's:
    a cover not yet written is honoured at once. **The right is the board's,
@@ -2996,7 +2998,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    *The game master's device* (`fogTiles.ts`, `fogMapView.tsx`): his window,
    seeing a scene with a picture and fog (or a players' picture) whose tiles
    the server lacks, fetches the picture, decodes it once with the browser's
-   decoder (at most 8,192 pixels a side), draws each tile of the pyramid and
+   decoder (at most 16,384 pixels a side on a computer, 8,192 on a phone or
+   tablet, item 15), draws each tile of the pyramid and
    encodes it: **lossy WebP at quality 0.82 for painted art (a JPEG, WebP or
    AVIF) where the webview encodes WebP, else PNG**, which the server keeps
    as lossless WebP (one small tile decoded, never the picture); uploads in
@@ -5375,9 +5378,29 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     `walls.ts WALLS_WARN`; the server never capped them), 300 tokens, a fog outline
     of 20,000 vertices after merging; at most 16 scenes per board; sight
     computed at most 5 times a second per account (through `pace.rs`);
-    explored state at most 512 × 512 cells per scene; a fogged JPEG or WebP
-    map at most 8,192 pixels on its longest side (converted on the game
-    master's device, item 9); device sync of a fogged board debounced to one
+    explored state at most 512 × 512 cells per scene; a fogged map's
+    picture at most **16,384 pixels on its longest side when the game
+    master's computer cuts it, 8,192 when his phone or tablet does**
+    (`[DECIDED 2026-12-06]` the maintainer: raise the limit, rather than
+    scale the picture down or refuse it; it was 8,192 for every device). The
+    reason: the picture is decoded whole once on his device and cut into
+    256-pixel tiles there (item 9); 16,384 × 16,384 (268 megapixels) is the
+    most a computer's web view holds as one picture on a canvas (Chromium,
+    Edge, Safari on a Mac: the web views of the Windows and Mac apps),
+    while a phone's or tablet's holds far less (Safari on iOS and iPadOS:
+    16 megapixels) and a larger cut there is not measured. Players are served
+    only the tiles, so no device of theirs ever holds the picture; the
+    server holds one message of tiles per upload whatever the picture's
+    size, and keeps a picture's tiles in at most 96 MB per 8,192 × 8,192
+    pixels of it, all scenes' in at most 4.5 GB (the 48 × 96 MB of before).
+    Measured on 2026-12-06 (headless Chromium in Docker, 4 cores, no GPU; a
+    synthetic painted JPEG): 8,192 a side, 1,365 tiles in 8.4 s, +371 MB;
+    12,288, 3,074 tiles in 20 s, +769 MB; 16,384, 5,461 tiles in 43 s,
+    +1.4 GB at its peak, gone once cut. A picture past the limit is refused
+    once, before its pixels are decoded, the game master told its size and
+    the limit, and an older server's lower limit is said the same way; the
+    players are told only that the scene's map has not reached them. Device
+    sync of a fogged board debounced to one
     change every 2 seconds. Per-move cost: with vision, a drop recomputes
     sight for each player and changes each player's projection, so live play
     goes through the room and the file sync is debounced; live sight during

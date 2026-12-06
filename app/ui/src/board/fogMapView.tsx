@@ -16,7 +16,7 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, keepTooLarge, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, keepTooLarge, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -444,6 +444,8 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
         if (r.gone) return;
         const words = now.current.fs;
         let hash = "";
+        // The picture's size once read (before its first part is sent).
+        const size = { w: 0, h: 0 };
         try {
           let st = await ft.state(s.id);
           hash = st.hash;
@@ -463,7 +465,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           // and decoded again after each stroke (review 2026-12-06).
           const big = tooLargeOf(st.hash);
           if (big) {
-            say(words.tooLarge(s.name, big.width, big.height), words.tooLargeShort);
+            say(words.tooLarge(s.name, big.width, big.height, big.most), words.tooLargeShort);
             continue;
           }
           // A video map (item 9, "As built (a video map)"): its players are
@@ -486,7 +488,6 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           const source = performance.now() - t0;
           if (!blob) throw new Error("the picture could not be read");
           let last = st;
-          const size = { w: 0, h: 0 };
           let upload = 0;
           const cut = await cutPicture(
             blob,
@@ -520,10 +521,15 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           // again, so nothing went wrong to say.
           if (s.drawing && /drawing changed/.test(String((e as { message?: unknown } | null)?.message ?? e))) continue;
           // Too large: the true reason, the picture's size, kept so it is
-          // not decoded again (a drawing is made within the side).
-          if (e instanceof PictureTooLarge) {
-            if (!s.drawing) keepTooLarge(hash, e);
-            const said = words.tooLarge(s.name, e.width, e.height);
+          // not decoded again (a drawing is made within the side). For this
+          // device, or for the server: one older than this window refuses
+          // a picture past its own side (8,192 before 2026-12-06), and says
+          // the side it takes.
+          const server = e instanceof PictureTooLarge ? null : serverSideMost(String((e as { message?: unknown } | null)?.message ?? e));
+          const big = e instanceof PictureTooLarge ? e : server !== null && size.w > 0 ? new PictureTooLarge(size.w, size.h, server) : null;
+          if (big) {
+            if (!s.drawing) keepTooLarge(hash, big);
+            const said = words.tooLarge(s.name, big.width, big.height, big.most);
             say(said, words.tooLargeShort);
             now.current.host.status(said);
             continue;

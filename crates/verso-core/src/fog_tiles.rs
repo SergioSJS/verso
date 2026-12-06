@@ -37,14 +37,40 @@ use sha2::{Digest, Sha256};
 use crate::board_fog::{Bits, Raster};
 pub use crate::maptiles::TILE;
 
-/// The longest side of a picture whose tiles are uploaded (item 15, Q19: a
-/// fogged map at most 8,192 pixels on its longest side).
-pub const SIDE_MOST: u32 = 8192;
+/// The longest side of a picture whose tiles are uploaded (item 15, Q19,
+/// raised from 8,192 on 2026-12-06): the game master's computer decodes the
+/// picture whole once to cut it, and 16,384 × 16,384 (268 megapixels) is the
+/// most a computer's web view holds as one picture on a canvas (Chromium,
+/// Edge, Safari).
+/// The server never decodes the picture: what it holds per upload is one
+/// message of tiles, whatever the picture's size.
+pub const SIDE_MOST: u32 = 16_384;
 /// The most bytes one uploaded tile may have: a 256 × 256 RGBA tile is
 /// 256 KiB raw; a compressed one larger than raw is refused.
 pub const TILE_BYTES_MOST: usize = 320 * 1024;
-/// The most bytes the tiles of one picture may hold together on the server.
+/// The most bytes the tiles of a picture may hold together on the server,
+/// per 8,192 × 8,192 pixels of it (or part of that): 96 MB, so a picture of
+/// at most 8,192 a side holds 96 MB as before, one of 16,384 a side 384 MB
+/// ([`map_bytes_most`]).
 pub const MAP_BYTES_MOST: u64 = 96 * 1024 * 1024;
+/// The pixels [`MAP_BYTES_MOST`] is given for.
+const MAP_BYTES_PIXELS: u64 = 8192 * 8192;
+
+/// Whether a picture of `width` × `height` pixels may have its tiles
+/// uploaded: some size, at most [`SIDE_MOST`] on its longest side.
+#[must_use]
+pub fn size_ok(width: u32, height: u32) -> bool {
+    width > 0 && height > 0 && width.max(height) <= SIDE_MOST
+}
+
+/// The most bytes the tiles of a picture of `width` × `height` pixels may
+/// hold together on the server: [`MAP_BYTES_MOST`] per 8,192 × 8,192 pixels
+/// of it, rounded up.
+#[must_use]
+pub fn map_bytes_most(width: u32, height: u32) -> u64 {
+    let pixels = u64::from(width.max(1)) * u64::from(height.max(1));
+    MAP_BYTES_MOST * pixels.div_ceil(MAP_BYTES_PIXELS)
+}
 
 /// What a tile's bytes are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

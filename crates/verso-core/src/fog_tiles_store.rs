@@ -15,12 +15,17 @@ use std::sync::Mutex;
 
 use verso_index::tiles::{State, TileStore};
 
-use crate::fog_tiles::{MAP_BYTES_MOST, TILE};
+use crate::fog_tiles::{MAP_BYTES_MOST, TILE, map_bytes_most};
 use crate::{CoreError, Workspace};
 
 /// How many scenes' tiles a folder keeps: the least recently asked go
 /// first (16 scenes a board, item 15, and a few boards).
 pub const FOG_MAPS_KEPT: i64 = 48;
+/// The most bytes the tiles of every scene hold together: 48 pictures of
+/// at most 8,192 a side at most (their 96 MB each), the store's bound
+/// before larger pictures were taken (2026-12-06). A larger picture makes
+/// room for its own bound by letting the least recently asked others go.
+pub const FOG_BYTES_MOST: u64 = 48 * MAP_BYTES_MOST;
 
 /// What is kept of a scene's tiles.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,17 +134,23 @@ impl Workspace {
         let same = row
             .as_ref()
             .is_some_and(|r| r.stamp == hash && r.width == width && r.height == height);
+        let most = map_bytes_most(width, height);
         if !same {
+            // Room for this picture's bound within the store's: the least
+            // recently asked others go (never past the 48 kept before).
+            store
+                .make_room(&key, most, FOG_BYTES_MOST)
+                .map_err(CoreError::Index)?;
             store
                 .begin(&key, hash, (width, height, TILE, levels))
                 .map_err(CoreError::Index)?;
         }
         let more: u64 = tiles.iter().map(|t| t.3.len() as u64).sum();
         let had = store.bytes(&key).map_err(CoreError::Index)?;
-        if had.saturating_add(more) > MAP_BYTES_MOST {
+        if had.saturating_add(more) > most {
             return Ok(Err(format!(
                 "a picture's tiles hold at most {} MB together",
-                MAP_BYTES_MOST / (1024 * 1024)
+                most / (1024 * 1024)
             )));
         }
         store.put(&key, tiles).map_err(CoreError::Index)?;

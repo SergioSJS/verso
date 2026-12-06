@@ -19,7 +19,7 @@ export const VIDEO = /^(mp4|m4v|webm|mov)$/;
 /** The poster's suffix (as `video_map::POSTER_SUFFIX`). */
 export const POSTER_SUFFIX = ".poster.jpg";
 
-/** The poster's longest side, at most a fogged map's (`fog_tiles::SIDE_MOST`). */
+/** The poster's longest side, as a drawn scene's (`fogTiles.ts` `SIDE_MOST`): made whole on one canvas. */
 export const POSTER_SIDE_MOST = 8192;
 
 /** The poster's JPEG quality. */

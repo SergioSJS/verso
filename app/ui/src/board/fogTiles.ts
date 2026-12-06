@@ -11,6 +11,7 @@
 
 import type { FogMap as Served, FogTileAt } from "../bindings";
 import { dropPictureBlobs } from "./pictureBlob";
+import { smallDevice } from "./pictureCache";
 
 /** A scene's map as tiles, as the server answers it, its box on the board
  *  read as numbers (a box that is none: the tiles are missing). */
@@ -43,37 +44,68 @@ export function mapBent(el: { angle?: unknown; scale?: unknown; customData?: unk
 }
 
 export const TILE = 256;
-/** The longest side of a fogged map (ADR 0121 item 15, Q19). */
+/** The longest side of a map this window makes as one picture before it is
+ *  cut (a drawn scene's drawing, a video's poster): it is drawn whole on a
+ *  canvas, so it stays within what every device's canvas holds. */
 export const SIDE_MOST = 8192;
-/** Whether a picture of `w` × `h` pixels is refused as a fogged map: past
- *  {@link SIDE_MOST} on its longest side (the server refuses its tiles), or
- *  of no size. */
-export function sideRefused(w: number, h: number): boolean {
-  return !(w > 0 && h > 0) || Math.max(w, h) > SIDE_MOST;
+/** The longest side of a fogged map's picture a computer cuts (ADR 0121
+ *  item 15, raised 2026-12-06; the server's `fog_tiles::SIDE_MOST`): the
+ *  picture is decoded whole once, and 16,384 × 16,384 (268 megapixels) is
+ *  the most a computer's web view holds as one picture on a canvas
+ *  (Chromium, Edge and Safari on a Mac; WebView2 and WKWebView are those). */
+export const CUT_SIDE_MOST = 16384;
+/** The longest side of a fogged map's picture a phone or tablet cuts
+ *  (`smallDevice`): kept at 8,192 — such a web view holds far less picture
+ *  memory (an iPad's canvas: 16 megapixels), and a larger cut there is not
+ *  measured. */
+export const SMALL_CUT_SIDE_MOST = 8192;
+
+/** The longest side this device cuts a fogged map at. */
+export function cutSideMost(small: boolean = smallDevice()): number {
+  return small ? SMALL_CUT_SIDE_MOST : CUT_SIDE_MOST;
 }
 
-/** A picture refused for its size, its size said (review 2026-12-06,
- *  render-fog-light 2: the message said "try again", which never could). */
+/** Whether a picture of `w` × `h` pixels is refused as a fogged map: past
+ *  `most` on its longest side (this device's, {@link cutSideMost}), or of
+ *  no size. */
+export function sideRefused(w: number, h: number, most: number = cutSideMost()): boolean {
+  return !(w > 0 && h > 0) || Math.max(w, h) > most;
+}
+
+/** A picture refused for its size, its size said, and the longest side that
+ *  was refused it: this device's, or the server's when it is older and
+ *  takes less (review 2026-12-06, render-fog-light 2: the message said "try
+ *  again", which never could). */
 export class PictureTooLarge extends Error {
   constructor(
     readonly width: number,
     readonly height: number,
+    readonly most: number = cutSideMost(),
   ) {
-    super(`side ${Math.max(width, height)}`);
+    super(`side ${Math.max(width, height)} past ${most}`);
   }
+}
+
+/** The longest side a server's refusal of an upload names ("a fogged map
+ *  is at most N pixels on its longest side"): a server older than this
+ *  window takes less than it cuts; null for any other refusal. */
+export function serverSideMost(message: string): number | null {
+  const m = /fogged map is at most (\d+) pixels on its longest side/.exec(message);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /** The pictures refused for their size, by hash (the server's, of the
  *  picture's bytes): the game master's window decodes such a picture once,
  *  not again after each fog stroke; a picture made smaller has another
  *  hash and is cut. A few kept, the oldest let go. */
-const tooLarge = new Map<string, { width: number; height: number }>();
+const tooLarge = new Map<string, { width: number; height: number; most: number }>();
 const TOO_LARGE_MOST = 64;
 
 export function keepTooLarge(hash: string, e: PictureTooLarge): void {
   if (!hash) return;
   tooLarge.delete(hash);
-  tooLarge.set(hash, { width: e.width, height: e.height });
+  tooLarge.set(hash, { width: e.width, height: e.height, most: e.most });
   while (tooLarge.size > TOO_LARGE_MOST) {
     const first = tooLarge.keys().next().value;
     if (first === undefined) break;
@@ -81,7 +113,7 @@ export function keepTooLarge(hash: string, e: PictureTooLarge): void {
   }
 }
 
-export function tooLargeOf(hash: string): { width: number; height: number } | undefined {
+export function tooLargeOf(hash: string): { width: number; height: number; most: number } | undefined {
   return hash ? tooLarge.get(hash) : undefined;
 }
 
@@ -428,20 +460,23 @@ export type CutTimes = { decode: number; draw: number; encode: number; base64: n
  *  time, never more than {@link PUT_MOST} of base64 at once, coarsest level
  *  last, one part at a time and in order; the next part is cut while the
  *  one before is being uploaded (the cutting and the network overlap).
- *  Refused past {@link SIDE_MOST}. A canvas is cut as a picture is: a
- *  drawn scene's drawing, made one picture by the window (`drawnMap.ts`). */
+ *  Refused past `most` on its longest side (this device's,
+ *  {@link cutSideMost}), read from the picture's header before its pixels
+ *  are decoded. A canvas is cut as a picture is: a drawn scene's drawing,
+ *  made one picture by the window (`drawnMap.ts`). */
 export async function cutPicture(
   blob: Blob | HTMLCanvasElement,
   painted: boolean,
   each: (tiles: CutTile[], done: number, total: number) => Promise<void>,
   sized: (width: number, height: number) => void = () => undefined,
+  most: number = cutSideMost(),
 ): Promise<{ width: number; height: number; times: CutTimes }> {
   const t0 = performance.now();
   const times: CutTimes = { decode: 0, draw: 0, encode: 0, base64: 0, waited: 0, total: 0, tiles: 0, bytes: 0 };
   // Its size first, from its header: a picture past the side is refused
   // before its pixels are decoded (hundreds of MB for a large map).
   const side = blob instanceof Blob ? await pictureSide(blob) : { width: blob.width, height: blob.height };
-  if (side && sideRefused(side.width, side.height)) throw new PictureTooLarge(side.width, side.height);
+  if (side && sideRefused(side.width, side.height, most)) throw new PictureTooLarge(side.width, side.height, most);
   const bmp = await createImageBitmap(blob);
   times.decode = performance.now() - t0;
   const { width, height } = bmp;
@@ -455,7 +490,7 @@ export async function cutPicture(
     sending = each(tiles, done, total);
   };
   try {
-    if (sideRefused(width, height)) throw new PictureTooLarge(width, height);
+    if (sideRefused(width, height, most)) throw new PictureTooLarge(width, height, most);
     sized(width, height);
     const { levels, total } = pyramid(width, height);
     const c = document.createElement("canvas");
