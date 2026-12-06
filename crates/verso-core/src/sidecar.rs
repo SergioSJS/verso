@@ -128,10 +128,14 @@ pub(crate) fn read_agents(config: &Path) -> Option<Vec<String>> {
     }
 }
 
-/// A temporary name of this process's own: two processes writing at once
-/// (the app and a server, two servers) never write into one temporary.
+/// A temporary name of this write's own: two processes writing at once
+/// (the app and a server, two servers), or two threads of one, never write
+/// into one temporary — one truncating what the other wrote, or renaming
+/// it away from under the other's rename.
 fn temporary(config: &Path, name: &str) -> std::path::PathBuf {
-    config.join(format!("{name}.{}.tmp", std::process::id()))
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    config.join(format!("{name}.{}.{n}.tmp", std::process::id()))
 }
 
 pub(crate) fn write_agents(config: &Path, visible: &[String]) -> std::io::Result<()> {
@@ -165,7 +169,7 @@ pub(crate) struct Servers {
 }
 
 /// The servers signed in to: none when the file is missing or does not
-/// read. Only for reading: a change goes through [`servers_to_change`].
+/// read. Only for reading: a change goes through [`change_servers`].
 pub(crate) fn read_servers(config: &Path) -> Servers {
     std::fs::read_to_string(config.join("servers.json"))
         .ok()
@@ -180,7 +184,7 @@ pub(crate) fn read_servers(config: &Path) -> Servers {
 /// is renamed aside to `servers.json.unreadable-<nanoseconds>`, whole, as a
 /// synced folder's state is ([`read_sync`]), and the change starts from
 /// none. Another error of the read is an error: nothing is written.
-pub(crate) fn servers_to_change(config: &Path) -> std::io::Result<Servers> {
+fn servers_to_change(config: &Path) -> std::io::Result<Servers> {
     let file = config.join("servers.json");
     match std::fs::read_to_string(&file) {
         Ok(text) => {
@@ -210,8 +214,27 @@ pub(crate) fn servers_to_change(config: &Path) -> std::io::Result<Servers> {
 
 /// Written durably, as a synced folder's state ([`write_sync`]): a file
 /// cut short by a power cut would lose every sign-in and pairing.
-pub(crate) fn write_servers(config: &Path, servers: &Servers) -> std::io::Result<()> {
+fn write_servers(config: &Path, servers: &Servers) -> std::io::Result<()> {
     write_durably(config, "servers.json", &serde_json::to_vec_pretty(servers)?)
+}
+
+/// The servers signed in to, read, changed by `change` and written again,
+/// one change at a time in this process: a synced folder's link
+/// remembering a paired computer while a window signs in to a server never
+/// reads before the other's write and writes over it (the review of
+/// 2026-12-06).
+pub(crate) fn change_servers<T>(
+    config: &Path,
+    change: impl FnOnce(&mut Servers) -> T,
+) -> std::io::Result<T> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut servers = servers_to_change(config)?;
+    let out = change(&mut servers);
+    write_servers(config, &servers)?;
+    Ok(out)
 }
 
 /// The folders the windows showed at the last remembering
