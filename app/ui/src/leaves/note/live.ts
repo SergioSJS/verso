@@ -22,6 +22,9 @@ import { presenceHeard } from "../../notify/sources";
 import { layout, spaces } from "../../layout/spaces";
 import type { LiveHolder } from "../../roomWrites";
 import type { NoteLeaf } from "../note";
+import { fileMade, typedCopy } from "../conflict";
+import { tellOutcomes } from "../../changes";
+import { t } from "../../strings";
 
 function lang(): string {
   return document.documentElement.lang;
@@ -162,3 +165,34 @@ addEventListener("verso:live-together", () => {
         if (typeof n.paintLive === "function" && n.collab === null && !n.dirty && n.path && !n.readOnly) void n.load(n.path, true);
       }
 });
+
+/** The room came back another with text this tab typed while the link was
+ *  down (`roomClosed`, "lost"): that text beside the note in a conflict's
+ *  copy before the note is read again (ADR 0073 item 7, Revisions
+ *  2026-10-12; conflict.ts `typedCopy`), the lists told of it. */
+export async function keepTyped(this: NoteLeaf, path: string, disk: string | null): Promise<string | null | "same"> {
+  const mine = this.editorText();
+  const copy = await typedCopy(path, mine, disk, async (at) => {
+    const r = await commands.createNote(at, mine);
+    return r.status === "ok" ? { status: "ok", data: r.data.path } : r;
+  });
+  if (copy !== null && copy !== "same") await fileMade();
+  return copy;
+}
+
+/** The room closed and the note is not read again (`roomClosed`): gone
+ *  from the disk — deleted or moved on another device — or holding text
+ *  the room never took, of which no copy could be made. The tab keeps its
+ *  text, out of the room, and says so in words; unsaved text then goes
+ *  over the revision read, or shows both (invariant 11). */
+export function keptOut(this: NoteLeaf, gone: boolean): void {
+  this.editor.setState(this.editorState(this.editor.state.doc.toString()));
+  this.applyMode();
+  if (!gone) {
+    this.setDirty(true);
+    say(t.lostHeld);
+  } else if (!this.gone) {
+    this.markGone();
+    tellOutcomes([{ leaf: this, outcome: "gone" }]);
+  }
+}

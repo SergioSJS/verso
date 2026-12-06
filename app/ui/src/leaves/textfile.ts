@@ -30,7 +30,7 @@ import { t } from "../strings";
 import { flashSaved } from "../quietStatus";
 import { writeOverSeen } from "./overSeen";
 import { markCurrent } from "../tree/tree";
-import { ConflictBanner, fileMade, GoneBanner, keepCopy } from "./conflict";
+import { ConflictBanner, fileMade, GoneBanner, keepCopy, textBytes } from "./conflict";
 import { isLoose, looseReadOnlyReason, looseSaveAgain, looseSaveCopy } from "../loose";
 import { ls } from "../looseStrings";
 import { htmlModes } from "./frame";
@@ -298,6 +298,20 @@ export class TextLeaf extends Leaf {
       this.editor.focus();
     }
   }
+  /** The room let go of text it could not keep, and no copy of it could
+   *  be made (`roomClosed`): the text stays in the tab, out of the room,
+   *  not saved — a save goes over the revision read, and a file changed
+   *  meanwhile shows both (invariant 11). */
+  async keepOutOfRoom(): Promise<void> {
+    const path = this.path;
+    const desc = LanguageDescription.matchFilename(languages, path);
+    const support = desc ? await desc.load().catch(() => null) : null;
+    if (this.path !== path) return;
+    this.editor.setState(this.state(this.editor.state.doc.toString(), support ? [support] : []));
+    this.setDirty(true);
+    this.paintLive();
+    ui.status.textContent = t.lostHeld;
+  }
   /** Renamed: as a note's tab does (NoteLeaf.moved). */
   override moved(path: string): void {
     if (!this.dirty) return void this.load(path, true);
@@ -394,7 +408,7 @@ export class TextLeaf extends Leaf {
     const run = this.saving.then(async (): Promise<string | null> => {
       if (!this.conflict.up) return null;
       const mine = await this.copyText();
-      const copy = await keepCopy(file, (at) => commands.createFile(at, base64(mine)));
+      const copy = await keepCopy(file, (at) => commands.createFile(at, textBytes(mine)));
       if (!copy) return null;
       // In a room, the room goes back to the disk's version for everyone.
       if (this.liveSession()?.live) {
@@ -558,10 +572,3 @@ export class TextLeaf extends Leaf {
   declare roomHolder: typeof textLive.roomHolder;
 }
 methods(TextLeaf, textLive);
-
-/** A text's UTF-8 bytes in base64, as `createFile` takes them. */
-function base64(text: string): string {
-  let bin = "";
-  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
-  return btoa(bin);
-}

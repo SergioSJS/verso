@@ -89,7 +89,7 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
         this.paintLive();
         return;
       }
-      void this.roomClosed(why).then(() => {
+      void this.roomClosed(why, false).then(() => {
         if (tableMade) ui.status.textContent = tableMadeLine();
         tableMade = false;
       });

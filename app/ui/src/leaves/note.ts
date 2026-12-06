@@ -1103,12 +1103,13 @@ export class NoteLeaf extends Leaf {
   declare wentLocal: typeof live.wentLocal;
   declare cameBack: typeof live.cameBack;
   declare readAnew: typeof live.readAnew;
-  /** The room closed: the note read again from the disk, on its own. One
-   *  that followed a rename meanwhile (a device's, ADR 0079) is read at its
-   *  new name by that load. One gone from the disk — deleted or moved on
-   *  another device — keeps its text, out of the room, and says it is gone
-   *  in words, as after a change seen outside: never the system's text of
-   *  a failed read. */
+  declare keepTyped: typeof live.keepTyped;
+  declare keptOut: typeof live.keptOut;
+  /** The room closed: the note read again from the disk, on its own (at a
+   *  device's rename's new name, ADR 0079). Text the room never took
+   *  ("lost") goes beside it in a copy first (live.ts `keepTyped`). Gone
+   *  from the disk, or no copy made, the tab keeps its text out of the
+   *  room, said in words — never the system's text of a failed read. */
   private async roomClosed(why?: ClosedWhy): Promise<void> {
     const path = this.path;
     await this.loading;
@@ -1116,17 +1117,12 @@ export class NoteLeaf extends Leaf {
     const load = this.loads;
     const note = await commands.readNote(path);
     if (this.destroyed || load !== this.loads || path !== this.path || movingNow(path)) return;
-    if (note.status !== "ok" && note.error.kind === "not_found") {
-      this.editor.setState(this.editorState(this.editor.state.doc.toString()));
-      this.applyMode();
-      if (!this.gone) {
-        this.markGone();
-        tellOutcomes([{ leaf: this, outcome: "gone" }]);
-      }
-      return;
-    }
+    const gone = note.status !== "ok" && note.error.kind === "not_found";
+    const copy = why === "lost" && !gone ? await this.keepTyped(path, note.status === "ok" ? note.data.text : null) : "same";
+    if (this.destroyed || load !== this.loads || path !== this.path) return;
+    if (gone || copy === null) return this.keptOut(gone);
     await this.load(path, true);
-    ui.status.textContent = closedLine(why) ?? ui.status.textContent;
+    ui.status.textContent = copy !== "same" ? t.lostKept(name(copy)) : (closedLine(why) ?? ui.status.textContent);
   }
   private async collabConflict(): Promise<void> {
     const fresh = await opening.readNote(this.path);

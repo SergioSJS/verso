@@ -82,6 +82,11 @@ export type Strings = Record<
   planCannotRetry: (names: string, n: number) => string;
   /** "Keep both" in the editor: where each version went. */
   keptBoth: (note: string, copy: string) => string;
+  /** A room came back another with text typed while the link was down:
+   *  that text in a copy beside the file (ADR 0073 item 7). */
+  lostKept: (copy: string) => string;
+  /** …and no copy could be made: the text stays in the tab. */
+  lostHeld: string;
   counts: (notes: number, files: number, folders: number) => string;
   confirmDeleteFolder: (n: string) => string;
   /** The same `^id` more than once in a note (spec Q4). */
@@ -229,6 +234,8 @@ export const pt: Strings = {
   planRetryTitle: (n) => `De novo, sobre o que está no disco agora: ${n} nota${n === 1 ? "" : "s"}. Aplicar?`,
   planCannotRetry: (names, n) => `Não deu para refazer em ${names}: as linhas que a mudança troca também mudaram. ${n === 1 ? "Abra a nota" : "Abra as notas"} e ajuste à mão.`,
   keptBoth: (note, copy) => `Os dois ficaram: a versão do disco em ${note}, o seu texto em ${copy}.`,
+  lostKept: (copy) => `A conexão caiu e o que foi digitado enquanto isso não entrou na sala: está ao lado do arquivo, em ${copy}, e o arquivo foi relido do servidor.`,
+  lostHeld: "A conexão caiu e o que foi digitado enquanto isso não entrou na sala: não deu para fazer uma cópia, e o texto continua nesta aba, fora da sala, sem salvar.",
   counts: (notes, files, folders) => `${notes} nota${notes === 1 ? "" : "s"} · ${files} arquivo${files === 1 ? "" : "s"} · ${folders} pasta${folders === 1 ? "" : "s"}`,
   confirmDeleteFolder: (n) => `Mover a pasta "${n}" e tudo dentro dela para a lixeira (.trash)?`,
   blockRepeated: (id, lines) => `^${id} aparece ${lines.length} vezes (linhas ${lines.join(", ")}): vale a última, como no Obsidian.`,
@@ -422,6 +429,8 @@ export const en: Strings = {
   planRetryTitle: (n) => `Again, over what is on disk now: ${n} note${n === 1 ? "" : "s"}. Apply?`,
   planCannotRetry: (names, n) => `It could not be done again in ${names}: the lines the change replaces changed too. Open ${n === 1 ? "the note" : "the notes"} and fix ${n === 1 ? "it" : "them"} by hand.`,
   keptBoth: (note, copy) => `Both kept: the disk's version in ${note}, your text in ${copy}.`,
+  lostKept: (copy) => `The connection dropped and what was typed meanwhile did not reach the room: it is beside the file, in ${copy}, and the file was read again from the server.`,
+  lostHeld: "The connection dropped and what was typed meanwhile did not reach the room: no copy of it could be made, so it stays in this tab, out of the room, not saved.",
   counts: (notes, files, folders) => `${notes} note${notes === 1 ? "" : "s"} · ${files} file${files === 1 ? "" : "s"} · ${folders} folder${folders === 1 ? "" : "s"}`,
   confirmDeleteFolder: (n) => `Move the folder "${n}" and everything in it to the Trash (.trash)?`,
   blockRepeated: (id, lines) => `^${id} appears ${lines.length} times (lines ${lines.join(", ")}): the last one counts, as in Obsidian.`,

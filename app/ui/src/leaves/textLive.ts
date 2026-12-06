@@ -24,6 +24,9 @@ import { ui } from "../dom";
 import { paintMark, paintWho } from "./liveWho";
 import { presenceHeard } from "../notify/sources";
 import { bar, say } from "./note/live";
+import { fileMade, textBytes, typedCopy } from "./conflict";
+import { name } from "../paths";
+import { t } from "../strings";
 import type { TextLeaf } from "./textfile";
 
 function lang(): string {
@@ -71,8 +74,15 @@ export function roomText(this: TextLeaf): string {
 }
 
 /** The room closed — renamed, deleted, its line ends mixed, read anew:
- *  the file read again, on its own. */
-export async function roomClosed(this: TextLeaf, why?: ClosedWhy): Promise<void> {
+ *  the file read again, on its own. One that came back another with text
+ *  the room never took ("lost": typed while the link was down, and the
+ *  server restarted or the drop outlasted the room's grace) keeps that
+ *  text beside the file in a conflict's copy first (ADR 0073 item 7,
+ *  Revisions 2026-10-12; conflict.ts `typedCopy`); when no copy can be
+ *  made, the text stays in the tab, out of the room, and the file is not
+ *  read. A board's tab copies nothing here (`copies` false): what its
+ *  window holds may be a projection of the board, not the file. */
+export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true): Promise<void> {
   const path = this.path;
   await this.saving;
   // Renamed or moved here, the answer still on its way: the room of the old
@@ -80,8 +90,18 @@ export async function roomClosed(this: TextLeaf, why?: ClosedWhy): Promise<void>
   // new name — read at the old one it said "Arquivo não encontrado" (the
   // real-app retest of 2026-11-22), as a note's tab once did.
   if (!path || path !== this.path || movingNow(path)) return;
+  let copy: string | null | "same" = "same";
+  if (why === "lost" && copies) {
+    const mine = this.roomText();
+    const disk = await opening.readText(path);
+    if (path !== this.path) return;
+    copy = await typedCopy(path, mine, disk.status === "ok" ? disk.data.text : null, (at) => commands.createFile(at, textBytes(mine)));
+    if (path !== this.path) return;
+    if (copy === null) return this.keepOutOfRoom();
+    if (copy !== "same") await fileMade();
+  }
   await this.load(path, true);
-  const said = closedLine(why);
+  const said = copy !== "same" ? t.lostKept(name(copy)) : closedLine(why);
   if (said) ui.status.textContent = said;
 }
 

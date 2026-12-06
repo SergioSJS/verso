@@ -54,6 +54,15 @@
   cooperative, with co-editing? It should be. We have not closed the
   universe yet.) The old wording of item 12 is kept, the decision below
   it; built on `feat/coedit-everything` (b70e33a, c535f0f).
+  2026-12-06 — item 9's "unlike the browser's 'could not be kept'" no
+  longer holds for a note or a text file: a server window whose room comes
+  back another (the grace passed, the server restarted) now writes what
+  was typed meanwhile beside the file in a conflict copy before reading it
+  again, as [0073](0073-self-hosted-server-first.md) item 7's Revisions of
+  2026-10-12 says for the synced folder; when no copy can be made the text
+  stays in the tab, out of the room. A board in a server window still
+  reads the board again and says so (the review of 2026-12-06). The item's
+  words are kept.
 
 ## Context
 

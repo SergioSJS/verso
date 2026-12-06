@@ -44,6 +44,25 @@ export async function keepCopy(path: string, create: (name: string) => Promise<C
   return null;
 }
 
+/** The room came back another — the server restarted, or the drop
+ *  outlasted the room's grace — while the tab held text the room never
+ *  took (ADR 0073 item 7, Revisions 2026-10-12: it "ends in a conflict
+ *  copy beside the server's version"): the tab's text goes beside the file
+ *  in a copy, as "Keep both" makes one, before the file is read again.
+ *  "same" when the disk holds the tab's text already; else the copy's
+ *  path, or null when it could not be made (said). */
+export async function typedCopy(path: string, mine: string, disk: string | null, create: (name: string) => Promise<Created>): Promise<string | null | "same"> {
+  if (disk === mine) return "same";
+  return keepCopy(path, create);
+}
+
+/** A text's UTF-8 bytes in base64, as `createFile` takes them. */
+export function textBytes(text: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
 /* What a refused write leaves above the text (invariant 11): the disk's
  * version against the editor's, and the ways out — the disk's, mine over
  * it, and, where the leaf offers it, both: the disk's under the name and
