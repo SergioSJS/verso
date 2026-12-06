@@ -98,6 +98,18 @@ impl Workspace {
     /// Reads the base's file, if the query names one, and nothing else of
     /// the folder: what the notes say comes from the index.
     pub fn query_base(&mut self, query: &bases::BaseQuery) -> Result<bases::BaseResult, CoreError> {
+        self.query_base_seen(query, None)
+    }
+
+    /// [`Self::query_base`] through a table player's eyes, when `eyes` is
+    /// given: over the files the player sees, each note's properties as
+    /// the player is served them (review of 2026-12-06, finding 1).
+    pub fn query_base_seen(
+        &mut self,
+        query: &bases::BaseQuery,
+        eyes: Option<&bases::BaseEyes<'_>>,
+    ) -> Result<bases::BaseResult, CoreError> {
+        let sees = |p: &str| query.sees(p) && eyes.is_none_or(|e| e.sees(p));
         let text = match (&query.text, &query.path) {
             (Some(text), _) => text.clone(),
             (None, Some(path)) if query.reader => self.reader_read_text(path)?.text,
@@ -117,6 +129,7 @@ impl Workspace {
             std::borrow::Cow::Borrowed(&self.entries)
         };
         let mut projected: HashMap<String, bases::NoteFacts> = HashMap::new();
+        let mut veiled: HashMap<String, bases::NoteFacts> = HashMap::new();
         if query.reader {
             for path in self.index.notes_with_secrets().map_err(CoreError::Index)? {
                 let shown = self
@@ -127,9 +140,30 @@ impl Workspace {
                 projected.insert(path, bases::NoteFacts::of(&shown));
             }
         }
+        // A player's note whose properties link: its facts read from the
+        // text as the player is served it, the links to what is not seen
+        // drawn as text — never the target's folder or a secret name.
+        if let Some(eyes) = eyes {
+            let me: &Self = self;
+            for (path, (_, facts)) in &me.base_facts {
+                let facts = projected.get(path).unwrap_or(facts);
+                if !sees(path) || !facts.links_in_properties() {
+                    continue;
+                }
+                let content = if query.reader {
+                    me.index.reader_content_of(path)
+                } else {
+                    me.index.content_of(path)
+                }
+                .map_err(CoreError::Index)?
+                .unwrap_or_default();
+                let shown = (eyes.veil)(me, path, &content);
+                veiled.insert(path.clone(), bases::NoteFacts::of(&shown));
+            }
+        }
         let files: Vec<bases::FileFacts> = entries
             .iter()
-            .filter(|e| e.kind != FileKind::Folder && query.sees(&e.path))
+            .filter(|e| e.kind != FileKind::Folder && sees(&e.path))
             .map(|e| bases::FileFacts {
                 path: e.path.clone(),
                 size: e.len,
@@ -141,9 +175,21 @@ impl Workspace {
         let notes = self
             .base_facts
             .iter()
-            .filter(|(path, _)| query.sees(path))
-            .map(|(path, (_, facts))| (path.clone(), projected.get(path).unwrap_or(facts)))
+            .filter(|(path, _)| sees(path))
+            .map(|(path, (_, facts))| {
+                let facts = veiled.get(path).or(projected.get(path)).unwrap_or(facts);
+                (path.clone(), facts)
+            })
             .collect();
+        let index = &self.index;
+        // Where a link leads, whoever asks.
+        let reached = |from: &str, target: &str| -> Option<String> {
+            index
+                .resolve_from(from, target)
+                .ok()
+                .flatten()
+                .or_else(|| self.resolve_file(from, target))
+        };
         let links = if query.reader {
             self.index.reader_all_links()
         } else {
@@ -151,7 +197,16 @@ impl Workspace {
         }
         .map_err(CoreError::Index)?
         .into_iter()
-        .filter(|l| query.sees(&l.from))
+        .filter(|l| sees(&l.from))
+        // A link to what a player does not see is text to her, not a link.
+        .filter(|l| {
+            eyes.is_none_or(|e| {
+                l.resolved
+                    .clone()
+                    .or_else(|| reached(&l.from, &l.target))
+                    .is_none_or(|p| e.sees(&p))
+            })
+        })
         .map(|l| {
             (
                 l.from,
@@ -160,19 +215,13 @@ impl Workspace {
                     alias: l.alias,
                     embed: l.embed,
                     // A note the query does not see is not reached.
-                    resolved: l.resolved.filter(|p| query.sees(p)),
+                    resolved: l.resolved.filter(|p| sees(p)),
                 },
             )
         })
         .collect();
-        let index = &self.index;
         let resolver = |from: &str, target: &str| -> Option<String> {
-            index
-                .resolve_from(from, target)
-                .ok()
-                .flatten()
-                .or_else(|| self.resolve_file(from, target))
-                .filter(|p| query.sees(p))
+            reached(from, target).filter(|p| sees(p))
         };
         let facts = bases::Facts::new(files, notes, links, &resolver);
         Ok(bases::run(&base, query, &facts))

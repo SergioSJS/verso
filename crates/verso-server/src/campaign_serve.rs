@@ -498,6 +498,12 @@ fn run(
             })
             .map_err(|e| verso_service::failed(e.to_string()))
         }
+        // A base sees only what the player sees, at the source (review of
+        // 2026-12-06, finding 1); the answer's filter stays behind it.
+        "query_base" => service.with(client, |ws| {
+            let answered = base_seen(ws, &p.veil, &args)?;
+            Ok(filter(ws, p, name, &args, answered))
+        }),
         _ => {
             let answered = service
                 .dispatch_reader(client, name, args.clone())
@@ -846,6 +852,32 @@ fn excerpt(text: &str, i: usize, n: usize) -> String {
         .collect();
     let after: String = text[i + n..].chars().take(60).collect();
     format!("…{before}[{}]{after}…", &text[i..i + n]).replace(['\n', '\r'], " ")
+}
+
+/// A base evaluated through the player's eyes: over the files she sees,
+/// each note's properties as she is served them.
+fn base_seen(ws: &mut Workspace, veil: &Veil, args: &Value) -> Result<Value, OpError> {
+    let query: verso_contract::BaseQuery =
+        serde_json::from_value(args["query"].clone()).map_err(|e| {
+            OpError::Contract(ContractError {
+                kind: ErrorKind::Refused,
+                message: format!("query_base: query: {e}"),
+            })
+        })?;
+    let _ = opened(ws, veil);
+    let files = opened(ws, veil);
+    let seen: HashSet<String> = all_files(ws)
+        .into_iter()
+        .filter(|p| !hidden(veil, files, p))
+        .collect();
+    let shown = |ws: &Workspace, source: &str, text: &str| veil_text(ws, veil, files, source, text);
+    let eyes = verso_core::bases::BaseEyes {
+        seen: &seen,
+        veil: &shown,
+    };
+    let result = verso_service::ops::query_base_seen(ws, query, &eyes)?;
+    serde_json::to_value(result)
+        .map_err(|e| OpError::Contract(verso_service::failed(e.to_string())))
 }
 
 /// A base's answer: the rows of hidden notes gone, the summaries of a

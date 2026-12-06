@@ -697,7 +697,25 @@ pub fn query_base_as(
     within: Vec<String>,
     reader: bool,
 ) -> Result<BaseResult, OpError> {
-    let core = verso_core::bases::BaseQuery {
+    let core = core_query(query, within, reader);
+    let r = ws.query_base(&core)?;
+    Ok(base_result(r))
+}
+
+/// A base asked by a table player, who may only read the folder: over
+/// what `eyes` sees (review of 2026-12-06, finding 1).
+pub fn query_base_seen(
+    ws: &mut Workspace,
+    query: BaseQuery,
+    eyes: &verso_core::bases::BaseEyes<'_>,
+) -> Result<BaseResult, OpError> {
+    let core = core_query(query, Vec::new(), true);
+    let r = ws.query_base_seen(&core, Some(eyes))?;
+    Ok(base_result(r))
+}
+
+fn core_query(query: BaseQuery, within: Vec<String>, reader: bool) -> verso_core::bases::BaseQuery {
+    verso_core::bases::BaseQuery {
         path: query.path,
         text: query.text,
         this: query.this,
@@ -709,9 +727,7 @@ pub fn query_base_as(
         lang: query.lang,
         within,
         reader,
-    };
-    let r = ws.query_base(&core)?;
-    Ok(base_result(r))
+    }
 }
 
 fn layer_out(l: verso_core::FolderLayer) -> FolderLayer {

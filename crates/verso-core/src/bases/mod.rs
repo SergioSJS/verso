@@ -80,6 +80,46 @@ impl BaseQuery {
     }
 }
 
+/// A table player's eyes over a base (ADR 0110; review of 2026-12-06): the
+/// base is evaluated over what the player is served, at the source, as a
+/// share's is over the share (`BaseQuery::within`).
+pub struct BaseEyes<'a> {
+    /// The files the player sees. Any other is as if absent: not a row,
+    /// its properties not offered, nothing a formula reaches, counted by
+    /// nothing — and a link to it is no link at all (the veil draws it as
+    /// text), so not even its target's name is a note's link.
+    pub seen: &'a HashSet<String>,
+    /// The text of the note at `path` as the player is served it (the
+    /// links to what is not seen drawn as text): `(workspace, path, text)`.
+    /// Asked only of a note whose properties hold a link.
+    pub veil: &'a dyn Fn(&crate::Workspace, &str, &str) -> String,
+}
+
+impl BaseEyes<'_> {
+    /// Whether the player sees the file at `path`.
+    #[must_use]
+    pub fn sees(&self, path: &str) -> bool {
+        self.seen.contains(path)
+    }
+}
+
+/// Whether a property value holds a link the veil may draw as text.
+pub(crate) fn holds_link(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.contains("[[") || s.contains("]("),
+        Value::Sequence(items) => items.iter().any(holds_link),
+        Value::Mapping(entries) => entries.iter().any(|(_, i)| holds_link(i)),
+        _ => false,
+    }
+}
+
+impl NoteFacts {
+    /// Whether a property of the note holds a link.
+    pub(crate) fn links_in_properties(&self) -> bool {
+        self.props.iter().any(|(_, v)| holds_link(v))
+    }
+}
+
 /// A base evaluated.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BaseResult {
