@@ -83,6 +83,37 @@ pub fn veil(text: &str, resolve: &dyn Fn(&str) -> Fate, lang: &str) -> String {
     markdown_links(&once, resolve, &hold)
 }
 
+/// A label cut from the start of a line (a block's, at most so many
+/// characters) as a player is served it: [`veil`], then a link the cut
+/// left open — whose target cannot be judged — taken out with what follows
+/// it, so not even a part of a hidden note's path or name is left.
+pub fn veil_label(label: &str, resolve: &dyn Fn(&str) -> Fate, lang: &str) -> String {
+    let veiled = veil(label, resolve, lang);
+    let bytes = veiled.as_bytes();
+    let before_bang = |i: usize| {
+        if i > 0 && bytes[i - 1] == b'!' {
+            i - 1
+        } else {
+            i
+        }
+    };
+    let mut cut = veiled.len();
+    if let Some(i) = veiled.rfind("[[")
+        && !veiled[i..].contains("]]")
+    {
+        cut = before_bang(i);
+    }
+    if let Some(j) = veiled[..cut].rfind("](")
+        && !veiled[j..cut].contains(')')
+    {
+        cut = before_bang(veiled[..j].rfind('[').unwrap_or(j));
+    }
+    if cut == veiled.len() {
+        return veiled;
+    }
+    format!("{}…", veiled[..cut].trim_end())
+}
+
 /// The longest `[[…]]` that is read as a link.
 const LONGEST: usize = 600;
 
@@ -427,5 +458,22 @@ mod tests {
                 assert!(!out.contains(leak), "{leak} in {out:?} from {text:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_label_drops_a_link_its_cut_left_open() {
+        let r = locked("Barão", false);
+        assert_eq!(
+            veil_label("Com [[Segredos/Barão]] ali", &r, "pt"),
+            "Com Barão 🔒 ali"
+        );
+        assert_eq!(veil_label("Vimos [[Segredos/Bar…", &r, "pt"), "Vimos…");
+        assert_eq!(veil_label("Vimos ![[Segredos/Bar…", &r, "pt"), "Vimos…");
+        assert_eq!(veil_label("Veja [o mapa](Segredos/ma…", &r, "pt"), "Veja…");
+        assert_eq!(veil_label("Veja ![o mapa](Segredos/ma…", &r, "pt"), "Veja…");
+        assert_eq!(
+            veil_label("Veja [[Livre]] e [a](b.md)", &r, "pt"),
+            "Veja [[Livre]] e [a](b.md)"
+        );
     }
 }

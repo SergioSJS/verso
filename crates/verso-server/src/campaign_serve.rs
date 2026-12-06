@@ -648,7 +648,19 @@ fn filter(ws: &mut Workspace, p: &Player, name: &str, args: &Value, mut v: Value
             }
         }
         "list_web_notes" => keep(&mut v, &visible, Some("path")),
-        "list_block_ids" => keep(&mut v["blocks"], &visible, Some("path")),
+        "list_block_ids" => {
+            keep(&mut v["blocks"], &visible, Some("path"));
+            // A label is the raw first line or heading: cut it from the
+            // line as she is served it (review of 2026-12-06, finding 2).
+            for b in v["blocks"].as_array_mut().into_iter().flatten() {
+                let source = b["path"].as_str().unwrap_or_default().to_owned();
+                if let Some(label) = b["label"].as_str() {
+                    let reach = |t: &str| fate(ws, veil, files, &source, t);
+                    b["label"] =
+                        Value::String(campaign_text::veil_label(label, &reach, &veil.lang));
+                }
+            }
+        }
         "backlinks" => keep(&mut v, &visible, Some("from")),
         "graph_unresolved" => keep(&mut v, &visible, Some("from")),
         "unlinked_mentions" => {
