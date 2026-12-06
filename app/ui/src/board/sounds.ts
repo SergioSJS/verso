@@ -216,6 +216,16 @@ function wallsOf(scene: unknown, x: number, y: number): Wall[] {
   return out;
 }
 
+/** A scene's doors as the table plays them (`useWalls`' `played`), for
+ *  `heardIn`'s `open`: wall id → open; undefined, a door the table keeps
+ *  nothing of, is its file's (review 2026-12-06: the game master heard a
+ *  door the table opened as shut). */
+export function doorsOf(doors: ReadonlyMap<string, { scene: string; wall: string; open: boolean }>, scene: string): (wall: string) => boolean | undefined {
+  const open = new Map<string, boolean>();
+  for (const d of doors.values()) if (d.scene === scene) open.set(d.wall, d.open);
+  return (wall) => open.get(wall);
+}
+
 /** What `listeners` (board points) hear of a scene's sources: the scene's
  *  group box and its record (`verso.scene`), each file once by its loudest,
  *  in the order first heard (the core's `heard`). `open` says a door's

@@ -953,7 +953,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   ltDraw.current = lt.draw;
   const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.tokens?.movable, live });
   lightPaint.current = glow.paint;
-  const so = useSounds({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
+  const so = useSounds({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   soDraw.current = so.draw;
   // The tools one at a time (2026-11-18): opening one closes the other,
   // whichever way it was opened; one opened from Play comes back to Play.

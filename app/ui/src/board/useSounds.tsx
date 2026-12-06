@@ -15,7 +15,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type BarTool } from "./barModel";
 import { scaleOf } from "./lights";
-import { type BoardSound, boardSounds, heardIn } from "./sounds";
+import { type BoardSound, boardSounds, doorsOf, heardIn } from "./sounds";
 import { NO_SOUND_LOOK, SPEAKER, type SoundLook, drawSounds } from "./soundDraw";
 import { SoundLayer } from "./soundLayer";
 import { soundStrings } from "./soundStrings";
@@ -24,12 +24,15 @@ import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource, sceneAtPoint } from "./teleportEdit";
 import { type BoardHost } from "./types";
 import { setHeardHere } from "../table/sound/ambience";
+import type { DoorPlay } from "../bindings";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
   host: BoardHost;
   runs: boolean;
   scenes: readonly TpSource[];
+  /** The doors as the table plays them (`useWalls`' `played`): a door opened at the table lets the sound through. */
+  doors: ReadonlyMap<string, DoorPlay>;
   fresh: () => readonly TpSource[];
   writeMany: (changed: ReadonlyMap<string, Scene>) => void;
   paint: () => void;
@@ -45,7 +48,7 @@ export type Sounds_ = {
 /** How often the hearing of the view's middle is worked out again, at most. */
 const HEAR_MS = 250;
 
-export function useSounds({ api, host, runs, scenes, fresh, writeMany, paint, watch }: Deps): Sounds_ {
+export function useSounds({ api, host, runs, scenes, doors, fresh, writeMany, paint, watch }: Deps): Sounds_ {
   const ss = useMemo(() => soundStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
   const look = useRef<SoundLook>(NO_SOUND_LOOK);
@@ -55,6 +58,8 @@ export function useSounds({ api, host, runs, scenes, fresh, writeMany, paint, wa
   soundsRef.current = sounds;
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
+  const doorsRef = useRef(doors);
+  doorsRef.current = doors;
   const can = runs && scenes.length > 0;
   const on = open && can;
   useEffect(() => {
@@ -74,7 +79,7 @@ export function useSounds({ api, host, runs, scenes, fresh, writeMany, paint, wa
       if (!st) return;
       const mid: [number, number] = [-st.scrollX + st.width / (2 * st.zoom.value), -st.scrollY + st.height / (2 * st.zoom.value)];
       const s = sceneAtPoint(scenesRef.current, mid);
-      setHeardHere(s ? heardIn(s.box, sceneData(s.scene), [mid]) : []);
+      setHeardHere(s ? heardIn(s.box, sceneData(s.scene), [mid], doorsOf(doorsRef.current, s.id)) : []);
     };
     const soon = (): void => {
       if (timer !== null) return;
@@ -86,7 +91,7 @@ export function useSounds({ api, host, runs, scenes, fresh, writeMany, paint, wa
       off();
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [runs, watch, scenes]);
+  }, [runs, watch, scenes, doors]);
   useEffect(() => (runs ? () => setHeardHere(null) : undefined), [runs]);
 
   const draw: Sounds_["draw"] = (ctx, v, dpr) => {

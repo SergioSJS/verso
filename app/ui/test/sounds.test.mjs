@@ -67,3 +67,29 @@ describe("the record", () => {
     assert.equal(so.addSound([s], [0, 0], "Sons/rio.mp3").id, null, "outside every scene");
   });
 });
+
+// The game master's window heard a source behind a door the table opened
+// as if the door were shut (review 2026-12-06): the board's hearing read the
+// door in the file, the server the table's state.
+describe("what the game master hears follows the doors the table opened (review 2026-12-06)", () => {
+  const shut = v.cases.find((c) => c.name === "the river through the shut door, muffled");
+  const opened = v.cases.find((c) => c.name === "the river through the open door");
+  test("the table's door states, of the scene heard, open the door", () => {
+    const doors = new Map([
+      ["S:d1", { scene: "S", wall: "d1", open: true, locked: false }],
+      ["T:d1", { scene: "T", wall: "d1", open: false, locked: false }],
+    ]);
+    const open = so.doorsOf(doors, "S");
+    assert.equal(open("d1"), true);
+    assert.equal(open("d2"), undefined, "a door the table keeps nothing of: its file's");
+    assert.equal(so.doorsOf(doors, "T")("d1"), false);
+    const got = so.heardIn(box, record, shut.listeners, open).map((h) => [h.path, h.gain]);
+    assert.deepEqual(got, opened.heard);
+  });
+  test("useSounds hands the board's door states to the hearing", () => {
+    const src = readFileSync(new URL("../src/board/useSounds.tsx", import.meta.url), "utf8");
+    assert.match(src, /heardIn\(s\.box, sceneData\(s\.scene\), \[mid\], doorsOf\(doorsRef\.current, s\.id\)\)/);
+    const layer = readFileSync(new URL("../src/board/sceneLayer.tsx", import.meta.url), "utf8");
+    assert.match(layer, /useSounds\(\{[^\n]*doors: walls\.played/);
+  });
+});
