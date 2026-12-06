@@ -108,6 +108,17 @@ Proposed; the maintainer decided the six questions on 2026-10-09
    and the interface says so. With a mail server configured
    (`VERSO_SMTP_URL`, optional) the address is verified by a link, and
    e-mail sign-in links and password resets become available (item 3).
+   - **The display name is one person's at a table** `[DECIDED 2026-12-06]`
+     by the maintainer: no two people of a folder — its members, its game
+     master included, and the members of its shares — go by the same name,
+     case and accents aside (`api::name_free_at`). It is asked on every way
+     in: a rename, an invited sign-up, an account that exists joining by a
+     link, a share's member. On a clash the server answers `name_taken` and
+     the page asks another name right there, then goes on with the join;
+     nobody is refused for good. The name is the account's, the same at
+     every table, so an account joining asks a new name for the account and
+     says why. Canary: `tests_display_names.rs`. A grant the owner gives by
+     e-mail (`folders::grant_whole`, `shares::grant`) is not asked: `[OPEN]`.
 3. **Signing in.** In the first version: **password** (Argon2id, the
    OWASP parameters of the day, recorded in the code), and **passkeys**
    (WebAuthn) added from Settings once signed in — which need HTTPS and a

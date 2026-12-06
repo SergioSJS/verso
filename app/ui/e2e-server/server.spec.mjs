@@ -202,7 +202,9 @@ test("an invited reader reads and cannot write", async ({ page, browser }) => {
   await reader.goto(link);
   await expect(reader.getByRole("heading", { name: "Convite" })).toBeVisible();
   await expect(reader.locator("form", { hasText: "Senha nova" }).getByLabel("E-mail")).toHaveValue(email);
-  await reader.getByLabel("Nome").fill("Leitor");
+  // One name per project: the three share the server's Demo, where a
+  // name is one person's (decided 2026-12-06).
+  await reader.getByLabel("Nome").fill(`Leitor ${test.info().project.name}`);
   await reader.getByLabel("Senha nova").fill("a senha do leitor");
   await reader.getByRole("button", { name: "Criar conta" }).click();
   await expect(reader).not.toHaveURL(/invite/);
@@ -771,7 +773,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   const reader = await other.newPage();
   const readerErrors = watch(reader);
   await reader.goto(link);
-  await reader.getByLabel("Nome").fill("Estrela");
+  await reader.getByLabel("Nome").fill(`Estrela ${test.info().project.name}`);
   await reader.getByLabel("Senha nova").fill("a senha da leitora");
   await reader.getByRole("button", { name: "Criar conta" }).click();
   await expect(reader).not.toHaveURL(/invite/);

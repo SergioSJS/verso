@@ -37,6 +37,11 @@ const pt = {
     `Este convite é para ${invited}, mas você entrou como ${current}. Saia e entre com a conta do convite.`,
   inviteCreateTitle: "Criar uma conta nova",
   inviteExists: "Já existe uma conta com este e-mail. Use “Já tenho conta — entrar e aceitar”, acima.",
+  inviteNameTaken: "Alguém nesta mesa já usa esse nome. Escolha outro para entrar, para ninguém ser confundido com você.",
+  inviteRenameWhy: (n: string) =>
+    `Alguém nesta mesa já usa o nome ${n}. Seu nome é o mesmo em todas as mesas deste servidor: escolha outro para entrar; ele passa a valer em todas.`,
+  inviteNewName: "Novo nome",
+  inviteRenameJoin: "Trocar o nome e entrar na mesa",
   wrongAccount: "Este convite é para outro e-mail: saia e entre com ele.",
   resetTitle: "Senha nova",
   resetLead: (e: string) => `Crie uma senha nova para ${e}. As outras sessões desta conta terminam e os tokens de acesso dela são revogados.`,
@@ -329,6 +334,11 @@ const en: WebStrings = {
     `This invitation is for ${invited}, but you are signed in as ${current}. Sign out and sign in with the invited account.`,
   inviteCreateTitle: "Create a new account",
   inviteExists: "An account has this e-mail already. Use “I have an account — sign in and accept”, above.",
+  inviteNameTaken: "Someone at this table already goes by that name. Pick another to join, so nobody is taken for you.",
+  inviteRenameWhy: (n: string) =>
+    `Someone at this table already goes by ${n}. Your name is the same at every table on this server: pick another to join; it becomes your name at all of them.`,
+  inviteNewName: "New name",
+  inviteRenameJoin: "Change my name and join the table",
   wrongAccount: "This invitation is for another e-mail: sign out and use that one.",
   resetTitle: "New password",
   resetLead: (e: string) => `Set a new password for ${e}. The account's other sessions end and its access tokens are revoked.`,

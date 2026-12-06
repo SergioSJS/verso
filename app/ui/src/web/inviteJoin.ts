@@ -16,7 +16,36 @@ function explain(e: unknown): string {
   return e instanceof ApiError ? e.said : w().failed;
 }
 
-const join = (token: string) => api<{ open?: string | null }>("POST", `/api/invite/${encodeURIComponent(token)}/join`, {});
+const join = (token: string, name?: string) =>
+  api<{ open?: string | null }>("POST", `/api/invite/${encodeURIComponent(token)}/join`, name === undefined ? {} : { name });
+
+const nameTaken = (e: unknown): boolean => e instanceof ApiError && e.code === "name_taken";
+
+/** Someone at the table already goes by the account's name (decided
+ *  2026-12-06): a name is the account's, the same at every table, so the
+ *  page says so and asks another, which joins and becomes the account's.
+ *  Nobody is turned away. */
+function renameToJoin(token: string, current: string): HTMLElement {
+  const s = w();
+  const name = field(s.inviteNewName, "text", { autocomplete: "nickname", required: "" });
+  const f = form([name], s.inviteRenameJoin, async () => {
+    location.href = landing((await join(token, name.input.value.trim())).open);
+  }, explain);
+  const block = el("div", { class: "web-block" }, el("p", { class: "web-lead", role: "status" }, s.inviteRenameWhy(current)), f.form);
+  queueMicrotask(() => name.input.focus());
+  return block;
+}
+
+/** The join, or, its name taken at the table, the question for another
+ *  in place of `block`. */
+async function joinOrRename(token: string, block: HTMLElement, current: string): Promise<void> {
+  try {
+    location.href = landing((await join(token)).open);
+  } catch (e) {
+    if (!nameTaken(e)) throw e;
+    block.replaceWith(renameToJoin(token, current));
+  }
+}
 
 /** Where the page goes once the invitation is taken: the folder or share
  *  just joined, open (the table the person came for), else the home. */
@@ -42,10 +71,9 @@ export function signedInJoin(token: string, offer: Offer, account: Account): HTM
   if (other) {
     return el("div", { class: "web-block" }, el("p", { class: "web-lead" }, s.inviteOtherAccount(offer.email ?? "", account.email)), notMe(s.inviteNotMe));
   }
-  const f = form([], s.inviteJoinAs(account.name), async () => {
-    location.href = landing((await join(token)).open);
-  }, explain);
-  return el("div", { class: "web-block" }, f.form, notMe(s.inviteNotMe));
+  const f = form([], s.inviteJoinAs(account.name), () => joinOrRename(token, block, account.name), explain);
+  const block = el("div", { class: "web-block" }, f.form, notMe(s.inviteNotMe));
+  return block;
 }
 
 /** For someone with an account who is not signed in here. */
@@ -58,9 +86,10 @@ export function signInJoin(token: string, offer: Offer): HTMLElement {
   }
   const password = field(s.password, "password", { autocomplete: "current-password", required: "" });
   const f = form([email, password], s.inviteHaveAccount, async () => {
-    const r = await api<{ csrf: string }>("POST", "/api/signin", { email: email.input.value, password: password.input.value });
+    const r = await api<{ csrf: string; account?: Account }>("POST", "/api/signin", { email: email.input.value, password: password.input.value });
     setCsrf(r.csrf);
-    location.href = landing((await join(token)).open);
+    await joinOrRename(token, block, r.account?.name ?? email.input.value);
   }, explain);
-  return el("div", { class: "web-block" }, el("h2", { class: "web-subtitle" }, s.inviteHaveAccountTitle), f.form);
+  const block = el("div", { class: "web-block" }, el("h2", { class: "web-subtitle" }, s.inviteHaveAccountTitle), f.form);
+  return block;
 }

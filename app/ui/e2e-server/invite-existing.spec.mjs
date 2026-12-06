@@ -47,6 +47,9 @@ async function makeLink(page, email, role) {
 test("an account joins a second invitation, signed in or signing in on the page", async ({ browser }, info) => {
   const admin = await adminPage(browser);
   const email = `conta-ana-${info.project.name}@verso.test`;
+  // One name per project: the three share the server's Demo, where a name
+  // is one person's (decided 2026-12-06).
+  const name = `Ana ${info.project.name}`;
   // The first invitation makes Ana's account.
   const first = await makeLink(admin, email, "reader");
   const ana = await browser.newContext({ locale: "pt-BR" });
@@ -54,7 +57,7 @@ test("an account joins a second invitation, signed in or signing in on the page"
   await page.goto(first);
   // Both paths are offered to someone not signed in.
   await expect(page.getByRole("button", { name: "Já tenho conta — entrar e aceitar" })).toBeVisible();
-  await page.getByLabel("Nome").fill("Ana");
+  await page.getByLabel("Nome").fill(name);
   await page.getByLabel("Senha nova").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page).not.toHaveURL(/invite/);
@@ -64,9 +67,9 @@ test("an account joins a second invitation, signed in or signing in on the page"
   // Signed in as Ana, a second table's invitation is one button.
   const second = await makeLink(admin, "", "editor");
   await page.goto(second);
-  await expect(page.getByRole("button", { name: "Entrar na mesa como Ana" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Entrar na mesa como ${name}` })).toBeVisible();
   await expect(page.getByRole("button", { name: "Não sou eu" })).toBeVisible();
-  await page.getByRole("button", { name: "Entrar na mesa como Ana" }).click();
+  await page.getByRole("button", { name: `Entrar na mesa como ${name}` }).click();
   await expect(page).not.toHaveURL(/invite/);
   await expect(page.locator("#folder")).toHaveText("Demo", { timeout: 30_000 });
   // (A used link answers as gone; the unit tests hold that — a visit here would count against this address's link allowance.)
@@ -94,18 +97,19 @@ test("an account joins a second invitation, signed in or signing in on the page"
 test("an invitation made for another e-mail is not taken by a signed-in account", async ({ browser }, info) => {
   const admin = await adminPage(browser);
   const email = `conta-bia-${info.project.name}@verso.test`;
+  const name = `Bia ${info.project.name}`;
   const own = await makeLink(admin, email, "reader");
   const bia = await browser.newContext({ locale: "pt-BR" });
   const page = await bia.newPage();
   await page.goto(own);
-  await page.getByLabel("Nome").fill("Bia");
+  await page.getByLabel("Nome").fill(name);
   await page.getByLabel("Senha nova").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page).not.toHaveURL(/invite/);
   const other = await makeLink(admin, `outra-${info.project.name}@verso.test`, "reader");
   await page.goto(other);
   await expect(page.getByText("Este convite é para", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Entrar na mesa como Bia" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Entrar na mesa como ${name}` })).toHaveCount(0);
   await page.getByRole("button", { name: "Não sou eu" }).click();
   await expect(page.getByRole("button", { name: "Já tenho conta — entrar e aceitar" })).toBeVisible();
   await admin.context().close();

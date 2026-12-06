@@ -168,7 +168,17 @@ export async function invitePage(token: string, account: Account | null = null):
       });
       location.href = landing(made.done?.open);
     },
-    (e) => (e instanceof ApiError && e.code === "exists" ? s.inviteExists : explain(e)),
+    (e) => {
+      if (e instanceof ApiError && e.code === "exists") return s.inviteExists;
+      // Someone at the table goes by that name (decided 2026-12-06): asked
+      // another right here, the name's field ready for it.
+      if (e instanceof ApiError && e.code === "name_taken") {
+        name.input.focus();
+        if ("select" in name.input) name.input.select();
+        return s.inviteNameTaken;
+      }
+      return explain(e);
+    },
   );
   const folderLine = offer.folder && offer.role ? el("p", { class: "web-lead" }, s.inviteFolder(offer.folder, roleName(offer.role))) : el("span");
   // Signed in: one button as themselves. Not: sign in and accept, or make

@@ -206,3 +206,56 @@ describe("The pairing page", () => {
     assert.match(document.querySelector("main").textContent, tofu);
   });
 });
+
+describe("The invitation page, a name someone at the table has", () => {
+  // Every way into a table asks the name (decided 2026-12-06): on a clash
+  // the server answers `name_taken` and the page asks another right there,
+  // then goes on with the join; nobody is turned away for good.
+  const token = "um-convite";
+  const offer = { email: null, folder: "Campanha", role: "reader" };
+  const taken = { status: 409, body: { error: "name_taken", message: "taken" } };
+  const alert = () => [...document.querySelectorAll("[role=alert]")].map((n) => n.textContent).join(" ");
+
+  test("a new account: says the name is taken here, puts the focus back on the name, and joins with another", async () => {
+    win.happyDOM.setURL(`https://verso.test/invite/${token}`);
+    answers[`GET /api/invite/${token}`] = { body: offer };
+    answers[`POST /api/invite/${token}`] = [taken, { body: { done: { open: "f1" } } }];
+    await pages.invitePage(token);
+    await until(() => document.querySelectorAll("main form").length === 2, "the forms are shown");
+    const made = document.querySelectorAll("main form")[1];
+    const [email, name, password] = made.querySelectorAll("input");
+    email.value = "ana@casa.example";
+    name.value = "Admin";
+    password.value = "uma senha longa da mesa";
+    made.querySelector("button[type=submit]").click();
+    await until(() => /mesa já usa esse nome|table already goes by that name/.test(alert()), "the clash is said");
+    assert.match(alert(), /Escolha outro para entrar|Pick another to join/);
+    assert.equal(document.activeElement, name, "the name's field has the focus");
+    name.value = "Ana";
+    made.querySelector("button[type=submit]").click();
+    await until(() => sent.filter((s) => s.key === `POST /api/invite/${token}`).length === 2, "sent again");
+    assert.equal(sent.at(-1).body.name, "Ana");
+  });
+
+  test("an account signed in: asks a new name, says why, and joins with it", async () => {
+    win.happyDOM.setURL(`https://verso.test/invite/${token}`);
+    const join = `POST /api/invite/${token}/join`;
+    answers[`GET /api/invite/${token}`] = { body: offer };
+    answers[join] = [taken, { body: { open: "f1" } }];
+    await pages.invitePage(token, account);
+    await until(() => document.querySelector("main form button[type=submit]"), "the join button is shown");
+    document.querySelector("main form button[type=submit]").click();
+    await until(() => document.querySelector("main form input"), "a field for another name is shown");
+    const main = document.querySelector("main");
+    // Why: her name, taken here, is the same at every table.
+    assert.match(main.textContent, /já usa o nome Bia|already goes by Bia/);
+    assert.match(main.textContent, /mesmo em todas as mesas|same at every table/);
+    const input = main.querySelector("form input");
+    assert.ok(document.querySelector(`label[for="${input.id}"]`), "the field has a label");
+    assert.equal(document.activeElement, input, "the field has the focus");
+    input.value = "Bia Souza";
+    main.querySelector("form button[type=submit]").click();
+    await until(() => sent.filter((s) => s.key === join).length === 2, "joined again");
+    assert.deepEqual(sent.filter((s) => s.key === join).map((s) => s.body), [{}, { name: "Bia Souza" }]);
+  });
+});

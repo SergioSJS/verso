@@ -354,6 +354,14 @@ pub async fn accept(
     }
     check_password(&body.password, &email)?;
     check_name(&body.name)?;
+    // A name someone at the table joined already goes by: the page asks
+    // another, nothing is made and the link waits (decided 2026-12-06). An
+    // address with an account is told so below, whatever the name.
+    if let Some(folder) = &link.folder
+        && ctx.server.db.account_by_email(&email)?.is_none()
+    {
+        name_free_at(&ctx, None, &body.name, std::slice::from_ref(folder))?;
+    }
     let hashed = hashed(&ctx, &body.password).await?;
     let account = match ctx.server.db.create_account_hashed(
         &email,
@@ -540,25 +548,66 @@ fn folded_name(name: &str) -> String {
     bare.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Refused when another member of a folder `account` is in already goes
+/// Refused when another person at a table `account` sits at already goes
 /// by `name`, case and accents aside (Atlas bug hunt 2026-12-03): a player
 /// who took the game master's name wrote in the table's log as him, and
 /// two "Ana" could not be told apart. The same name at another table is
 /// no one's business.
 fn name_free(ctx: &Ctx, account: &str, name: &str) -> ApiResult<()> {
+    name_free_at(ctx, Some(account), name, &tables_of(ctx, account)?)
+}
+
+/// The folders whose tables `account` sits at: those it is a member of,
+/// and those of the shares it is given.
+pub(crate) fn tables_of(ctx: &Ctx, account: &str) -> ApiResult<Vec<String>> {
+    let mut out: Vec<String> = ctx
+        .server
+        .db
+        .folders_of(account)?
+        .into_iter()
+        .map(|(f, _)| f.id)
+        .collect();
+    for (_, folder, _) in ctx.server.db.shares_with(account)? {
+        if !out.contains(&folder.id) {
+            out.push(folder.id);
+        }
+    }
+    Ok(out)
+}
+
+/// Refused (`name_taken`) when someone other than `account` among the
+/// people of one of `folders` goes by `name`, case and accents aside. A
+/// folder's people are everyone who may sit at a table in it: its members,
+/// its game master included, and the members of each of its shares. Asked
+/// on every way in — a rename, an invited sign-up, an account joining by a
+/// link (the maintainer's decision of 2026-12-06): the page then asks
+/// another name; nobody is turned away for good.
+pub(crate) fn name_free_at(
+    ctx: &Ctx,
+    account: Option<&str>,
+    name: &str,
+    folders: &[String],
+) -> ApiResult<()> {
     let wanted = folded_name(name);
-    for (folder, _) in ctx.server.db.folders_of(account)? {
-        let taken = ctx
-            .server
-            .db
-            .members(&folder.id)?
-            .iter()
-            .any(|(other, _)| other.id != account && folded_name(&other.name) == wanted);
+    let other = |a: &db::Account| Some(a.id.as_str()) != account && folded_name(&a.name) == wanted;
+    for folder in folders {
+        let mut taken = ctx.server.db.members(folder)?.iter().any(|(a, _)| other(a));
+        for share in ctx.server.db.shares_of(folder)? {
+            if taken {
+                break;
+            }
+            taken = ctx
+                .server
+                .db
+                .share_people(&share.id)?
+                .iter()
+                .any(|(a, _)| other(a));
+        }
         if taken {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 "name_taken",
-                "another person at your table already goes by that name",
+                "another person at that table already goes by that name",
             ));
         }
     }
