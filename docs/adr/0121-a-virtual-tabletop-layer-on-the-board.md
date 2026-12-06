@@ -5427,7 +5427,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     a time worked there but held +4 to +6.8 GB, and in Chromium a band
     costs a whole decode: not taken. A picture past the limit is refused
     once, before its pixels are decoded, the game master told its size and
-    the limit, and an older server's lower limit is said the same way; the
+    the limit, and an older server's lower limit is said the same way, as
+    is the server's refusal of its tiles' bytes (a PNG's tiles are kept
+    lossless: a synthetic 16,384² PNG's came to 512 MB, past its 384); the
     players are told only that the scene's map has not reached them. Device
     sync of a fogged board debounced to one
     change every 2 seconds. Per-move cost: with vision, a drop recomputes
