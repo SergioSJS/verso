@@ -84,6 +84,38 @@ pub fn anchor_holds(scene: &Value, map: Option<&Value>) -> bool {
     near(b[0], m[0] - g[0]) && near(b[1], m[1] - g[1]) && near(b[2], m[2]) && near(b[3], m[3])
 }
 
+/// Whether a map card (its node or its element) is drawn other than as the
+/// whole picture, upright, in its box: cropped (`verso.crop` on its node,
+/// ADR 0057 point 10), turned (an element's `angle`, a node's
+/// `verso.angle`) or flipped (an element's `scale`). Its fog's tiles are
+/// cut from the whole upright picture and fitted in the box
+/// (`fog_tiles::Placed`), so they would lie over other pixels than the game
+/// master sees under his fog: such a card serves a player no tile (fails
+/// closed, review 2026-12-06; the crop is not yet carried into `Placed`).
+#[must_use]
+pub fn card_bent(map: &Value) -> bool {
+    let node = map.pointer("/customData/canvas").unwrap_or(map);
+    let verso = node.get("verso");
+    if verso
+        .and_then(|v| v.get("crop"))
+        .is_some_and(|c| !c.is_null())
+    {
+        return true;
+    }
+    // An element's own angle is the one drawn (its node's may be the one
+    // it was read with); a node of the file has only its `verso.angle`.
+    let angle = map
+        .get("angle")
+        .or_else(|| verso.and_then(|v| v.get("angle")));
+    let turned = angle.is_some_and(|a| a.as_f64() != Some(0.0) && !a.is_null());
+    let flipped = map.get("scale").is_some_and(|s| {
+        !s.is_null()
+            && s.as_array()
+                .is_none_or(|a| a.iter().any(|n| n.as_f64() != Some(1.0)))
+    });
+    turned || flipped
+}
+
 /// What a scene's memories are made on: its group's size and, when it names
 /// a map, the map card's box relative to the group's corner (to a tenth of
 /// a unit). Moving the group with its contents leaves it as it was.
@@ -159,6 +191,37 @@ mod tests {
         assert!(!anchor_holds(
             &group(0.0, 0.0, json!({ "size": "big" })),
             Some(&card(100.0, 100.0, 600.0, 400.0))
+        ));
+    }
+
+    #[test]
+    fn a_card_cropped_turned_or_flipped_is_bent() {
+        let mut c = card(0.0, 0.0, 800.0, 600.0);
+        assert!(!card_bent(&c));
+        c["angle"] = json!(0);
+        c["scale"] = json!([1, 1]);
+        assert!(!card_bent(&c));
+        c["angle"] = json!(1.25);
+        assert!(card_bent(&c));
+        c["angle"] = json!(0);
+        c["scale"] = json!([-1, 1]);
+        assert!(card_bent(&c));
+        c["scale"] = json!([1, 1]);
+        c["customData"] = json!({ "canvas": { "id": "m", "verso": { "crop": { "x": 0.5, "y": 0, "w": 0.5, "h": 1 } } } });
+        assert!(card_bent(&c));
+        // The element's own angle wins over its node's (straightened in the
+        // room, the node still as it was read).
+        c["customData"] = json!({ "canvas": { "id": "m", "verso": { "angle": 1.25 } } });
+        assert!(!card_bent(&c));
+        // A node of the file: its `verso`'s angle and crop.
+        assert!(card_bent(
+            &json!({ "id": "m", "type": "file", "verso": { "angle": 2.5 } })
+        ));
+        assert!(card_bent(
+            &json!({ "id": "m", "type": "file", "verso": { "crop": { "x": 0, "y": 0, "w": 0.5, "h": 0.5 } } })
+        ));
+        assert!(!card_bent(
+            &json!({ "id": "m", "type": "file", "verso": { "map": true } })
         ));
     }
 

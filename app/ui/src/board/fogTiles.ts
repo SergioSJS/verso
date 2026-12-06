@@ -23,6 +23,25 @@ export function fogMapOf(m: Served): FogMap {
   return { ...m, x, y, w, h };
 }
 
+/** Whether a scene's map card (its element) is drawn other than as the
+ *  whole picture upright in its box: cropped (`verso.crop`), turned (the
+ *  element's `angle`; its node's `verso.angle` when it has none) or flipped
+ *  (`scale`). The server serves no tile of such a map under fog (fails
+ *  closed: its tiles are of the whole upright picture fitted in the box,
+ *  review 2026-12-06), by the same rule (`scene_anchor::card_bent`); the
+ *  game master's window says why and cuts nothing. */
+export function mapBent(el: { angle?: unknown; scale?: unknown; customData?: unknown } | null | undefined): boolean {
+  if (!el) return false;
+  const rec = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+  const node = rec(rec(el.customData)?.["canvas"]) ?? rec(el);
+  const verso = rec(node?.["verso"]);
+  if (verso?.["crop"] !== undefined && verso["crop"] !== null) return true;
+  const angle = el.angle !== undefined && el.angle !== null ? el.angle : verso?.["angle"];
+  if (angle !== undefined && angle !== null && angle !== 0) return true;
+  const scale = el.scale;
+  return scale !== undefined && scale !== null && !(Array.isArray(scale) && scale.every((n) => n === 1));
+}
+
 export const TILE = 256;
 /** The longest side of a fogged map (ADR 0121 item 15, Q19). */
 export const SIDE_MOST = 8192;

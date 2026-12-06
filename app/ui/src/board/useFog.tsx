@@ -39,7 +39,7 @@ import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
 import { drawDrawing } from "./drawnRender";
 import { useDrawnSigs } from "./useDrawnMap";
-import { type Squares } from "./fogTiles";
+import { type Squares, mapBent } from "./fogTiles";
 import { EDIT_ICO, EditBar, EditChoice, EditRange, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
 import { railedNow } from "./railState";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
@@ -270,8 +270,13 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const drawnScenes = useMemo(() => paintable.filter((s) => s.scene.map === null && s.scene.rest[DRAWN] === true), [paintable]);
   const sigs = useDrawnSigs(api, drawnScenes, gm);
   const uploads = useMemo(
-    () =>
-      paintable.map((s) => {
+    () => {
+      // A map card cropped, turned or flipped: no tile is served of it
+      // under fog (the server fails closed); his window says why, cuts
+      // nothing (review 2026-12-06).
+      const els = paintable.some((s) => s.map) ? (api.current?.getSceneElements() ?? []) : [];
+      const bentOf = (id: string | undefined): boolean => id !== undefined && mapBent(els.find((e) => e.id === id && !e.isDeleted) as never);
+      return paintable.map((s) => {
         const fog = fogs.find((f) => f.s.id === s.id)?.fog;
         const players = typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null;
         const painted = fog?.kind === "painted" ? `${fog.base}${fog.ops.length}` : fog ? "s" : "-";
@@ -281,8 +286,10 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
           const drawing = (): Promise<HTMLCanvasElement | null> => drawDrawing((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, api.current?.getFiles() ?? null);
           return { id: s.id, name: s.name, picture: null, why: `${why}:${sig}`, drawing };
         }
-        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why };
-      }),
+        const bent = bentOf(s.map?.id);
+        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why: `${why}:${bent ? "b" : "-"}`, bent };
+      });
+    },
     [paintable, fogs, sigs, api],
   );
   // Only the game master himself cuts the tiles (a co-game-master's window

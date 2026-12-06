@@ -624,3 +624,74 @@ fn a_map_card_dragged_ahead_of_its_scene_serves_no_tile_until_the_scene_follows(
         );
     });
 }
+
+/// The map card `m` as the game master's window writes it after he crops
+/// or turns it: its node's `verso.crop`, the element's `angle`.
+fn bent_card(gm: &yrs::Doc, version: i64, crop: Option<Value>, angle: f64) -> Vec<u8> {
+    let mut n = json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 600 });
+    if let Some(c) = crop {
+        n["verso"] = json!({ "crop": c });
+    }
+    let mut e = crate::tests_board_fog::element(&n, "a1");
+    e["angle"] = json!(angle);
+    put(gm, "m", version, 9, &e)
+}
+
+/// The canary of review 2026-12-06 (render-fog-light, BLOCKING): a map card
+/// cropped or turned is drawn on the game master's board as its crop, or
+/// turned, while its tiles are cut from the whole upright picture and laid
+/// in the card's box. The squares he revealed (the left half) would show
+/// the cropped-away picture, or the half his fog covers once turned. Fails
+/// closed until the proper fix (the crop carried into `Placed`): no tile is
+/// served at all; straightened and uncropped, the map is served again.
+#[test]
+fn a_cropped_or_turned_map_card_serves_no_tile_under_fog() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let (_, _ana, _) = join(&mut m.ana, CANARIES).await;
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let upright = m
+            .ana
+            .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+            .await;
+        assert!(
+            pixels(&upright).1 > 100_000,
+            "upright: the clear half served"
+        );
+        // Cropped to the picture's red right half (the card shows only red),
+        // then turned half a turn (its red half lies under the revealed left
+        // of the box), then straightened again.
+        let crop = json!({ "x": 0.5, "y": 0, "w": 0.5, "h": 1 });
+        let cases = [
+            ("cropped", bent_card(&gm, 2, Some(crop), 0.0), false),
+            (
+                "turned",
+                bent_card(&gm, 3, None, std::f64::consts::PI),
+                false,
+            ),
+            ("straightened", bent_card(&gm, 4, None, 0.0), true),
+        ];
+        for (what, update, served_again) in cases {
+            let (sent, _) = send(&mut m.owner, &update, &[]).await;
+            assert!(sent.get("ok").is_some(), "{what}: {sent}");
+            for (who, win) in [("ana", &mut m.ana), ("bia", &mut m.bia)] {
+                let got = win
+                    .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+                    .await;
+                let (red, green, served) = pixels(&got);
+                if served_again {
+                    assert_eq!(red, 0, "{what}, {who}: a red pixel served");
+                    assert!(green > 100_000, "{what}, {who}: the clear half ({green})");
+                } else {
+                    assert_eq!(
+                        (red, green, served),
+                        (0, 0, 0),
+                        "{what}, {who}: tiles of the whole upright picture served"
+                    );
+                }
+            }
+        }
+    });
+}

@@ -193,3 +193,31 @@ describe("a tile the server did not serve though it is open here (I2 of 2026-11-
     assert.equal(words.fogStrings("en").loading, "Loading the map…");
   });
 });
+
+describe("a map card cropped or turned (review 2026-12-06, render-fog-light 1)", () => {
+  // The server serves no tile of such a card's map under fog (fails closed:
+  // its tiles are of the whole upright picture, `scene_anchor::card_bent`);
+  // the game master's window tells him why, by the same rule.
+  const card = (over = {}, node = {}) => ({ id: "m", type: "embeddable", angle: 0, customData: { canvas: { id: "m", type: "file", file: "mapa.jpg", ...node } }, ...over });
+  test("upright and whole: not bent", () => {
+    assert.equal(t.mapBent(card()), false);
+    assert.equal(t.mapBent(card({ scale: [1, 1] })), false);
+    assert.equal(t.mapBent(undefined), false);
+  });
+  test("cropped, turned or flipped: bent", () => {
+    assert.equal(t.mapBent(card({}, { verso: { crop: { x: 0.5, y: 0, w: 0.5, h: 1 } } })), true);
+    assert.equal(t.mapBent(card({ angle: Math.PI / 2 })), true);
+    assert.equal(t.mapBent(card({ scale: [-1, 1] })), true);
+  });
+  test("the element's own angle wins over its node's", () => {
+    assert.equal(t.mapBent(card({ angle: 0 }, { verso: { angle: 1.5708 } })), false);
+  });
+  test("the words, in both languages", () => {
+    const pt = words.fogStrings("pt-BR");
+    const en = words.fogStrings("en");
+    assert.match(pt.bent("Cripta"), /Cripta.*recortado ou girado/);
+    assert.match(en.bent("Crypt"), /Crypt.*cropped or turned/);
+    assert.match(pt.bentShort, /recortado ou girado/);
+    assert.match(en.bentShort, /cropped or turned/);
+  });
+});

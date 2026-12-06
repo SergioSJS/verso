@@ -279,8 +279,14 @@ fn scene_of(
     // The map card no longer where the scene's record says (dragged and its
     // scene not yet following it, moved in Obsidian): the fog and the
     // memories lie over other pixels of it, so no tile is served (ADR 0121
-    // Q0, fails closed; `scene_anchor`).
-    let fog = if needed && !verso_core::scene_anchor::anchor_holds(&node.1, Some(&map.1)) {
+    // Q0, fails closed; `scene_anchor`). Nor while the card is cropped,
+    // turned or flipped: the tiles are of the whole upright picture fitted
+    // in its box, so they would show what he cropped away or what lies
+    // under his fog once turned (review 2026-12-06; `card_bent`).
+    let fog = if needed
+        && (!verso_core::scene_anchor::anchor_holds(&node.1, Some(&map.1))
+            || verso_core::scene_anchor::card_bent(&map.1))
+    {
         Some(Err(()))
     } else {
         fog

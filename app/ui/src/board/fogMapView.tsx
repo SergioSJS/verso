@@ -393,6 +393,9 @@ export type UploadScene = {
    *  place of a picture, by the stamp the server gives (never the
    *  window's own). */
   drawing?: (() => Promise<HTMLCanvasElement | null>) | undefined;
+  /** Its map card is cropped, turned or flipped (`mapBent`): the server
+   *  serves its players no tile under fog, so nothing is cut; said. */
+  bent?: boolean | undefined;
 };
 
 /** The game master's device makes the tiles the players need (ADR 0121
@@ -411,7 +414,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
   const key = scenes.map((s) => `${s.id}:${s.picture ?? (s.drawing ? "drawn" : "")}:${s.why}`).join("|");
   const now = useRef({ host, scenes, fs });
   now.current = { host, scenes, fs };
-  const run = useRef({ busy: false, again: false, gone: false });
+  const run = useRef({ busy: false, again: false, gone: false, bent: new Set<string>() });
   useEffect(() => {
     const r = run.current;
     r.gone = false;
@@ -442,6 +445,17 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
         const words = now.current.fs;
         try {
           let st = await ft.state(s.id);
+          // Cropped, turned or flipped under fog: no tile is served of it
+          // (the server fails closed), so none is cut; the bar says why,
+          // the status line once.
+          if (s.bent && st.needed) {
+            const said = words.bent(s.name);
+            say(said, words.bentShort);
+            if (!r.bent.has(s.id)) now.current.host.status(said);
+            r.bent.add(s.id);
+            continue;
+          }
+          if (r.bent.delete(s.id)) say("", "");
           if (!st.needed || st.ready) continue;
           // A video map (item 9, "As built (a video map)"): its players are
           // served its poster's tiles, a still frame this window makes once,
