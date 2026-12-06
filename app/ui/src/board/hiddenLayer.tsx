@@ -16,7 +16,7 @@ import { hiddenStrings } from "./hiddenStrings";
 import { drawnIsSecret } from "./maps";
 import { type El, isNode } from "./model";
 import { boardNumbering } from "./token";
-import { heardFromRoom, newNumberMemory, numberPass, owedOn, withStoredNumber } from "./tokenNumbers";
+import { heardFromRoom, newNumberMemory, numberPass, withOwed } from "./tokenNumbers";
 import { type ViewNow } from "./sceneDraw";
 import { ICO, ToolButton } from "./tools";
 import { type PhoneHidden } from "./phoneVerbs";
@@ -65,14 +65,19 @@ export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | 
       captureUpdate: CaptureUpdateAction.NEVER,
     });
   }, [api, memory, touched]);
-  /** The numbers owed put on the tokens of the board's own scene, as
-   *  `settle` does the flag. */
+  /** What the tokens are owed (their numbers, hit points of their own)
+   *  put on the board's own scene, as `settle` does the flag. */
   const settleNumbers = useCallback((): void => {
     numberTimer.current = 0;
     const a = api.current;
     if (!a) return;
     const els = a.getSceneElementsIncludingDeleted();
-    if (!els.some((e) => owedOn(asEl(e), numbers) !== null)) return;
+    const owed = new Map<string, El>();
+    for (const e of els) {
+      const p = withOwed(asEl(e), numbers);
+      if (p) owed.set(e.id, p);
+    }
+    if (owed.size === 0) return;
     const st = a.getAppState();
     if (st.newElement || st.multiElement || st.editingTextElement || st.resizingElement || st.selectedElementsAreBeingDragged || st.selectedLinearElement?.isEditing) {
       numberTimer.current = window.setTimeout(settleNumbers, 200);
@@ -81,8 +86,8 @@ export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | 
     touched.current = true;
     a.updateScene({
       elements: els.map((e) => {
-        const n = owedOn(asEl(e), numbers);
-        return n === null ? e : newElementWith(e, { customData: withStoredNumber(asEl(e), n).customData } as never);
+        const p = owed.get(e.id);
+        return p ? newElementWith(e, { customData: p.customData } as never) : e;
       }),
       captureUpdate: CaptureUpdateAction.NEVER,
     });

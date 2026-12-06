@@ -245,7 +245,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const settleHp = (id: string, own: { current: number; max: number } | null): void => {
     const a = api.current;
     if (!a) return;
-    const held = new Set(settle(a.getSceneElements() as unknown as El[], id));
+    const els = a.getSceneElements() as unknown as El[];
+    const held = new Set(settle(els, id, labelsOf(els, boardNumbering(host.path())).numbers));
     if (held.size === 0 && own === null) return;
     touched.current = true;
     a.updateScene({

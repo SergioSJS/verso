@@ -408,13 +408,34 @@ export type TokenLabels = {
   players: Map<string, string>;
   /** The further tokens of a note: every token of it that holds its own
    *  hit points (`verso.token.hp`, `ownHp`), and, while more than one holds
-   *  none, those after the first of them in the board's order (`settle`
-   *  gives them theirs at the first change of hit points). The one left
-   *  reads the note's tracker, whatever the board's order does after. */
+   *  none, all of them but the one of lowest number (`readerOf`; the game
+   *  master's window gives them theirs with his first write that touches
+   *  the note's tokens, `tokenNumbers.ts`, and at a change of hit points,
+   *  `settle`). The one left reads the note's tracker, whatever the board's
+   *  order does after. */
   shared: Set<string>;
 };
 
-const holdsHp = (t: Token): boolean => isRecord(t.rest["hp"]);
+/** Whether the token holds hit points of its own (`verso.token.hp`). */
+export const holdsHp = (t: Token): boolean => isRecord(t.rest["hp"]);
+
+/** Of a note's tokens holding no hit points of their own, the one that
+ *  reads its tracker: the one of lowest number (`numberOf`: stored on it,
+ *  else the one its window shows), never the first in the board's order,
+ *  which bringing a token to the front changes; of those with none, the
+ *  first in the board's order. */
+export function readerOf<T>(bare: readonly T[], numberOf: (t: T) => number | null | undefined): T | undefined {
+  let best: T | undefined;
+  let low = Infinity;
+  for (const t of bare) {
+    const n = numberOf(t) ?? Infinity;
+    if (best === undefined || n < low) {
+      best = t;
+      low = n;
+    }
+  }
+  return best;
+}
 
 /** The tokens of the board, in its order (the elements' `index`, as Excalidraw keeps them). */
 export function tokensOf(els: readonly El[]): { el: El; node: CanvasNode; token: Token }[] {
@@ -440,29 +461,35 @@ export function labelsOf(els: readonly El[], memo?: BoardNumbering): TokenLabels
     faces.map((t) => ({ id: t.el.id, name: t.token.name ?? "" })),
     memo?.players,
   );
-  const seen = new Set<string>();
+  const bare = new Map<string, string[]>();
   const shared = new Set<string>();
   for (const t of all) {
     const note = tokenNote(t.node);
     if (note === null) continue;
-    if (holdsHp(t.token) || seen.has(note)) shared.add(t.el.id);
-    else seen.add(note);
+    if (holdsHp(t.token)) shared.add(t.el.id);
+    else bare.set(note, [...(bare.get(note) ?? []), t.el.id]);
+  }
+  for (const ids of bare.values()) {
+    const reader = readerOf(ids, (id) => numbers.get(id));
+    for (const id of ids) if (id !== reader) shared.add(id);
   }
   return { own, numbers, players, shared };
 }
 
 /** The tokens of `id`'s note that hit points about to change must give
  *  their own (`verso.token.hp: {}`, the tracker's maximum until written):
- *  every one holding none but the one that reads the note. After it, one
- *  token alone reads the note, and neither taking a token off nor the
- *  board's order passes the note's value to another. */
-export function settle(els: readonly El[], id: string): string[] {
+ *  every one holding none but the one that reads the note (`readerOf` by
+ *  `numbers`, `labelsOf`'s). After it, one token alone reads the note, and
+ *  neither taking a token off nor the board's order passes the note's
+ *  value to another. */
+export function settle(els: readonly El[], id: string, numbers?: ReadonlyMap<string, number>): string[] {
   const all = tokensOf(els);
   const note = all.find((t) => t.el.id === id);
   const path = note ? tokenNote(note.node) : null;
   if (path === null) return [];
-  const bare = all.filter((t) => tokenNote(t.node) === path && !holdsHp(t.token));
-  return bare.slice(1).map((t) => t.el.id);
+  const bare = all.filter((t) => tokenNote(t.node) === path && !holdsHp(t.token)).map((t) => t.el.id);
+  const reader = readerOf(bare, (b) => numbers?.get(b));
+  return bare.filter((b) => b !== reader);
 }
 
 /** The token holding its own hit points, at the maximum until written. */

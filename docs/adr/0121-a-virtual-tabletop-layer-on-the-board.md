@@ -5145,18 +5145,25 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       Delete, Backspace and ⌘X delete nothing.
     - *Several tokens of one note* (Q1 of the gate; he did not answer, so the
       gate's recommendation is the default, **chosen in the code, his to
-      change**): the first token of a note in the board's order reads and
-      writes the note's tracker; each further one keeps its own
-      `verso.token.hp: {current}` (from the tracker's maximum, bounded by
-      it), written as a board edit; the HP pill says *PV da ficha* or *PV
-      deste token*; the coarse state served to players follows each
-      token's own HP; `hp` is never served (the allowlist). The first
-      change of hit points by a token's − or + gives every other token of
-      the note that holds none its own `hp` (at the maximum), so the one
-      that reads the note stays that one: taking a token off or bringing
-      one to the front passes the note's value to no other (the bug hunt
-      of 2026-12-03). A token holding `hp`
-      never reads the note.
+      change**): one token of a note reads and writes the note's tracker;
+      each further one keeps its own `verso.token.hp: {current}` (from the
+      tracker's maximum, bounded by it), written as a board edit; the HP
+      pill says *PV da ficha* or *PV deste token*; the coarse state served
+      to players follows each token's own HP; `hp` is never served (the
+      allowlist). The one that reads the note is, of its tokens holding no
+      `hp`, the one of lowest number (Q12's, stored on the token), never
+      the first in the board's order (`token.ts` `readerOf`). The game
+      master's window gives every other token of the note that holds none
+      its own `hp` (at the maximum) with any write of his that touches the
+      note's tokens — a second one placed, a copy or a paste, a move,
+      bringing one to the front, taking one off, a change of hit points by
+      a token's − or + — and never on opening the board or looking at it
+      (invariant 7; `board/tokenNumbers.ts`); taking off the one that reads
+      the note leaves none reading it. So whatever writes the note's hit
+      points (the token's − and +, the statblock's tracker in the note, a
+      hand edit), taking a token off or bringing one to the front passes
+      the note's value to no other (the bug hunt of 2026-12-03; the fix
+      round of 2026-12-06). A token holding `hp` never reads the note.
     - *The token's HUD* (his words: *"fazer igual no Foundry: quando clica
       no token aparecem botões flutuantes em volta"*, after *"um card
       gigante ocupando a tela"*): the panel became round buttons around the

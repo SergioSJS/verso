@@ -263,8 +263,9 @@ describe("The numbers the game master's window stores", () => {
     // Until his own scene carries it, every scene going out does.
     const next = nums.numberPass(at([gob("g1"), gob("g2"), gob("g3")], { g2: 2 }), seen, mem, memo, false);
     assert.equal(of(next, "g2"), 2);
-    // Carried: nothing more to lay on.
-    const carried = nums.numberPass(at([gob("g1"), gob("g2", { number: 2 }), gob("g3")], { g2: 3 }), seen, mem, memo, true);
+    // Carried: nothing more to lay on (g3 holds its own hit points since
+    // g2 was touched: g1 reads the note, test/sharedHp.test.mjs).
+    const carried = nums.numberPass(at([gob("g1"), gob("g2", { number: 2, hp: {} }), gob("g3", { hp: {} })], { g2: 3 }), seen, mem, memo, true);
     assert.equal(carried.changed, false);
     assert.equal(nums.owedOn(at([gob("g2", { number: 2 })])[0], mem), null);
   });
@@ -284,7 +285,7 @@ describe("The numbers the game master's window stores", () => {
     const gone = at([gob("g1", { number: 1 }), gob("g2", { number: 2 }), gob("g3", { number: 3 })], { g3: 2 });
     gone[2].isDeleted = true;
     const out = nums.numberPass(gone, seen, mem, memo, true);
-    assert.equal(out.changed, false);
+    assert.deepEqual(out.elements.map(stored), [1, 2, 3]);
     const placed = nums.numberPass([...gone, ...at([gob("g4")])], seen, mem, memo, true);
     assert.equal(of(placed, "g4"), 4);
   });

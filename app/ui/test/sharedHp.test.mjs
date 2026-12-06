@@ -1,7 +1,8 @@
 // Several tokens of one note (the maintainer's test of 2026-11-18: two
 // Goblins of Criaturas/Goblin.md, −2 on one showed on both), the parts with
-// no DOM: the first token of a note in the board's order reads the note's
-// tracker, each further one keeps its own hit points on itself
+// no DOM: one token of a note reads the note's tracker (of those holding
+// none of their own, the one of lowest number), each further one keeps its
+// own hit points on itself
 // (`verso.token.hp.current`, kept as read and written back), starting at the
 // tracker's maximum and bounded by it; the panel's words in both languages.
 
@@ -11,7 +12,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/tokenPanelStrings.ts", "src/board/tokenSteps.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/tokenNumbers.ts", "src/board/tokenPanelStrings.ts", "src/board/tokenSteps.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -21,6 +22,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const tk = await import("./.bundles/sharedHp/token.mjs");
+const nums = await import("./.bundles/sharedHp/tokenNumbers.mjs");
 const { tokenPanelStrings } = await import("./.bundles/sharedHp/tokenPanelStrings.mjs");
 const { inTurn } = await import("./.bundles/sharedHp/tokenSteps.mjs");
 
@@ -61,6 +63,73 @@ describe("Which tokens of a note keep their own hit points", () => {
   test("faces served to a player (no note) are never counted", () => {
     const l = tk.labelsOf([face("x", "Goblin"), face("y", "Goblin")]);
     assert.equal(l.shared.size, 0);
+  });
+});
+
+// The fix round of 2026-12-06: the game master who tracks a goblin's hit
+// points in the note's own tracker (never the token's − and +) took that
+// goblin off, or brought another to the front, and the next token read the
+// note. Which token reads it is now the one of lowest number, and every
+// write of his that touches a note's tokens leaves one token reading it.
+describe("The token that reads the note stays that one, whatever wrote the note", () => {
+  const G = "Criaturas/Goblin.md";
+  const gob = (id, n, extra = {}, version = 1, deleted = false) => ({ ...tokenEl(id, G, { size: 1, ...(n ? { number: n } : {}), ...extra }, deleted), version });
+  const holds = (e) => Object.hasOwn(e.customData.canvas.verso.token, "hp");
+  const heldIds = (out) => out.elements.filter((e) => !e.isDeleted && holds(e)).map((e) => e.id).sort();
+  const opened = (els) => {
+    const mem = nums.newNumberMemory();
+    const memo = new tk.Numbering();
+    const seen = new Set(els.map((e) => e.id));
+    const out = nums.numberPass(els, seen, mem, memo, false);
+    assert.equal(out.changed, false, "opening writes nothing");
+    tk.labelsOf(els, { own: memo, players: new tk.Numbering() });
+    return { mem, memo, seen };
+  };
+  test("the lowest number reads the note, not the first in the board's order", () => {
+    const els = [gob("g2", 2), gob("g1", 1), gob("g3", 3)];
+    assert.deepEqual([...tk.labelsOf(els).shared].sort(), ["g2", "g3"]);
+    assert.deepEqual(tk.settle(els, "g3", tk.labelsOf(els).numbers).sort(), ["g2", "g3"]);
+  });
+  test("the reader taken off: the others are given their own, none reads the note", () => {
+    const els = [gob("g1", 1), gob("g2", 2), gob("g3", 3)];
+    const { mem, memo, seen } = opened(els);
+    const out = nums.numberPass([gob("g1", 1, {}, 2, true), gob("g2", 2), gob("g3", 3)], seen, mem, memo, true);
+    assert.deepEqual(heldIds(out), ["g2", "g3"]);
+    assert.deepEqual([...tk.labelsOf(out.elements).shared].sort(), ["g2", "g3"]);
+  });
+  test("another brought to the front: the same one reads the note", () => {
+    const els = [gob("g1", 1), gob("g2", 2), gob("g3", 3)];
+    const { mem, memo, seen } = opened(els);
+    const out = nums.numberPass([gob("g3", 3, {}, 2), gob("g1", 1), gob("g2", 2)], seen, mem, memo, true);
+    assert.deepEqual(heldIds(out), ["g2", "g3"]);
+    const after = out.elements.map((e) => (e.id === "g1" ? { ...e, isDeleted: true } : e));
+    assert.deepEqual([...tk.labelsOf(after).shared].sort(), ["g2", "g3"], "and taking it off later passes the note to no other");
+  });
+  test("a second token of the note placed: it holds its own at once", () => {
+    const els = [gob("g1", 1)];
+    const { mem, memo, seen } = opened(els);
+    // A copy of the reader carries its data: no hp, its number.
+    const out = nums.numberPass([gob("g1", 1), gob("copy", 1)], seen, mem, memo, true);
+    assert.deepEqual(heldIds(out), ["copy"]);
+    const copy = out.elements.find((e) => e.id === "copy");
+    assert.equal(copy.customData.canvas.verso.token.number, 2);
+    assert.deepEqual([...tk.labelsOf([gob("g1", 1, {}, 2, true), copy]).shared], ["copy"]);
+  });
+  test("one token of its note, or a look: nothing given", () => {
+    const els = [gob("g1", 1), tokenEl("a", "Ana.md", { size: 1, number: 1 })];
+    const { mem, memo, seen } = opened(els);
+    const moved = nums.numberPass([gob("g1", 1, {}, 2), { ...els[1], version: 2 }], seen, mem, memo, true);
+    assert.equal(moved.changed, false);
+    const two = [gob("g1", 1), gob("g2", 2)];
+    const o = opened(two);
+    assert.equal(nums.numberPass([gob("g1", 1), gob("g2", 2, {}, 2)], o.seen, o.mem, o.memo, false).changed, false, "the room's change: not his");
+  });
+  test("a token holding its own is never the reader, and is left as it is", () => {
+    const els = [gob("g1", 1, { hp: { current: 2 } }), gob("g2", 2), gob("g3", 3)];
+    const { mem, memo, seen } = opened(els);
+    const out = nums.numberPass([gob("g1", 1, { hp: { current: 2 } }, 2, true), gob("g2", 2), gob("g3", 3)], seen, mem, memo, true);
+    assert.deepEqual(heldIds(out), ["g3"]);
+    assert.deepEqual(out.elements.find((e) => e.id === "g1").customData.canvas.verso.token.hp, { current: 2 });
   });
 });
 
