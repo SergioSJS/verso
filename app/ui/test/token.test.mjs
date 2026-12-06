@@ -302,7 +302,39 @@ describe("Excalidraw's box for a selection of tokens alone", () => {
     assert.equal(sel.cropOf(["n"], byId, takesNone), null);
     assert.equal(sel.cropOf([], byId, takesNone), null);
     const guard = readFileSync(new URL("../src/board/tokenGuard.ts", import.meta.url), "utf8");
-    assert.match(guard, /const want = ids\.length > 0 \? cropOf\(ids, /);
+    assert.match(guard, /const want = cropIn\(ids, /);
+  });
+  // The fix round of 2026-12-06: the Desenho guard built a Map of the whole
+  // board and walked every element for each selected picture on every
+  // onChange (each pointer move of a drag). The board's index is now kept
+  // per list of elements (Excalidraw hands the same list while it drags).
+  test("the crop is found in work that follows the selection, not the board of 2,000 elements", () => {
+    const frame = (id, x, y = 0) => ({ id, type: "frame", x, y, width: 700, height: 700, isDeleted: false, customData: { canvas: { id, type: "group", x, y, width: 700, height: 700, verso: { scene: { version: 1 } } } } });
+    const pic = (id) => ({ id, type: "embeddable", x: -5000, y: -5000, width: 70, height: 70, isDeleted: false, customData: { canvas: { id, type: "file", file: `${id}.png`, x: 0, y: 0, width: 70, height: 70 } } });
+    const all = Array.from({ length: 2000 }, (_, i) => (i % 100 === 0 ? frame(`f${i}`, i * 10) : pic(`p${i}`)));
+    let reads = 0;
+    const counted = new Proxy(all, {
+      get(t, k, r) {
+        if (typeof k === "string" && /^\d+$/.test(k)) reads += 1;
+        return Reflect.get(t, k, r);
+      },
+    });
+    const ids = all.filter((e) => e.type === "embeddable").slice(0, 50).map((e) => e.id);
+    const inside = (e, f) => e.x >= f.x && e.y >= f.y && e.x <= f.x + f.width && e.y <= f.y + f.height;
+    // A picture outside every scene takes its handles (as tokenGuard's guardOf).
+    const takesNone = (e, frames) => frames.some((f) => inside(e, f));
+    assert.equal(sel.cropIn(ids, counted, takesNone), null);
+    reads = 0;
+    for (let i = 0; i < 10; i += 1) assert.equal(sel.cropIn(ids, counted, takesNone), null);
+    assert.equal(reads, 0, "the same list is never walked again");
+    assert.equal(sel.cropIn([], counted, takesNone), null);
+    // A new list (an element added or replaced): indexed once again.
+    const more = [...all, frame("fz", -5100, -5100)];
+    more[1999] = { ...more[1999] };
+    assert.equal(sel.cropIn(ids, more, takesNone), ids[0]);
+    const guard = readFileSync(new URL("../src/board/tokenGuard.ts", import.meta.url), "utf8");
+    assert.match(guard, /const want = cropIn\(ids, all, /);
+    assert.doesNotMatch(guard, /cropOf\(ids, new Map\(all/);
   });
   test("a token with other things: left behind when the rest is dragged or nudged", () => {
     assert.deepEqual(sel.withoutTokens(["t1", "n"], byId), ["n"]);

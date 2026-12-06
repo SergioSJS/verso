@@ -50,6 +50,40 @@ export function cropOf(ids: readonly string[], byId: ReadonlyMap<string, El>, ta
   return null;
 }
 
+/** The board's elements by id, and its frames. */
+export type BoardIndex = { byId: ReadonlyMap<string, El>; frames: readonly El[] };
+const indexes = new WeakMap<readonly El[], BoardIndex>();
+
+/** The index of the board's list of elements, made once per list:
+ *  Excalidraw hands the same list until an element is added, removed or
+ *  replaced, and moves what is dragged in place, so the guard's every
+ *  change of a drag reads it without walking the board again (the fix
+ *  round of 2026-12-06: a Map of the whole board, and a walk of it for
+ *  each selected picture, on every pointer move). */
+export function boardIndex(all: readonly El[]): BoardIndex {
+  let ix = indexes.get(all);
+  if (!ix) {
+    const byId = new Map<string, El>();
+    const frames: El[] = [];
+    for (const e of all) {
+      byId.set(e.id, e);
+      if (e.type === "frame" && !e.isDeleted) frames.push(e);
+    }
+    ix = { byId, frames };
+    indexes.set(all, ix);
+  }
+  return ix;
+}
+
+/** `cropOf` over the board's index (`boardIndex`): `takesNone` is given
+ *  the board's frames, so a picture asks only them whether it lies in a
+ *  scene. Work that follows the selection once the list is indexed. */
+export function cropIn(ids: readonly string[], all: readonly El[], takesNone: (e: El, frames: readonly El[]) => boolean): string | null {
+  if (ids.length === 0) return null;
+  const ix = boardIndex(all);
+  return cropOf(ids, ix.byId, (e) => takesNone(e, ix.frames));
+}
+
 /** What is selected of the elements `els` just put on the board (a drop, a
  *  paste of a file, a picked picture): all of them, but in a mode of the
  *  rail where Excalidraw is off (`off`: Tokens, Medir, Notas…; ADR 0124)

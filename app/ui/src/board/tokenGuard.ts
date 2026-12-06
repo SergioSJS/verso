@@ -58,7 +58,7 @@ import { DRAG_FROM } from "./playHit";
 import { isMapInScene, mapFree, topHit, touchHit, withoutMaps } from "./pressHit";
 import { sceneOf } from "./scene";
 import { isToken, tokenNote } from "./token";
-import { cropOf, withoutTokens } from "./tokenSelection";
+import { boardIndex, cropIn, withoutTokens } from "./tokenSelection";
 import { type BoardHost } from "./types";
 
 const inside = (e: { x: number; y: number; width: number; height: number }, f: { x: number; y: number; width: number; height: number }): boolean => {
@@ -67,19 +67,22 @@ const inside = (e: { x: number; y: number; width: number; height: number }, f: {
   return cx >= f.x && cy >= f.y && cx <= f.x + f.width && cy <= f.y + f.height;
 };
 
+const NO_ELS: readonly El[] = [];
+
 /** Where a key is typed, not a command of the board's. */
 export const typing = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || !!t.closest(".board-card-editor") || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
-/** What the guard does to an element: never entered; also no handles. */
-export function guardOf(e: El, els: readonly El[], host: BoardHost, mapRuns = false): { enter: boolean; handles: boolean } {
+/** What the guard does to an element: never entered; also no handles.
+ *  `frames`: the board's frames, when they are at hand (`boardIndex`). */
+export function guardOf(e: El, els: readonly El[], host: BoardHost, mapRuns = false, frames: readonly El[] = els): { enter: boolean; handles: boolean } {
   if (e.type !== "embeddable" || !isNode(e)) return { enter: false, handles: false };
   const n = nodeData(e);
   if (!n) return { enter: false, handles: false };
   if (isToken(n)) return { enter: true, handles: true };
   const picture = isMap(n) || isBarePicture(n, host) || isBareVideo(n, host);
   if (!picture) return { enter: false, handles: false };
-  const inScene = els.some((f) => f.type === "frame" && !f.isDeleted && sceneOf(nodeData(f), host.lang) !== null && inside(e, f));
+  const inScene = frames.some((f) => f.type === "frame" && !f.isDeleted && inside(e, f) && sceneOf(nodeData(f), host.lang) !== null);
   // Who runs the scene keeps the handles of its map while it is unlocked
   // (A1, 2026-11-19; the lock, 2026-11-20).
   return { enter: true, handles: inScene && !mapFree(e, els, host.lang, mapRuns) };
@@ -116,17 +119,20 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
   const plan = (state: AppState): { entered: string | null; blockEnter: boolean; ours: boolean; want: string | null; fix: boolean } => {
     const entered = state.activeEmbeddable?.state === "active" ? state.activeEmbeddable.element.id : null;
     const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
-    const all = entered || ids.length > 0 || state.croppingElementId ? els() : [];
-    const enteredEl = entered ? all.find((e) => e.id === entered) : undefined;
+    const all = entered || ids.length > 0 || state.croppingElementId ? els() : NO_ELS;
+    // Indexed once per list of elements (tokenSelection.ts `boardIndex`): a
+    // drag's every change looks up only what is selected.
+    const { byId } = boardIndex(all);
+    const enteredEl = entered ? byId.get(entered) : undefined;
     const blockEnter = enteredEl ? guardOf(enteredEl, all, host).enter : false;
     // One element, or several of which one takes no handles (two tokens, a
     // token with a drawing): the crop, so the selection's handles, drawn
     // or not, never resize or rotate it.
     const runsMap = mapRuns();
-    const want = ids.length > 0 ? cropOf(ids, new Map(all.map((e) => [e.id, e] as const)), (e) => guardOf(e, all, host, runsMap).handles) : null;
+    const want = cropIn(ids, all, (e, frames) => guardOf(e, all, host, runsMap, frames).handles);
     const cropping = state.croppingElementId ?? null;
     // Only a crop of ours is taken back: an Excalidraw image's own crop stays.
-    const ours = cropping === null || all.some((e) => e.id === cropping && e.type === "embeddable");
+    const ours = cropping === null || byId.get(cropping)?.type === "embeddable";
     return { entered, blockEnter, ours, want, fix: blockEnter || (ours && cropping !== want) };
   };
   // The selection as the last change left it: Excalidraw enters a card
