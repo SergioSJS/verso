@@ -87,6 +87,14 @@ export type Strings = Record<
   lostKept: (copy: string) => string;
   /** …and no copy could be made: the text stays in the tab. */
   lostHeld: string;
+  /** A board in a server window while its room is out of reach (decided
+   *  2026-12-06): read, not changed, back by itself. */
+  boardDown: string;
+  /** …an edit tried meanwhile: not made. */
+  boardDownTried: string;
+  /** The room came back another and edits of the last moments before the
+   *  drop had not been written: said, never hidden. */
+  boardDownLost: string;
   counts: (notes: number, files: number, folders: number) => string;
   confirmDeleteFolder: (n: string) => string;
   /** The same `^id` more than once in a note (spec Q4). */
@@ -236,6 +244,9 @@ export const pt: Strings = {
   keptBoth: (note, copy) => `Os dois ficaram: a versão do disco em ${note}, o seu texto em ${copy}.`,
   lostKept: (copy) => `A conexão caiu e o que foi digitado enquanto isso não entrou na sala: está ao lado do arquivo, em ${copy}, e o arquivo foi relido do servidor.`,
   lostHeld: "A conexão caiu e o que foi digitado enquanto isso não entrou na sala: não deu para fazer uma cópia, e o texto continua nesta aba, fora da sala, sem salvar.",
+  boardDown: "A conexão com o servidor caiu: o quadro pode ser lido, mas não alterado até ela voltar. Ele volta sozinho.",
+  boardDownTried: "Nada foi alterado: sem conexão com o servidor, o quadro só pode ser lido por enquanto.",
+  boardDownLost: "A conexão caiu e o quadro foi relido do servidor: o que foi alterado nos últimos instantes antes da queda pode não ter sido mantido.",
   counts: (notes, files, folders) => `${notes} nota${notes === 1 ? "" : "s"} · ${files} arquivo${files === 1 ? "" : "s"} · ${folders} pasta${folders === 1 ? "" : "s"}`,
   confirmDeleteFolder: (n) => `Mover a pasta "${n}" e tudo dentro dela para a lixeira (.trash)?`,
   blockRepeated: (id, lines) => `^${id} aparece ${lines.length} vezes (linhas ${lines.join(", ")}): vale a última, como no Obsidian.`,
@@ -431,6 +442,9 @@ export const en: Strings = {
   keptBoth: (note, copy) => `Both kept: the disk's version in ${note}, your text in ${copy}.`,
   lostKept: (copy) => `The connection dropped and what was typed meanwhile did not reach the room: it is beside the file, in ${copy}, and the file was read again from the server.`,
   lostHeld: "The connection dropped and what was typed meanwhile did not reach the room: no copy of it could be made, so it stays in this tab, out of the room, not saved.",
+  boardDown: "The connection to the server dropped: the board can be read but not changed until it is back. It comes back by itself.",
+  boardDownTried: "Nothing was changed: with no connection to the server, the board can only be read for now.",
+  boardDownLost: "The connection dropped and the board was read again from the server: what was changed in the last moments before the drop may not have been kept.",
   counts: (notes, files, folders) => `${notes} note${notes === 1 ? "" : "s"} · ${files} file${files === 1 ? "" : "s"} · ${folders} folder${folders === 1 ? "" : "s"}`,
   confirmDeleteFolder: (n) => `Move the folder "${n}" and everything in it to the Trash (.trash)?`,
   blockRepeated: (id, lines) => `^${id} appears ${lines.length} times (lines ${lines.join(", ")}): the last one counts, as in Obsidian.`,

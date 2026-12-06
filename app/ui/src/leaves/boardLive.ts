@@ -82,6 +82,7 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     conflict: () => void this.boardConflict(),
     closed: (why) => {
       this.room = null;
+      watchDown(this, null);
       // Refused in a shadow: the board stays as drawn (scene and view), the
       // room is left, nothing is sent again, and it is said once.
       if (why === "refused") {
@@ -90,6 +91,9 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
         return;
       }
       void this.roomClosed(why, false).then(() => {
+        // A board's words for what the drop may have taken (`sameAs`): the
+        // edits of the last moments before it, not "what was typed".
+        if (why === "lost") ui.status.textContent = t.boardDownLost;
         if (tableMade) ui.status.textContent = tableMadeLine();
         tableMade = false;
       });
@@ -118,6 +122,22 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
   };
 }
 
+/** The banner follows `room`'s link (boardDown.ts): shown while it is out
+ *  of reach, gone when it is back; an edit tried meanwhile pulses it and is
+ *  said in the status. Null: the tab holds no room, nothing shown. */
+function watchDown(leaf: BoardLeaf, room: BoardSession | null): void {
+  leaf.unwatchDown?.();
+  leaf.unwatchDown = null;
+  leaf.downBanner.show(room?.down === true);
+  if (!room) return;
+  leaf.unwatchDown = room.watchDown((news) => {
+    if (news === "tried") {
+      leaf.downBanner.pulse();
+      ui.status.textContent = t.boardDownTried;
+    } else leaf.downBanner.show(news === "down");
+  });
+}
+
 /** Into the board's room, when the side has rooms: a board drawn before
  *  in or out of a room is drawn again the other way. A canvas in another
  *  layout stays out until its first save, shown as a diff, puts it in
@@ -126,6 +146,7 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
   const was = this.room;
   was?.release(this.roomHandlers);
   this.room = null;
+  watchDown(this, null);
   // Nor a board of a later Verso, shown and never written (ADR 0057), nor
   // a file that is not one.
   const doc = parseCanvas(text);
@@ -159,6 +180,7 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
     return;
   }
   this.room = room;
+  watchDown(this, room);
   if (room) room.changed = () => this.roomChanged();
   this.liveOthers = room?.others() ?? [];
   if (room) presenceOpened(this.path, this.liveOthers);
@@ -330,6 +352,9 @@ export async function saveInRoom(this: BoardLeaf): Promise<void> {
     ui.status.textContent = t.conflictPendingBoth;
     return;
   }
+  // Out of reach: nothing could be written; said, and the text face keeps
+  // what was typed there until the room is back.
+  if (room.down) return room.downTried();
   if (this.textEdited) {
     const text = this.editor.state.doc.toString();
     const next = parseCanvas(text);
@@ -429,7 +454,7 @@ export async function applyCanvas(this: BoardLeaf, before: string, after: string
 export async function writeBoardLive(path: string, before: string, after: string): Promise<boolean> {
   for (const l of leavesOf(path)) {
     const b = l as BoardLeaf;
-    if (b.room?.live && b.room.writable && typeof b.applyCanvas === "function") return b.applyCanvas(before, after);
+    if (b.room?.live && b.room.writable && !b.room.down && typeof b.applyCanvas === "function") return b.applyCanvas(before, after);
   }
   if (!(await canCollab())) return false;
   const next = parseCanvas(after);

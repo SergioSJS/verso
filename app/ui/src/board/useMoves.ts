@@ -54,6 +54,7 @@ import { followFar, giveFar } from "./teleportFarMove";
 import { fitToken, sceneHolding } from "./tokenFit";
 import { type Dropped, HexChord, type MoveAnswer, MoveQueue, chordName, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
+import { downNow } from "./roomDown";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
 
 type Deps = {
@@ -367,6 +368,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     const all = a.getSceneElementsIncludingDeleted();
     const cur = all.find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
     if (!cur || !movable(cur)) return null;
+    // The room out of reach: no move, by drag, keys or an undo (roomDown.ts).
+    if (downNow(host.room)) return null;
     const scene = sceneOfEl(cur);
     // The pause is the server's to judge; said here at once, nothing sent.
     if (!master && scene && pausedRef.current.has(scene.id)) return Promise.resolve<MoveAnswer>("paused");

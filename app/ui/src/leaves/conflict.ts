@@ -53,8 +53,29 @@ export async function keepCopy(path: string, create: (name: string) => Promise<C
  *  path, or null when it could not be made (said). */
 export async function typedCopy(path: string, mine: string, disk: string | null, create: (name: string) => Promise<Created>): Promise<string | null | "same"> {
   if (disk === mine) return "same";
-  return keepCopy(path, create);
+  // A note's tab and a board's card on it share one room in a window, and
+  // both hear it close: the second finds the copy the first made, never
+  // makes a second one of the same text. One that could not be made is
+  // not kept: the next asks again.
+  const key = `${path}\n${mine}`;
+  const now = Date.now();
+  for (const [k, e] of typedMade) if (now >= e.until) typedMade.delete(k);
+  const made = typedMade.get(key);
+  if (made) return made.run;
+  const run = keepCopy(path, create);
+  const entry = { run, until: Infinity };
+  typedMade.set(key, entry);
+  void run.then((copy) => {
+    if (copy === null) typedMade.delete(key);
+    else entry.until = Date.now() + TYPED_KEPT_MS;
+  });
+  return run;
 }
+/** The copies of text a closed room never took, being made or made a
+ *  moment ago (`until`: then the entry no longer stands). */
+const typedMade = new Map<string, { run: Promise<string | null>; until: number }>();
+/** How long a copy made stands for the same text beside the same file. */
+const TYPED_KEPT_MS = 10_000;
 
 /** A text's UTF-8 bytes in base64, as `createFile` takes them. */
 export function textBytes(text: string): string {

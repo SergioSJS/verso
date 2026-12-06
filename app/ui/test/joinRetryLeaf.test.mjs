@@ -121,6 +121,9 @@ function leaf(path) {
     liveOthers: [],
     roomHandlers: { saved() {}, conflict() {}, closed() {}, remote() {} },
     conflict: { up: false },
+    // The banner of a room out of reach (leaves/boardDown.ts).
+    downBanner: { show() {}, pulse() {} },
+    unwatchDown: null,
     layoutIsKept: () => true,
     paintLive() {},
     roomChanged() {},

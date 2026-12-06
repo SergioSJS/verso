@@ -1062,7 +1062,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     return out;
   }
 
+  /** A room made again from the file loses nothing of this one when every
+   *  edit it held was written (`waiting`: the count the room wrote is the
+   *  count of edits; a shadow is told its own). One that waited may have
+   *  lost what was made in the last moments before the link dropped: said
+   *  (`closed("lost")`) unless the new room holds the very same elements.
+   *  A new room no window drew in yet holds none, so before this a board
+   *  always said its edits were lost (the review of 2026-12-06). */
   protected sameAs(fresh: Y.Doc): boolean {
+    if (!this.waiting) return true;
     const theirs = resolve(fresh.getMap<string>("elements").entries());
     const mine = this.resolved();
     if (theirs.size !== mine.size) return false;

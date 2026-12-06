@@ -36,13 +36,16 @@ type Deps = {
   mv: Moves;
   /** Who runs the scene: a drag of his on the board is free (Preparar). */
   master: boolean;
+  /** Whether an undo or a redo is refused now (the board's room out of
+   *  reach, roomDown.ts `downNow`, which tells the window). */
+  refused?: () => boolean;
 };
 
 /** Whether a key is meant for something other than the board's history:
  *  a field that types, a card's own editor, a modal dialog. */
 const notOurs = (t: EventTarget | null): boolean => typing(t) || (t instanceof Element && t.closest(".board-card, .cm-editor, [aria-modal='true']") !== null);
 
-export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boolean) => void; can: { undo: boolean; redo: boolean } } {
+export function useUndo({ api, container, mv, master, refused }: Deps): { run: (redo: boolean) => void; can: { undo: boolean; redo: boolean } } {
   const order = mv.order;
   const [can, setCan] = useState({ undo: false, redo: false });
   const appNow = useCallback((): BoardApp | null => boardApp(container?.current?.querySelector(".excalidraw")), [container]);
@@ -73,7 +76,7 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
 
   const busy = useRef(false);
   const run = (redo: boolean): void => {
-    if (busy.current) return;
+    if (busy.current || refused?.()) return;
     const app = sync();
     // One step: a board's, or this window's moves of one press (a group of
     // tokens stepped by the arrows is taken back together).

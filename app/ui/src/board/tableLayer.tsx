@@ -43,6 +43,7 @@ import { type BoardHost, type BoardVerb } from "./types";
 import { playOnCall } from "./soundCall";
 import { useMoves } from "./useMoves";
 import { useUndo } from "./useUndo";
+import { downNow } from "./roomDown";
 import { nodeData } from "./model";
 import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
@@ -121,7 +122,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // the player window moves nothing.
   const mv = useMoves({ api, host, scenes, elements, master, container: tv ? undefined : container, touched });
   // ⌘Z: the board's steps and this window's own moves, one order (the decision of 2026-11-19).
-  const undo = useUndo({ api, container: tv ? undefined : container, mv, master });
+  const undo = useUndo({ api, container: tv ? undefined : container, mv, master, refused: () => downNow(host.room) });
   const glide = useRef(0);
   // Where this viewer was before the game master moved them: the way back.
   const before = useRef<Cam | null>(null);

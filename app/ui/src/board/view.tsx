@@ -88,6 +88,7 @@ import { useCropCard } from "./cropCard";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
 import { BoardHandle, BoardHost, type BoardVerb } from "./types";
+import { useRoomDown } from "./roomDown";
 import { boardVerbs, usePhone } from "./phoneVerbs";
 import { PHONE_MEDIA } from "../screen/phone";
 import { ext } from "../paths";
@@ -155,6 +156,8 @@ function Board({
    *  finding 8). */
   // Nor by a reader on a server (ADR 0076 item 11).
   const newer = typeof initial.verso?.version === "number" && initial.verso.version > BOARD_VERSION;
+  // Its room out of reach reads only too (`host.readOnly`), drawn again as it changes.
+  const down = useRoomDown(host.room);
   const readOnly = newer || Boolean(host.readOnly?.());
   /** The board opened where it was left (the setting): the pane's size no
    *  longer brings the whole board back into view. */
@@ -174,7 +177,7 @@ function Board({
   const [annotations, setAnnotations] = useState(false);
   const [elements, setElements] = useState<readonly El[]>([]);
   // One who only sees the board draws in a scene whose switch is on (ADR 0121 T10c).
-  const annotating = readerAnnotating(host.room, readOnly && !newer, elements);
+  const annotating = readerAnnotating(host.room, readOnly && !newer && !down, elements);
   const annotatingRef = useRef(annotating);
   annotatingRef.current = annotating;
   const [selected, setSelected] = useState<string[]>([]);

@@ -138,3 +138,13 @@ test("a board's tab copies nothing here; another close reads the file as before"
   await roomClosed.call(tab("notes/log.txt", "other"), undefined);
   assert.deepEqual(steps, ["load notes/log.txt true"]);
 });
+
+test("two holders of one room (a note's tab, a board's card on it) make one copy of the same text, not two", async () => {
+  const typed = "line one\ntyped in the card while the link was down\n";
+  await Promise.all([roomClosed.call(tab("notes/once.txt", typed), "lost"), roomClosed.call(tab("notes/once.txt", typed), "lost")]);
+  assert.equal(steps.filter((s) => s.startsWith("create ")).length, 1, steps.join(" | "));
+  // Asked again a moment later, as the card's close comes after the tab's.
+  await roomClosed.call(tab("notes/once.txt", typed), "lost");
+  assert.equal(steps.filter((s) => s.startsWith("create ")).length, 1, steps.join(" | "));
+  assert.match(globalThis.__ui.status.textContent, /once .*\.txt/, "each names the one copy");
+});

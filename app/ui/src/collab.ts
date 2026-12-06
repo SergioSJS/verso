@@ -236,6 +236,18 @@ export type CollabHandlers = {
  *  shadow refused over and over and stopped. */
 export type ClosedWhy = "lost" | "rejected" | "refused";
 
+/** What a room's holder hears of the window's link (`watchDown`): out of
+ *  reach, back in the room, an edit tried meanwhile. */
+export type DownNews = "down" | "up" | "tried";
+
+/** Whether a `server-gone` says the window's link to its server is down
+ *  now (the host tries again by itself): a drop, or a try that found the
+ *  server out of reach. Not an end — a session, a folder, a closed table —
+ *  each said and handled as itself. */
+export function linkDropped(what: string): boolean {
+  return what === "connection" || what === "unreachable";
+}
+
 /** Whether the room refused an update because it no longer held this
  *  window (`collab.rs`, "join the note first"; "join the board first"):
  *  not the edit's fault — the window joins again and sends it again. */
@@ -320,6 +332,13 @@ export abstract class RoomSession {
   live = true;
   /** Why it is local, while it is. */
   why: LocalWhy | null = null;
+  /** The window's link to its server dropped and this room has not taken
+   *  the window back yet: a server window's (a browser, a phone, the app on
+   *  a server's folder), never a synced folder's, which goes local
+   *  (`goLocal`). A board reads only meanwhile (decided 2026-12-06): what
+   *  it would take could be thrown away by a room come back another. */
+  down = false;
+  private readonly downWatchers = new Set<(news: DownNews) => void>();
   /** The note's room is reached through this computer's synced folder. */
   readonly synced: boolean;
   /** Left on the server by the person's setting: back only anew. */
@@ -567,6 +586,27 @@ export abstract class RoomSession {
    *  then nothing typed meanwhile is lost by reading it anew. */
   protected abstract sameAs(fresh: Y.Doc): boolean;
 
+  /** `cb` told when the room goes out of reach, comes back, or an edit is
+   *  tried meanwhile (`downTried`); the way to stop. */
+  watchDown(cb: (news: DownNews) => void): () => void {
+    this.downWatchers.add(cb);
+    return () => this.downWatchers.delete(cb);
+  }
+
+  /** Out of reach, or back in the room (`down`). */
+  setDown(on: boolean): void {
+    if (this.down === on || (on && (this.synced || this.closedLocally))) return;
+    this.down = on;
+    for (const w of [...this.downWatchers]) w(on ? "down" : "up");
+  }
+
+  /** An edit was tried while the room is out of reach: not made, and the
+   *  holders told, so that it is never met with silence. */
+  downTried(): void {
+    if (!this.down) return;
+    for (const w of [...this.downWatchers]) w("tried");
+  }
+
   applyRemote(update: string): void {
     Y.applyUpdate(this.doc, fromB64(update), REMOTE);
     this.handlers.remote();
@@ -617,6 +657,7 @@ export abstract class RoomSession {
       // This window's cursor and name, to the others again.
       const me = this.awareness.getLocalState();
       if (me) this.awareness.setLocalState({ ...me });
+      this.setDown(false);
       this.handlers.live?.();
       return;
     }
@@ -861,6 +902,12 @@ function hear(): void {
     }
   }, opts);
   void listen<CollabState>("collab-conflict", (e) => sessions.get(e.payload.path)?.handlers.conflict(), opts);
+  // The link dropped (dialogs/servers.ts says it): each room of a server
+  // window is out of reach until its rejoin takes it back (`rejoinOnce`).
+  void listen<{ what: string }>("server-gone", (e) => {
+    if (!linkDropped(e.payload.what)) return;
+    for (const s of [...sessions.values()]) s.setDown(true);
+  }, opts);
   // Dice rolled in a room by another (ADR 0088 item 4; dice/card.ts).
   void listen<CollabRoll>("collab-roll", (e) => dispatchEvent(new CustomEvent<CollabRoll>("verso:collab-roll", { detail: e.payload })), opts);
   // The oracle drawn in a room by another (ADR 0102 item 5; oracle/room.ts).

@@ -86,6 +86,7 @@ import { NoteAccess } from "../noteAccess";
 import { type CollabHandlers, type CollabSession, joinCollab, ySyncAnnotation } from "../collab";
 import { ordered } from "../board/roomModel";
 import * as boardLive from "./boardLive";
+import { boardReadsOnly, cardTypedCopy, DownBanner, downText, guardDown } from "./boardDown";
 import { preview } from "../preview/install";
 import { defaultImportFolder, showWatabouImport } from "../watabou/dialog";
 
@@ -156,6 +157,10 @@ export class BoardLeaf extends TextLeaf {
   joining = false;
   /** A synced folder's board out of its room: its save on this computer. */
   localTimer: number | undefined;
+  /** Over the board while its room is out of reach (boardDown.ts). */
+  readonly downBanner = new DownBanner();
+  /** The room's news of the link, heard while it is this tab's. */
+  unwatchDown: (() => void) | null = null;
   constructor(pane: Pane) {
     super(pane);
     this.boardModes.setAttribute("role", "group");
@@ -174,6 +179,8 @@ export class BoardLeaf extends TextLeaf {
     // the bar, then Board | Texto and who is here (board/tableLayer.tsx).
     this.el.querySelector(".leaf-head")?.append(this.headBar, this.boardModes, this.access.el);
     this.host.before(this.boardHost);
+    this.boardHost.before(this.downBanner.el);
+    guardDown(this.boardHost, () => this.room?.down === true, () => this.room?.downTried());
     // Excalidraw opens its search on ⌘F with Shift too: the window's ⌘⇧F
     // (focus mode, or whatever the person bound to it) never ran on a
     // board (the real-app retest of 2026-11-22). Heard before Excalidraw.
@@ -253,9 +260,12 @@ export class BoardLeaf extends TextLeaf {
   }
   /** Text typed on the text face: in a room, it goes in as elements. */
   protected override extras(): Extension {
-    return EditorView.updateListener.of((u) => {
-      if (u.docChanged) this.textEdited = true;
-    });
+    return [
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) this.textEdited = true;
+      }),
+      downText(() => this.room?.down === true, () => this.room?.downTried()),
+    ];
   }
   layoutIsKept(): boolean {
     return this.layoutKept;
@@ -343,7 +353,8 @@ export class BoardLeaf extends TextLeaf {
       save: (json) => this.saveBoard(json),
       // A reader of a synced folder is present on the board, not drawing
       // (ADR 0082 item 4).
-      readOnly: () => !may(this.path, "edit") || (this.room !== null && !this.room.writable),
+      // Nor while its room is out of reach (boardDown.ts, 2026-12-06).
+      readOnly: () => boardReadsOnly(may(this.path, "edit"), this.room),
       headBar: this.headBar,
       room: this.room ?? undefined,
       changed: () => this.setDirty(true),
@@ -954,9 +965,14 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
       dirty = false;
     },
     conflict: () => void roomConflict(),
-    closed: () => {
+    // Text the room never took ("lost"): beside the note in a copy first, as
+    // its tab keeps it; none made, the card keeps it, unsaved, unread over.
+    closed: (why) => {
       room = null;
-      void reload();
+      void (why === "lost" && view ? cardTypedCopy(path, text()) : Promise.resolve("same" as const)).then((copy) => {
+        if (copy === null) dirty = true;
+        else void reload();
+      });
     },
     remote: () => {},
     local: () => {

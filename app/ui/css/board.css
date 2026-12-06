@@ -11,6 +11,16 @@
 /* The board's own layers stay inside it: a phone's side drawer is over the board, tools and all. */
 .board-host { flex: 1; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
 .board-host[hidden] { display: none; }
+/* The board while its room is out of reach (leaves/boardDown.ts): one line
+   over it, on a phone too, read and not changed until the link is back; an
+   edit tried meanwhile makes it pulse. */
+.board-down { flex: none; padding: .45rem .75rem; font-size: .85rem; line-height: 1.35; color: var(--ink); background: var(--seal-wash); border-bottom: 1px solid var(--seal); }
+.board-down[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .board-down.pulse { animation: board-down-pulse .3s ease-in-out 3; }
+}
+.board-down.pulse { outline: 2px solid var(--seal); outline-offset: -2px; }
+@keyframes board-down-pulse { 50% { background: var(--paper-3); } }
 .board-mount, .board-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .board-root { position: relative; isolation: isolate; }
 /* The board's own layers (the rail, Excalidraw's bars, the table bar on a

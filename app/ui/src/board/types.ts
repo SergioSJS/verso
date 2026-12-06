@@ -104,6 +104,14 @@ export type BoardRoomLink = {
   watchPeople: (cb: () => void) => () => void;
   /** Everything the room holds, into the board again. */
   resync: () => void;
+  /** The window's link to the room dropped and the room has not taken it
+   *  back yet: the board reads only meanwhile (leaves/boardDown.ts). */
+  readonly down?: boolean;
+  /** `cb` told when the link drops, comes back, or an edit is tried
+   *  meanwhile; the way to stop. */
+  watchDown?: (cb: (news: "down" | "up" | "tried") => void) => () => void;
+  /** An edit was tried while down: not made, and the window says so. */
+  downTried?: () => void;
 };
 
 /** What the window gives the board: its contract calls and its dialogs. */

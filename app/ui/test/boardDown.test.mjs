@@ -1,0 +1,213 @@
+// A board in a server window while its link is down (decided 2026-12-06):
+// its room is out of reach from the drop (`server-gone`, a connection lost or
+// a try that found the server out of reach) until the rejoin takes the window
+// back, and the board reads only meanwhile; back in the same room it is
+// editable again by itself. A synced folder's board goes local instead and is
+// never down; a board with no room (this computer's folder) is not touched. A
+// room come back another says the last moments' edits may be lost only when
+// something the room held had not been written (`waiting`): before, a board
+// said so after every restart, the new room holding no element yet.
+// collab.ts and boardRoom.ts are the real ones; leaves/boardDown.ts too.
+
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+import * as Y from "yjs";
+
+const stub = {
+  name: "stub",
+  setup(build) {
+    build.onResolve({ filter: /^@tauri-apps\/api\/(core|event|webviewWindow)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+    // The leaf's module, for its pure rules: what it reaches of the window, played.
+    const leafStubs = {
+      "../opening": "export const opening = {};",
+      "../dom": "export const h = () => ({ setAttribute() {}, classList: { add() {}, remove() {} } }); export const ui = { status: {} };",
+      "./conflict": "export const fileMade = async () => {}; export const typedCopy = async () => 'same';",
+      "../strings": "export const t = {};",
+      "../platform": "export const MAC = true;",
+      "./text": "import { Annotation } from '@codemirror/state'; export const fromDisk = Annotation.define();",
+    };
+    build.onResolve({ filter: /.*/ }, (a) => (/leaves\/boardDown\.ts$/.test(a.importer) && leafStubs[a.path] ? { path: a.path, namespace: "leaf" } : undefined));
+    build.onLoad({ filter: /.*/, namespace: "leaf" }, (a) => ({ contents: leafStubs[a.path], loader: "js", resolveDir: process.cwd() }));
+    build.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
+      contents:
+        a.path === "@tauri-apps/api/core"
+          ? "export const invoke = (cmd, args) => globalThis.__invoke(cmd, args); export const convertFileSrc = (p) => p; export const isTauri = () => false; export const addPluginListener = async () => ({}); export class Channel {}"
+          : a.path === "@tauri-apps/api/event"
+            ? "export const listen = async (name, cb) => { (globalThis.__heard[name] ??= []).push(cb); return () => {}; }; export const emit = async () => {};"
+            : "export const getCurrentWebviewWindow = () => ({ label: 'w' });",
+      loader: "js",
+      resolveDir: process.cwd(),
+    }));
+  },
+};
+globalThis.__heard = {};
+await esbuild.build({
+  stdin: { contents: 'export * from "./src/boardRoom"; export * from "./src/collab"; export { boardReadsOnly, editKey } from "./src/leaves/boardDown";', resolveDir: ".", loader: "ts" },
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  external: ["yjs", "@codemirror/state"],
+  plugins: [stub],
+  outfile: "test/.bundles/boardDown.test-bundle.mjs",
+  logLevel: "error",
+});
+const target = new EventTarget();
+globalThis.window = globalThis;
+globalThis.addEventListener = target.addEventListener.bind(target);
+globalThis.dispatchEvent = target.dispatchEvent.bind(target);
+globalThis.document ??= { documentElement: { lang: "en", style: {} }, getElementById: () => null, querySelector: () => null };
+globalThis.navigator ??= { userAgent: "node", platform: "MacIntel" };
+const c = await import("./.bundles/boardDown.test-bundle.mjs");
+
+const settle = async () => {
+  for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+};
+const b64 = (u) => Buffer.from(u).toString("base64");
+const rect = (id) => ({ id, type: "rectangle", x: 0, y: 0, width: 10, height: 10, version: 2, versionNonce: 5, isDeleted: false });
+
+/** A board's room as the server holds it: one element drawn, every edit
+ *  written (`saved` is the count of edits), or none drawn yet (a room made
+ *  again from the file). */
+function roomState({ drawn }) {
+  const d = new Y.Doc();
+  const meta = d.getMap("meta");
+  meta.set("base", '{"nodes":[],"edges":[]}');
+  if (drawn) {
+    const e = rect("r1");
+    d.getMap("elements").set(`r1\n${e.version}\n${e.versionNonce}`, JSON.stringify(e));
+    meta.set("seeded", true);
+    meta.set("edit:7", 1);
+    meta.set("saved", "edit:7=1;");
+  }
+  return b64(Y.encodeStateAsUpdate(d));
+}
+
+/** What the side answers: `host` "server" (a server window) or "desktop" (a
+ *  synced folder); the room's epoch and state; the link up or down. */
+let side;
+let calls;
+beforeEach(() => {
+  side = { host: "server", epoch: "e1", state: roomState({ drawn: true }), up: true };
+  calls = [];
+  c.forgetCapabilities();
+  globalThis.__invoke = async (cmd) => {
+    calls.push(cmd);
+    if (cmd === "capabilities") return { can: ["collab"], host: side.host };
+    if (cmd === "collab_join") {
+      if (!side.up) throw { kind: "unavailable", message: "offline" };
+      return { kind: "board", epoch: side.epoch, update: side.state, revision: "r", rolls: [], user: "Mestre" };
+    }
+    if (cmd === "collab_update" && !side.up) throw { kind: "unavailable", message: "offline" };
+    return null;
+  };
+});
+
+const gone = (what) => {
+  for (const cb of globalThis.__heard["server-gone"] ?? []) cb({ payload: { url: "https://mesa", what, address: null, reason: null } });
+};
+
+function handlers(log) {
+  return { saved() {}, conflict() {}, remote() {}, closed: (why) => log.push(`closed:${why ?? ""}`) };
+}
+
+async function join(path, log) {
+  const s = await c.joinBoard(path, handlers(log), true);
+  assert.ok(s, "joined");
+  const news = [];
+  s.watchDown((n) => news.push(n));
+  return { s, news };
+}
+
+test("a server window's board: down at the drop, read-only, and editable again back in the same room", async () => {
+  const log = [];
+  const { s, news } = await join("Mesa.canvas", log);
+  assert.equal(s.down, false);
+  assert.equal(c.boardReadsOnly(true, s), false, "in the room, the game master edits");
+  side.up = false;
+  gone("connection");
+  assert.equal(s.down, true, "the drop puts the room out of reach");
+  assert.equal(c.boardReadsOnly(true, s), true, "and the board reads only");
+  s.downTried();
+  assert.deepEqual(news, ["down", "tried"], "an edit tried meanwhile is told, never silent");
+  // Another try that finds the server out of reach changes nothing.
+  gone("unreachable");
+  assert.deepEqual(news, ["down", "tried"]);
+  side.up = true;
+  dispatchEvent(new Event("verso:reconnected"));
+  await settle();
+  assert.equal(s.down, false, "back in the same room");
+  assert.equal(c.boardReadsOnly(true, s), false, "editable again by itself");
+  assert.deepEqual(news, ["down", "tried", "up"]);
+  assert.deepEqual(log, [], "nothing closed, nothing said lost");
+  s.leave();
+});
+
+test("an end that is not a drop (a session, a folder, a closed table) is no link down", async () => {
+  const { s, news } = await join("Fim.canvas", []);
+  for (const what of ["session", "folder", "closed", "version", "seat", "moved"]) gone(what);
+  assert.equal(s.down, false);
+  assert.deepEqual(news, []);
+  s.downTried();
+  assert.deepEqual(news, [], "nothing tried is said while the room is in reach");
+  s.leave();
+});
+
+test("a synced folder's board goes local instead, never down; a board with no room is not touched", async () => {
+  side.host = "desktop";
+  const { s, news } = await join("Sync.canvas", []);
+  assert.equal(s.synced, true);
+  gone("connection");
+  assert.equal(s.down, false);
+  assert.deepEqual(news, []);
+  assert.equal(c.boardReadsOnly(true, s), false);
+  // This computer's folder: no room at all.
+  assert.equal(c.boardReadsOnly(true, null), false);
+  assert.equal(c.boardReadsOnly(false, null), true, "one who only reads the folder, as before");
+  s.leave();
+});
+
+test("a room come back another with every edit written reads the board anew and says nothing was lost", async () => {
+  const log = [];
+  const { s } = await join("Nova.canvas", log);
+  side.up = false;
+  gone("connection");
+  side.up = true;
+  side.epoch = "e2";
+  side.state = roomState({ drawn: false });
+  dispatchEvent(new Event("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, ["closed:"], "read anew, with no line of a loss");
+});
+
+test("a room come back another while an edit of the last moments was never written: said", async () => {
+  const log = [];
+  const { s } = await join("Perdida.canvas", log);
+  side.up = false;
+  // An edit of the instant before the window knew: it goes, and the link takes it nowhere.
+  s.doc.transact(() => {
+    s.entries.set(`r2\n1\n9`, JSON.stringify({ ...rect("r2"), version: 1, versionNonce: 9 }));
+    s.meta.set(`edit:${s.doc.clientID}`, 1);
+  }, "board");
+  await settle();
+  gone("connection");
+  side.up = true;
+  side.epoch = "e2";
+  side.state = roomState({ drawn: false });
+  dispatchEvent(new Event("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, ["closed:lost"]);
+});
+
+test("the keys that change a board are told from those that do not", () => {
+  const k = (key, mods = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods });
+  assert.equal(c.editKey(k("z", { metaKey: true }), true), true, "⌘Z");
+  assert.equal(c.editKey(k("z", { metaKey: true, shiftKey: true }), true), true, "⇧⌘Z");
+  assert.equal(c.editKey(k("y", { ctrlKey: true }), false), true, "Ctrl+Y off a Mac");
+  assert.equal(c.editKey(k("Delete")), true);
+  assert.equal(c.editKey(k("Backspace")), true);
+  assert.equal(c.editKey(k("d", { metaKey: true }), true), true, "⌘D duplicates");
+  assert.equal(c.editKey(k("c", { metaKey: true }), true), false, "a copy changes nothing");
+  assert.equal(c.editKey(k("ArrowLeft")), false, "a move is judged where it is made");
+  assert.equal(c.editKey(k("f", { metaKey: true }), true), false, "a search reads");
+});

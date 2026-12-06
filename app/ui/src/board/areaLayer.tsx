@@ -41,6 +41,7 @@ import { SubPop } from "./subRail";
 import { ICO } from "./tools";
 import { tokenOf } from "./token";
 import type { BoardHost } from "./types";
+import { downNow } from "./roomDown";
 
 /** A scene areas are placed on: its frame's id, its box, its grid. */
 export type AreaScene = { id: string; box: Box; grid: Grid };
@@ -198,7 +199,8 @@ export function useAreas({ api, host, ready, scenes, runs, places, reads, paint 
   const write = (id: string | null, a: Area): string | null => {
     const ed = api.current;
     const sc = sceneOf(a.of);
-    if (!ed || !sc) return null;
+    // The room out of reach: nothing placed nor changed (roomDown.ts).
+    if (!ed || !sc || downNow(host.room)) return null;
     const area: Area = { ...a };
     // A new one in her own name (answer 7; who runs the scene too, when
     // known); one changed keeps the name of who placed it (the game
@@ -224,7 +226,7 @@ export function useAreas({ api, host, ready, scenes, runs, places, reads, paint 
   };
   const remove = (ids: readonly string[]): void => {
     const ed = api.current;
-    if (!ed || ids.length === 0) return;
+    if (!ed || ids.length === 0 || downNow(host.room)) return;
     const gone = new Set(ids);
     ed.updateScene({ elements: ed.getSceneElementsIncludingDeleted().map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     told();
