@@ -76,3 +76,50 @@ test("readTable reads only tables with a name and non-empty text entries within 
   assert.equal(readTable({ name: "T", entries: Array(TABLE_LIMITS.entries + 1).fill("a") }), null);
   assert.equal(readTable({ name: "T", entries: ["x".repeat(TABLE_LIMITS.entry + 1)] }), null);
 });
+
+/* ---------- a draw outside a live room at a server's table (review 2026-12-06) ---------- */
+
+{
+  const stub = {
+    name: "stub-room",
+    setup(b) {
+      b.onResolve({ filter: /^(\.\.\/bindings|\.\.\/collab|\.\.\/notify|\.\.\/table\/record)$/ }, (a) => (a.importer.endsWith("oracle/room.ts") ? { path: a.path, namespace: "stub" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => {
+        if (a.path === "../bindings") return { contents: "export const commands = {};", loader: "js" };
+        if (a.path === "../collab") return { contents: "export const liveRoom = () => false;", loader: "js" };
+        if (a.path === "../notify") return { contents: "export const flash = () => {};", loader: "js" };
+        return { contents: "export const tableSource = () => globalThis.__table; export const recordDraw = (...a) => globalThis.__recorded.push(a);", loader: "js" };
+      });
+    },
+  };
+  globalThis.addEventListener ??= () => {};
+  await esbuild.build({
+    stdin: { contents: `export * from "./src/oracle/room"; export { os } from "./src/oracle/strings";`, resolveDir: ".", loader: "ts" },
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    plugins: [stub],
+    outfile: "test/.bundles/oracleRoom.test-bundle.mjs",
+    logLevel: "error",
+    external: ["@tauri-apps/*"],
+  });
+  const r = await import("./.bundles/oracleRoom.test-bundle.mjs");
+
+  test("a draw at a server's table with no live room says it stayed on this device; alone it says nothing", async () => {
+    // The server's table drops a local entry (record.ts `take`): the draw reaches no log and nobody.
+    globalThis.__table = { server: true, making: () => Promise.reject(new Error("not called")) };
+    globalThis.__recorded = [];
+    const q = await r.drawQuestion(undefined, "even", "?");
+    assert.ok(q.ok && !q.shared);
+    assert.equal(q.note, r.os.notAtTable);
+    const s = await r.drawSpark("Board.canvas", "en");
+    assert.equal(s.note, r.os.notAtTable);
+    const t = await r.drawTable(undefined, { name: "T", entries: ["a", "b"], note: null, block: null });
+    assert.equal(t.note, r.os.notAtTable);
+    // A window of its own (the local log keeps the draw): nothing to say.
+    globalThis.__table = { server: false };
+    const alone = await r.drawQuestion(undefined, "even", "?");
+    assert.equal(alone.note, null);
+    assert.match(r.os.notAtTable, /\S/);
+  });
+}

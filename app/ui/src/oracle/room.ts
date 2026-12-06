@@ -26,7 +26,11 @@ export type Drawn<T> = { ok: true; value: T; shared: boolean; note: string | nul
  *  in a live room (draw here), else the answer or why it was refused. A
  *  room that does not answer is drawn here, and said. */
 async function inRoom(path: string | undefined, ask: OracleAsk): Promise<{ draw: OracleDraw } | { here: string | null } | { why: string }> {
-  if (!path || !liveRoom(path)) return { here: null };
+  // At a server's table with no live room the draw stays here, and the
+  // server's log does not take a window's own entry (record.ts `take`): said,
+  // so nobody thinks the table saw it. Sending it to the table needs a table
+  // command the contract does not have (open question, review 2026-12-06).
+  if (!path || !liveRoom(path)) return { here: isServerTable(tableSource()) ? os.notAtTable : null };
   const call = commands.collabOracle(path, ask).catch((e: unknown): { status: "error"; error: ContractError } => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError }));
   // The server also appends this draw to the table and tells this window, which is not news (ADR 0107).
   const table = tableSource();
