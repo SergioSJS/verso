@@ -714,6 +714,8 @@ mod tests_table_where;
 #[cfg(test)]
 mod tests_threats;
 #[cfg(test)]
+mod tests_token_numbers;
+#[cfg(test)]
 mod tests_trash;
 // A stand-in `cloudflared` is a shell script: Unix only (`#![cfg(unix)]`).
 #[cfg(test)]

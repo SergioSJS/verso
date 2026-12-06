@@ -18,13 +18,18 @@
 //!   the note; a shown entry whose note the player does not see and that
 //!   has no public name stays hidden. A hidden entry's check is not told.
 //!   Entries that share a name are numbered as the board numbers its tokens
-//!   ("Goblin 1", "Goblin 2"): for the game master by the number stored on
-//!   the token (`verso.token.number`, kept on the token since 2026-12-06,
-//!   so the board, every window of his, a reload and this list agree), and
-//!   for a token with none stored in the board's order past the numbers
-//!   its board's tokens of that name hold (`numbered_stored`); for a player
-//!   in the board's order, over what she is told (`numbered`): the stored
-//!   number is never served to her, so a hidden goblin leaves no gap.
+//!   ("Goblin 1", "Goblin 3"), **one number for everyone** (ADR 0121 Q12,
+//!   decided 2026-12-06): a token's number on its board
+//!   (`verso_core::token_number`: the one stored on it, `verso.token.number`,
+//!   else the one the game master's window derives over every token of its
+//!   name, a hidden one too), so his board, every window, a reload, a
+//!   player's board and this list agree, and a hidden goblin leaves a gap.
+//!   A player is told it with the name she is told when she sees the note or
+//!   the name is the note's (never with a face that hides another name). An
+//!   entry with no such number (a note with no token, a token alone of its
+//!   name) is numbered per viewer in the board's order, past the numbers
+//!   its peers hold (`numbered`): for the game master past every number
+//!   its board's tokens of that name hold too.
 //! - `table_initiative_edit`: add, show/hide, tick, move, remove, clear —
 //!   the game master's, the folder's owner (`ManageTable`).
 //!
@@ -60,20 +65,6 @@ pub fn is_command(cmd: &str) -> bool {
     COMMANDS.contains(&cmd)
 }
 
-/// The most a token's stored number reads (the board's `NUMBER_MOST`).
-const NUMBER_MOST: u64 = 9999;
-
-/// The number stored on a token node (`verso.token.number`, a whole number
-/// from 1), `None` when there is none.
-fn stored_number(node: &Value) -> Option<u32> {
-    let n = node.get("verso")?.get("token")?.get("number")?.as_u64()?;
-    if (1..=NUMBER_MOST).contains(&n) {
-        u32::try_from(n).ok()
-    } else {
-        None
-    }
-}
-
 /// A note's name: its file name without the extension.
 fn stem(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -90,6 +81,8 @@ struct Boards<'a> {
     seen: HashMap<String, Option<Value>>,
     /// Each board's fogged scenes (ADR 0121 T11a), read once.
     fogs: HashMap<String, verso_core::board_fog::Fogs>,
+    /// Each board's tokens' numbers (`token_number`), counted once.
+    numbers: HashMap<String, HashMap<String, u32>>,
 }
 
 impl<'a> Boards<'a> {
@@ -99,6 +92,7 @@ impl<'a> Boards<'a> {
             key,
             seen: HashMap::new(),
             fogs: HashMap::new(),
+            numbers: HashMap::new(),
         }
     }
 
@@ -167,23 +161,41 @@ impl<'a> Boards<'a> {
         )
     }
 
-    /// The number stored on the entry's token, `None` when it has none.
+    /// The numbers of the tokens of `board` (`token_number`), counted once.
+    fn board_numbers(&mut self, board: &str) -> &HashMap<String, u32> {
+        if !self.numbers.contains_key(board) {
+            self.node(board, "");
+            let nodes = self
+                .seen
+                .get(board)
+                .and_then(Option::as_ref)
+                .and_then(|b| b.get("nodes"))
+                .and_then(Value::as_array);
+            let n = verso_core::token_number::numbers(nodes.into_iter().flatten());
+            self.numbers.insert(board.to_owned(), n);
+        }
+        self.numbers.entry(board.to_owned()).or_default()
+    }
+
+    /// The entry's token's number on its board, as everyone at the table
+    /// reads it (`token_number`), `None` when it has none: no token, or one
+    /// alone of its name.
     fn number(&mut self, row: &Initiative) -> Option<u32> {
         if row.board.is_empty() || row.token.is_empty() {
             return None;
         }
-        stored_number(&self.node(&row.board, &row.token)?)
+        self.board_numbers(&row.board).get(&row.token).copied()
     }
 
-    /// The tokens of the entry's board whose note is named as the entry's
-    /// (case aside): how many, and the numbers stored on them.
-    fn named_on_board(&mut self, row: &Initiative) -> (usize, BTreeSet<u32>) {
+    /// The numbers the tokens of the entry's board whose note is named as
+    /// the entry's (case aside) hold: stored on them, or counted.
+    fn named_on_board(&mut self, row: &Initiative) -> BTreeSet<u32> {
         if row.board.is_empty() {
-            return (0, BTreeSet::new());
+            return BTreeSet::new();
         }
         self.node(&row.board, &row.token);
         let key = stem(&row.path).trim().to_lowercase();
-        let mut count = 0;
+        let counted = self.board_numbers(&row.board).clone();
         let mut taken = BTreeSet::new();
         let nodes = self
             .seen
@@ -196,11 +208,11 @@ impl<'a> Boards<'a> {
                 .as_str()
                 .is_some_and(|f| stem(f).trim().to_lowercase() == key);
             if named && verso_core::canvas_token::is_token_value(n) {
-                count += 1;
-                taken.extend(stored_number(n));
+                taken.extend(verso_core::token_number::stored(n));
+                taken.extend(n["id"].as_str().and_then(|id| counted.get(id)));
             }
         }
-        (count, taken)
+        taken
     }
 
     /// The name of the token's public face (T4), `None` when it has none.
@@ -218,18 +230,21 @@ impl<'a> Boards<'a> {
     }
 }
 
-/// The name the player `account` is told of the entry, `None` when the
-/// player is told nothing of it: the token's public face on a board the
-/// player sees, else the note's file name when the player sees the note;
-/// nothing for a token under the fog (ADR 0121 T11a), unless it is hers.
-/// One rule for the player's list and for the game master's `seen_as`.
+/// What the player `account` is told of the entry, `None` when the player
+/// is told nothing of it: the token's public face on a board the player
+/// sees, else the note's file name when the player sees the note; nothing
+/// for a token under the fog (ADR 0121 T11a), unless it is hers. With it,
+/// whether she is told its token's number (`token_number`): when she sees
+/// the note, or the name she is told is the note's — never with a face
+/// that stands for a name she is not told. One rule for the player's list
+/// and for the game master's `seen_as`.
 fn told_name(
     server: &Server,
     (key, account): (&str, &str),
     view: Option<&crate::campaign::Veil>,
     boards: &mut Boards,
     r: &Initiative,
-) -> Option<String> {
+) -> Option<(String, bool)> {
     let hidden = |p: &str| crate::campaign_serve::is_hidden(server, key, Some(account), p);
     let own = view.is_some_and(|v| v.moves_token(&r.path));
     if boards.fogged(r, own) {
@@ -240,18 +255,31 @@ fn told_name(
     } else {
         None
     };
-    face.or_else(|| (!hidden(&r.path)).then(|| stem(&r.path)))
+    let sees_note = !hidden(&r.path);
+    let name = face.or_else(|| sees_note.then(|| stem(&r.path)))?;
+    let numbered = sees_note || names_note(&name, r);
+    Some((name, numbered))
 }
 
-/// The names told numbered where several share one ("Goblin 1", "Goblin
-/// 2", as the board numbers its tokens; case aside), in the board's order
-/// (`order`), never the list's, so moving an entry renumbers nobody. Each
-/// entry `i` is counted only with the entries `counted(i, j)` names (and
-/// itself): a viewer's numbers are over what that viewer is told, so a
-/// hidden entry leaves no gap and no number behind.
+/// Whether `name` is the entry's note's name (case aside): the name its
+/// token's number counts.
+fn names_note(name: &str, r: &Initiative) -> bool {
+    verso_core::token_number::fold(name) == verso_core::token_number::fold(&stem(&r.path))
+}
+
+/// The names numbered where several share one ("Goblin 1", "Goblin 3", as
+/// the board numbers its tokens; case aside), in the board's order
+/// (`order`), never the list's, so moving an entry renumbers nobody: an
+/// entry with a number of its own (`fixed`: its token's on its board)
+/// reads it, even alone; one with none, among two or more that `counted(i,
+/// j)` names (and itself), takes in the board's order the numbers its
+/// peers and `taken` (its board's tokens of that name) do not hold — with
+/// none fixed or taken, the board's order alone.
 fn numbered<K: Ord>(
     names: &[Option<String>],
     order: &[K],
+    fixed: &[Option<u32>],
+    taken: &[BTreeSet<u32>],
     counted: &dyn Fn(usize, usize) -> bool,
 ) -> Vec<Option<String>> {
     let folded: Vec<Option<String>> = names
@@ -264,58 +292,23 @@ fn numbered<K: Ord>(
         .map(|(i, name)| {
             let name = name.as_ref()?;
             let key = folded[i].as_ref()?;
+            if let Some(k) = fixed.get(i).copied().flatten() {
+                return Some(format!("{} {k}", name.trim()));
+            }
             let peers: Vec<usize> = (0..names.len())
                 .filter(|&j| j == i || (folded[j].as_ref() == Some(key) && counted(i, j)))
                 .collect();
             if peers.len() < 2 {
                 return Some(name.trim().to_owned());
             }
-            let rank = peers.iter().filter(|&&j| order[j] < order[i]).count() + 1;
-            Some(format!("{} {rank}", name.trim()))
-        })
-        .collect()
-}
-
-/// The game master's names numbered where several share one, as his
-/// board numbers its tokens: an entry whose token has a number stored
-/// (`stored`, given only where its board holds two or more tokens of that
-/// name) reads it; one with none, among two or more of the list, takes in
-/// the board's order (`order`) the numbers its peers and its board's tokens
-/// of that name (`taken`) do not hold — with none stored anywhere, the
-/// board's order alone, as `numbered` says it.
-fn numbered_stored<K: Ord>(
-    names: &[Option<String>],
-    order: &[K],
-    stored: &[Option<u32>],
-    taken: &[BTreeSet<u32>],
-) -> Vec<Option<String>> {
-    let folded: Vec<Option<String>> = names
-        .iter()
-        .map(|n| n.as_ref().map(|n| n.trim().to_lowercase()))
-        .collect();
-    names
-        .iter()
-        .enumerate()
-        .map(|(i, name)| {
-            let name = name.as_ref()?;
-            let key = folded[i].as_ref()?;
-            if let Some(k) = stored[i] {
-                return Some(format!("{} {k}", name.trim()));
-            }
-            let peers: Vec<usize> = (0..names.len())
-                .filter(|&j| j == i || folded[j].as_ref() == Some(key))
-                .collect();
-            if peers.len() < 2 {
-                return Some(name.trim().to_owned());
-            }
             let held: BTreeSet<u32> = peers
                 .iter()
-                .filter_map(|&j| stored[j])
-                .chain(taken[i].iter().copied())
+                .filter_map(|&j| fixed.get(j).copied().flatten())
+                .chain(taken.get(i).into_iter().flatten().copied())
                 .collect();
             let rank = peers
                 .iter()
-                .filter(|&&j| stored[j].is_none() && order[j] < order[i])
+                .filter(|&&j| fixed.get(j).copied().flatten().is_none() && order[j] < order[i])
                 .count();
             let k = (1..=u32::MAX).filter(|k| !held.contains(k)).nth(rank)?;
             Some(format!("{} {k}", name.trim()))
@@ -337,11 +330,15 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
             .unwrap_or_default();
     accounts.sort();
     let order: Vec<_> = rows.iter().map(|r| boards.order(r)).collect();
+    let mut seen_numbered: Vec<bool> = Vec::with_capacity(rows.len());
     let entries: Vec<InitiativeEntry> = rows
         .iter()
         .map(|r| {
             let seen_as = if accounts.is_empty() {
-                boards.face_name(r)
+                boards.face_name(r).map(|f| {
+                    let n = names_note(&f, r);
+                    (f, n)
+                })
             } else {
                 accounts.iter().find_map(|a| {
                     let view = veil.as_ref().map(|v| v.view(a));
@@ -351,31 +348,34 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
                     told_name(server, (&place.key, a), view.as_deref(), &mut boards, r)
                 })
             };
+            seen_numbered.push(seen_as.as_ref().is_some_and(|s| s.1));
             InitiativeEntry {
                 id: u32::try_from(r.id).unwrap_or(u32::MAX),
                 name: stem(&r.path),
                 acted: r.acted,
                 shown: r.shown,
                 note: place.rel(&r.path),
-                seen_as,
+                seen_as: seen_as.map(|s| s.0),
             }
         })
         .collect();
-    // Numbered over the whole list by the numbers stored on the tokens;
-    // `seen_as` as a player would be told it: over the shown entries, and
-    // the entry itself were it shown.
-    let (stored, taken): (Vec<Option<u32>>, Vec<BTreeSet<u32>>) = rows
+    // Numbered over the whole list by each token's number on its board;
+    // `seen_as` as a player would be told it: the same number where she is
+    // told it, the others over the shown entries, and the entry itself
+    // were it shown.
+    let (number, taken): (Vec<Option<u32>>, Vec<BTreeSet<u32>>) = rows
         .iter()
-        .map(|r| {
-            let (count, taken) = boards.named_on_board(r);
-            let stored = if count >= 2 { boards.number(r) } else { None };
-            (stored, taken)
-        })
+        .map(|r| (boards.number(r), boards.named_on_board(r)))
         .unzip();
     let names: Vec<Option<String>> = entries.iter().map(|e| Some(e.name.clone())).collect();
-    let names = numbered_stored(&names, &order, &stored, &taken);
+    let names = numbered(&names, &order, &number, &taken, &|_, _| true);
     let seen: Vec<Option<String>> = entries.iter().map(|e| e.seen_as.clone()).collect();
-    let seen = numbered(&seen, &order, &|_, j| rows[j].shown);
+    let told: Vec<Option<u32>> = number
+        .iter()
+        .zip(&seen_numbered)
+        .map(|(n, ok)| n.filter(|_| *ok))
+        .collect();
+    let seen = numbered(&seen, &order, &told, &[], &|_, j| rows[j].shown);
     entries
         .into_iter()
         .zip(names.into_iter().zip(seen))
@@ -388,7 +388,8 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
 }
 
 /// The list as the player `account` is told it: only the shown entries, in
-/// their order, numbered afresh, with only what that player may see.
+/// their order, with only what that player may see; a token's number its
+/// board's where she is told it, the others numbered over what she is told.
 fn player_view(
     server: &Server,
     (key, account): (&str, &str),
@@ -400,19 +401,22 @@ fn player_view(
     for r in rows.iter().filter(|r| r.shown) {
         // A token under the fog is not in her list (ADR 0121 T11a), unless
         // it is hers.
-        let Some(name) = told_name(server, (key, account), view.as_deref(), &mut boards, r) else {
+        let Some((name, numbered_too)) =
+            told_name(server, (key, account), view.as_deref(), &mut boards, r)
+        else {
             continue;
         };
-        told.push((boards.order(r), name, r.acted));
+        let number = boards.number(r).filter(|_| numbered_too);
+        told.push((boards.order(r), name, r.acted, number));
     }
-    // Numbered over what she is told alone (`numbered`).
     let order: Vec<_> = told.iter().map(|t| t.0.clone()).collect();
     let names: Vec<Option<String>> = told.iter().map(|t| Some(t.1.clone())).collect();
-    let names = numbered(&names, &order, &|_, _| true);
+    let fixed: Vec<Option<u32>> = told.iter().map(|t| t.3).collect();
+    let names = numbered(&names, &order, &fixed, &[], &|_, _| true);
     told.into_iter()
         .zip(names)
         .enumerate()
-        .map(|(n, ((_, name, acted), told_as))| InitiativeEntry {
+        .map(|(n, ((_, name, acted, _), told_as))| InitiativeEntry {
             id: u32::try_from(n + 1).unwrap_or(u32::MAX),
             name: told_as.unwrap_or(name),
             acted,
@@ -589,8 +593,8 @@ fn windows_at(server: &Server, folder: &str, root: &str) -> Vec<(String, String,
         .collect()
 }
 
-/// The numbers stored on the tokens a table's list names on a board, as
-/// last heard (`board_saved`), by `folder\nroot\nboard`.
+/// The numbers of the tokens a table's list names on a board, as last
+/// heard (`board_saved`), by `folder\nroot\nboard`.
 type Heard = HashMap<String, Vec<(String, Option<u32>)>>;
 static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
 
@@ -598,8 +602,10 @@ static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
 /// the tokens a table's list names on it changed since last heard (the game
 /// master's window stores a token's number as he adds an older token to
 /// the list, a write that lands after the list answered), the windows that
-/// run that table are told the list changed. A player's never: her numbers
-/// are not the stored ones. A board no entry names costs one query.
+/// run that table are told the list changed. A player's never: the ping
+/// would tell her of a change she may not see (a hidden entry's token);
+/// her list reads the board's numbers at its next change or reading. A
+/// board no entry names costs one query.
 pub fn board_saved(server: &Server, key: &str, board: &str) {
     let Some(folder) = campaign::folder_of_key(server, key) else {
         return;

@@ -70,11 +70,13 @@ describe("A token's data", () => {
     const held = listOf("HELD_TOKEN_KEYS");
     assert.deepEqual([...tk.HELD_KEYS].sort(), [...held].sort());
     for (const k of held) assert.ok(!listOf("PUBLIC_TOKEN_KEYS").includes(k), `${k} both served and held`);
+    // The number: served as the board says, never as written (decided 2026-12-06).
+    assert.deepEqual([...tk.BOARD_KEYS].sort(), listOf("BOARD_TOKEN_KEYS").sort());
     // A token with every setting the board writes: each key classed.
     let t = { size: 2, name: "Vulto", image: "a.png", bar: true, state: "hurt", rest: { hp: { current: 3 }, vision: { range: 6 }, party: true, auras: [{ radius: 1, color: "#2f9e44", seen: "all" }] } };
     t = tk.withNumber(tk.withBarChoice(t, { main: "mana", second: "sanidade" }), 2);
     // The auras: served per viewer through their own allowlist (token_aura.rs).
-    const classed = new Set([...listOf("PUBLIC_TOKEN_KEYS"), ...held, ...listOf("JUDGED_TOKEN_KEYS")]);
+    const classed = new Set([...listOf("PUBLIC_TOKEN_KEYS"), ...held, ...listOf("JUDGED_TOKEN_KEYS"), ...listOf("BOARD_TOKEN_KEYS")]);
     for (const k of Object.keys(tk.tokenData(t))) assert.ok(classed.has(k), `verso.token.${k} is not classed by the core`);
   });
 
@@ -123,8 +125,10 @@ describe("Numbering per viewer", () => {
     const labels = tk.labelsOf(gm);
     assert.equal(labels.own.get("a"), "Goblin 1");
     assert.equal(labels.own.get("c"), "Goblin 3");
-    // The players' count leaves out the hidden one and the faceless one.
-    assert.equal(labels.players.get("c"), "Goblin 2");
+    // The players read the face that says its note's name by the number
+    // shown here, the hidden one's gap and all (decided 2026-12-06); the
+    // hidden one and the faceless one are not theirs.
+    assert.equal(labels.players.get("c"), "Goblin 3");
     assert.equal(labels.players.has("b"), false);
     // A player served the faces only: two, numbered 1 and 2 — no gap.
     const face = (id) => ({ id, type: "text", text: "Goblin", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Goblin" } } });
@@ -166,9 +170,9 @@ describe("Numbers stay put in a window", () => {
     const face = (id, secret = false) => card(id, "Goblin.md", { size: 1, name: "Goblin" }, secret ? { verso: { token: { size: 1, name: "Goblin" }, secret: true } } : {});
     const gm = (b) => [face("a"), face("b", b), face("c")].map(el);
     const first = tk.labelsOf(gm(true), n);
-    assert.deepEqual([first.players.get("a"), first.players.get("c")], ["Goblin 1", "Goblin 2"]);
+    assert.deepEqual([first.players.get("a"), first.players.get("c")], ["Goblin 1", "Goblin 3"]);
     const shown = tk.labelsOf(gm(false), n);
-    assert.deepEqual([shown.players.get("a"), shown.players.get("b"), shown.players.get("c")], ["Goblin 1", "Goblin 3", "Goblin 2"]);
+    assert.deepEqual([shown.players.get("a"), shown.players.get("b"), shown.players.get("c")], ["Goblin 1", "Goblin 2", "Goblin 3"]);
     assert.deepEqual([shown.own.get("a"), shown.own.get("b"), shown.own.get("c")], ["Goblin 1", "Goblin 2", "Goblin 3"]);
   });
 });
@@ -216,13 +220,44 @@ describe("A token's number stored on it", () => {
     for (const odd of [0, -1, 2.5, "3", null, 10000, Number.NaN]) assert.equal(tk.storedNumber({ size: 1, rest: { number: odd } }), null, String(odd));
     const t = tk.withNumber({ size: 1, name: "Vulto", rest: { hp: {} } }, 7);
     assert.deepEqual(tk.tokenData(t), { hp: {}, number: 7, size: 1, name: "Vulto" });
-    assert.ok(tk.HELD_KEYS.includes("number"), "held from the players");
-    assert.ok(!tk.TOKEN_KEYS.includes("number"));
+    assert.ok(tk.BOARD_KEYS.includes("number"), "served as the board says");
+    assert.ok(!tk.HELD_KEYS.includes("number") && !tk.TOKEN_KEYS.includes("number"));
   });
-  test("a player served the faces only numbers them herself (none is served to her): no gap", () => {
+  test("faces served no number (another name than their note's) are numbered by the player herself", () => {
     const face = (id) => ({ id, type: "text", text: "Goblin", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Goblin" } } });
-    const l = tk.labelsOf([face("a"), face("c")].map(el));
+    const l = tk.labelsOf([face("a"), face("c")].map(el), undefined, true);
     assert.deepEqual([...l.own.values()], ["Goblin 1", "Goblin 2"]);
+  });
+  // One number for everyone at the table (decided 2026-12-06): a player's
+  // window reads the number the board serves on each token (the core's
+  // token_number), the gap of a hidden goblin and all.
+  test("a player reads the number she is served, a gap and all, alone or not", () => {
+    const face = (id, number) => ({ id, type: "text", text: "Goblin", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Goblin", number } } });
+    const own = (els) => Object.fromEntries(tk.labelsOf(els.map(el), { own: new tk.Numbering(), players: new tk.Numbering() }, true).own);
+    // Goblin 2 hidden: hers are 1 and 3, as the game master's board says.
+    assert.deepEqual(own([face("a", 1), face("c", 3)]), { a: "Goblin 1", c: "Goblin 3" });
+    // Two of the three hidden: the one she sees is still Goblin 3.
+    assert.deepEqual(own([face("c", 3)]), { c: "Goblin 3" });
+    // A note she sees: its card read by the note's name and its number.
+    assert.deepEqual(own([gob("x", 2)]), { x: "Goblin 2" });
+    // A token of a name held once is served none: no number.
+    assert.deepEqual(own([card("ana", "Ana.md", { size: 1 })]), { ana: "Ana" });
+    // The game master's window: a token alone of its name shows no number,
+    // whatever is stored on it (the first goblin placed stores 1).
+    const gm = Object.fromEntries(tk.labelsOf([gob("g", 1)].map(el)).own);
+    assert.deepEqual(gm, { g: "Goblin" });
+  });
+  test("the window's rule and the server's give one number (the core's vectors)", () => {
+    const v = JSON.parse(readFileSync(new URL("../../../crates/verso-core/src/token_number_vectors.json", import.meta.url), "utf8"));
+    for (const c of v.cases) {
+      const els = c.nodes.map(el);
+      const numbers = tk.labelsOf(els).numbers;
+      const held = new Map();
+      for (const t of tk.tokensOf(els)) held.set(tk.nameKey(tk.shownName(t.node)), (held.get(tk.nameKey(tk.shownName(t.node))) ?? 0) + 1);
+      const got = {};
+      for (const t of tk.tokensOf(els)) if ((held.get(tk.nameKey(tk.shownName(t.node))) ?? 0) > 1) got[t.el.id] = numbers.get(t.el.id);
+      assert.deepEqual(got, c.numbers, c.name);
+    }
   });
 });
 

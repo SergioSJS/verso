@@ -718,8 +718,9 @@ export function CardLayer({
   // were one ever to arrive, no card, token or name of it reaches the
   // page.
   const cards = useMemo(() => (host.tokens && !master ? given.filter((e) => !isHidden(e)) : given), [given, master, host.tokens]);
-  // Tokens are named per viewer, over what this window was served.
-  const labels = useMemo(() => labelsOf(cards, boardNumbering(host.path())), [cards, host]);
+  // Tokens are named as the board numbers them: a player's window by the
+  // numbers she was served (one number for everyone, decided 2026-12-06).
+  const labels = useMemo(() => labelsOf(cards, boardNumbering(host.path()), !!host.tokens && !master), [cards, host, master]);
   const picked = useMemo(() => new Set(selected ?? []), [selected]);
   const keep = useRef({ editing, active });
   keep.current = { editing, active };

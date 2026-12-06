@@ -265,7 +265,20 @@ fn veil_board(
                     // A token of it: its public face alone, or nothing.
                     if verso_core::canvas_token::is_token_value(n) {
                         match verso_core::canvas_token::face_value(n) {
-                            Some(face) => *n = verso_core::canvas_token::face_node(n, &face),
+                            Some(mut face) => {
+                                // Its number (the reader's projection gave
+                                // it the board's) only with a face that says
+                                // the name it counts (`token_number`).
+                                let number = verso_core::token_number::stored(n);
+                                let one: std::collections::HashMap<String, u32> = n["id"]
+                                    .as_str()
+                                    .zip(number)
+                                    .map(|(id, k)| (id.to_owned(), k))
+                                    .into_iter()
+                                    .collect();
+                                verso_core::token_number::serve_face(&one, n, &mut face);
+                                *n = verso_core::canvas_token::face_node(n, &face);
+                            }
                             None => {
                                 gone.push(n["id"].clone());
                                 *n = Value::Null;

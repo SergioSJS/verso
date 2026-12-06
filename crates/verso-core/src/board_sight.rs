@@ -564,6 +564,18 @@ fn see_as(
     };
     let fogs = Arc::new(fogs);
     sight.fogs = Arc::clone(&fogs);
+    // Each token's number on the board, counted over every token of its
+    // name, a hidden one too (`token_number`, ADR 0121 Q12 as decided
+    // 2026-12-06): what the game master's window shows, so hers says the
+    // same. Only for what is shown.
+    let numbers = if want_shown {
+        crate::token_number::room_numbers(parsed.iter().filter_map(|(key, id, v)| {
+            let (_, version, nonce) = key_of(key)?;
+            Some((*id, version, nonce, &**v))
+        }))
+    } else {
+        std::collections::HashMap::new()
+    };
     for id in &ids {
         let class = if gone.contains(id) {
             Class::Gone
@@ -589,7 +601,12 @@ fn see_as(
         }
         let shown = match locked {
             Some(text) => match hidden_face(v, lock) {
-                Some(Some(face)) => face_marker(v, &face, &gone),
+                Some(Some(mut face)) => {
+                    if let Some(n) = node(v) {
+                        crate::token_number::serve_face(&numbers, n, &mut face);
+                    }
+                    face_marker(v, &face, &gone)
+                }
                 _ => marker(v, &text, &gone),
             },
             None => {
@@ -598,6 +615,9 @@ fn see_as(
                     v["boundElements"] = b;
                 }
                 cut_element_for(&mut v, mine);
+                if let Some(n) = v.pointer_mut("/customData/canvas") {
+                    crate::token_number::serve(&numbers, n);
+                }
                 serve_fog(&fogs, &sight.eyes, id, v.pointer_mut("/customData/canvas"));
                 v
             }
@@ -763,6 +783,8 @@ pub fn shape_canvas_seen(
             })
     };
     let fogs = crate::board_fog::Fogs::of_canvas_seen(canvas, &sight.eyes);
+    // Each token's number, over every token of the board (`see_as`).
+    let numbers = crate::token_number::numbers(canvas["nodes"].as_array().into_iter().flatten());
     if let Some(nodes) = out["nodes"].as_array_mut() {
         let mut kept = Vec::new();
         for n in nodes.drain(..) {
@@ -777,6 +799,7 @@ pub fn shape_canvas_seen(
                     crate::canvas_scene::cut_value(&mut n);
                     crate::canvas_token::cut_value_for(&mut n, mine);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
+                    crate::token_number::serve(&numbers, &mut n);
                     let id = n.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
                     serve_fog(&fogs, &sight.eyes, &id, Some(&mut n));
                     kept.push(n);
@@ -784,7 +807,8 @@ pub fn shape_canvas_seen(
                 Class::Locked => {
                     if crate::canvas_token::is_token_value(&n) {
                         // Locked only with a face (no face: Gone above).
-                        if let Some(face) = crate::canvas_token::face_value(&n) {
+                        if let Some(mut face) = crate::canvas_token::face_value(&n) {
+                            crate::token_number::serve_face(&numbers, &n, &mut face);
                             kept.push(crate::canvas_token::face_node(&n, &face));
                         }
                         continue;

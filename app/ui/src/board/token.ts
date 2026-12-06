@@ -16,8 +16,13 @@
 // (`verso.token.number`, decided 2026-12-06), written by his window with a
 // write that touches it (`tokenNumbers.ts`), so his windows, a reload and
 // the initiative list agree; a token with none keeps the number its window
-// derives until then. A player is never served it (HELD_KEYS) and numbers
-// per viewer over what she was served. The bar: the note's first tracker for whoever sees
+// derives until then. Everyone at the table reads that number (decided
+// 2026-12-06): a player is served it as the board says (BOARD_KEYS, the
+// core's `token_number`: the one stored, or for a token with none the one
+// his window derives over every token of its name, a hidden one too), so
+// her "Goblin 3" is his and a hidden goblin leaves her a gap; a face that
+// says another name than its hidden note is served none, and she numbers
+// such faces herself over what she was served. The bar: the note's first tracker for whoever sees
 // it; a coarse state of four steps for whoever does not, only while the
 // game master switched it on (`bar`), written beside the face (`state`).
 // The name is written inside the token only while the game master switched
@@ -40,9 +45,14 @@ export const TOKEN_KEYS = ["size", "name", "image", "bar", "state", "label"] as 
 /** The keys of `verso.token` the board writes that no one but the game
  *  master is served (the core's `canvas_token::HELD_TOKEN_KEYS`), kept in
  *  the token's `rest`: a further token's own hit points, its sight, the
- *  solo party mark, which trackers its bars show, and its number among its
- *  note's tokens. */
-export const HELD_KEYS = ["hp", "vision", "party", "tracker", "tracker2", "number"] as const;
+ *  solo party mark, which trackers its bars show. */
+export const HELD_KEYS = ["hp", "vision", "party", "tracker", "tracker2"] as const;
+
+/** The keys of `verso.token` a player is served as the board says, never
+ *  as written (the core's `canvas_token::BOARD_TOKEN_KEYS`), kept in the
+ *  token's `rest`: its number among the tokens of its name (decided
+ *  2026-12-06: one number for everyone at the table). */
+export const BOARD_KEYS = ["number"] as const;
 
 /** The most a token's stored number reads. */
 export const NUMBER_MOST = 9999;
@@ -362,12 +372,16 @@ export function numbersOf(items: readonly Counted[], memo: Numbering = new Numbe
  *  alone: each viewer over what they were served. With `memo`, the
  *  numbers this window already showed stay put (a goblin taken off, one
  *  come into or out of sight, a hidden one shown: nobody else is
- *  renumbered). */
-export function numbered(items: readonly Counted[], memo?: Numbering): Map<string, string> {
-  return labelled(items, numbersOf(items, memo));
+ *  renumbered). With `served` (a player's window), a number the board
+ *  served on a token (`n`, the core's `token_number`: given only where two
+ *  or more tokens share its name) is read even when she sees it alone. */
+export function numbered(items: readonly Counted[], memo?: Numbering, served = false): Map<string, string> {
+  return labelled(items, numbersOf(items, memo), served);
 }
 
-function labelled(items: readonly Counted[], nth: ReadonlyMap<string, number>): Map<string, string> {
+const isCount = (n: number | null | undefined): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1;
+
+function labelled(items: readonly Counted[], nth: ReadonlyMap<string, number>, served = false): Map<string, string> {
   const count = new Map<string, number>();
   for (const i of items) {
     const key = nameKey(i.name);
@@ -376,7 +390,8 @@ function labelled(items: readonly Counted[], nth: ReadonlyMap<string, number>): 
   const out = new Map<string, string>();
   for (const i of items) {
     const key = nameKey(i.name);
-    out.set(i.id, key === "" ? i.name : (count.get(key) ?? 0) > 1 ? `${i.name.trim()} ${nth.get(i.id) ?? 1}` : i.name.trim());
+    const shown = (count.get(key) ?? 0) > 1 || (served && isCount(i.n));
+    out.set(i.id, key === "" ? i.name : shown ? `${i.name.trim()} ${nth.get(i.id) ?? 1}` : i.name.trim());
   }
   return out;
 }
@@ -404,7 +419,9 @@ export type TokenLabels = {
    *  master's window stores on a token (`tokenNumbers.ts`). */
   numbers: Map<string, number>;
   /** What a player who does not see the notes reads (the game master's
-   *  "players: Goblin 2"): numbered over the faces of the tokens not hidden. */
+   *  "players: Goblin 3"): a face that says its note's name, the number his
+   *  window shows (the one she is served, the core's `token_number`); the
+   *  other faces of the tokens not hidden numbered over themselves. */
   players: Map<string, string>;
   /** The further tokens of a note: every token of it that holds its own
    *  hit points (`verso.token.hp`, `ownHp`), and, while more than one holds
@@ -450,16 +467,28 @@ export function tokensOf(els: readonly El[]): { el: El; node: CanvasNode; token:
 }
 
 /** The labels of every token, for this viewer and for the players; with
- *  `memo` (`boardNumbering`), numbered as this window numbered them before. */
-export function labelsOf(els: readonly El[], memo?: BoardNumbering): TokenLabels {
+ *  `memo` (`boardNumbering`), numbered as this window numbered them before.
+ *  `served`: a player's window, whose tokens carry the numbers the board
+ *  serves her (`numbered`). */
+export function labelsOf(els: readonly El[], memo?: BoardNumbering, served = false): TokenLabels {
   const all = tokensOf(els);
   const items = all.map((t) => ({ id: t.el.id, name: shownName(t.node), n: storedNumber(t.token) }));
   const numbers = numbersOf(items, memo?.own);
-  const own = labelled(items, numbers);
+  const own = labelled(items, numbers, served);
+  // The players' reading, as the core serves it: a face that says its
+  // note's name carries the number shown here where two or more share it.
+  const held = new Map<string, number>();
+  for (const i of items) held.set(nameKey(i.name), (held.get(nameKey(i.name)) ?? 0) + 1);
   const faces = all.filter((t) => !isSecret(t.node) && t.token.name);
   const players = numbered(
-    faces.map((t) => ({ id: t.el.id, name: t.token.name ?? "" })),
+    faces.map((t) => {
+      const name = t.token.name ?? "";
+      const key = nameKey(shownName(t.node));
+      const n = key !== "" && nameKey(name) === key && (held.get(key) ?? 0) > 1 ? (numbers.get(t.el.id) ?? null) : null;
+      return { id: t.el.id, name, n };
+    }),
     memo?.players,
+    true,
   );
   const bare = new Map<string, string[]>();
   const shared = new Set<string>();

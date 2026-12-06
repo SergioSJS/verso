@@ -220,7 +220,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   // Named as the cards name them (cards.tsx): a window that does not run
   // the table counts no hidden token, and both say the same numbers.
   const runs = host.tokens?.master() ?? false;
-  const labels = useMemo(() => labelsOf(host.tokens && !runs ? elements.filter((e) => !isHidden(e)) : elements, boardNumbering(host.path())), [elements, host, runs]);
+  const labels = useMemo(() => labelsOf(host.tokens && !runs ? elements.filter((e) => !isHidden(e)) : elements, boardNumbering(host.path()), !!host.tokens && !runs), [elements, host, runs]);
   const ps = useMemo(() => tokenPanelStrings(host.lang), [host.lang]);
   // A token taken off the board, by whatever means: said, with its Desfazer.
   const gone = useTokenGone({ api, elements, nameOf: (id) => labels.own.get(id) || ts.hiddenToken, master, lang: host.lang, status: host.status, touched });

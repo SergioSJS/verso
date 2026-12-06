@@ -460,7 +460,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       if (mine.length > 0) sayTarget(tgs.cleared);
       return setTargets(host, []);
     }
-    const name = labelsOf(d.elements, boardNumbering(host.path())).own.get(id) ?? "";
+    const name = labelsOf(d.elements, boardNumbering(host.path()), !!host.tokens && !host.tokens.master()).own.get(id) ?? "";
     setTargets(host, retarget(mine, id, add));
     sayTarget(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
   };

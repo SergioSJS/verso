@@ -108,9 +108,11 @@ fn the_game_master_orders_ticks_and_clears_and_nothing_goes_to_the_log() {
             json!({ "kind": "add", "note": "Livre.md", "board": null, "token": null }),
         )
         .await;
+        // Cripta Zq's token is one of two of its note on the board: its
+        // number there, as the board labels it.
         assert_eq!(
             names(&r),
-            ["Aberta", "Barão Zq", "Cripta Zq", "Livre"],
+            ["Aberta", "Barão Zq", "Cripta Zq 1", "Livre"],
             "{r}"
         );
         // Nothing shown by default: not a player's own character.
@@ -129,7 +131,7 @@ fn the_game_master_orders_ticks_and_clears_and_nothing_goes_to_the_log() {
         let r = edit(&mut m, json!({ "kind": "move", "id": id, "to": 0 })).await;
         assert_eq!(
             names(&r),
-            ["Livre", "Aberta", "Barão Zq", "Cripta Zq"],
+            ["Livre", "Aberta", "Barão Zq", "Cripta Zq 1"],
             "{r}"
         );
         // Ticks, then clear.
@@ -157,7 +159,7 @@ fn the_game_master_orders_ticks_and_clears_and_nothing_goes_to_the_log() {
         }
         let id = r["ok"]["entries"][0]["id"].clone();
         let r = edit(&mut m, json!({ "kind": "remove", "id": id })).await;
-        assert_eq!(names(&r), ["Aberta", "Barão Zq", "Cripta Zq"], "{r}");
+        assert_eq!(names(&r), ["Aberta", "Barão Zq", "Cripta Zq 1"], "{r}");
         // Ticking, ordering and clearing wrote nothing to the table's log.
         let after = m
             .owner
@@ -453,9 +455,10 @@ const GOBLINS: &str = r##"{"nodes":[
 /// Entries that share a name are numbered as the board numbers its tokens
 /// ("Goblin 1", "Goblin 2"; Atlas bug hunt 2026-12-03: two goblins read
 /// "Goblin", "Goblin" and nobody could tell which was which), in the
-/// board's order whatever the list's, and each viewer over what that viewer
-/// is told: a player is never told of a hidden goblin by a gap ("Goblin 1",
-/// "Goblin 3") or a number where one is left ("Goblin 2" alone).
+/// board's order whatever the list's, and one number for everyone (decided
+/// 2026-12-06): a player reads the token's number on the board, so a hidden
+/// goblin leaves a gap ("Goblin 1", "Goblin 3") and one left keeps its
+/// number ("Goblin 3" alone).
 #[test]
 fn entries_of_one_name_are_numbered_over_what_each_viewer_is_told() {
     block_on(async {
@@ -488,7 +491,8 @@ fn entries_of_one_name_are_numbered_over_what_each_viewer_is_told() {
         }
         assert_eq!(names(&list), ["Aberta 3", "Aberta 1", "Aberta 2"], "{list}");
         let id = |n: usize| list["ok"]["entries"][n]["id"].clone();
-        // The board's g3 and g1 shown, g2 hidden: she reads two goblins, no gap.
+        // The board's g3 and g1 shown, g2 hidden: she reads two goblins, by
+        // their numbers on the board.
         for n in [0, 1] {
             edit(
                 &mut m,
@@ -497,7 +501,7 @@ fn entries_of_one_name_are_numbered_over_what_each_viewer_is_told() {
             .await;
         }
         let ana = m.ana.ask("table_initiative", json!({})).await;
-        assert_eq!(names(&ana), ["Goblin 2", "Goblin 1"], "{ana}");
+        assert_eq!(names(&ana), ["Goblin 3", "Goblin 1"], "{ana}");
         // What the game master is told players see.
         let gm = m.owner.call("table_initiative", json!({})).await;
         let seen: Vec<Value> = gm["ok"]["entries"]
@@ -508,17 +512,17 @@ fn entries_of_one_name_are_numbered_over_what_each_viewer_is_told() {
             .collect();
         assert_eq!(
             seen,
-            [json!("Goblin 2"), json!("Goblin 1"), json!("Goblin 2")],
+            [json!("Goblin 3"), json!("Goblin 1"), json!("Goblin 2")],
             "{gm}"
         );
-        // One left shown: no number at all.
+        // One left shown: its number all the same.
         edit(
             &mut m,
             json!({ "kind": "show", "id": id(1), "shown": false }),
         )
         .await;
         let ana = m.ana.ask("table_initiative", json!({})).await;
-        assert_eq!(names(&ana), ["Goblin"], "{ana}");
+        assert_eq!(names(&ana), ["Goblin 3"], "{ana}");
         // Moving an entry renumbers nobody.
         edit(&mut m, json!({ "kind": "move", "id": id(2), "to": 0 })).await;
         let gm = m.owner.call("table_initiative", json!({})).await;
@@ -543,8 +547,8 @@ const NUMBERED: &str = r##"{"nodes":[
 /// "Aberta 2" and "Aberta 3", as the board labels them (the review of the
 /// fix round, 2026-12-06: the list numbered itself, "Aberta 1, Aberta 2").
 /// A token with none stored falls back to the board's order, past every
-/// number its board's tokens of that name hold. A player's numbers stay
-/// her own, over what she is told, and she is never served a stored number.
+/// number its board's tokens of that name hold. A player reads the same
+/// numbers (decided 2026-12-06), on her list and on the board she is served.
 #[test]
 fn the_game_masters_list_reads_the_number_stored_on_each_token() {
     block_on(async {
@@ -582,7 +586,7 @@ fn the_game_masters_list_reads_the_number_stored_on_each_token() {
         )
         .await;
         assert_eq!(names(&list), ["Aberta 2", "Aberta 3", "Aberta 4"], "{list}");
-        // Her own numbers: the two she is told, 1 and 2, never a gap.
+        // Hers: the same numbers, the gap of the goblin she is not told.
         let id = |n: usize| list["ok"]["entries"][n]["id"].clone();
         for n in [0, 1] {
             edit(
@@ -592,22 +596,40 @@ fn the_game_masters_list_reads_the_number_stored_on_each_token() {
             .await;
         }
         let ana = m.ana.ask("table_initiative", json!({})).await;
-        assert_eq!(names(&ana), ["Goblin 2", "Goblin 1"], "{ana}");
-        // The board as she is served it carries no stored number.
+        assert_eq!(names(&ana), ["Goblin 2", "Goblin 3"], "{ana}");
+        // The board as she is served it carries each token's number, the
+        // older one's as the game master's window counts it.
         let read = m
             .ana
             .call("read_text", json!({ "path": "Numerados.canvas" }))
             .await;
         let text = read["ok"]["text"].as_str().unwrap_or_default();
-        assert!(text.contains("g3"), "{read}");
-        assert!(!text.contains("\"number\""), "{text}");
+        let v: Value = serde_json::from_str(text).unwrap();
+        let served: Vec<(String, Value)> = v["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                (
+                    n["id"].as_str().unwrap().to_owned(),
+                    n["verso"]["token"]["number"].clone(),
+                )
+            })
+            .collect();
+        let want: Vec<(String, Value)> = [("g3", 3), ("g1", 1), ("g2", 2), ("g4", 4)]
+            .into_iter()
+            .map(|(i, n)| (i.to_owned(), json!(n)))
+            .collect();
+        assert_eq!(served, want, "{text}");
     });
 }
 
-/// The board written with a number newly stored on a token of the list
-/// (the game master's window stores it when he adds an older token to the
-/// list): his windows are told the list changed, a player's none; written
-/// again with nothing new for the list, nobody is told.
+/// The board written with a token of the list given another number: his
+/// windows are told the list changed, a player's none (the ping would tell
+/// her of a change she may not see); written again with nothing new for the
+/// list — the older token given the number it was already counted, as the
+/// game master's window stores it when he adds it to the list —, nobody
+/// is told.
 #[test]
 fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
     block_on(async {
@@ -643,11 +665,34 @@ fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
         crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
         let heard = hear(&mut m.owner, 400, &[]).await;
         assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
-        // g4 given its number 4 on the board: told to him, not to her.
-        let stored = NUMBERED.replace(
+        // g4 given the number 4 it was counted: nobody told.
+        let same = NUMBERED.replace(
             r#""name":"Goblin"}}}
 ],"#,
             r#""name":"Goblin","number":4}}}
+],"#,
+        );
+        let read = m
+            .owner
+            .call("read_text", json!({ "path": "Numerados.canvas" }))
+            .await;
+        let wrote = m
+            .owner
+            .call(
+                "write_text",
+                json!({ "path": "Numerados.canvas", "text": same, "revision": read["ok"]["revision"] }),
+            )
+            .await;
+        assert!(wrote.get("ok").is_some(), "{wrote}");
+        let _ = hear(&mut m.owner, 300, &[]).await;
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        let heard = hear(&mut m.owner, 400, &[]).await;
+        assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+        // g4 given another number, 7: told to him, not to her.
+        let stored = NUMBERED.replace(
+            r#""name":"Goblin"}}}
+],"#,
+            r#""name":"Goblin","number":7}}}
 ],"#,
         );
         assert_ne!(stored, NUMBERED);
@@ -671,7 +716,7 @@ fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
         let heard = hear(&mut m.ana, 400, &[]).await;
         assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
         let gm = m.owner.call("table_initiative", json!({})).await;
-        assert_eq!(names(&gm), ["Aberta 4"], "{gm}");
+        assert_eq!(names(&gm), ["Aberta 7"], "{gm}");
         // A board no entry names: one query, nobody told.
         crate::table_initiative::board_saved(&m.r.server, &key, "Fichas.canvas");
         let heard = hear(&mut m.owner, 400, &[]).await;

@@ -246,7 +246,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const inScene = tok ? seeing.find((s) => centreIn(tok, s.box)) : undefined;
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
   viewingNow.current = viewing?.token ?? null;
-  const name = tok && tokData ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[], boardNumbering(host.path())).own.get(tok.id) || shownName(tokData) || vs.noName) : "";
+  const name = tok && tokData ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[], boardNumbering(host.path()), !!host.tokens && !host.tokens.master()).own.get(tok.id) || shownName(tokData) || vs.noName) : "";
   const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; line: ShapeSet | null; ghosts: Ghost[]; why: "blind" | null; sees: Sees | null } | null>(null);
   const viewRef = useRef(view);
   /** When the token's view and the players' fog were last asked. */
@@ -414,7 +414,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const said = useMemo(() => {
     if (gm) return players.pics.length > 0 ? seeing.map((s) => vs.playersFogSaid(s.name)).join(" ") : "";
     const els = (api.current?.getSceneElements() ?? []) as unknown as El[];
-    const labels = labelsOf(els, boardNumbering(host.path()));
+    const labels = labelsOf(els, boardNumbering(host.path()), !!host.tokens && !host.tokens.master());
     return served
       .map(({ s, ghosts }) => {
         const names = els.flatMap((e) => {

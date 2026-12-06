@@ -70,6 +70,7 @@ pub mod servers;
 pub mod session;
 pub mod sync;
 pub mod token_aura;
+pub mod token_number;
 pub mod trash;
 pub mod typed;
 pub mod video_map;

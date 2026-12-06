@@ -48,12 +48,17 @@ pub const PUBLIC_TOKEN_KEYS: [&str; 6] = ["size", "name", "image", "bar", "state
 /// `false` for no bar; `tracker2`: a second, small bar; the maintainer's
 /// request of 2026-11-18) — the game master's display setting: a player's
 /// own token shows her note's first tracker, a public token only the coarse
-/// `state` the game master's window writes from the chosen tracker (Q12) —,
-/// and its number among its note's tokens (`number`, stored on it since the
-/// maintainer's decision of 2026-12-06 so his windows, a reload and the
-/// initiative list agree): a player numbers what she is served herself
-/// (Q12), and a stored number would show her the gap of a hidden one.
-pub const HELD_TOKEN_KEYS: [&str; 6] = ["hp", "vision", "party", "tracker", "tracker2", "number"];
+/// `state` the game master's window writes from the chosen tracker (Q12).
+pub const HELD_TOKEN_KEYS: [&str; 5] = ["hp", "vision", "party", "tracker", "tracker2"];
+
+/// The keys of a node's `verso.token` served **as the board says**, never
+/// as written: the token's number among the tokens of its name (`number`,
+/// stored on it since the maintainer's decision of 2026-12-06), cut here
+/// with the rest and given back by the player's projection as the game
+/// master's window shows it — the one stored, or for a token with none the
+/// one counted over every token of the board (`token_number`), so everyone
+/// at the table reads one number (decided 2026-12-06: a gap is accepted).
+pub const BOARD_TOKEN_KEYS: [&str; 1] = ["number"];
 
 /// The keys of a node's `verso.token` served **per viewer**, through their
 /// own allowlist: a token's auras (`token_aura`: each by who sees it, the
@@ -207,7 +212,8 @@ pub fn cut_value_for(node: &mut Value, owner: bool) {
 /// stands whole — its sight, its own hit points, the auras she does not
 /// see. A player changes nothing of a token but its place (the judge's
 /// rule); a token of hers that differs is left as it is, for the judge to
-/// refuse.
+/// refuse. The number she was served (`BOARD_TOKEN_KEYS`) is the board's,
+/// not hers: whatever her copy says of it, the room's stands.
 pub fn lay_back(was: &Value, now: &mut Value) {
     let Some(whole) = was.pointer("/verso/token") else {
         return;
@@ -217,7 +223,14 @@ pub fn lay_back(was: &Value, now: &mut Value) {
         cut_value_for(&mut cut, owner);
         cut.pointer("/verso/token").cloned()
     };
-    let hers = now.pointer("/verso/token").cloned();
+    let hers = now.pointer("/verso/token").cloned().map(|mut t| {
+        if let Some(o) = t.as_object_mut() {
+            for k in BOARD_TOKEN_KEYS {
+                o.remove(k);
+            }
+        }
+        t
+    });
     if hers.is_some()
         && (hers == served_as(true) || hers == served_as(false))
         && let Some(t) = now.pointer_mut("/verso/token")
@@ -336,9 +349,11 @@ mod tests {
 
     #[test]
     fn the_held_keys_are_classed_apart_and_never_served() {
-        for k in HELD_TOKEN_KEYS {
-            assert!(!PUBLIC_TOKEN_KEYS.contains(&k), "{k} both served and held");
+        for k in HELD_TOKEN_KEYS.iter().chain(&BOARD_TOKEN_KEYS) {
+            assert!(!PUBLIC_TOKEN_KEYS.contains(k), "{k} both served and held");
         }
+        assert_eq!(BOARD_TOKEN_KEYS, [crate::token_number::KEY]);
+        assert!(!HELD_TOKEN_KEYS.contains(&crate::token_number::KEY));
         // The bars' choice (2026-11-18): a tracker's key, no bar, a second bar.
         let chosen = r#"{"nodes":[
             {"id":"t","type":"file","file":"Feiticeira.md","x":0,"y":0,"width":70,"height":70,
@@ -484,6 +499,15 @@ mod tests {
             lay_back(&was, &mut hers);
             assert_eq!(hers["verso"]["token"], was["verso"]["token"], "{owner}");
             assert_eq!(hers["x"], 140);
+        }
+        // Served a number (the board's, `token_number`): hers, whatever it
+        // says, is the room's.
+        for n in [json!(1), json!(7)] {
+            let mut hers = was.clone();
+            cut_value(&mut hers);
+            hers["verso"]["token"]["number"] = n;
+            lay_back(&was, &mut hers);
+            assert_eq!(hers["verso"]["token"], was["verso"]["token"]);
         }
         // A token she changed is left for the judge to refuse.
         let mut hers = was.clone();

@@ -341,7 +341,13 @@ pub fn hidden_of_own(root: &Json, own: &dyn Fn(&str) -> bool) -> Hidden {
         || drawn_of(root)
             .into_iter()
             .any(|d| needs_cut(Kind::Drawn, d));
-    hidden.keys = holds_unserved_key(root) || scenes || items;
+    // A token whose number on the board (`token_number`, counted over every
+    // token of its name) is not the one written: the projection gives it.
+    let numbers = crate::token_number::json_numbers(nodes.iter().copied());
+    let unnumbered = nodes
+        .iter()
+        .any(|n| !crate::token_number::json_carries(&numbers, n));
+    hidden.keys = holds_unserved_key(root) || scenes || items || unnumbered;
     hidden.drawn = drawn_of(root).into_iter().any(drawn_is_secret);
     fog_of(root, &mut hidden, own);
     hidden
@@ -553,6 +559,9 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
     for (key, value) in entries.iter_mut() {
         match (key.as_str(), value) {
             ("nodes", Json::Array(items)) => {
+                // Each token's number, over every token of the board, a
+                // hidden one too (`token_number`, decided 2026-12-06).
+                let numbers = crate::token_number::json_numbers(items.iter());
                 items.retain(|n| {
                     !node_is_secret(n) && !id_of(n).is_some_and(|id| hidden.fogged.contains(id))
                 });
@@ -572,6 +581,7 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                     }
                     crate::canvas_token::cut(node);
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Node, node);
+                    crate::token_number::json_serve(&numbers, node);
                 }
             }
             ("edges", Json::Array(items)) => {

@@ -115,7 +115,7 @@ pub const SERVER_READS: &[(&str, &str)] = &[
     ),
     (
         "table_initiative",
-        "the initiative list as the reader is told it: only the entries the game master shows, in order, numbered afresh, by the token's public name or a note the reader sees; no position, gap or count of the others (ADR 0121 item 12, Q15)",
+        "the initiative list as the reader is told it: only the entries the game master shows, in order, by the token's public name or a note the reader sees, a token by its number on the board (Q12, 2026-12-06); no position or count of the others (ADR 0121 item 12, Q15)",
     ),
     (
         "table_pins",

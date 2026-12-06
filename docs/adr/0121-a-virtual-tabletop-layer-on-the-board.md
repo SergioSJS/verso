@@ -945,21 +945,30 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      coarse state of four steps (unhurt, hurt, badly hurt, down), never the
      number. The bar has a text value (item 16).
    - **Numbering** (goblin 1, 2, 3) — `[DECIDED 2026-12-06]` by the
-     maintainer: the game master's number is **stored on the token**,
-     `verso.token.number`, so his board, his other windows, a reload and
-     the table's initiative list read one number. It is written only with
-     a write of his that touches the token — placing it, a copy or a paste
-     (the next free number of its note, never its source's), a move, a
-     change of its settings, adding it to the initiative list —, never on
-     opening the board or looking at it (invariant 7); a token of an older
-     board keeps the number his window derives until then, and that is the
-     number stored, so nothing visibly renumbers; taking a token off
-     renumbers nobody. The initiative list numbers by board order only a
-     token with none stored, over the numbers not taken. A player is never
-     served it (held, as `hp`): her window numbers per viewer over the
-     tokens she sees, never a count that includes hidden ones, so she reads
-     no gap (N-I2); the game master sees both ("Goblin 3 · players: Goblin
-     2").
+     maintainer: **everyone at the table reads one number per token**, the
+     one **stored on the token**, `verso.token.number`: the game master's
+     board, his other windows, a reload, a player's board, the token's HUD,
+     the lines that name it and the table's initiative list. It is written
+     only with a write of his that touches the token — placing it, a copy
+     or a paste (the next free number of its note, never its source's), a
+     move, a change of its settings, adding it to the initiative list —,
+     never on opening the board or looking at it (invariant 7); a token of
+     an older board keeps the number his window derives until then (the
+     numbers stored, then in the board's order the lowest no token of its
+     name holds), and that is the number stored, so nothing visibly
+     renumbers; taking a token off renumbers nobody. A player is served
+     that number as the board gives it (`verso_core::token_number`): the
+     one stored, or for a token with none the one his window derives,
+     counted over **every** token of its name, a hidden one too, never over
+     the ones she sees. **The no-gap rule is withdrawn** (2026-12-06): a
+     player's numbers were her own, counted over what she sees so that a
+     hidden goblin left her no gap (N-I2), and so his "Goblin 3" was her
+     "Goblin 2" and the table could not name a goblin aloud; a gap in her
+     numbers (a hidden or a dead goblin) is accepted. What stays: a hidden
+     token itself is never served (only the visible tokens' own numbers
+     are), and a face that says another name than its hidden note is served
+     no number (it would count a name she is not served): she numbers such
+     faces herself over what she sees.
    - A click on the bar edits the note's tracker (0099 item 5) with the
      concurrency check of invariant 11; the write is refused for an account
      without *Edits* on the note (M7).
@@ -999,8 +1008,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    its size and state; the game master's rows also say the players' name
    and *no face*, and open its dialog (the way to it on a phone). Numbered
    (`board/token.ts`, `labelsOf`): the game master's window by the number
-   stored on the token (`board/tokenNumbers.ts` writes it; Q12 as decided
-   2026-12-06), a player's per viewer over what she was served. **The projection** (`verso_core::canvas_token`,
+   stored on the token (`board/tokenNumbers.ts` writes it), a player's by
+   the number the board serves her, even on a token she sees alone of its
+   name (Q12 as decided 2026-12-06: one number for everyone,
+   `verso_core::token_number`, given back after the cut by `board_sight`
+   and `canvas_secret`). **The projection** (`verso_core::canvas_token`,
    T4's cut beside `canvas_scene`; the inventory classes `token` as cut):
    a player is served `verso.token` only as those five keys, each of its
    own type (`state` only with `bar` on and one of the four words); a
@@ -1049,11 +1061,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    its box is `size` cells of the scene's grid (70 units a cell with none),
    snapped by the scene's own rule (a square grid's corner to a corner —
    the centre on a cell's centre for an odd size —, a hex grid's centre to
-   a centre); (8) numbering counts by the name the viewer reads (the
-   note's, or the face's), only when two or more share it: the game
-   master's window by the number stored on the token (2026-12-06), a
-   player's, and a token with none stored, in the board's order; the game master's "players:" figure counts the tokens not
-   hidden that have a face name, by that name; (9) the game master's
+   a centre); (8) numbering counts by the name the game master's window
+   reads (the note's), only when two or more share it, one number for
+   everyone at the table (2026-12-06; the per-viewer, no-gap numbering
+   withdrawn): the one stored on the token, else in the board's order the
+   lowest no token of that name holds, over every token, a hidden one too;
+   a face that says another name than its hidden note is served none, and
+   its player numbers such faces over the ones she sees; the game master's
+   "players:" figure says what they read: a face that says its note's
+   name by his number, the others by face name over the tokens not hidden
+   that have one; (9) the game master's
    window is the table's game master's seat or, outside a table, whoever
    may edit the board; (10) the bar's buttons are there only while the
    token is entered. **Not built**: a touch target that keeps its size at
@@ -4747,7 +4764,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       entry's check is not shown either; a "shown" entry of a hidden note
       with no public face stays hidden (N-M4);
     - a player's list is **only its shown entries, in their order**, with no
-      positions, gaps or count of the others (as Q12's numbering) (N-M4);
+      positions, gaps or count of the others (N-M4); a token's number is
+      the board's, a gap in it accepted (Q12 as decided 2026-12-06);
     - the rolls of hidden entries are **secret rolls** (0107), and a hidden
       entry's turn is not written to the players' log — or, a game-master
       option, appears as "a hidden creature acts". With a tracker that rolls
@@ -6153,7 +6171,7 @@ was decided.)
 | T1 | Scenes (a group with `verso.scene`, naming its map node) and their grid: square and hex, alignment, snap, numbers; fail-closed drift record (group box, map node's id and box, picture hash); **inside a scene's box a non-game-master changes nothing** (Q3's refusal half); an equal projection sends nothing (item 1) | M | T0, T0b |
 | T2 | Table players who only see a board in a read-only shadow (Q8; the first reading's T7a): **measuring first** (six shadows on VM 107; the phone joining) | M | — |
 | T3 | Ruler in units, live; Q14's presence rule; **built 2026-11-16** (item 3, "As built") | S | T1; shared with readers after T2 |
-| T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering; **built 2026-11-16** (item 4, "As built (T4)") | L | T1; shared after T2; the roles table (item 22) written (decided 2026-11-16) |
+| T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, numbering (one number for everyone since 2026-12-06); **built 2026-11-16** (item 4, "As built (T4)") | L | T1; shared after T2; the roles table (item 22) written (decided 2026-11-16) |
 | T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19); **built 2026-11-16** (item 19, "As built (T4b)") | S–M | T4; his confirmation |
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
 | T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15); **built 2026-11-16** (item 12, "As built (T6)"; server schema 27) | S–M | T4 (public face); where it is kept decided 2026-11-16 |
@@ -6364,8 +6382,10 @@ second reading's other questions for him.
 - **Q10** lighting — planned together (T13); lights never served raw.
 - **Q11** Universal VTT — yes; pictures written out, lights dropped.
 - **Q12** a hidden note's token — its public face; no face = Gone; coarse
-  bar off by default; per-viewer numbering for players, the game master's
-  number stored on the token (decided 2026-12-06). **2026-11-18**: a new token of a
+  bar off by default; one number per token for everyone at the table, the
+  one stored on it (decided 2026-12-06: the per-viewer, no-gap numbering
+  withdrawn, a gap accepted; a face that says another name than its note
+  is served none). **2026-11-18**: a new token of a
   note a player edits is made with the note's name as its public name;
   cleared by the game master, it stays clear.
 - **Q13** under fog — wholly outside the fog to be served; the scene-border
@@ -6399,7 +6419,7 @@ What the review found and where this text answers it.
 | B2 "wholly under fog" | Q13 (wholly outside to be served, shape not box, edges, drawn dungeons cut by room) |
 | B3 coarse and partly covered tiles | item 9 (b): pixels blanked at every level |
 | B4 the picture's other paths | Q6b (the one model, the warning, not reversible); item 14 rows |
-| B5 tokens of hidden notes, bar, numbering | Q12 (public face, Gone without one, coarse bar, per-viewer numbers for players; the game master's stored on the token, 2026-12-06) |
+| B5 tokens of hidden notes, bar, numbering | Q12 (public face, Gone without one, coarse bar, one number for everyone, stored on the token, 2026-12-06) |
 | B6 presence and the wall oracle | Q14, Q14b |
 | B7 initiative and the log | Q15; T11/T12 include the tracker |
 | I1 choices written as statements | Decision preamble (`[PROPOSED]` marks); Q12–Q20 |

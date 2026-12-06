@@ -8,7 +8,7 @@
 // decision of 2026-11-24): nothing of it outside its square, no plate, no
 // bar; its name written inside it, on a strip at its foot, only while the
 // game master switched it on (`label`, tokenName.ts) and as this viewer
-// reads it, numbered over what they were served. Its name, its bars — the
+// reads it, numbered as the board numbers it (token.ts). Its name, its bars — the
 // tracker the game master chose (the note's first by default; none;
 // 2026-11-18) for whoever sees the note, a second, small one when he chose
 // it, the coarse state for whoever does not and only while the game master

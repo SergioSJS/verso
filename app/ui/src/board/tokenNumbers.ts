@@ -12,7 +12,9 @@
 // token of an older board keeps the number its window derives (token.ts
 // `numbersOf`) until then, and that is the number stored, so nothing
 // visibly renumbers; taking a token off renumbers nobody. A player is
-// never served it (the core's HELD_TOKEN_KEYS) and numbers what she sees.
+// served the same number (decided 2026-12-06: the core's BOARD_TOKEN_KEYS,
+// `token_number`, the one stored or the one this rule derives over every
+// token of its name), so the whole table reads one number.
 //
 // The same writes leave one token of a note reading the note's tracker
 // (ADR 0121, several tokens of one note; the fix round of 2026-12-06):
