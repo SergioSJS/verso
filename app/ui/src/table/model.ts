@@ -262,7 +262,11 @@ function saidAfter(a: TableEntry, b: TableEntry): boolean {
 
 /** The log of one folder. */
 export class TableLog {
-  constructor(private readonly most = MOST_KEPT) {}
+  constructor(private most = MOST_KEPT) {}
+  /** Hold up to `n` entries from now on (never fewer): pages of older entries asked for are kept. */
+  raise(n: number): void {
+    this.most = Math.max(this.most, n);
+  }
   private list: TableEntry[] = [];
   private ids = new Set<string>();
   private cut: number | null = null;

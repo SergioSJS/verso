@@ -56,6 +56,10 @@ export type Deps = {
 export const PAGE = 50;
 /** The entries held in memory per window. */
 export const HELD = 1000;
+/** The most held once the person pages back with "See earlier": each page
+ *  raises the ceiling by itself, up to this, so the page asked for is not
+ *  the one trimmed (review 2026-12-06); past it the button goes. */
+export const HELD_PAGED = 5 * HELD;
 /** How long an entry of this account waits for the answer of a command of this window (ms). */
 const HOLD = 3000;
 /** The longest an entry waits for a command that never answers (ms). */
@@ -279,7 +283,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     roster: () => members,
     entries: () => log.visible().filter((e) => !e.pinned),
     pinnedEntries: () => log.pinned(),
-    more: () => hasMore,
+    more: () => hasMore && log.all().length < HELD_PAGED,
     unread: () => log.unread(),
     markSeen() {
       if (log.unread() === 0) return;
@@ -305,6 +309,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
       const oldest = held.reduce<bigint | null>((m, e) => (m === null || num(e.id) < m ? num(e.id) : m), null);
       const r = await api.history(oldest === null ? null : String(oldest), PAGE, where).catch((e: unknown): R<never> => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError }));
       if (r.status !== "ok") return deps.explain(r.error);
+      log.raise(Math.min(HELD_PAGED, log.all().length + r.data.entries.length));
       for (const w of r.data.entries) ingest(w, false);
       hasMore = r.data.more;
       tell();
