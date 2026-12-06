@@ -97,7 +97,7 @@ test("the scene sound's pop-out stays after choosing, Tocar next; tocando only o
   assert.match(layer, /querySelector<HTMLElement>\('\[data-testid="board-sound-play"\]'\)\?\.focus\(\)/);
   assert.match(layer, /const ok = await starts;\n\s+if \(ok !== false\) say\(ss\.said\(target\.name, true\)\);/);
   const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
-  assert.match(amb, /started: \(\) => \{\n\s+blocked = false;\n\s+settleStart\(true\);/);
+  assert.match(amb, /started: \(\) => \{\n\s+setBlocked\(false\);[\s\S]{0,120}?settleStart\(true\);/);
   assert.match(amb, /settleStart\(false\);/);
 });
 
