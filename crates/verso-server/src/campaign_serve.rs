@@ -312,6 +312,9 @@ fn path_fields(name: &str) -> &'static [&'static str] {
     }
 }
 
+/// The most hits the index gives a search (`verso_service::ops`).
+const SEARCH_MOST: u64 = 200;
+
 /// What is added to a hidden note's path to ask for one that is not there.
 const ABSENT: &str = ".verso-absent.md";
 
@@ -505,8 +508,15 @@ fn run(
             Ok(filter(ws, p, name, &args, answered))
         }),
         _ => {
+            // A search fills the player's page from what she sees: the
+            // index is asked its most, the page cut after the veil, so a
+            // hidden note's hit never takes a place (sweep of 2026-12-06).
+            let mut asked = args.clone();
+            if name == "search" {
+                asked["limit"] = json!(SEARCH_MOST);
+            }
             let answered = service
-                .dispatch_reader(client, name, args.clone())
+                .dispatch_reader(client, name, asked)
                 .unwrap_or_else(|| Err(absent()))?;
             service.with(client, |ws| Ok(filter(ws, p, name, &args, answered)))
         }
@@ -803,8 +813,14 @@ fn search(ws: &mut Workspace, p: &Player, files: &HashSet<String>, args: &Value,
         return;
     };
     let veil = &p.veil;
+    let most = args["limit"]
+        .as_u64()
+        .map_or(20, |n| n.clamp(1, SEARCH_MOST) as usize);
     let mut kept = Vec::new();
     for hit in std::mem::take(list) {
+        if kept.len() >= most {
+            break;
+        }
         let Some(path) = hit["path"].as_str().map(str::to_owned) else {
             continue;
         };
