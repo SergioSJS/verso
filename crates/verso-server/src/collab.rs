@@ -344,6 +344,16 @@ impl Rooms {
 /// readers served its projection (ADR 0087), who hear nothing of its
 /// document (`collab_readers.rs`).
 fn tell(server: &Server, room: &Room, except: Option<&str>, message: &serde_json::Value) {
+    tell_unless(server, room, &|c| Some(c) == except, message);
+}
+
+/// [`tell`] to the windows `skip` does not name.
+fn tell_unless(
+    server: &Server,
+    room: &Room,
+    skip: &dyn Fn(&str) -> bool,
+    message: &serde_json::Value,
+) {
     // A window in a board's shadow hears the room's document only through
     // its shadow (`collab_players.rs`); the rest it hears, but for the hash
     // of the file, which is the whole file's.
@@ -354,7 +364,7 @@ fn tell(server: &Server, room: &Room, except: Option<&str>, message: &serde_json
     let (shadowed, whole): (Vec<String>, Vec<String>) = room
         .clients
         .iter()
-        .filter(|c| Some(c.as_str()) != except && !room.readers.hides(c))
+        .filter(|c| !skip(c) && !room.readers.hides(c))
         .cloned()
         .partition(|c| room.readers.shadowed(c));
     server.push(&whole, message);
@@ -595,7 +605,7 @@ fn join_room(
         crlf: r.crlf,
         user: user.to_owned(),
         epoch: r.epoch.clone(),
-        rolls: r.rolls.iter().cloned().collect(),
+        rolls: crate::table_source::told(server, (key, path), client, r.rolls.iter()),
     })
 }
 

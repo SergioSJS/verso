@@ -706,7 +706,7 @@ pub(super) fn join(
         crlf: false,
         user: user.to_owned(),
         epoch: sh.epoch.clone(),
-        rolls: r.rolls.iter().cloned().collect(),
+        rolls: crate::table_source::told(server, (&r.key, &r.path), client, r.rolls.iter()),
     })
 }
 

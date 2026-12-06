@@ -104,6 +104,7 @@ pub mod table_share;
 pub mod table_sight;
 pub mod table_sight_cmds;
 pub mod table_sound;
+mod table_source;
 mod table_sound_builtin;
 pub mod table_where;
 pub mod texts;
@@ -692,6 +693,8 @@ mod tests_table_move;
 mod tests_table_play;
 #[cfg(test)]
 mod tests_table_play_leaks;
+#[cfg(test)]
+mod tests_table_roll_source;
 #[cfg(test)]
 mod tests_table_scene_seen;
 #[cfg(test)]

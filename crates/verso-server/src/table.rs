@@ -120,6 +120,10 @@ struct Body {
     text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     image: Option<String>,
+    /// What a roll's source reached when rolled (`table_source.rs`): `""`
+    /// none; absent, not known (a row from before, or not asked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_at: Option<String>,
 }
 
 fn refused(message: &str) -> ContractError {
@@ -149,15 +153,27 @@ fn view_in(
     veil: Option<&crate::campaign::Veil>,
 ) -> Option<TableEntry> {
     let mut entry = view_masked(row, viewer, role)?;
-    if let (Some(veil), Role::Reader) = (veil, role)
-        && entry
+    if let (Some(veil), Role::Reader) = (veil, role) {
+        if entry
             .path
             .as_deref()
             .is_some_and(|p| veil.hides_note_from(p, viewer))
-    {
-        entry.path = None;
-        if let Some(roll) = entry.roll.as_mut() {
-            roll.source = None;
+        {
+            entry.path = None;
+            if let Some(roll) = entry.roll.as_mut() {
+                roll.source = None;
+            }
+        }
+        // A random table in a note she does not see is not named to her.
+        if let Some(roll) = entry.roll.as_mut()
+            && roll.source.is_some()
+        {
+            let at = serde_json::from_str::<Body>(&row.body)
+                .ok()
+                .and_then(|b| b.source_at);
+            if crate::table_source::kept_from(veil, viewer, at.as_deref()) {
+                roll.source = None;
+            }
         }
     }
     Some(entry)
@@ -616,6 +632,10 @@ pub fn note_roll(
             readers_hidden,
             body: Body {
                 roll: Some(roll.clone()),
+                source_at: roll
+                    .source
+                    .as_deref()
+                    .and_then(|s| crate::table_source::reached(server, key, Some(path), s)),
                 ..Body::default()
             },
         },
@@ -992,7 +1012,15 @@ pub async fn command(
             let source = crate::dice::source(source).map_err(|e| refused(&e))?;
             pace_roll(&s, client)?;
             let secret = secret.unwrap_or(false);
+            let client = client.to_owned();
             let row = blocking(move || {
+                // What the source reaches, read from the folder now.
+                let source_at = match (&source, s.service.folder_of(&client)) {
+                    (Some(src), Some(k)) => {
+                        crate::table_source::reached(&s, &k, path.as_deref(), src)
+                    }
+                    _ => None,
+                };
                 let mut rolled = crate::dice::roll(
                     &read,
                     source,
@@ -1015,6 +1043,7 @@ pub async fn command(
                         readers_hidden: false,
                         body: Body {
                             roll: Some(rolled),
+                            source_at,
                             ..Body::default()
                         },
                     },
