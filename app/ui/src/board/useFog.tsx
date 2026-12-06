@@ -33,6 +33,7 @@ import { type Fog, type FogItem, type Served, type FogOp, type ItemOp, type Pain
 import { type FogDrawn, type GmVeil, drawFogs, fogKeptCount } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
+import { lostGeneration, onCanvasesLost } from "./canvasLoss";
 import { servedRound } from "./lightEdge";
 import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
@@ -179,8 +180,11 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       const key = servedKey(fog, s.scene.rest);
       if (decoded.has(key) || decoding.current.has(key)) continue;
       decoding.current.add(key);
+      const gen = lostGeneration();
       // Her sight round at the lights' reach in a dark scene (the served glow's rings and lit squares).
       void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null, null, servedRound(s.scene.rest)).then((got) => {
+        // Begun before the canvases were reset: decoded again since.
+        if (gen !== lostGeneration()) return;
         decoding.current.delete(key);
         setDecoded((m) => {
           const next = new Map([...m].filter(([k]) => liveKeys.current.has(k)));
@@ -196,6 +200,19 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   // picture shows no more than was served then; a scene not decoded yet is
   // drawn covered whole, never bare.
   const lastShown = useRef(new Map<string, NonNullable<Decoded>>());
+  // The canvases reset by the graphics process (canvasLoss.ts): the decoded
+  // squares are blank pictures since, and with them her fog and explored
+  // shading; each scene is drawn covered whole until decoded again (the
+  // review of 2026-12-06).
+  useEffect(
+    () =>
+      onCanvasesLost(() => {
+        lastShown.current.clear();
+        decoding.current.clear();
+        setDecoded(new Map());
+      }),
+    [],
+  );
   const shownOf = (s: FogSource, fog: Served): Decoded => {
     const d = decoded.get(servedKey(fog, s.scene.rest));
     if (d) lastShown.current.set(s.id, d);

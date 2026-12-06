@@ -26,6 +26,7 @@ await esbuild.build({
       'export * as tiles from "./src/board/fogTiles";',
       'export * as blobs from "./src/board/pictureBlob";',
       'export * as news from "./src/board/fileNews";',
+      'export * as vision from "./src/board/visionDraw";',
     ].join("\n"),
     resolveDir: ".",
     loader: "ts",
@@ -471,6 +472,41 @@ describe("the maps of one open board, asked for frame by frame", () => {
     assert.equal(B.maps.nearView({ x: 1000 + 2880 + 100, y: 500, width: 10, height: 10 }, v), true, "within half a view of it");
     assert.equal(B.maps.nearView({ x: 1000 + 2880 + 1500, y: 500, width: 10, height: 10 }, v), false, "farther");
     assert.equal(B.maps.nearView({ x: 1000, y: 500 - 900 - 20, width: 10, height: 10 }, v), false, "above, farther");
+  });
+});
+
+// --- The other pictures kept on canvases, after a reset (the review of 2026-12-06)
+
+describe("the sight's pictures after the canvases were reset", () => {
+  test("the players' sight drawn smooth is made again, not drawn blank until the view moves", () => {
+    globalThis.Path2D ??= class {
+      rect() {}
+    };
+    const paint = B.vision.shapesPainter();
+    const table = fakeCanvas();
+    table.width = 800;
+    table.height = 600;
+    const ctx = table.getContext("2d");
+    const sets = [{ box: { x: 0, y: 0, width: 100, height: 100 }, regions: [] }];
+    const v = { scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 };
+    const made = () => page.canvases.filter((c) => c !== table && c.width === 800 && c.ctx?.calls.some((k) => k[0] === "clearRect")).reduce((n, c) => n + c.ctx.calls.filter((k) => k[0] === "clearRect").length, 0);
+    paint(ctx, sets, v, 1);
+    paint(ctx, sets, v, 1);
+    const once = made();
+    assert.equal(once, 1, "made once while nothing changes");
+    B.loss.canvasesLost();
+    paint(ctx, sets, v, 1);
+    assert.equal(made(), 2, "made again after the reset");
+  });
+
+  test("a player's squares and the game master's token view and players' sight are made again", () => {
+    // Hooks (useFog.tsx, useVision.tsx): each drops what it kept on a
+    // canvas when the canvases are reset, so the next frame makes it anew.
+    const fog = readFileSync(new URL("../src/board/useFog.tsx", import.meta.url), "utf8");
+    assert.match(fog, /onCanvasesLost\(\(\) => \{[^}]*lastShown\.current\.clear\(\)[^}]*setDecoded\(new Map\(\)\)/, "useFog: the decoded squares and the last shown let go");
+    assert.match(fog, /if \(gen !== lostGeneration\(\)\) return;/, "useFog: a decoding begun before the reset is not kept");
+    const vision = readFileSync(new URL("../src/board/useVision.tsx", import.meta.url), "utf8");
+    assert.match(vision, /onCanvasesLost\(\(\) => setTick\(/, "useVision: the token view and the players' sight asked for again");
   });
 });
 

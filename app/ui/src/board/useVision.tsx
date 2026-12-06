@@ -51,6 +51,7 @@ import { partyOf, sceneTokens, soloElements } from "./solo";
 import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShape";
 import { type Ghost, CLEAR, COVERED, Pace, ghostsOf, layerOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { type ShapeSet, answeredRound, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
+import { onCanvasesLost } from "./canvasLoss";
 import { REACH, SHADE } from "./softMask";
 import { whoOf } from "./visionWho";
 import { type Sees } from "./seeingAs";
@@ -186,6 +187,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const seeing = useMemo(() => scenes.filter((s) => visionOf(s.scene.rest) !== null), [scenes]);
   const [told, setTold] = useState("");
   const [tick, setTick] = useState(0);
+  // The canvases reset by the graphics process (canvasLoss.ts): the token
+  // view's and the players' sight's pictures are blank, asked for again.
+  useEffect(() => onCanvasesLost(() => setTick((x) => x + 1)), []);
   const say = (words: string): void => {
     setTold(words);
     host.status(words);

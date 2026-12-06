@@ -20,6 +20,7 @@
 //   (`sightShape.ts`), one thin line (the cue that is no colour); inside
 //   it nothing, what they see is clear.
 
+import { lostGeneration } from "./canvasLoss";
 import { layerOf } from "./vision";
 import { bitsOf } from "./fog";
 import { type Look, PX, SOLID, softPixels } from "./softMask";
@@ -214,12 +215,13 @@ function pathsOf(r: Region, far: number): Paths {
 }
 
 /** Draws the players' sight as smooth shapes: one picture of the view,
- *  made again only when the shapes, the view or the canvas change (a paint
- *  for anything else draws it as it is, one `drawImage`). Where shapes
- *  overlap no line is drawn inside. */
+ *  made again only when the shapes, the view or the canvas change, or the
+ *  graphics process reset the canvases (its picture blank since; the
+ *  review of 2026-12-06) — a paint for anything else draws it as it is,
+ *  one `drawImage`. Where shapes overlap no line is drawn inside. */
 export function shapesPainter(): (ctx: CanvasRenderingContext2D, sets: readonly ShapeSet[], v: ViewNow, dpr: number) => void {
   let layer: HTMLCanvasElement | null = null;
-  let made: { sets: readonly ShapeSet[]; key: string } | null = null;
+  let made: { sets: readonly ShapeSet[]; key: string; gen: number } | null = null;
   let paths = new WeakMap<Region, Paths>();
   return (ctx, sets, v, dpr) => {
     if (sets.length === 0) {
@@ -233,7 +235,8 @@ export function shapesPainter(): (ctx: CanvasRenderingContext2D, sets: readonly 
     const z = v.zoom * dpr;
     if (W <= 0 || H <= 0 || z <= 0) return;
     const key = `${W}x${H}|${v.scrollX},${v.scrollY}|${z}`;
-    if (!layer || !made || made.sets !== sets || made.key !== key) {
+    const gen = lostGeneration();
+    if (!layer || !made || made.sets !== sets || made.key !== key || made.gen !== gen) {
       layer ??= document.createElement("canvas");
       if (layer.width !== W || layer.height !== H) {
         layer.width = W;
@@ -287,7 +290,7 @@ export function shapesPainter(): (ctx: CanvasRenderingContext2D, sets: readonly 
         }
         g.restore();
       }
-      made = { sets, key };
+      made = { sets, key, gen };
     }
     ctx.drawImage(layer, 0, 0);
   };
