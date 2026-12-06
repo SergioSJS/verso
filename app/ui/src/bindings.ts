@@ -6256,12 +6256,16 @@ export type TableSummon = {
 };
 
 /**
- *  What `table_summon` answers: how many windows were told, and the names
- *  of the players called who do not see the board (not told).
+ *  What `table_summon` answers: how many windows were told, the names of
+ *  the players called who do not see the board, and of those who see it but
+ *  are not served the scene (a secret scene: released to them first;
+ *  decided 2026-12-06). Neither is told anything.
  */
 export type TableSummoned = {
 	reached: number,
 	unseen: string[],
+	/**  Absent from a server before 2026-12-06. */
+	scene_hidden?: string[],
 };
 
 /**

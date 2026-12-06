@@ -58,10 +58,15 @@ pub struct TableSummon {
     pub n: u32,
 }
 
-/// What `table_summon` answers: how many windows were told, and the names
-/// of the players called who do not see the board (not told).
+/// What `table_summon` answers: how many windows were told, the names of
+/// the players called who do not see the board, and of those who see it but
+/// are not served the scene (a secret scene: released to them first;
+/// decided 2026-12-06). Neither is told anything.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct TableSummoned {
     pub reached: u32,
     pub unseen: Vec<String>,
+    /// Absent from a server before 2026-12-06.
+    #[serde(default)]
+    pub scene_hidden: Vec<String>,
 }

@@ -19,7 +19,7 @@ import { isTableRoot } from "../campaign";
 import { placeWords } from "../board/whereModel";
 import { runsAt } from "../play/runs";
 import { goPlace, onWhere, placeNow, sceneName, summon, whereAt } from "../play/where";
-import { whereStrings } from "../play/whereStrings";
+import { summonSaid, whereStrings } from "../play/whereStrings";
 import { pick } from "./pick";
 
 const ws = whereStrings(LANG);
@@ -114,6 +114,6 @@ export class WhereSection {
       return;
     }
     const r = await summon(here.board, here.scene, who === null ? null : [who], null);
-    ui.status.textContent = r ? `${ws.reached(r.reached)}${r.unseen.length > 0 ? ws.unseen(r.unseen) : ""}` : ws.failed;
+    ui.status.textContent = r ? summonSaid(ws, r) : ws.failed;
   }
 }

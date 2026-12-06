@@ -32,6 +32,8 @@ export class TableWhereHarness {
   readonly people = new Map<string, TablePlace[]>();
   /** The names a call answers as not seeing the board. */
   unseen: string[] = [];
+  /** The names a call answers as not shown the scene (a secret one). */
+  sceneHidden: string[] = [];
   private n = 0;
 
   constructor(
@@ -64,7 +66,8 @@ export class TableWhereHarness {
       this.calls.push({ table: root, board, scene: a["scene"], who, rect: (rect as number[] | null | undefined) ?? null });
       const players = this.campaign.players.filter((p) => p.id !== this.campaign.account && (who === null || p.id === who));
       const unseen = this.unseen.filter((n) => players.some((p) => p.name === n));
-      const out: TableSummoned = { reached: players.length - unseen.length, unseen };
+      const sceneHidden = this.sceneHidden.filter((n) => players.some((p) => p.name === n) && !unseen.includes(n));
+      const out: TableSummoned = { reached: players.length - unseen.length - sceneHidden.length, unseen, scene_hidden: sceneHidden };
       return out;
     };
   }

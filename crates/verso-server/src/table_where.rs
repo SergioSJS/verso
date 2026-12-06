@@ -380,16 +380,20 @@ fn summon(
     let sees = |account: &str| {
         !closed && !crate::campaign_serve::is_hidden(server, &place.key, Some(account), board)
     };
-    let called: HashSet<&str> = players
-        .iter()
-        .filter(|(id, _)| sees(id))
-        .map(|(id, _)| id.as_str())
-        .collect();
-    let unseen: Vec<String> = players
-        .iter()
-        .filter(|(id, _)| !called.contains(id.as_str()))
-        .map(|(_, name)| name.clone())
-        .collect();
+    // A scene she is not served (secret, or none of the board's) is no
+    // place to call her to: its id and the place never reach her (decided
+    // 2026-12-06); the game master is named her, to release it first.
+    let served = |account: &str| {
+        crate::table_scene_seen::served_kept(server, (&place.key, &place.folder), account, board)
+            .contains(scene)
+    };
+    let (seeing, unseen): (Vec<_>, Vec<_>) = players.iter().partition(|(id, _)| sees(id));
+    let (called, hidden): (Vec<_>, Vec<_>) = seeing.into_iter().partition(|(id, _)| served(id));
+    let called: HashSet<&str> = called.into_iter().map(|(id, _)| id.as_str()).collect();
+    let named = |v: Vec<&(String, String)>| -> Vec<String> {
+        v.into_iter().map(|(_, name)| name.clone()).collect()
+    };
+    let (unseen, scene_hidden) = (named(unseen), named(hidden));
     type Window = (String, String, Option<crate::scope::Scope>, bool);
     let windows: Vec<Window> = lock(&server.clients)
         .iter()
@@ -426,7 +430,11 @@ fn summon(
         );
         reached = reached.saturating_add(1);
     }
-    to_value(TableSummoned { reached, unseen })
+    to_value(TableSummoned {
+        reached,
+        unseen,
+        scene_hidden,
+    })
 }
 
 #[cfg(test)]

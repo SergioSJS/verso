@@ -174,7 +174,8 @@ export function goPlace(p: TablePlace): void {
 export async function summon(board: string, scene: string, who: readonly string[] | null, rect: [number, number, number, number] | null): Promise<TableSummoned | null> {
   const t = tableFor(board);
   if (!t) return null;
-  const out: TableSummoned = { reached: 0, unseen: [] };
+  const hidden: string[] = [];
+  const out: TableSummoned = { reached: 0, unseen: [], scene_hidden: hidden };
   for (const one of who === null ? [null] : who) {
     const r = await commands.tableSummon(t.root, board, scene, one, rect);
     if (r.status !== "ok") {
@@ -183,6 +184,8 @@ export async function summon(board: string, scene: string, who: readonly string[
     }
     out.reached += r.data.reached;
     out.unseen.push(...r.data.unseen);
+    // Absent from a server before 2026-12-06.
+    hidden.push(...(r.data.scene_hidden ?? []));
   }
   return out;
 }

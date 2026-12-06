@@ -117,6 +117,13 @@ describe("the words", () => {
     assert.equal(pt.summoned("Cripta"), "O mestre te chamou para Cripta.");
     assert.equal(en.summoned(null), "The game master called you.");
   });
+  test("a call to a scene a player is not served names her, to release it first (decided 2026-12-06)", () => {
+    const r = { reached: 0, unseen: ["Caio"], scene_hidden: ["Ana", "Bia"] };
+    assert.equal(s.summonSaid(pt, r), "Ninguém foi chamado. Caio não vê este board. Ana e Bia não veem esta cena: mostre a cena aos jogadores primeiro.");
+    assert.equal(s.summonSaid(en, { reached: 1, unseen: [], scene_hidden: ["Ana"] }), "1 window called. Ana is not shown this scene: show it to the players first.");
+    // A server from before 2026-12-06 answers no such list.
+    assert.equal(s.summonSaid(en, { reached: 1, unseen: [] }, true), "1 window called. Who plays this token is not known here: everyone who sees the board was called.");
+  });
   test("a called player whose token stands in another scene is told so (no black screen without a word)", () => {
     assert.equal(pt.tokenElsewhere("Cripta"), "Seu token está em Cripta: aqui você só vê o que o mestre mostrar.");
     assert.equal(en.tokenElsewhere("Cripta"), "Your token is in Cripta: here you only see what the game master shows.");

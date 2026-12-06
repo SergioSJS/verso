@@ -58,6 +58,7 @@ import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
 import { useRailPlay } from "./railPlay";
 import { type NotesActs } from "./railNotes";
+import { whereStrings } from "../play/whereStrings";
 import { railStrings } from "./railStrings";
 import { answersNo, askLeft, PING } from "./ping";
 import { typing } from "./tokenGuard";
@@ -194,7 +195,9 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (sc) playOnCall(w.board(), sc.id, elements, host.lang);
     const away = (w.people() ?? []).filter((p) => p.board !== w.board()).map((p) => p.by_id);
     if (!sc || away.length === 0) return;
-    void w.summon(sc.id, away, [rect.x, rect.y, rect.width, rect.height]).then((r) => host.status(r ? `${ps.brought} ${rs.called(r.reached)}` : rs.callFailed));
+    // A secret scene calls nobody (decided 2026-12-06): who was not called is said.
+    const hidden = (r: { scene_hidden?: readonly string[] }): string => (r.scene_hidden && r.scene_hidden.length > 0 ? whereStrings(host.lang).sceneHidden(r.scene_hidden) : "");
+    void w.summon(sc.id, away, [rect.x, rect.y, rect.width, rect.height]).then((r) => host.status(r ? `${ps.brought} ${rs.called(r.reached)}${hidden(r)}` : rs.callFailed));
   };
 
   // "Trazer todos aqui" (ADR 0124, Juntar decided 2026-11-19): a player's

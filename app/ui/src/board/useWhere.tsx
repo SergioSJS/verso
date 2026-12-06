@@ -30,7 +30,7 @@ import { tokenNote } from "./token";
 import { sceneHolding } from "./tokenFit";
 import { type BoardHost, type PlayAt } from "./types";
 import { landingOf, placeWords, roundBox, splitPlaces } from "./whereModel";
-import { type WhereStrings, whereStrings } from "../play/whereStrings";
+import { summonSaid, type WhereStrings, whereStrings } from "../play/whereStrings";
 import { Ico } from "./vttUi";
 import { playOnCall } from "./soundCall";
 
@@ -189,7 +189,7 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
 
   const say = (r: Awaited<ReturnType<NonNullable<BoardHost["where"]>["summon"]>>, anyone = false): void => {
     if (!r) return host.status(ws.failed);
-    host.status(`${ws.reached(r.reached)}${r.unseen.length > 0 ? ws.unseen(r.unseen) : ""}${anyone ? ws.anyone : ""}`);
+    host.status(summonSaid(ws, r, anyone));
   };
   const callAll =
     runs && w && open !== null
@@ -254,7 +254,7 @@ export function callHereFor(host: BoardHost, scenes: readonly PlayScene[], el: E
     const anyone = !who || who.length === 0;
     void w.summon(sc.id, anyone ? null : who, roundBox(el)).then((r) => {
       if (!r) return host.status(ws.failed);
-      host.status(`${ws.reached(r.reached)}${r.unseen.length > 0 ? ws.unseen(r.unseen) : ""}${anyone ? ws.anyone : ""}`);
+      host.status(summonSaid(ws, r, anyone));
     });
   };
 }

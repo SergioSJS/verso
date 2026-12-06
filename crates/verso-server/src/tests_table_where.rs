@@ -170,7 +170,11 @@ fn a_call_reaches_only_the_named_player_who_sees_the_board_and_carries_no_name()
         let mut m = staged().await;
         let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
         let r = m.owner.call("table_summon", summon(Some(&ana))).await;
-        assert_eq!(r["ok"], json!({ "reached": 1, "unseen": [] }), "{r}");
+        assert_eq!(
+            r["ok"],
+            json!({ "reached": 1, "unseen": [], "scene_hidden": [] }),
+            "{r}"
+        );
         let heard = m.ana.hear(500).await;
         let calls = events(&heard, "table-summon");
         assert_eq!(calls.len(), 1, "{heard:?}");
@@ -187,12 +191,20 @@ fn a_call_reaches_only_the_named_player_who_sees_the_board_and_carries_no_name()
         assert!(events(&m.bia.hear(300).await, "table-summon").is_empty());
         // Bia does not see the board: not told, named back.
         let r = m.owner.call("table_summon", summon(Some(&bia))).await;
-        assert_eq!(r["ok"], json!({ "reached": 0, "unseen": ["Bia"] }), "{r}");
+        assert_eq!(
+            r["ok"],
+            json!({ "reached": 0, "unseen": ["Bia"], "scene_hidden": [] }),
+            "{r}"
+        );
         assert!(events(&m.bia.hear(300).await, "table-summon").is_empty());
         // Everyone: Ana's window alone, Bia named back; the game master's
         // own window is not called.
         let r = m.owner.call("table_summon", summon(None)).await;
-        assert_eq!(r["ok"], json!({ "reached": 1, "unseen": ["Bia"] }), "{r}");
+        assert_eq!(
+            r["ok"],
+            json!({ "reached": 1, "unseen": ["Bia"], "scene_hidden": [] }),
+            "{r}"
+        );
         let calls = m.ana.hear(500).await;
         let calls = events(&calls, "table-summon");
         assert_eq!(calls.len(), 1);
@@ -220,5 +232,58 @@ fn a_call_reaches_only_the_named_player_who_sees_the_board_and_carries_no_name()
             .await;
         assert_eq!(r["ok"]["reached"], 0, "{r}");
         assert!(events(&m.ana.hear(300).await, "table-summon").is_empty());
+    });
+}
+
+/// The board's scene `zqcripta`, kept secret (decided 2026-12-06).
+async fn secret_scene(m: &mut Mesa) {
+    let read = m.owner.call("read_text", json!({ "path": BOARD })).await;
+    let mut v: Value = serde_json::from_str(read["ok"]["text"].as_str().unwrap()).unwrap();
+    v["nodes"].as_array_mut().unwrap().push(json!({
+        "id": "zqcripta", "type": "group", "label": "zqnome", "x": 7000, "y": 2000,
+        "width": 400, "height": 400,
+        "verso": { "secret": true, "scene": { "version": 1 } } }));
+    let w = m
+        .owner
+        .call(
+            "write_text",
+            json!({ "path": BOARD, "text": v.to_string(), "revision": read["ok"]["revision"] }),
+        )
+        .await;
+    assert!(w.get("ok").is_some(), "{w}");
+}
+
+/// A call to a scene a player is not served — secret, or not a scene of
+/// the board — is refused for her (decided 2026-12-06): she is told
+/// nothing, neither the scene's id nor the place, and the game master is
+/// answered her name, to release the scene to her first.
+#[test]
+fn a_call_to_a_scene_she_is_not_served_tells_her_nothing() {
+    block_on(async {
+        let mut m = staged().await;
+        secret_scene(&mut m).await;
+        let ana = m.ana_id.clone();
+        let _ = m.ana.hear(300).await;
+        for who in [Some(ana.as_str()), None] {
+            let r = m
+                .owner
+                .call(
+                    "table_summon",
+                    json!({ "board": BOARD, "scene": "zqcripta", "who": who,
+                            "rect": [7123.0, 2077.0, 333.0, 211.0] }),
+                )
+                .await;
+            assert_eq!(r["ok"]["reached"], 0, "{r}");
+            assert_eq!(r["ok"]["scene_hidden"], json!(["Ana"]), "{r}");
+            let heard = m.ana.hear(500).await;
+            let text = serde_json::to_string(&heard).unwrap();
+            for leak in ["zqcripta", "zqnome", "7123", "2077"] {
+                assert!(!text.contains(leak), "{leak} reached her: {text}");
+            }
+        }
+        // A scene she is served is still called.
+        let r = m.owner.call("table_summon", summon(Some(&ana))).await;
+        assert_eq!(r["ok"]["reached"], 1, "{r}");
+        assert_eq!(r["ok"]["scene_hidden"], json!([]), "{r}");
     });
 }

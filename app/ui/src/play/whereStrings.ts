@@ -34,6 +34,7 @@ const pt = {
   needScene: "Vá até uma cena do board para chamar alguém até ela.",
   reached: (n: number) => (n === 0 ? "Ninguém foi chamado." : n === 1 ? "1 janela chamada." : `${n} janelas chamadas.`),
   unseen: (names: readonly string[]) => (names.length === 1 ? ` ${names[0]} não vê este board.` : ` ${list(names, "pt-BR")} não veem este board.`),
+  sceneHidden: (names: readonly string[]) => (names.length === 1 ? ` ${names[0]} não vê esta cena: mostre a cena aos jogadores primeiro.` : ` ${list(names, "pt-BR")} não veem esta cena: mostre a cena aos jogadores primeiro.`),
   anyone: " Não sei quem joga este token: chamei todos que veem o board.",
   failed: "Não foi possível chamar.",
   summoned: (scene: string | null) => (scene ? `O mestre te chamou para ${scene}.` : "O mestre te chamou."),
@@ -66,6 +67,7 @@ const en: typeof pt = {
   needScene: "Go to a scene of the board to call someone to it.",
   reached: (n: number) => (n === 0 ? "Nobody was called." : n === 1 ? "1 window called." : `${n} windows called.`),
   unseen: (names: readonly string[]) => (names.length === 1 ? ` ${names[0]} does not see this board.` : ` ${list(names, "en")} do not see this board.`),
+  sceneHidden: (names: readonly string[]) => (names.length === 1 ? ` ${names[0]} is not shown this scene: show it to the players first.` : ` ${list(names, "en")} are not shown this scene: show it to the players first.`),
   anyone: " Who plays this token is not known here: everyone who sees the board was called.",
   failed: "Could not call.",
   summoned: (scene: string | null) => (scene ? `The game master called you to ${scene}.` : "The game master called you."),
@@ -83,4 +85,13 @@ export type WhereStrings = typeof pt;
 
 export function whereStrings(lang: string): WhereStrings {
   return lang.toLowerCase().startsWith("pt") ? pt : en;
+}
+
+/** What a call answered, in words: the windows called, who does not see
+ *  the board, who is not shown the scene (a secret one: never called,
+ *  decided 2026-12-06), and, for a token's call, that its player is not
+ *  known. `scene_hidden` is absent from a server before 2026-12-06. */
+export function summonSaid(ws: WhereStrings, r: { reached: number; unseen: readonly string[]; scene_hidden?: readonly string[] }, anyone = false): string {
+  const hidden = r.scene_hidden ?? [];
+  return `${ws.reached(r.reached)}${r.unseen.length > 0 ? ws.unseen(r.unseen) : ""}${hidden.length > 0 ? ws.sceneHidden(hidden) : ""}${anyone ? ws.anyone : ""}`;
 }
