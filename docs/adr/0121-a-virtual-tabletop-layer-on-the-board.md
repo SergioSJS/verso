@@ -634,7 +634,17 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    told with scene and points only; on one not seen nothing, the scene's id
    included; a ruler that is not one is dropped) and
    `tests_board_players::a_ruler_of_the_game_master_reaches_her_only_on_a_scene_she_sees`
-   (a real room, a real shadow). Chosen in the code, `[PROPOSED]` details he
+   (a real room, a real shadow). **Fog, sight and the cursor switch**
+   `[DECIDED 2026-12-06]` by the maintainer: a ruler is told a player only
+   when every one of its points is where she sees (the fog and sight test
+   per point, as the pointer's F2; one point under the fog or out of her
+   sight and none of it is told — the leak fix of 2026-12-03); and the game
+   master's ruler is a deliberate act, not a cursor, so the scene's *Show my
+   cursor to players* (ADR 0124 I6) does not hold it back — off, his cursor
+   is still never told, his ruler is where every point of it is seen
+   (`presence::for_player`'s `ruler_at`; canary
+   `tests_board_ruler::a_ruler_starting_under_the_fog_never_reaches_a_player`,
+   both switch states). Chosen in the code, `[PROPOSED]` details he
    confirms: (1) points are the **centres of cells** (the ruler always snaps,
    whatever the scene's *snap*), and a leg counts cell to cell; (2) square
    `5-10-5` is the longer side plus half the shorter, rounded down, **per leg**

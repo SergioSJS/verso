@@ -374,14 +374,18 @@ fn pointer_of(v: &Value) -> Option<(f64, f64, &'static str)> {
 /// button only where `seen_at` says she sees that point,
 /// the `selected` ids and the `targets` `keep` names, a `ping` only when `keep`
 /// names the scene it is on, and a `ruler` only when `keep` names its scene
-/// and `seen_at` passes every one of its points (Q14: a ruler is told to an
-/// account only while what it shows is something that account sees). An allowlist, so that a field a window
+/// and `ruler_at` passes every one of its points (Q14: a ruler is told to an
+/// account only while what it shows is something that account sees). The
+/// two tests differ for the game master: his cursor obeys the scene's *Show
+/// my cursor to players*, his ruler, a deliberate act, does not (the
+/// maintainer's decision of 2026-12-06). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
 /// section H). A window gone (`null`) stays gone.
 pub fn for_player(
     bytes: &[u8],
     keep: &dyn Fn(&str) -> bool,
     seen_at: &dyn Fn([f64; 2]) -> bool,
+    ruler_at: &dyn Fn([f64; 2]) -> bool,
 ) -> Result<Vec<u8>, String> {
     let entries = decode(bytes)?
         .into_iter()
@@ -417,13 +421,14 @@ pub fn for_player(
                     out.insert("selected".to_owned(), Value::Array(kept));
                 }
                 // A ruler only on a scene she sees and only when every one of
-                // its points is where she sees (`seen_at`, as the pointer):
-                // one start under the fog, outside her sight, or the game
-                // master's with his cursor kept from players, and none of it
-                // is told — never a cut line, whose end would say where.
+                // its points is where she sees (`ruler_at`): one start under
+                // the fog or outside her sight, and none of it is told —
+                // never a cut line, whose end would say where. The game
+                // master's *Show my cursor to players* is not asked: a ruler
+                // is a deliberate act, not a cursor (decided 2026-12-06).
                 if let Some(r) = fields.get("ruler").and_then(ruler_of)
                     && r.get("scene").and_then(Value::as_str).is_some_and(keep)
-                    && ruler_seen(&r, seen_at)
+                    && ruler_seen(&r, ruler_at)
                 {
                     out.insert("ruler".to_owned(), r);
                 }
@@ -625,13 +630,22 @@ mod tests {
     }
 
     fn told(state: &str, seen: &[&str]) -> Value {
-        let cut = for_player(&update(&[(7, state)]), &|id| seen.contains(&id), &|_| true).unwrap();
+        let cut = for_player(
+            &update(&[(7, state)]),
+            &|id| seen.contains(&id),
+            &|_| true,
+            &|_| true,
+        )
+        .unwrap();
         states(&cut).remove(0).1
     }
 
     /// What a player is told of a cursor where she sees only x < 400.
     fn cursor_told(state: &str) -> Value {
-        let cut = for_player(&update(&[(7, state)]), &|_| true, &|p| p[0] < 400.0).unwrap();
+        let cut = for_player(&update(&[(7, state)]), &|_| true, &|p| p[0] < 400.0, &|p| {
+            p[0] < 400.0
+        })
+        .unwrap();
         states(&cut).remove(0).1
     }
 

@@ -92,9 +92,10 @@ fn ruler_told(events: &[serde_json::Value]) -> String {
 /// The leak canary of the ruler under the fog (Atlas bug hunt 2026-12-03):
 /// a ruler the game master draws from a goblin under painted fog never
 /// reaches a player — not its start, not its other points, not the field —
-/// even with *Show my cursor to players* on; one wholly where she sees does.
-/// With the switch off (the default) his ruler in the scene never reaches
-/// her, as his cursor does not.
+/// whether *Show my cursor to players* is on or off; one wholly where she
+/// sees does, whatever the switch. A ruler is a deliberate act, not a
+/// cursor (the maintainer's decision of 2026-12-06): the switch keeps only
+/// his cursor from her.
 #[test]
 fn a_ruler_starting_under_the_fog_never_reaches_a_player() {
     crate::tests::block_on(async {
@@ -102,10 +103,21 @@ fn a_ruler_starting_under_the_fog_never_reaches_a_player() {
         let (mut m, gm) = crate::tests_board_fog::staged().await;
         let (_, _ana, _) = join(&mut m.ana, &[]).await;
         let _ = crate::tests_board_players::hear(&mut m.ana, 200, &[]).await;
-        // The switch off: not even a ruler where she sees.
+        // The switch off (the default), from the goblin under the fog to
+        // the fighter in the open: nothing.
+        gm_measures(&mut m, &gm, json!([[612.25, 300.5], [112.75, 100.5]])).await;
+        let told = ruler_told(&hear(&mut m.ana, 400, &["612.25", "112.75"]).await);
+        assert!(
+            !told.contains("ruler"),
+            "the switch off, under the fog: {told}"
+        );
+        // The switch off, wholly where she sees: told all the same.
         gm_measures(&mut m, &gm, json!([[112.25, 100.5], [162.25, 100.5]])).await;
-        let told = ruler_told(&hear(&mut m.ana, 400, &["162.25"]).await);
-        assert!(!told.contains("ruler"), "the switch off: {told}");
+        let told = ruler_told(&hear(&mut m.ana, 400, &[]).await);
+        assert!(
+            told.contains("ruler") && told.contains("162.25"),
+            "the switch off, in the open: {told}"
+        );
         // The switch on.
         let mut scene = crate::tests_board_fog::scene();
         scene["verso"]["scene"]["cursor"] = json!(true);
@@ -119,15 +131,18 @@ fn a_ruler_starting_under_the_fog_never_reaches_a_player() {
         assert!(sent.get("ok").is_some(), "{sent}");
         let _ = hear(&mut m.ana, 600, &[]).await;
         // From the goblin under the fog to the fighter in the open: nothing.
-        gm_measures(&mut m, &gm, json!([[612.25, 300.5], [112.75, 100.5]])).await;
-        let told = ruler_told(&hear(&mut m.ana, 400, &["612.25", "112.75"]).await);
-        assert!(!told.contains("ruler"), "under the fog: {told}");
+        gm_measures(&mut m, &gm, json!([[612.125, 300.5], [112.875, 100.5]])).await;
+        let told = ruler_told(&hear(&mut m.ana, 400, &["612.125", "112.875"]).await);
+        assert!(
+            !told.contains("ruler"),
+            "the switch on, under the fog: {told}"
+        );
         // Wholly where she sees: told.
         gm_measures(&mut m, &gm, json!([[113.25, 100.5], [163.25, 100.5]])).await;
         let told = ruler_told(&hear(&mut m.ana, 400, &[]).await);
         assert!(
             told.contains("ruler") && told.contains("163.25"),
-            "in the open: {told}"
+            "the switch on, in the open: {told}"
         );
     });
 }

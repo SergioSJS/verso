@@ -67,6 +67,8 @@ impl Relayed {
 /// selection. The cursor of who runs the board (`master`) is not told
 /// inside a scene whose *Show my cursor to players* is off (the default;
 /// ADR 0124 I6, DECIDED 2026-11-21); anyone's, only where she sees (F2).
+/// A ruler, his too, whenever every point of it is where she sees, the
+/// switch aside (a deliberate act, not a cursor; decided 2026-12-06).
 /// A window is sent the cut frame only when it tells her something new
 /// (`Relayed`).
 pub(in super::super) fn presence(
@@ -91,10 +93,9 @@ pub(in super::super) fn presence(
             continue;
         }
         let open = |id: &str| matches!(sh.sight.class.get(id), Some(Class::Open | Class::Locked));
-        let at = |p: [f64; 2]| {
-            (!master || sh.sight.tells_masters_cursor(p)) && sh.sight.fogs.shows_cursor(p)
-        };
-        let Ok(cut) = crate::presence::for_player(stamped, &open, &at) else {
+        let sees = |p: [f64; 2]| sh.sight.fogs.shows_cursor(p);
+        let at = |p: [f64; 2]| (!master || sh.sight.tells_masters_cursor(p)) && sees(p);
+        let Ok(cut) = crate::presence::for_player(stamped, &open, &at, &sees) else {
             continue;
         };
         let Ok(frame) = crate::presence::unclocked(&cut) else {
