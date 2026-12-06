@@ -58,6 +58,8 @@ export function useSounds({ api, host, runs, scenes, doors, fresh, writeMany, pa
   soundsRef.current = sounds;
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
+  // This board, to the window's hearing: another board open beside it keeps its own (split view).
+  const me = useRef({}).current;
   const doorsRef = useRef(doors);
   doorsRef.current = doors;
   const can = runs && scenes.length > 0;
@@ -79,7 +81,7 @@ export function useSounds({ api, host, runs, scenes, doors, fresh, writeMany, pa
       if (!st) return;
       const mid: [number, number] = [-st.scrollX + st.width / (2 * st.zoom.value), -st.scrollY + st.height / (2 * st.zoom.value)];
       const s = sceneAtPoint(scenesRef.current, mid);
-      setHeardHere(s ? heardIn(s.box, sceneData(s.scene), [mid], doorsOf(doorsRef.current, s.id)) : []);
+      setHeardHere(me, s ? heardIn(s.box, sceneData(s.scene), [mid], doorsOf(doorsRef.current, s.id)) : []);
     };
     const soon = (): void => {
       if (timer !== null) return;
@@ -92,7 +94,7 @@ export function useSounds({ api, host, runs, scenes, doors, fresh, writeMany, pa
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [runs, watch, scenes, doors]);
-  useEffect(() => (runs ? () => setHeardHere(null) : undefined), [runs]);
+  useEffect(() => (runs ? () => setHeardHere(me, null) : undefined), [runs, me]);
 
   const draw: Sounds_["draw"] = (ctx, v, dpr) => {
     if (!on) return;

@@ -40,6 +40,7 @@ import { onSound, ownSound, setAmbienceWaiting, sound, soundOn, watchAmbienceAud
 import { gain } from "./sync";
 import { soundError } from "./words";
 import { afterFailure } from "./endWatch";
+import { HeardOwners } from "./heardOwners";
 import { scenesOf, trackName } from "./scene";
 import { st } from "./strings";
 import { endSteps, lengthsWanted, sounding } from "./ambienceEnds";
@@ -144,12 +145,18 @@ export function heardHere(): readonly { path: string; gain: number }[] {
 
 /** Whether a board of this window works out what is heard (it runs the scene). */
 let worksOut = false;
+/** The boards of this window that work it out, each with its own list. */
+const owners = new HeardOwners<readonly { path: string; gain: number }[]>();
 
 /** The game master's (or a co-game-master's) window and solo play: what is
  *  heard of the scene in view, worked out by the board from its record
  *  (`board/sounds.ts`); null: no board of this window runs one now, and a
  *  player's window asks the server. */
-export function setHeardHere(list: readonly { path: string; gain: number }[] | null): void {
+export function setHeardHere(owner: object, list: readonly { path: string; gain: number }[] | null): void {
+  const now = owners.set(owner, list);
+  hearList(now);
+}
+function hearList(list: readonly { path: string; gain: number }[] | null): void {
   worksOut = list !== null;
   if (list === null) {
     if (heard.length > 0) {

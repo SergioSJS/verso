@@ -10,7 +10,7 @@ import * as esbuild from "esbuild";
 import { readFileSync } from "node:fs";
 
 await esbuild.build({
-  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library"; export * from "./src/table/sound/ambienceEnds"; export * from "./src/table/sound/endWatch";`, resolveDir: ".", loader: "ts" },
+  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library"; export * from "./src/table/sound/ambienceEnds"; export * from "./src/table/sound/endWatch"; export * from "./src/table/sound/heardOwners";`, resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -530,5 +530,29 @@ describe("a scene's loops made before the first tap get their gain once the cont
     const own = readFileSync(new URL("../src/dice3d/ownOutput.ts", import.meta.url), "utf8");
     assert.match(own, /if \(ctx\.state !== "running"\) return null;/, "a context not running yet routes nothing");
     assert.match(amb, /whenContext\(\(c\) => \{\n\s+changed\(\);\n\s+c\.addEventListener\("statechange", \(\) => void \(c\.state === "running" && changed\(\)\)\);/);
+  });
+});
+
+// Two boards open side by side (split view), both run by this window: closing
+// one cleared what the whole window heard, and the other's positional loops
+// stopped until its view moved (review 2026-12-06).
+describe("what the window hears, with several boards working it out (review 2026-12-06)", () => {
+  test("the last board to tell wins; one closing leaves the other's", () => {
+    const o = new m.HeardOwners();
+    const a = {};
+    const b = {};
+    assert.deepEqual(o.set(a, ["river"]), ["river"]);
+    assert.deepEqual(o.set(b, ["fire"]), ["fire"], "the last to tell");
+    assert.deepEqual(o.set(b, null), ["river"], "b closed: a's stays heard");
+    assert.deepEqual(o.set(a, ["river", "wind"]), ["river", "wind"]);
+    assert.equal(o.set(a, null), null, "none left: a player's window asks the server");
+    assert.equal(o.set(a, null), null, "closing twice is harmless");
+  });
+  test("each board names itself to the window's hearing", () => {
+    const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(amb, /export function setHeardHere\(owner: object, list: readonly \{ path: string; gain: number \}\[\] \| null\): void \{\n\s+const now = owners\.set\(owner, list\);/);
+    const use = readFileSync(new URL("../src/board/useSounds.tsx", import.meta.url), "utf8");
+    assert.match(use, /setHeardHere\(me, s \?/);
+    assert.match(use, /setHeardHere\(me, null\)/);
   });
 });
