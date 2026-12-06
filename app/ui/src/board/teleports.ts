@@ -87,8 +87,10 @@ function snapCell(cell: Cell, cells: number): Cell {
 const hundredth = (n: number): number => Math.floor(n * 100 + 0.5) / 100;
 
 /** The centre of the cell of a turned square grid of origin `o` (on the
- *  board) holding `p` (core `turned_centre`: the same operations). */
-function turnedCentre(cell: Cell, o: [number, number], p: [number, number]): [number, number] {
+ *  board) holding `p`, or with `corner` the corner of its cells nearest `p`
+ *  (a token of an even number of cells; core `turned_centre`: the same
+ *  operations). */
+function turnedCentre(cell: Cell, o: [number, number], p: [number, number], corner = false): [number, number] {
   const s = Math.sin(cell.angle * RAD);
   const c = Math.cos(cell.angle * RAD);
   const dx = p[0] - o[0];
@@ -96,8 +98,8 @@ function turnedCentre(cell: Cell, o: [number, number], p: [number, number]): [nu
   const gx = dx * c + dy * s;
   let gy = -dx * s + dy * c;
   if (cell.sizeY !== cell.size) gy = (gy * cell.size) / cell.sizeY;
-  const qx = (Math.floor(gx / cell.size) + 0.5) * cell.size;
-  const qy = (Math.floor(gy / cell.size) + 0.5) * cell.size;
+  const qx = corner ? Math.floor(gx / cell.size + 0.5) * cell.size : (Math.floor(gx / cell.size) + 0.5) * cell.size;
+  const qy = corner ? Math.floor(gy / cell.size + 0.5) * cell.size : (Math.floor(gy / cell.size) + 0.5) * cell.size;
   const uy = cell.sizeY === cell.size ? qy : (qy * cell.sizeY) / cell.size;
   return [o[0] + (qx * c - uy * s), o[1] + (qx * s + uy * c)];
 }
@@ -105,7 +107,8 @@ function turnedCentre(cell: Cell, o: [number, number], p: [number, number]): [nu
 /** A token's box of `cells` cells of `cell` (that many of `size` across and
  *  of `sizeY` down), centred on `at`, snapped as the scene snaps a token
  *  (core `box_in`: a square grid's corner to a cell's corner; a turned
- *  one's centre to its cell's centre, to the hundredth; else centred). */
+ *  one's centre to its cell's centre, an even number of cells' to the
+ *  nearest corner of the cells, to the hundredth; else centred). */
 export function boxIn(cell: Cell, at: [number, number], cells: number): Rect {
   const n = sizeOf(cells);
   const w = n * cell.size;
@@ -120,7 +123,7 @@ export function boxIn(cell: Cell, at: [number, number], cells: number): Rect {
       x = cell.square[0] + Math.floor((x - cell.square[0]) / step.size + 0.5) * step.size;
       y = cell.square[1] + Math.floor((y - cell.square[1]) / step.sizeY + 0.5) * step.sizeY;
     } else {
-      const [cx, cy] = turnedCentre(step, cell.square, at);
+      const [cx, cy] = turnedCentre(step, cell.square, at, n >= 2 && n % 2 === 0);
       x = hundredth(cx - w / 2);
       y = hundredth(cy - h / 2);
     }

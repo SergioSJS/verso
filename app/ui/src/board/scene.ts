@@ -345,12 +345,26 @@ export function snapGrid(g: Grid, cells: number): Grid {
   return { ...g, size: g.size * cells, sizeY: ySize(g) * cells };
 }
 
+/** Whether a token of `cells` cells covers an even number of cells a side
+ *  (2, 4, 6, 8): its centre is a corner its cells share, never a cell's
+ *  centre. The core's `board_teleport::even_cells`. */
+export const evenCells = (cells: number): boolean => cells >= 2 && cells % 2 === 0;
+
+/** The corner of a turned square grid's cells nearest `p` (relative to the
+ *  scene): the centre of the grid shifted by half a cell. */
+function cornerNear(g: Grid, p: Pt): Pt {
+  const [x, y] = toGridSpace(g, p);
+  return fromGridSpace(g, [Math.floor(x / g.size + 0.5) * g.size, Math.floor(y / g.size + 0.5) * g.size]);
+}
+
 /** Where a card whose box is `b` (relative to the scene) snaps: on a square
  *  grid not turned its corner to the nearest corner of a cell (a cell's
  *  width across, its height down), so a card of one cell fills one; on a
  *  turned square grid and on a hex grid its centre to the nearest cell's
- *  centre. A token of `cells` under one cell snaps on its cell's parts
- *  (`snapGrid`). */
+ *  centre — a token of an even number of cells on a turned square grid to
+ *  the nearest corner of its cells, where the upright rule puts it (review
+ *  of 2026-12-06). A token of `cells` under one cell snaps on its cell's
+ *  parts (`snapGrid`). */
 export function snapBox(grid: Grid, b: Box, cells = 1): { x: number; y: number } {
   const g = snapGrid(grid, cells);
   if (upright(g)) {
@@ -358,7 +372,8 @@ export function snapBox(grid: Grid, b: Box, cells = 1): { x: number; y: number }
     const sy = ySize(g);
     return { x: g.origin[0] + Math.round((b.x - g.origin[0]) / s) * s, y: g.origin[1] + Math.round((b.y - g.origin[1]) / sy) * sy };
   }
-  const [cx, cy] = snapPoint(g, [b.x + b.width / 2, b.y + b.height / 2]);
+  const centre: Pt = [b.x + b.width / 2, b.y + b.height / 2];
+  const [cx, cy] = g.type === "square" && evenCells(cells) ? cornerNear(g, centre) : snapPoint(g, centre);
   return { x: cx - b.width / 2, y: cy - b.height / 2 };
 }
 

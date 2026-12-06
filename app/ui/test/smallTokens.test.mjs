@@ -145,6 +145,47 @@ describe("a token under one cell snaps on a finer grid inside the cell", () => {
   });
 });
 
+describe("a token of an even size on a turned square grid: its centre on a corner its cells share", () => {
+  // As the upright grid's corner-on-a-corner puts it; the centre of a cell
+  // put a 2-cell token half a cell off its cells (review of 2026-12-06).
+  const g = grid(100, { angle: 30, origin: [300, 300] });
+  const onCorner = (p) => {
+    const q = sc.toGridSpace(g, [p.x, p.y]);
+    // Within the hundredth a box is rounded to.
+    return q.every((v) => Math.abs(v / 100 - Math.round(v / 100)) < 1e-4);
+  };
+  const onCentre = (p) => {
+    const q = sc.toGridSpace(g, [p.x, p.y]);
+    return q.every((v) => Math.abs(v / 100 - 0.5 - Math.round(v / 100 - 0.5)) < 1e-6);
+  };
+  const mid = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  test("2, 4, 6 and 8 cells on a corner, the nearest; 1, 3 and 5 on a cell's centre, as before", () => {
+    for (const n of [2, 4, 6, 8]) {
+      const to = sc.snapBox(g, { x: 330 - n * 50, y: 360 - n * 50, width: n * 100, height: n * 100 }, n);
+      const c = { x: to.x + n * 50, y: to.y + n * 50 };
+      assert.ok(onCorner(c), `${n}: ${JSON.stringify(c)}`);
+      // The nearest corner: under half a cell's diagonal from the point.
+      assert.ok(Math.hypot(c.x - 330, c.y - 360) <= 50 * Math.SQRT2 + 1e-6, `${n} near`);
+    }
+    for (const n of [1, 3, 5]) {
+      const to = sc.snapBox(g, { x: 330 - n * 50, y: 360 - n * 50, width: n * 100, height: n * 100 }, n);
+      assert.ok(onCentre({ x: to.x + n * 50, y: to.y + n * 50 }), `${n}`);
+    }
+  });
+  test("the same wherever it lands: a drop, a key press, set down in a scene, a teleport", () => {
+    const scene = { box: { x: 0, y: 0, width: 2000, height: 2000 }, grid: g };
+    const at = fit.boxAt(scene, { x: 330, y: 360 }, 2);
+    assert.ok(onCorner(mid(at)), "boxAt");
+    const d = mv.stepOf(g, "d");
+    const stepped = mv.dropAt({ ...at, x: at.x + d[0], y: at.y + d[1] }, scene, 2);
+    assert.ok(onCorner({ x: stepped.x + 100, y: stepped.y + 100 }), "a key press");
+    assert.ok(Math.abs(Math.hypot(stepped.x - at.x, stepped.y - at.y) - 100) < 0.02, "one cell");
+    // The core's mirror (teleports.ts `boxIn`, `board_teleport::box_in`): to the hundredth.
+    const r = tp.boxIn({ size: 100, sizeY: 100, angle: 30, square: [300, 300] }, [330, 360], 2);
+    assert.ok(Math.abs(r[0] - at.x) <= 0.01 && Math.abs(r[1] - at.y) <= 0.01, `${r} vs ${JSON.stringify(at)}`);
+  });
+});
+
 describe("a key press moves a small token one whole cell, its place inside the cell kept", () => {
   test("arrows and W A S D: one cell of 70, the quarter kept", () => {
     const g = grid(70);

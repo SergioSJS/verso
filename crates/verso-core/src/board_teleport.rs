@@ -205,10 +205,19 @@ fn hundredth(n: f64) -> f64 {
     round_half_up(n * 100.0) / 100.0
 }
 
+/// Whether a token of `cells` cells covers an even number of cells a side
+/// (2, 4, 6, 8): its centre is a corner its cells share, never a cell's
+/// centre (`scene.ts`, `evenCells`).
+fn even_cells(cells: f64) -> bool {
+    cells >= 2.0 && cells % 2.0 == 0.0
+}
+
 /// The centre of the cell of a turned square grid whose origin is `o` on
-/// the board that holds `p` (`scene.ts`: `snapPoint` through the grid's
-/// frame, the same operations in the same order).
-fn turned_centre(cell: &Cell, o: [f64; 2], p: [f64; 2]) -> [f64; 2] {
+/// the board that holds `p`, or with `corner` the corner of its cells
+/// nearest `p` (a token of an even number of cells) (`scene.ts`:
+/// `snapPoint` and `cornerNear` through the grid's frame, the same
+/// operations in the same order).
+fn turned_centre(cell: &Cell, o: [f64; 2], p: [f64; 2], corner: bool) -> [f64; 2] {
     let (s, c) = cell.angle.to_radians().sin_cos();
     let (dx, dy) = (p[0] - o[0], p[1] - o[1]);
     let gx = dx * c + dy * s;
@@ -216,8 +225,17 @@ fn turned_centre(cell: &Cell, o: [f64; 2], p: [f64; 2]) -> [f64; 2] {
     if cell.size_y != cell.size {
         gy = gy * cell.size / cell.size_y;
     }
-    let qx = ((gx / cell.size).floor() + 0.5) * cell.size;
-    let qy = ((gy / cell.size).floor() + 0.5) * cell.size;
+    let (qx, qy) = if corner {
+        (
+            (gx / cell.size + 0.5).floor() * cell.size,
+            (gy / cell.size + 0.5).floor() * cell.size,
+        )
+    } else {
+        (
+            ((gx / cell.size).floor() + 0.5) * cell.size,
+            ((gy / cell.size).floor() + 0.5) * cell.size,
+        )
+    };
     let uy = if cell.size_y == cell.size {
         qy
     } else {
@@ -230,8 +248,9 @@ fn turned_centre(cell: &Cell, o: [f64; 2], p: [f64; 2]) -> [f64; 2] {
 /// wide and of `size_y` high; [`cells_of`]), centred on `at`, snapped as
 /// the scene snaps a token (`scene.ts`, `snapBox`: a square grid's corner
 /// to the nearest cell corner; a turned one's centre to its cell's centre,
-/// to the hundredth; else centred) — a token under one cell on its cell's
-/// parts ([`snap_cell`]).
+/// an even number of cells' to the nearest corner of its cells, to the
+/// hundredth; else centred) — a token under one cell on its cell's parts
+/// ([`snap_cell`]).
 #[must_use]
 pub fn box_in(cell: &Cell, at: [f64; 2], cells: f64) -> Rect {
     let n = cells_of(cells);
@@ -243,7 +262,7 @@ pub fn box_in(cell: &Cell, at: [f64; 2], cells: f64) -> Rect {
             x = o[0] + round_half_up((x - o[0]) / step.size) * step.size;
             y = o[1] + round_half_up((y - o[1]) / step.size_y) * step.size_y;
         } else {
-            let [cx, cy] = turned_centre(&step, o, at);
+            let [cx, cy] = turned_centre(&step, o, at, even_cells(n));
             x = hundredth(cx - w / 2.0);
             y = hundredth(cy - h / 2.0);
         }
