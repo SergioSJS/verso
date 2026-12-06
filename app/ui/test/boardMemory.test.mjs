@@ -575,6 +575,25 @@ describe("the game master's fog composed for the view", () => {
     assert.ok(composed() > once, "made again");
     B.fog.releaseFogScratch();
   });
+
+  test("several scenes in view keep one composed canvas, whatever their number (review 2026-12-06)", () => {
+    // Measured (a real raster canvas of 2880 × 1800, a pan): before, one
+    // full-view canvas per scene, each composed again every frame — 1, 5
+    // and 20 scenes 21, 115 and 510 ms a frame; after, one, 20 ms.
+    const table = fakeCanvas();
+    table.width = 2880;
+    table.height = 1800;
+    const ctx = table.getContext("2d");
+    const five = Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, box: { x: i * 280, y: 0, width: 260, height: 160 }, painted: { ...painted }, preview: null }));
+    const before = page.canvases.length;
+    for (let f = 0; f < 30; f++) B.fog.drawFogs(ctx, five, { ...v, scrollX: -f }, 2, gm);
+    assert.equal(B.fog.fogKeptCount(table), 1, "one composed canvas for the five");
+    const made = page.canvases.length - before;
+    assert.ok(made <= 3, `${made} canvases made`);
+    B.fog.drawFogs(ctx, [], v, 2, gm);
+    assert.equal(B.fog.fogKeptCount(table), 0, "none drawn: let go");
+    B.fog.releaseFogScratch();
+  });
 });
 
 // --- A player's served light (lightCache.ts) ---------------------------------

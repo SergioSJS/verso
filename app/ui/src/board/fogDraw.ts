@@ -60,14 +60,19 @@ const EDGE = "rgba(251,191,36,0.95)";
 
 let off: HTMLCanvasElement | null = null;
 let rim: HTMLCanvasElement | null = null;
-/** His fog composed for a view, per canvas drawn on and scene: copied while
- *  the view, the canvas and the strokes stay (a drag's frames). Kept by the
- *  scene's id, never its box: a scene's frame dragged or resized made a new
- *  canvas of the view's size each frame, none dropped (the Atlas bug hunt
- *  of 2026-12-03: 60 frames of a drag held 1.2 GB). A scene not drawn in a
- *  frame is dropped. `gen`: made before the canvases were reset (canvasLoss.ts). */
-type Kept = { painted: Painted; key: string; alpha: number; gen: number; image: HTMLCanvasElement };
-const kept = new WeakMap<HTMLCanvasElement, Map<string, Kept>>();
+/** His fog composed for a view, per canvas drawn on: every scene in view in
+ *  one canvas of the view's size (each clipped to its box), its shade and
+ *  edge laid once, then copied while the view, the canvas and every scene's
+ *  strokes stay (a drag's frames). One canvas whatever the scenes in view:
+ *  one per scene, each composed again on every frame of a pan or zoom, made
+ *  the cost of a frame grow with the scenes (review 2026-12-06,
+ *  render-fog-light 4: 8 scenes held 8 × 20 MB and some 70 full-view
+ *  copies a frame). Nothing kept when no scene of his is drawn (the Atlas
+ *  bug hunt of 2026-12-03: a canvas made per frame of a drag, never
+ *  dropped, held 1.2 GB). `gen`: made before the canvases were reset
+ *  (canvasLoss.ts). */
+type Kept = { painted: readonly Painted[]; key: string; alpha: number; gen: number; image: HTMLCanvasElement };
+const kept = new WeakMap<HTMLCanvasElement, Kept>();
 
 /** The scratch canvases let go (a board closed): made again when needed. */
 export function releaseFogScratch(): void {
@@ -80,9 +85,10 @@ export function releaseFogScratch(): void {
   rim = null;
 }
 
-/** How many composed fogs are kept for `canvas` (a test's measure). */
+/** How many composed fogs are kept for `canvas` (a test's measure): one
+ *  while some scene of his is drawn, whatever their number. */
 export function fogKeptCount(canvas: HTMLCanvasElement): number {
-  return kept.get(canvas)?.size ?? 0;
+  return kept.has(canvas) ? 1 : 0;
 }
 
 /** The shape being painted, live (a preview, not his fog yet): the fog's
@@ -179,73 +185,88 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
   const vx1 = vx0 + v.width / v.zoom;
   const vy1 = vy0 + v.height / v.zoom;
   const inView = (b: Box): boolean => b.x < vx1 && b.x + b.width > vx0 && b.y < vy1 && b.y + b.height > vy0;
-  const drawnNow = new Set<string>();
+  // His painted fog: the scenes in view, as the mode shows them.
+  const mode = gm?.mode ?? "none";
+  const alpha = mode === "painting" ? PAINT_ALPHA : PLAYERS_ALPHA;
+  const his: { box: Box; painted: Painted; preview: FogOp | null }[] = [];
   for (const s of scenes) {
-    if (!inView(s.box)) continue;
-    const b = s.box;
-    if ("painted" in s) {
-      const mode = gm?.mode ?? "none";
-      if (mode === "none" || (mode === "players" && gm?.vision.some((x) => sameBox(x, b)))) continue;
-      const alpha = mode === "painting" ? PAINT_ALPHA : PLAYERS_ALPHA;
-      const X = (x: number): number => sx(b.x + x);
-      const Y = (y: number): number => sy(b.y + y);
-      // His strokes, composed once for this view on a canvas of their own
-      // (a reveal takes fog away from what is under it there, never the
-      // grid's lines), then only copied while nothing of it changes.
-      const W = ctx.canvas.width;
-      const H = ctx.canvas.height;
-      const key = `${b.x},${b.y},${b.width},${b.height}|${v.scrollX},${v.scrollY},${v.zoom}|${W}x${H}@${dpr}`;
-      let held = kept.get(ctx.canvas);
-      if (!held) kept.set(ctx.canvas, (held = new Map()));
-      const sid = s.id;
-      drawnNow.add(sid);
-      const gen = lostGeneration();
-      let k = held.get(sid);
-      if (!k || k.painted !== s.painted || k.key !== key || k.alpha !== alpha || k.gen !== gen) {
-        off ??= document.createElement("canvas");
-        if (off.width !== W || off.height !== H) {
-          off.width = W;
-          off.height = H;
-        }
-        const c = off.getContext("2d");
-        const image = k?.image ?? document.createElement("canvas");
-        if (image.width !== W || image.height !== H) {
-          image.width = W;
-          image.height = H;
-        }
-        const g = image.getContext("2d");
-        if (!c || !g) continue;
+    if (!("painted" in s) || !inView(s.box)) continue;
+    if (mode === "none" || (mode === "players" && gm?.vision.some((x) => sameBox(x, s.box)))) continue;
+    his.push(s);
+  }
+  if (his.length > 0) {
+    // His strokes, composed once for this view on a canvas of their own
+    // (a reveal takes fog away from what is under it there, never the
+    // grid's lines), then only copied while nothing of it changes.
+    const W = ctx.canvas.width;
+    const H = ctx.canvas.height;
+    const key = `${v.scrollX},${v.scrollY},${v.zoom}|${W}x${H}@${dpr}|` + his.map(({ box: b }) => `${b.x},${b.y},${b.width},${b.height}`).join(";");
+    const gen = lostGeneration();
+    let k = kept.get(ctx.canvas);
+    const same = k !== undefined && k.key === key && k.alpha === alpha && k.gen === gen && k.painted.length === his.length && his.every((s, i) => k!.painted[i] === s.painted);
+    if (!same) {
+      off ??= document.createElement("canvas");
+      if (off.width !== W || off.height !== H) {
+        off.width = W;
+        off.height = H;
+      }
+      const c = off.getContext("2d");
+      const image = k?.image ?? document.createElement("canvas");
+      if (image.width !== W || image.height !== H) {
+        image.width = W;
+        image.height = H;
+      }
+      const g = image.getContext("2d");
+      if (c && g) {
         c.clearRect(0, 0, W, H);
-        c.save();
-        c.beginPath();
-        c.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
-        c.clip();
-        c.fillStyle = FOG;
-        c.strokeStyle = FOG;
-        c.lineCap = "round";
-        c.lineJoin = "round";
-        if (s.painted.base === "covered") c.fillRect(sx(b.x), sy(b.y), b.width * z, b.height * z);
-        for (const o of s.painted.ops) {
-          c.globalCompositeOperation = o[1] === "reveal" ? "destination-out" : "source-over";
-          path(c, o, X, Y, z);
+        for (const { box: b, painted } of his) {
+          const X = (x: number): number => sx(b.x + x);
+          const Y = (y: number): number => sy(b.y + y);
+          c.save();
+          c.beginPath();
+          c.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+          c.clip();
+          c.fillStyle = FOG;
+          c.strokeStyle = FOG;
+          c.lineCap = "round";
+          c.lineJoin = "round";
+          if (painted.base === "covered") c.fillRect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+          for (const o of painted.ops) {
+            c.globalCompositeOperation = o[1] === "reveal" ? "destination-out" : "source-over";
+            path(c, o, X, Y, z);
+          }
+          c.restore();
         }
-        c.restore();
         g.clearRect(0, 0, W, H);
         gmFog(g, off, dpr, alpha);
-        k = { painted: s.painted, key, alpha, gen, image };
-        held.set(sid, k);
-      }
-      ctx.drawImage(k.image, 0, 0);
-      if (s.preview) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
-        ctx.clip();
-        previewShape(ctx, s.preview, X, Y, z, dpr);
-        ctx.restore();
-      }
-      continue;
+        k = { painted: his.map((s) => s.painted), key, alpha, gen, image };
+        kept.set(ctx.canvas, k);
+      } else k = undefined;
     }
+    if (k) ctx.drawImage(k.image, 0, 0);
+    for (const { box: b, preview } of his) {
+      if (!preview) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+      ctx.clip();
+      previewShape(ctx, preview, (x) => sx(b.x + x), (y) => sy(b.y + y), z, dpr);
+      ctx.restore();
+    }
+  } else {
+    // No scene of his drawn in this frame (out of view, gone, his fog
+    // hidden): the composed fog let go.
+    const k = kept.get(ctx.canvas);
+    if (k) {
+      k.image.width = 0;
+      k.image.height = 0;
+      kept.delete(ctx.canvas);
+    }
+  }
+  // A player's served squares.
+  for (const s of scenes) {
+    if ("painted" in s || !inView(s.box)) continue;
+    const b = s.box;
     ctx.save();
     ctx.beginPath();
     ctx.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
@@ -271,15 +292,5 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
     ctx.globalCompositeOperation = "source-over";
     ctx.restore();
   }
-  // The scenes not drawn in this frame (out of view, gone, his fog hidden):
-  // their composed fog let go.
-  const now = kept.get(ctx.canvas);
-  if (now)
-    for (const [sid, k] of now) {
-      if (drawnNow.has(sid)) continue;
-      k.image.width = 0;
-      k.image.height = 0;
-      now.delete(sid);
-    }
   return typeof performance !== "undefined" ? performance.now() - t0 : 0;
 }
