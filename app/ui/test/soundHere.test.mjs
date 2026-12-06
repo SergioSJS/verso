@@ -280,3 +280,42 @@ describe("the dice of a window that does not sound (decided 2026-12-06)", () => 
     }
   });
 });
+
+describe("a roll made in a window that does not sound is not heard twice (decided 2026-12-06)", () => {
+  test("the window that sounds skips the dice sound of that one roll, and only that", async () => {
+    for (const w of ["e", "f"]) {
+      await esbuild.build({
+        stdin: { contents: `export * from "./src/table/sound/here";`, resolveDir: ".", loader: "ts" },
+        bundle: true,
+        format: "esm",
+        platform: "node",
+        outfile: `test/.bundles/soundHere-${w}.test-bundle.mjs`,
+        logLevel: "error",
+      });
+    }
+    const A = await import("./.bundles/soundHere-e.test-bundle.mjs");
+    const B = await import("./.bundles/soundHere-f.test-bundle.mjs");
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (ok) => {
+      for (let i = 0; i < 200 && !ok(); i++) await wait(10);
+    };
+    const key = "Campanha\u0000doisdados";
+    try {
+      A.soundSeat(key);
+      await until(() => A.soundsHere());
+      B.soundSeat(key);
+      await until(() => B.soundElsewhere());
+      // B, which does not sound, rolls: it sounds its own dice and tells A.
+      B.announceOwnRoll("roll-2");
+      await wait(100);
+      assert.equal(A.diceSoundHere(false, "roll-2"), false, "the roll B made already sounded in B: A skips it when its entry arrives");
+      assert.equal(A.diceSoundHere(false, "roll-2"), true, "told once: forgotten after use");
+      assert.equal(A.diceSoundHere(false, "roll-3"), true, "another roll (another person's, or another device's) still sounds");
+      assert.equal(A.diceSoundHere(false), true, "a roll with no identity sounds");
+      assert.equal(B.diceSoundHere(true, "roll-4"), true, "B's own roll sounds in B");
+    } finally {
+      A.soundSeat(null);
+      B.soundSeat(null);
+    }
+  });
+});

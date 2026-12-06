@@ -22,6 +22,7 @@
 // `Election` is the rule with no DOM and no clock of its own (the tests
 // drive it); the rest of the file wires it to a channel and a timer.
 
+type RolledMsg = { kind: "rolled"; id: string };
 type Claim = { id: string; at: number };
 export type HereMsg =
   | { kind: "hello"; id: string; joined: number; claim: Claim | null; reply: boolean }
@@ -128,9 +129,27 @@ export function soundsHere(): boolean {
 /** Whether this window sounds a roll's dice (decided 2026-12-06): a roll
  *  it made itself (`own`) always — its own action's feedback, even while
  *  another window of this device sounds the table; anyone else's only
- *  where the table sounds. */
-export function diceSoundHere(own: boolean): boolean {
-  return own || soundsHere();
+ *  where the table sounds, and not a roll `id` another window of this
+ *  device has already sounded (told by `announceOwnRoll`; heard once). */
+export function diceSoundHere(own: boolean, id?: string): boolean {
+  if (own) return true;
+  if (id !== undefined && rolledElsewhere.delete(id)) return false;
+  return soundsHere();
+}
+
+/** The rolls other windows of this device made and sounded, whose entry
+ *  may still arrive here from the table: bounded, the oldest forgotten (a
+ *  roll whose entry never comes, a secret one, leaves nothing for long). */
+const rolledElsewhere = new Set<string>();
+const ROLLED_MOST = 32;
+
+/** This window sounded the dice of a roll it made (`id`, as the table's
+ *  entry for it will name it): the other windows of the device, which
+ *  hear the entry too, skip that one. Sent as the fall starts, ahead of
+ *  the entry reaching a window that has to load the dice's sound first;
+ *  if it ever came after, the roll is heard twice, once. */
+export function announceOwnRoll(id: string): void {
+  seat?.ch.postMessage({ kind: "rolled", id } satisfies RolledMsg);
 }
 
 /** Whether another window of this device sounds this table instead. */
@@ -177,6 +196,12 @@ export function soundSeat(key: string | null): void {
     const joined = typeof performance === "object" ? performance.timeOrigin + performance.now() : Date.now();
     const e = new Election(id, joined, (m) => ch.postMessage(m));
     ch.onmessage = (ev: MessageEvent) => {
+      const d = ev.data as Partial<RolledMsg> | null;
+      if (d && d.kind === "rolled" && typeof d.id === "string") {
+        rolledElsewhere.add(d.id);
+        if (rolledElsewhere.size > ROLLED_MOST) rolledElsewhere.delete(rolledElsewhere.values().next().value as string);
+        return;
+      }
       if (!isMsg(ev.data)) return;
       e.receive(ev.data, Date.now());
       check();

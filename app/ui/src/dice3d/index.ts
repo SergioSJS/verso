@@ -17,7 +17,7 @@ import { ls } from "./lookStrings";
 import type { Die3 } from "./force";
 import { type DiceLook, type DiceStyles, materialOf, readDiceLook, resolveApp, type SlotId } from "./look";
 import { armAudio } from "./audio";
-import { diceSoundHere } from "../table/sound/here";
+import { announceOwnRoll, diceSoundHere } from "../table/sound/here";
 import type { SoundKit } from "./sound";
 import { dice3dActive, planRoll, rollId, seenIds } from "./plan";
 
@@ -113,7 +113,7 @@ function area(): { left: number; top: number; width: number; height: number } {
 }
 
 /** Draw the dice on the stage, ending any fall already on screen. */
-async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().styles, own = false): Promise<void> {
+async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().styles, own = false, id?: string): Promise<void> {
   // A new roll ends the one on screen.
   running?.skip();
   try {
@@ -128,7 +128,7 @@ async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().style
     let sound: SoundKit | null = null;
     // Another person's roll not while another window of this device sounds
     // the table this one sits at; this window's own roll always (here.ts).
-    if (look.sound && diceSoundHere(own)) {
+    if (look.sound && diceSoundHere(own, id)) {
       const { loadSounds, preloadSounds, soundMaterial } = await import("./sound");
       preloadSounds();
       sound = await loadSounds(dice.map((d) => soundMaterial(materialOf(styles[String(d.slot ?? 1) as SlotId] ?? styles["1"]))));
@@ -163,7 +163,9 @@ export async function play3d(path: string, roll: DiceRoll, styles?: DiceStyles, 
   const dice = planRoll(roll);
   if (!dice) return;
   ids.mark(id);
-  await fall(dice, styles, own);
+  // Told to the others of this device before the sound loads, so the one that sounds does not play this roll again when its entry arrives.
+  if (own) announceOwnRoll(id);
+  await fall(dice, styles, own, id);
 }
 
 /** The settings' "Rolar para testar": a d20 in slot 1, a d6 in slot 2 and
