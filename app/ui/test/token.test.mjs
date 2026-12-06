@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/tokenBar.ts", "src/board/tokenStrings.ts", "src/board/model.ts", "src/board/tokenSelection.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/tokenBar.ts", "src/board/tokenStrings.ts", "src/board/model.ts", "src/board/tokenSelection.ts", "src/board/tokenNumbers.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -27,6 +27,7 @@ const bar = await import("./.bundles/token/tokenBar.mjs");
 const { tokenStrings } = await import("./.bundles/token/tokenStrings.mjs");
 const model = await import("./.bundles/token/model.mjs");
 const sel = await import("./.bundles/token/tokenSelection.mjs");
+const nums = await import("./.bundles/token/tokenNumbers.mjs");
 
 const card = (id, file, token, extra = {}) => ({ id, type: "file", file, x: 0, y: 0, width: 70, height: 70, ...(token ? { verso: { token } } : {}), ...extra });
 const el = (node, i) => ({ id: node.id, type: "embeddable", x: node.x, y: node.y, width: node.width, height: node.height, index: `a${i}`, isDeleted: false, customData: { canvas: node } });
@@ -71,7 +72,7 @@ describe("A token's data", () => {
     for (const k of held) assert.ok(!listOf("PUBLIC_TOKEN_KEYS").includes(k), `${k} both served and held`);
     // A token with every setting the board writes: each key classed.
     let t = { size: 2, name: "Vulto", image: "a.png", bar: true, state: "hurt", rest: { hp: { current: 3 }, vision: { range: 6 }, party: true, auras: [{ radius: 1, color: "#2f9e44", seen: "all" }] } };
-    t = tk.withBarChoice(t, { main: "mana", second: "sanidade" });
+    t = tk.withNumber(tk.withBarChoice(t, { main: "mana", second: "sanidade" }), 2);
     // The auras: served per viewer through their own allowlist (token_aura.rs).
     const classed = new Set([...listOf("PUBLIC_TOKEN_KEYS"), ...held, ...listOf("JUDGED_TOKEN_KEYS")]);
     for (const k of Object.keys(tk.tokenData(t))) assert.ok(classed.has(k), `verso.token.${k} is not classed by the core`);
@@ -169,6 +170,136 @@ describe("Numbers stay put in a window", () => {
     const shown = tk.labelsOf(gm(false), n);
     assert.deepEqual([shown.players.get("a"), shown.players.get("b"), shown.players.get("c")], ["Goblin 1", "Goblin 3", "Goblin 2"]);
     assert.deepEqual([shown.own.get("a"), shown.own.get("b"), shown.own.get("c")], ["Goblin 1", "Goblin 2", "Goblin 3"]);
+  });
+});
+
+// A token's number stored on it (decided 2026-12-06, the fix round's
+// review: the board, two windows of the game master, a reload and the
+// initiative list each numbered for themselves): `verso.token.number`,
+// held from the players (the core's HELD_TOKEN_KEYS).
+describe("A token's number stored on it", () => {
+  const gob = (id, number) => card(id, "Criaturas/Goblin.md", number === undefined ? { size: 1 } : { size: 1, number });
+  const own = (els, memo) => {
+    const l = tk.labelsOf(els.map(el), memo);
+    return Object.fromEntries(els.map((n) => [n.id, l.own.get(n.id)]));
+  };
+  test("read as stored, whatever the board's order, the window or a reload", () => {
+    const els = [gob("g3", 3), gob("g1", 1), gob("g2", 2)];
+    const want = { g3: "Goblin 3", g1: "Goblin 1", g2: "Goblin 2" };
+    assert.deepEqual(own(els), want, "a window with no memory (a reload)");
+    const memo = { own: new tk.Numbering(), players: new tk.Numbering() };
+    assert.deepEqual(own(els, memo), want);
+    assert.deepEqual(own([gob("g1", 1), gob("g2", 2), gob("g3", 3)], memo), want, "reordered: nobody renumbered");
+    assert.deepEqual(own([gob("g3", 3), gob("g2", 2)], memo), { g3: "Goblin 3", g2: "Goblin 2" }, "one taken off: nobody renumbered");
+  });
+  test("an older token with none: the numbers no token holds, in the board's order, kept after", () => {
+    const memo = { own: new tk.Numbering(), players: new tk.Numbering() };
+    const els = [gob("a"), gob("b", 1), gob("c")];
+    assert.deepEqual(own(els, memo), { a: "Goblin 2", b: "Goblin 1", c: "Goblin 3" });
+    assert.deepEqual(own(els), { a: "Goblin 2", b: "Goblin 1", c: "Goblin 3" }, "the same in a window read afresh");
+    // A newcomer in this window: past every number given.
+    assert.deepEqual(own([...els, gob("d")], memo).d, "Goblin 4");
+    // Another window stored on c the number this one had given a.
+    assert.deepEqual(own([gob("a"), gob("b", 1), gob("c", 2), gob("d")], memo), { a: "Goblin 5", b: "Goblin 1", c: "Goblin 2", d: "Goblin 4" });
+  });
+  test("two tokens with one number (a copy not yet given its own): the one this window knew keeps it", () => {
+    const memo = { own: new tk.Numbering(), players: new tk.Numbering() };
+    own([gob("g1", 1), gob("g2", 2)], memo);
+    assert.deepEqual(own([gob("copy", 2), gob("g1", 1), gob("g2", 2)], memo), { copy: "Goblin 3", g1: "Goblin 1", g2: "Goblin 2" });
+  });
+  test("the numbers by id, for what the window writes", () => {
+    const l = tk.labelsOf([gob("a"), gob("b", 4), card("x", "Ana.md", { size: 1 })].map(el));
+    assert.deepEqual(Object.fromEntries(l.numbers), { a: 1, b: 4, x: 1 });
+  });
+  test("read, written, never a number that is not a whole one from 1", () => {
+    assert.equal(tk.storedNumber({ size: 1, rest: { number: 3 } }), 3);
+    for (const odd of [0, -1, 2.5, "3", null, 10000, Number.NaN]) assert.equal(tk.storedNumber({ size: 1, rest: { number: odd } }), null, String(odd));
+    const t = tk.withNumber({ size: 1, name: "Vulto", rest: { hp: {} } }, 7);
+    assert.deepEqual(tk.tokenData(t), { hp: {}, number: 7, size: 1, name: "Vulto" });
+    assert.ok(tk.HELD_KEYS.includes("number"), "held from the players");
+    assert.ok(!tk.TOKEN_KEYS.includes("number"));
+  });
+  test("a player served the faces only numbers them herself (none is served to her): no gap", () => {
+    const face = (id) => ({ id, type: "text", text: "Goblin", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Goblin" } } });
+    const l = tk.labelsOf([face("a"), face("c")].map(el));
+    assert.deepEqual([...l.own.values()], ["Goblin 1", "Goblin 2"]);
+  });
+});
+
+// What the game master's window writes of its tokens' numbers (decided
+// 2026-12-06): only with a write of his that touches the token — placing
+// it, a copy or a paste (its own next number, never its source's), a move,
+// a change of its settings —, never on opening or looking (invariant 7).
+describe("The numbers the game master's window stores", () => {
+  const gob = (id, extra = {}) => card(id, "Criaturas/Goblin.md", { size: 1, ...extra });
+  const at = (nodes, versions = {}) => nodes.map((n, i) => ({ ...el(n, i), version: versions[n.id] ?? 1 }));
+  const stored = (e) => e.customData.canvas.verso.token.number;
+  const of = (out, id) => stored(out.elements.find((e) => e.id === id));
+  const setup = (nodes) => {
+    const mem = nums.newNumberMemory();
+    const memo = new tk.Numbering();
+    const seen = new Set(nodes.map((n) => n.id));
+    // The board as opened, then looked at: nothing written.
+    const opened = nums.numberPass(at(nodes), seen, mem, memo, false);
+    assert.equal(opened.changed, false);
+    tk.labelsOf(at(nodes), { own: memo, players: new tk.Numbering() });
+    return { mem, memo, seen };
+  };
+  test("opened and looked at: nothing stored, whatever is read", () => {
+    const { mem, memo, seen } = setup([gob("g1"), gob("g2")]);
+    const again = nums.numberPass(at([gob("g1"), gob("g2")]), seen, mem, memo, false);
+    assert.equal(again.changed, false);
+    // A change that is not his (the room's): nothing either.
+    const moved = nums.numberPass(at([gob("g1"), gob("g2")], { g2: 2 }), seen, mem, memo, false);
+    assert.equal(moved.changed, false);
+  });
+  test("a token he touches is given the number it shows, and only it", () => {
+    const { mem, memo, seen } = setup([gob("g1"), gob("g2"), gob("g3")]);
+    const out = nums.numberPass(at([gob("g1"), gob("g2"), gob("g3")], { g2: 2 }), seen, mem, memo, true);
+    assert.equal(out.changed, true);
+    assert.equal(of(out, "g2"), 2);
+    assert.equal(of(out, "g1"), undefined);
+    assert.equal(of(out, "g3"), undefined);
+    // Until his own scene carries it, every scene going out does.
+    const next = nums.numberPass(at([gob("g1"), gob("g2"), gob("g3")], { g2: 2 }), seen, mem, memo, false);
+    assert.equal(of(next, "g2"), 2);
+    // Carried: nothing more to lay on.
+    const carried = nums.numberPass(at([gob("g1"), gob("g2", { number: 2 }), gob("g3")], { g2: 3 }), seen, mem, memo, true);
+    assert.equal(carried.changed, false);
+    assert.equal(nums.owedOn(at([gob("g2", { number: 2 })])[0], mem), null);
+  });
+  test("a copy or a paste: the next number of its note, never its source's", () => {
+    const { mem, memo, seen } = setup([gob("g1", { number: 1 }), gob("g2", { number: 2 })]);
+    // ⌘D on g2: Excalidraw copies its data, the stored number with it.
+    const out = nums.numberPass(at([gob("g1", { number: 1 }), gob("g2", { number: 2 }), gob("copy", { number: 2 })]), seen, mem, memo, true);
+    assert.equal(of(out, "copy"), 3);
+    assert.equal(of(out, "g2"), 2, "the source keeps its own");
+    // Three pasted at once: 4, 5 and 6.
+    seen.add("copy");
+    const pasted = nums.numberPass(at([gob("g1", { number: 1 }), gob("g2", { number: 2 }), gob("copy", { number: 3 }), gob("p1", { number: 1 }), gob("p2", { number: 2 }), gob("p3")]), seen, mem, memo, true);
+    assert.deepEqual(["p1", "p2", "p3"].map((id) => of(pasted, id)), [4, 5, 6]);
+  });
+  test("a goblin taken off: nobody renumbered, the next placed takes a new number", () => {
+    const { mem, memo, seen } = setup([gob("g1", { number: 1 }), gob("g2", { number: 2 }), gob("g3", { number: 3 })]);
+    const gone = at([gob("g1", { number: 1 }), gob("g2", { number: 2 }), gob("g3", { number: 3 })], { g3: 2 });
+    gone[2].isDeleted = true;
+    const out = nums.numberPass(gone, seen, mem, memo, true);
+    assert.equal(out.changed, false);
+    const placed = nums.numberPass([...gone, ...at([gob("g4")])], seen, mem, memo, true);
+    assert.equal(of(placed, "g4"), 4);
+  });
+  test("the room's elements are seen, never numbered as his", () => {
+    const { mem, memo, seen } = setup([gob("g1")]);
+    seen.add("r1");
+    nums.heardFromRoom(mem, ["r1", "g1"]);
+    const out = nums.numberPass(at([gob("g1"), gob("r1")], { g1: 5 }), seen, mem, memo, true);
+    assert.equal(out.changed, false);
+  });
+  test("a face served to a player is never numbered", () => {
+    const face = { id: "f", type: "text", text: "Goblin", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Goblin" } } };
+    const mem = nums.newNumberMemory();
+    const out = nums.numberPass(at([face]), new Set(), mem, new tk.Numbering(), true);
+    assert.equal(out.changed, false);
   });
 });
 

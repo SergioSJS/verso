@@ -18,8 +18,13 @@
 //!   the note; a shown entry whose note the player does not see and that
 //!   has no public name stays hidden. A hidden entry's check is not told.
 //!   Entries that share a name are numbered as the board numbers its tokens
-//!   ("Goblin 1", "Goblin 2"), in the board's order, over what each viewer
-//!   is told (`numbered`).
+//!   ("Goblin 1", "Goblin 2"): for the game master by the number stored on
+//!   the token (`verso.token.number`, kept on the token since 2026-12-06,
+//!   so the board, every window of his, a reload and this list agree), and
+//!   for a token with none stored in the board's order past the numbers
+//!   its board's tokens of that name hold (`numbered_stored`); for a player
+//!   in the board's order, over what she is told (`numbered`): the stored
+//!   number is never served to her, so a hidden goblin leaves no gap.
 //! - `table_initiative_edit`: add, show/hide, tick, move, remove, clear —
 //!   the game master's, the folder's owner (`ManageTable`).
 //!
@@ -29,10 +34,11 @@
 //!
 //! The event `table-initiative` carries only the table. A player is sent
 //! it only when what that player is told changed, so a change to a hidden
-//! entry does not ping anyone.
+//! entry does not ping anyone. A board written with a number newly stored
+//! on a token of the list tells the game master's windows (`board_saved`).
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use verso_contract::{ContractError, InitiativeChange, InitiativeEntry, TableInitiative};
@@ -52,6 +58,20 @@ pub const COMMANDS: [&str; 2] = ["table_initiative", "table_initiative_edit"];
 #[must_use]
 pub fn is_command(cmd: &str) -> bool {
     COMMANDS.contains(&cmd)
+}
+
+/// The most a token's stored number reads (the board's `NUMBER_MOST`).
+const NUMBER_MOST: u64 = 9999;
+
+/// The number stored on a token node (`verso.token.number`, a whole number
+/// from 1), `None` when there is none.
+fn stored_number(node: &Value) -> Option<u32> {
+    let n = node.get("verso")?.get("token")?.get("number")?.as_u64()?;
+    if (1..=NUMBER_MOST).contains(&n) {
+        u32::try_from(n).ok()
+    } else {
+        None
+    }
 }
 
 /// A note's name: its file name without the extension.
@@ -147,6 +167,42 @@ impl<'a> Boards<'a> {
         )
     }
 
+    /// The number stored on the entry's token, `None` when it has none.
+    fn number(&mut self, row: &Initiative) -> Option<u32> {
+        if row.board.is_empty() || row.token.is_empty() {
+            return None;
+        }
+        stored_number(&self.node(&row.board, &row.token)?)
+    }
+
+    /// The tokens of the entry's board whose note is named as the entry's
+    /// (case aside): how many, and the numbers stored on them.
+    fn named_on_board(&mut self, row: &Initiative) -> (usize, BTreeSet<u32>) {
+        if row.board.is_empty() {
+            return (0, BTreeSet::new());
+        }
+        self.node(&row.board, &row.token);
+        let key = stem(&row.path).trim().to_lowercase();
+        let mut count = 0;
+        let mut taken = BTreeSet::new();
+        let nodes = self
+            .seen
+            .get(&row.board)
+            .and_then(Option::as_ref)
+            .and_then(|b| b.get("nodes"))
+            .and_then(Value::as_array);
+        for n in nodes.into_iter().flatten() {
+            let named = n["file"]
+                .as_str()
+                .is_some_and(|f| stem(f).trim().to_lowercase() == key);
+            if named && verso_core::canvas_token::is_token_value(n) {
+                count += 1;
+                taken.extend(stored_number(n));
+            }
+        }
+        (count, taken)
+    }
+
     /// The name of the token's public face (T4), `None` when it has none.
     fn face_name(&mut self, row: &Initiative) -> Option<String> {
         if row.board.is_empty() || row.token.is_empty() {
@@ -220,6 +276,53 @@ fn numbered<K: Ord>(
         .collect()
 }
 
+/// The game master's names numbered where several share one, as his
+/// board numbers its tokens: an entry whose token has a number stored
+/// (`stored`, given only where its board holds two or more tokens of that
+/// name) reads it; one with none, among two or more of the list, takes in
+/// the board's order (`order`) the numbers its peers and its board's tokens
+/// of that name (`taken`) do not hold — with none stored anywhere, the
+/// board's order alone, as `numbered` says it.
+fn numbered_stored<K: Ord>(
+    names: &[Option<String>],
+    order: &[K],
+    stored: &[Option<u32>],
+    taken: &[BTreeSet<u32>],
+) -> Vec<Option<String>> {
+    let folded: Vec<Option<String>> = names
+        .iter()
+        .map(|n| n.as_ref().map(|n| n.trim().to_lowercase()))
+        .collect();
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let name = name.as_ref()?;
+            let key = folded[i].as_ref()?;
+            if let Some(k) = stored[i] {
+                return Some(format!("{} {k}", name.trim()));
+            }
+            let peers: Vec<usize> = (0..names.len())
+                .filter(|&j| j == i || folded[j].as_ref() == Some(key))
+                .collect();
+            if peers.len() < 2 {
+                return Some(name.trim().to_owned());
+            }
+            let held: BTreeSet<u32> = peers
+                .iter()
+                .filter_map(|&j| stored[j])
+                .chain(taken[i].iter().copied())
+                .collect();
+            let rank = peers
+                .iter()
+                .filter(|&&j| stored[j].is_none() && order[j] < order[i])
+                .count();
+            let k = (1..=u32::MAX).filter(|k| !held.contains(k)).nth(rank)?;
+            Some(format!("{} {k}", name.trim()))
+        })
+        .collect()
+}
+
 /// The list as the game master is told it. `seen_as` is what a player
 /// would be told of the entry, whatever `shown` says: the name of the
 /// first player of the table (by account id) who is told one, `None` when
@@ -258,10 +361,19 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
             }
         })
         .collect();
-    // Numbered over the whole list; `seen_as` as a player would be told
-    // it: over the shown entries, and the entry itself were it shown.
+    // Numbered over the whole list by the numbers stored on the tokens;
+    // `seen_as` as a player would be told it: over the shown entries, and
+    // the entry itself were it shown.
+    let (stored, taken): (Vec<Option<u32>>, Vec<BTreeSet<u32>>) = rows
+        .iter()
+        .map(|r| {
+            let (count, taken) = boards.named_on_board(r);
+            let stored = if count >= 2 { boards.number(r) } else { None };
+            (stored, taken)
+        })
+        .unzip();
     let names: Vec<Option<String>> = entries.iter().map(|e| Some(e.name.clone())).collect();
-    let names = numbered(&names, &order, &|_, _| true);
+    let names = numbered_stored(&names, &order, &stored, &taken);
     let seen: Vec<Option<String>> = entries.iter().map(|e| e.seen_as.clone()).collect();
     let seen = numbered(&seen, &order, &|_, j| rows[j].shown);
     entries
@@ -460,16 +572,80 @@ fn edit(server: &Server, place: &At, change: InitiativeChange) -> Result<(), Con
 
 /// The windows at this table: `(client id, account, on a share)`.
 fn windows(server: &Server, place: &At) -> Vec<(String, String, bool)> {
+    windows_at(server, &place.folder, &place.root)
+}
+
+/// The windows at the table at `root` of `folder`.
+fn windows_at(server: &Server, folder: &str, root: &str) -> Vec<(String, String, bool)> {
     lock(&server.clients)
         .iter()
-        .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
+        .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| f == folder))
         .filter(|(_, c)| {
             c.scope
                 .as_ref()
-                .is_none_or(|s| campaign::key(&s.root) == campaign::key(&place.root))
+                .is_none_or(|s| campaign::key(&s.root) == campaign::key(root))
         })
         .map(|(id, c)| (id.clone(), c.account.clone(), c.scope.is_some()))
         .collect()
+}
+
+/// The numbers stored on the tokens a table's list names on a board, as
+/// last heard (`board_saved`), by `folder\nroot\nboard`.
+type Heard = HashMap<String, Vec<(String, Option<u32>)>>;
+static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
+
+/// A board of `key` written (its room's save): when the numbers stored on
+/// the tokens a table's list names on it changed since last heard (the game
+/// master's window stores a token's number as he adds an older token to
+/// the list, a write that lands after the list answered), the windows that
+/// run that table are told the list changed. A player's never: her numbers
+/// are not the stored ones. A board no entry names costs one query.
+pub fn board_saved(server: &Server, key: &str, board: &str) {
+    let Some(folder) = campaign::folder_of_key(server, key) else {
+        return;
+    };
+    let Ok(roots) = server.db.initiative_roots_naming(&folder, board) else {
+        return;
+    };
+    if roots.is_empty() {
+        return;
+    }
+    let mut boards = Boards::new(server, key);
+    for root in roots {
+        let Ok(rows) = server.db.initiative_of(&folder, &root) else {
+            continue;
+        };
+        let now: Vec<(String, Option<u32>)> = rows
+            .iter()
+            .filter(|r| r.board == board)
+            .map(|r| (r.token.clone(), boards.number(r)))
+            .collect();
+        let at = format!("{folder}\n{root}\n{board}");
+        let changed = {
+            let mut heard = lock(&HEARD);
+            let heard = heard.get_or_insert_with(HashMap::new);
+            if heard.get(&at) == Some(&now) {
+                false
+            } else {
+                heard.insert(at, now);
+                true
+            }
+        };
+        if !changed {
+            continue;
+        }
+        let table = root.as_str();
+        for (id, _, on_share) in windows_at(server, &folder, &root) {
+            if !crate::access::may_client_id(server, &id, Action::Run, &root, Kind::Table) {
+                continue;
+            }
+            let named = if on_share { "" } else { table };
+            server.push(
+                &[id],
+                &json!({ "event": "table-initiative", "payload": { "table": named } }),
+            );
+        }
+    }
 }
 
 /// What each player account with a window at this table is told now.

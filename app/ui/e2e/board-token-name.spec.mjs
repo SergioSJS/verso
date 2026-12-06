@@ -89,9 +89,9 @@ async function openSettings(app, page, id) {
 test("a token of a note a player edits takes its name as the public name; a monster's none; cleared, it stays clear", async ({ app, page }) => {
   await furnish(app);
   await dropToken(app, page, "Mundo/Ana.md", 245, 245);
-  await expect.poll(async () => (await tokensOf(app, "Mundo/Ana.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 }).toEqual([{ size: 1, name: "Ana" }]);
+  await expect.poll(async () => (await tokensOf(app, "Mundo/Ana.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 }).toEqual([{ size: 1, name: "Ana", number: 1 }]);
   await dropToken(app, page, "Mundo/Goblin.md", 455, 455);
-  await expect.poll(async () => (await tokensOf(app, "Mundo/Goblin.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 }).toEqual([{ size: 1 }]);
+  await expect.poll(async () => (await tokensOf(app, "Mundo/Goblin.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 }).toEqual([{ size: 1, number: 1 }]);
 
   // Cleared by the game master in Ajustes do token: written with no name.
   const [ana] = await tokensOf(app, "Mundo/Ana.md");
@@ -100,7 +100,7 @@ test("a token of a note a player edits takes its name as the public name; a mons
   await dialog.getByTestId("board-token-name").fill("");
   await dialog.getByTestId("board-token-apply").click();
   await expect(dialog).toBeHidden();
-  await expect.poll(async () => (await tokensOf(app, "Mundo/Ana.md"))[0].verso.token, { timeout: 8000 }).toEqual({ size: 1 });
+  await expect.poll(async () => (await tokensOf(app, "Mundo/Ana.md"))[0].verso.token, { timeout: 8000 }).toEqual({ size: 1, number: 1 });
 
   // Applied again: still clear, never filled again.
   await page.keyboard.press("Escape");
@@ -109,7 +109,7 @@ test("a token of a note a player edits takes its name as the public name; a mons
   await dialog.getByTestId("board-token-apply").click();
   await expect(dialog).toBeHidden();
   await page.waitForTimeout(600);
-  expect((await tokensOf(app, "Mundo/Ana.md"))[0].verso.token).toEqual({ size: 1 });
+  expect((await tokensOf(app, "Mundo/Ana.md"))[0].verso.token).toEqual({ size: 1, number: 1 });
 
   // The board read again (another note, then the board): still clear.
   await page.keyboard.press("Escape");
@@ -120,7 +120,7 @@ test("a token of a note a player edits takes its name as the public name; a mons
   dialog = await openSettings(app, page, ana.id);
   await expect(dialog.getByTestId("board-token-name")).toHaveValue("");
   await page.keyboard.press("Escape");
-  expect((await tokensOf(app, "Mundo/Ana.md"))[0].verso.token).toEqual({ size: 1 });
+  expect((await tokensOf(app, "Mundo/Ana.md"))[0].verso.token).toEqual({ size: 1, number: 1 });
 });
 
 // The gate of 2026-11-18: a note the table only READS, though its grant says
@@ -137,7 +137,7 @@ test("a note the table only reads gets no public name, whatever its grant says",
   });
   await app.folderChanged(["Mundo/Orc.md"], true);
   await dropToken(app, page, "Mundo/Orc.md", 455, 245);
-  await expect.poll(async () => (await tokensOf(app, "Mundo/Orc.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 }).toEqual([{ size: 1 }]);
+  await expect.poll(async () => (await tokensOf(app, "Mundo/Orc.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 }).toEqual([{ size: 1, number: 1 }]);
 });
 
 // The gate of 2026-11-18 (f07): a player who does not see Bia's sheet saw
@@ -163,5 +163,5 @@ test("a token of a note a player edits takes its token-image as the public pictu
   await dropToken(app, page, "Mundo/Bia.md", 455, 245);
   await expect
     .poll(async () => (await tokensOf(app, "Mundo/Bia.md")).map((n) => n.verso?.token ?? null), { timeout: 8000 })
-    .toEqual([{ size: 1, name: "Bia", image: "Mundo/Bia token.png" }]);
+    .toEqual([{ size: 1, name: "Bia", image: "Mundo/Bia token.png", number: 1 }]);
 });

@@ -71,7 +71,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // Written: one cell, its corner on a cell's, the face and the bar's state.
       await expect
         .poll(async () => (await nodeOf(app, "g1"))?.verso?.token ?? null, { timeout: 8000 })
-        .toEqual({ size: 1, name: "Vulto", bar: true, state: "hurt" });
+        .toEqual({ size: 1, name: "Vulto", bar: true, state: "hurt", number: 1 });
       const n = await nodeOf(app, "g1");
       expect([n.width, n.height]).toEqual([70, 70]);
       expect([n.x % 70, n.y % 70]).toEqual([0, 0]);
@@ -264,7 +264,7 @@ test.describe("a note dropped on a scene", () => {
     await expect(ask).toBeHidden();
     await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(1);
     const [n] = await anaNodes(app);
-    expect(n.verso.token).toEqual({ size: 1 });
+    expect(n.verso.token).toEqual({ size: 1, number: 1 });
     expect([n.width, n.height]).toEqual([70, 70]);
     expect([n.x % 70, n.y % 70]).toEqual([0, 0]);
     await expect(page.locator('[data-testid="board-token"]')).toHaveCount(1);

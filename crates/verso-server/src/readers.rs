@@ -429,8 +429,11 @@ fn who_sees(
 /// in a board's room (ADR 0090 item 5), hear the board changed as they hear
 /// any change from outside — the watcher does not report what the server
 /// wrote itself — and read it again, as the server serves it them. Told
-/// like any change: not at all when only a secret pin changed.
+/// like any change: not at all when only a secret pin changed. The tables'
+/// initiative lists hear it too (a token's number stored on it,
+/// `table_initiative::board_saved`).
 pub fn board_saved(server: &Server, key: &str, path: &str) {
+    crate::table_initiative::board_saved(server, key, path);
     let clients = server.service.clients_of(key);
     let (readers, _) = split(server, &clients);
     if readers.is_empty() {

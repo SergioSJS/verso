@@ -21,7 +21,8 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, type Grid, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, boardNumbering, canBeToken, labelsOf, noteName, settle, tokenNote, tokenOf, tokensOf, withHpHeld, withOwnHp, withToken } from "./token";
+import { type BarState, type Token, boardNumbering, canBeToken, labelsOf, noteName, settle, storedNumber, tokenNote, tokenOf, tokensOf, withHpHeld, withOwnHp, withToken } from "./token";
+import { withStoredNumber } from "./tokenNumbers";
 import { hearBarStates } from "./tokenCard";
 import { sayDone } from "./doneLine";
 import { type DropChoice, useDropAsk } from "./dropAsk";
@@ -259,6 +260,24 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };
+  /** The token added to the table's initiative list, its number stored on
+   *  it first when it has none (decided 2026-12-06): the list reads the
+   *  number on the token, as the board does, and hears the board written
+   *  (`table_initiative::board_saved`). */
+  const addInitiative = (id: string, name: string): void => {
+    const a = api.current;
+    const el = a?.getSceneElements().find((e) => e.id === id && !e.isDeleted);
+    const t = el ? tokenOf(nodeData(asEl(el))) : null;
+    const n = a && t && storedNumber(t) === null ? labelsOf(a.getSceneElements() as unknown as El[], boardNumbering(host.path())).numbers.get(id) : undefined;
+    if (a && n !== undefined) {
+      touched.current = true;
+      a.updateScene({
+        elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id && !e.isDeleted ? newElementWith(e, { customData: withStoredNumber(asEl(e), n).customData } as never) : e)),
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    }
+    void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot));
+  };
   /** A token off the board, one step; said by the line with its Desfazer
    *  (tokenGone.tsx), as a token deleted by the Delete key is. */
   const remove = (id: string): void => {
@@ -300,7 +319,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onAuras={master ? () => setAuraOpen(id) : null}
         targetId={id}
         onMaker={node.type === "file" && host.tokens?.maker ? () => setMaking(id) : null}
-        onInitiative={host.tokens?.initiative ? () => void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot)) : null}
+        onInitiative={host.tokens?.initiative ? () => addInitiative(id, name) : null}
         onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
         shared={labels.shared.has(id)}
@@ -374,9 +393,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
                     className="board-outline-act"
                     title={ts.addInitiativeTitle}
                     data-testid="board-token-initiative"
-                    onClick={() =>
-                      void host.tokens?.initiative?.add(el.id).then((ok) => host.status(ok ? ts.initiativeAdded(own) : ts.initiativeNot))
-                    }
+                    onClick={() => addInitiative(el.id, own)}
                   >
                     {ts.addInitiative}
                   </button>

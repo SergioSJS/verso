@@ -169,7 +169,7 @@ test.describe("a note put on a scene from outside", () => {
     await page.getByTestId("board-drop-ask-token").click();
     await expect(ask).toBeHidden();
     await expect.poll(async () => (await tokens(app)).length, { timeout: 8000 }).toBe(1);
-    expect((await tokens(app))[0].verso.token).toEqual({ size: 1 });
+    expect((await tokens(app))[0].verso.token).toEqual({ size: 1, number: 1 });
     // The board has the keys at once: nothing focused by hand.
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".excalidraw"))).toBe(true);
     await app.key("Mod+z");

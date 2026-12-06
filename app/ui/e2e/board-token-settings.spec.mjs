@@ -167,7 +167,7 @@ test.describe("C and F: the token's settings", () => {
     await pickBar.selectOption({ label: "Estresse" });
     await dialog.getByTestId("board-token-apply").click();
     await expect(dialog).toBeHidden();
-    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress" });
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress", number: 1 });
     await expect(token).toHaveAttribute("data-bar", "stress");
     await expect(token).toHaveAttribute("aria-label", /Estresse: 2 de 6/);
     // The HUD's pill names it and steps it.
@@ -188,7 +188,7 @@ test.describe("C and F: the token's settings", () => {
     await expect(pickBar2.locator("option")).toHaveText(["Nenhuma", "Vida", "Relógio"]);
     await pickBar2.selectOption({ label: "Relógio" });
     await dialog.getByTestId("board-token-apply").click();
-    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress", tracker2: "clock" });
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress", tracker2: "clock", number: 1 });
     await expect(token).toHaveAttribute("aria-label", /Estresse: 3 de 6, Relógio: 1 de 4/);
     // A token is pure at rest (2026-11-24): its bars are its HUD's, the
     // second beside the first, when it is acted on; none drawn at rest.
@@ -208,7 +208,7 @@ test.describe("C and F: the token's settings", () => {
     await expect(dialog.getByTestId("board-token-bar2-key")).toBeDisabled();
     await expect(dialog.getByTestId("board-token-bar")).toBeDisabled();
     await dialog.getByTestId("board-token-apply").click();
-    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: false });
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: false, number: 1 });
     await expect(token).not.toHaveAttribute("aria-label", /Estresse|Vida|Relógio/);
     await pick(app, page, "t1");
     await expect(page.getByTestId("board-token-panel-value")).toHaveCount(0);
@@ -221,7 +221,7 @@ test.describe("C and F: the token's settings", () => {
     dialog = await openSettings(app, page, "t1");
     await dialog.getByTestId("board-token-bar-key").selectOption({ label: "Vida" });
     await dialog.getByTestId("board-token-apply").click();
-    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira" });
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", number: 1 });
     await expect(token).toHaveAttribute("data-bar", "health");
   });
 
@@ -240,7 +240,7 @@ test.describe("C and F: the token's settings", () => {
     await sw.check();
     await dialog.getByTestId("board-token-apply").click();
     await expect(dialog).toBeHidden();
-    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", label: true });
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", label: true, number: 1 });
     await expect(slot.locator(".board-token-name")).toHaveText("Feiticeira");
     const [sb, nb] = [await slot.boundingBox(), await slot.locator(".board-token-name").boundingBox()];
     expect(nb.x >= sb.x - 0.5 && nb.y >= sb.y - 0.5 && nb.x + nb.width <= sb.x + sb.width + 0.5 && nb.y + nb.height <= sb.y + sb.height + 0.5, `the name ${JSON.stringify(nb)} inside the token ${JSON.stringify(sb)}`).toBe(true);
@@ -248,7 +248,7 @@ test.describe("C and F: the token's settings", () => {
     await expect(dialog.getByTestId("board-token-label")).toBeChecked();
     await dialog.getByTestId("board-token-label").uncheck();
     await dialog.getByTestId("board-token-apply").click();
-    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira" });
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", number: 1 });
     await expect(slot.locator(".board-token-name")).toHaveCount(0);
   });
 });

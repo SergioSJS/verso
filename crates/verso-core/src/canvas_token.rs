@@ -48,8 +48,12 @@ pub const PUBLIC_TOKEN_KEYS: [&str; 6] = ["size", "name", "image", "bar", "state
 /// `false` for no bar; `tracker2`: a second, small bar; the maintainer's
 /// request of 2026-11-18) — the game master's display setting: a player's
 /// own token shows her note's first tracker, a public token only the coarse
-/// `state` the game master's window writes from the chosen tracker (Q12).
-pub const HELD_TOKEN_KEYS: [&str; 5] = ["hp", "vision", "party", "tracker", "tracker2"];
+/// `state` the game master's window writes from the chosen tracker (Q12) —,
+/// and its number among its note's tokens (`number`, stored on it since the
+/// maintainer's decision of 2026-12-06 so his windows, a reload and the
+/// initiative list agree): a player numbers what she is served herself
+/// (Q12), and a stored number would show her the gap of a hidden one.
+pub const HELD_TOKEN_KEYS: [&str; 6] = ["hp", "vision", "party", "tracker", "tracker2", "number"];
 
 /// The keys of a node's `verso.token` served **per viewer**, through their
 /// own allowlist: a token's auras (`token_aura`: each by who sees it, the
@@ -339,7 +343,7 @@ mod tests {
         let chosen = r#"{"nodes":[
             {"id":"t","type":"file","file":"Feiticeira.md","x":0,"y":0,"width":70,"height":70,
              "verso":{"token":{"size":1,"name":"Vulto","bar":true,"state":"hurt",
-                "tracker":"zqmana","tracker2":"zqsanidade","hp":{"current":3},"party":true,"vision":{"range":6}}}}
+                "tracker":"zqmana","tracker2":"zqsanidade","hp":{"current":3},"party":true,"vision":{"range":6},"number":7}}}
         ]}"#;
         let none = chosen.replace("\"zqmana\"", "false");
         for text in [chosen, none.as_str()] {
@@ -355,6 +359,7 @@ mod tests {
                 "\"hp\"",
                 "\"party\"",
                 "\"vision\"",
+                "\"number\"",
             ] {
                 assert!(!shown.contains(gone), "{gone} served: {shown}");
             }

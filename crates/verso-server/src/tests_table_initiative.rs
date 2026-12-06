@@ -525,3 +525,156 @@ fn entries_of_one_name_are_numbered_over_what_each_viewer_is_told() {
         assert_eq!(names(&gm), ["Aberta 2", "Aberta 3", "Aberta 1"], "{gm}");
     });
 }
+
+/// Goblins whose numbers the game master's board stored on them (decided
+/// 2026-12-06: a token's number is kept on the token, so the board, every
+/// window, a reload and this list say the same): in the board's order g3,
+/// g1, g2, g4, numbered 3, 1 and 2 by their tokens, g4 an older token with
+/// none stored.
+const NUMBERED: &str = r##"{"nodes":[
+{"id":"g3","type":"file","file":"Aberta.md","x":0,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin","number":3}}},
+{"id":"g1","type":"file","file":"Aberta.md","x":80,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin","number":1}}},
+{"id":"g2","type":"file","file":"Aberta.md","x":160,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin","number":2}}},
+{"id":"g4","type":"file","file":"Aberta.md","x":240,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin"}}}
+],"edges":[]}"##;
+
+/// The game master's list reads the number stored on each token, whatever
+/// the list holds and in whatever order: goblins 2 and 3 alone engaged are
+/// "Aberta 2" and "Aberta 3", as the board labels them (the review of the
+/// fix round, 2026-12-06: the list numbered itself, "Aberta 1, Aberta 2").
+/// A token with none stored falls back to the board's order, past every
+/// number its board's tokens of that name hold. A player's numbers stay
+/// her own, over what she is told, and she is never served a stored number.
+#[test]
+fn the_game_masters_list_reads_the_number_stored_on_each_token() {
+    block_on(async {
+        let mut m = staged().await;
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Numerados.canvas", "base64": base64::engine::general_purpose::STANDARD.encode(NUMBERED) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let r = m
+            .owner
+            .call(
+                "campaign_release",
+                json!({ "paths": ["Numerados.canvas"], "released": true }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let mut list = Value::Null;
+        for t in ["g2", "g3"] {
+            list = edit(
+                &mut m,
+                json!({ "kind": "add", "note": null, "board": "Numerados.canvas", "token": t }),
+            )
+            .await;
+            assert!(list.get("ok").is_some(), "{t}: {list}");
+        }
+        assert_eq!(names(&list), ["Aberta 2", "Aberta 3"], "{list}");
+        // An older token with none: past 1, 2 and 3, as a window numbers it.
+        let list = edit(
+            &mut m,
+            json!({ "kind": "add", "note": null, "board": "Numerados.canvas", "token": "g4" }),
+        )
+        .await;
+        assert_eq!(names(&list), ["Aberta 2", "Aberta 3", "Aberta 4"], "{list}");
+        // Her own numbers: the two she is told, 1 and 2, never a gap.
+        let id = |n: usize| list["ok"]["entries"][n]["id"].clone();
+        for n in [0, 1] {
+            edit(
+                &mut m,
+                json!({ "kind": "show", "id": id(n), "shown": true }),
+            )
+            .await;
+        }
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(names(&ana), ["Goblin 2", "Goblin 1"], "{ana}");
+        // The board as she is served it carries no stored number.
+        let read = m
+            .ana
+            .call("read_text", json!({ "path": "Numerados.canvas" }))
+            .await;
+        let text = read["ok"]["text"].as_str().unwrap_or_default();
+        assert!(text.contains("g3"), "{read}");
+        assert!(!text.contains("\"number\""), "{text}");
+    });
+}
+
+/// The board written with a number newly stored on a token of the list
+/// (the game master's window stores it when he adds an older token to the
+/// list): his windows are told the list changed, a player's none; written
+/// again with nothing new for the list, nobody is told.
+#[test]
+fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
+    block_on(async {
+        let mut m = staged().await;
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Numerados.canvas", "base64": base64::engine::general_purpose::STANDARD.encode(NUMBERED) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        edit(
+            &mut m,
+            json!({ "kind": "add", "note": null, "board": "Numerados.canvas", "token": "g4" }),
+        )
+        .await;
+        let key = {
+            let keys = verso_service::lock(&m.r.server.keys);
+            keys.iter()
+                .find(|(_, f)| **f == m.id)
+                .map(|(k, _)| k.clone())
+                .unwrap_or_default()
+        };
+        assert!(!key.is_empty());
+        let _ = hear(&mut m.owner, 300, &[]).await;
+        let _ = hear(&mut m.ana, 300, &[]).await;
+        // First heard: told (nothing was known of it).
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        let heard = hear(&mut m.owner, 400, &[]).await;
+        assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
+        // The same numbers again: nobody.
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        let heard = hear(&mut m.owner, 400, &[]).await;
+        assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+        // g4 given its number 4 on the board: told to him, not to her.
+        let stored = NUMBERED.replace(
+            r#""name":"Goblin"}}}
+],"#,
+            r#""name":"Goblin","number":4}}}
+],"#,
+        );
+        assert_ne!(stored, NUMBERED);
+        let read = m
+            .owner
+            .call("read_text", json!({ "path": "Numerados.canvas" }))
+            .await;
+        let wrote = m
+            .owner
+            .call(
+                "write_text",
+                json!({ "path": "Numerados.canvas", "text": stored, "revision": read["ok"]["revision"] }),
+            )
+            .await;
+        assert!(wrote.get("ok").is_some(), "{wrote}");
+        let _ = hear(&mut m.owner, 300, &[]).await;
+        let _ = hear(&mut m.ana, 300, &[]).await;
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        let heard = hear(&mut m.owner, 400, &[]).await;
+        assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
+        let heard = hear(&mut m.ana, 400, &[]).await;
+        assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(names(&gm), ["Aberta 4"], "{gm}");
+        // A board no entry names: one query, nobody told.
+        crate::table_initiative::board_saved(&m.r.server, &key, "Fichas.canvas");
+        let heard = hear(&mut m.owner, 400, &[]).await;
+        assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+    });
+}

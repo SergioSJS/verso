@@ -15,6 +15,8 @@ import { canHide, hiddenCount, hiddenData, isHidden, newBorn, pass, seenFromRoom
 import { hiddenStrings } from "./hiddenStrings";
 import { drawnIsSecret } from "./maps";
 import { type El, isNode } from "./model";
+import { boardNumbering } from "./token";
+import { heardFromRoom, newNumberMemory, numberPass, owedOn, withStoredNumber } from "./tokenNumbers";
 import { type ViewNow } from "./sceneDraw";
 import { ICO, ToolButton } from "./tools";
 import { type PhoneHidden } from "./phoneVerbs";
@@ -30,9 +32,12 @@ type Els = readonly ExcalidrawElement[];
 const NEW_HIDDEN_ICON = `${ICO.eyeOff}M13.5 11.5v4M11.5 13.5h4`;
 const asEl = (e: ExcalidrawElement): El => e as unknown as El;
 
-/** The game master's mode and what it does to the scene sent out. */
+/** The game master's mode and what it does to the scene sent out; and the
+ *  numbers his window stores on the tokens it writes (tokenNumbers.ts). */
 export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | null>; host: BoardHost; touched: RefObject<boolean>; initial: Els }) {
   const [memory] = useState(() => newBorn(initial as unknown as El[]));
+  const [numbers] = useState(newNumberMemory);
+  const numberTimer = useRef(0);
   const [on, setOn] = useState(() => host.secret !== undefined && (host.newHidden?.() ?? false));
   const onRef = useRef(on);
   onRef.current = on;
@@ -60,21 +65,61 @@ export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | 
       captureUpdate: CaptureUpdateAction.NEVER,
     });
   }, [api, memory, touched]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  /** The numbers owed put on the tokens of the board's own scene, as
+   *  `settle` does the flag. */
+  const settleNumbers = useCallback((): void => {
+    numberTimer.current = 0;
+    const a = api.current;
+    if (!a) return;
+    const els = a.getSceneElementsIncludingDeleted();
+    if (!els.some((e) => owedOn(asEl(e), numbers) !== null)) return;
+    const st = a.getAppState();
+    if (st.newElement || st.multiElement || st.editingTextElement || st.resizingElement || st.selectedElementsAreBeingDragged || st.selectedLinearElement?.isEditing) {
+      numberTimer.current = window.setTimeout(settleNumbers, 200);
+      return;
+    }
+    touched.current = true;
+    a.updateScene({
+      elements: els.map((e) => {
+        const n = owedOn(asEl(e), numbers);
+        return n === null ? e : newElementWith(e, { customData: withStoredNumber(asEl(e), n).customData } as never);
+      }),
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }, [api, numbers, touched]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      window.clearTimeout(numberTimer.current);
+    },
+    [],
+  );
 
   /** The scene as it goes out (to the room, to the file): what the window
    *  placed while the mode is on is hidden in it — the same update that
-   *  first carries it, so no version of it goes out without the flag. */
+   *  first carries it, so no version of it goes out without the flag. With
+   *  `user` (a change of the person's own, the board's `edited`), the game
+   *  master's window owes the tokens it placed or touched their numbers,
+   *  carried the same way (tokenNumbers.ts). */
   const outgoing = useCallback(
-    (els: Els): Els => {
-      const { elements, changed } = pass(els as unknown as El[], memory, onRef.current, (e) => withHidden(e, true));
+    (els: Els, user = false): Els => {
+      const numbering = !(host.readOnly?.() ?? false) && (host.tokens ? host.tokens.master() : true);
+      const n = numberPass(els as unknown as El[], memory.seen, numbers, boardNumbering(host.path()).own, user && numbering);
+      if (n.changed && numberTimer.current === 0) numberTimer.current = window.setTimeout(settleNumbers, 0);
+      const { elements, changed } = pass(n.elements, memory, onRef.current, (e) => withHidden(e, true));
       if (changed && timer.current === 0) timer.current = window.setTimeout(settle, 0);
       return elements as unknown as Els;
     },
-    [memory, settle],
+    [host, memory, numbers, settle, settleNumbers],
   );
-  /** Elements the room brought in: seen, never born. */
-  const fromRoom = useCallback((ids: readonly string[]): void => seenFromRoom(memory, ids), [memory]);
+  /** Elements the room brought in: seen, never born, never his to number. */
+  const fromRoom = useCallback(
+    (ids: readonly string[]): void => {
+      seenFromRoom(memory, ids);
+      heardFromRoom(numbers, ids);
+    },
+    [memory, numbers],
+  );
   const set = useCallback(
     (next: boolean): void => {
       onRef.current = next;

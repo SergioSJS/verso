@@ -613,8 +613,9 @@ function Board({
         workKey.current = key;
         noteUser();
         // What goes out, and the window's memory of what it has held (for
-        // "new items hidden"): taken at every change, room or not.
-        const out = born.outgoing(hideLocal(els, shownTrace.current));
+        // "new items hidden", and the numbers a person's change owes the
+        // tokens it touched): taken at every change, room or not.
+        const out = born.outgoing(hideLocal(els, shownTrace.current), edited.current && !reading.current);
         if (host.room && (!readOnly || annotatingRef.current) && !reading.current) {
           host.room.scene(out as unknown as El[], state.viewBackgroundColor, edited.current, state.selectedElementsAreBeingDragged ? (state.selectedElementIds as Record<string, true>) : undefined);
           edited.current = false;

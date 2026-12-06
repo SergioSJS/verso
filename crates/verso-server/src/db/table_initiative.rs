@@ -77,6 +77,21 @@ impl Db {
             .map_err(e)
     }
 
+    /// The tables of `folder` whose list names a token of `board`.
+    pub fn initiative_roots_naming(&self, folder: &str, board: &str) -> R<Vec<String>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT DISTINCT root FROM table_initiative WHERE folder = ?1 AND board = ?2
+                 AND token != ''",
+            )
+            .map_err(e)?;
+        st.query_map(params![folder, board], |r| r.get::<_, String>(0))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
     /// Add a character at the end: the entry, or `None` when the same token
     /// (or the same note with no token) is there already or the list is
     /// full.
