@@ -443,5 +443,16 @@ export function withBarChoice(t: Token, c: BarChoice): Token {
   return { ...t, rest };
 }
 
-/** A tracker found in a note: its numbers and the key a click writes. */
-export type NoteBar = { current: number; max: number; label: string; key: string; bad: boolean };
+/** A tracker found in a note: its numbers and the key a click writes
+ *  (`noMax`: no maximum written, `max` then the tracker's ceiling). */
+export type NoteBar = { current: number; max: number; label: string; key: string; bad: boolean; noMax?: boolean };
+
+/** The coarse state a bar gives the players: none for a tracker with no
+ *  maximum written (never one against its ceiling of 9999). */
+export function barState(b: NoteBar | null | undefined): BarState | null {
+  return b && !b.noMax ? coarseState(b.current, b.max) : null;
+}
+
+/** A bar's maximum as written beside its value: "—" when none is written,
+ *  as the statblock's own tracker says it. */
+export const barMax = (b: NoteBar): string => (b.noMax ? "—" : String(b.max));

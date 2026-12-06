@@ -24,7 +24,7 @@ import { type JSX, memo, useContext, useEffect, useMemo, useState } from "react"
 import { TokenFacesCtx } from "./tokenDraw";
 import { useFileText } from "./dataCard";
 import { type CanvasNode, isSecret } from "./model";
-import { type BarState, STATE_FILL, barChoice, coarseState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
+import { type BarState, STATE_FILL, barChoice, barMax, barState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
 import { noteBar } from "./tokenBar";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
@@ -79,18 +79,20 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   const picture = pictureOf(token, seen ? fromNote : null);
   const [broken, setBroken] = useState<string | null>(null);
   const shownPicture = picture && broken !== picture ? picture : null;
-  const state: BarState | null = bar ? coarseState(bar.current, bar.max) : token.bar && token.state ? token.state : null;
+  // A tracker with no maximum written has no coarse state (barState).
+  const state: BarState | null = bar ? barState(bar) : token.bar && token.state ? token.state : null;
   // The coarse state served to the players follows this token's own
   // value for a further token of a note, the note's otherwise.
   useEffect(() => {
-    if (bar) heard.get(host)?.(id, coarseState(bar.current, bar.max));
-  }, [bar?.current, bar?.max, host, id]);
+    const s = barState(bar);
+    if (s) heard.get(host)?.(id, s);
+  }, [bar?.current, bar?.max, bar?.noMax, host, id]);
   const name = label || (isFaceOnly(node) ? ts.hiddenToken : "");
-  const barText = bar ? ts.barOf(bar.label, bar.current, bar.max) : state ? ts.barState(ts.state[state]) : null;
-  const bar2Text = bar2 ? ts.barOf(bar2.label, bar2.current, bar2.max) : null;
+  const barText = bar ? ts.barOf(bar.label, bar.current, barMax(bar)) : state ? ts.barState(ts.state[state]) : null;
+  const bar2Text = bar2 ? ts.barOf(bar2.label, bar2.current, barMax(bar2)) : null;
   const said = [ts.token(name), hidden ? ts.hiddenBadge : null, players ? ts.players(players) : null, barText, bar2Text].filter(Boolean).join(", ");
-  const fill2 = bar2 ? (bar2.max > 0 ? bar2.current / bar2.max : 0) : null;
-  return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
+  const fill2 = bar2 ? (bar2.max > 0 && !bar2.noMax ? bar2.current / bar2.max : 0) : null;
+  return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 && !bar.noMax ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
 
 function TokenCardOf({ id, node, host, tick, label, players, shared, selected = false, named = false }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean; /** Selected: a square box round its cell, in the theme's accent (token.css). */ selected?: boolean; /** Its name written inside it, on a strip at its foot (tokenName.ts): the game master's switch on, the token wide enough on the screen, a name served. */ named?: boolean }): JSX.Element {

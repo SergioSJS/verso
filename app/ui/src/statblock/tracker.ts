@@ -41,22 +41,22 @@ function focusLater(el: HTMLElement, slot: string): void {
 export const HP_KEY = /^(hp|hp_current|current_hp|pv|pv_atual|vida|health)$/i;
 
 /** The tracker's numbers: the maximum (`noMax`: none written, held at
- *  9999), and the current value or why it does not read. Hit points with
- *  a maximum and no current value read full (`hp: 7 (2d6)` alone, the
- *  Fantasy Statblocks way): nothing is written until someone changes
- *  them; any other tracker with none starts empty. */
-export function readTracker(block: TrackerBlock, sheet: Record<string, unknown>): { max: number; current: number; raw: string | null; bad: boolean; noMax: boolean } {
+ *  9999), and the current value or why it does not read (`unset`: none
+ *  written). Hit points with a maximum and no current value read full
+ *  (`hp: 7 (2d6)` alone, the Fantasy Statblocks way): nothing is written
+ *  until someone changes them; any other tracker with none starts empty. */
+export function readTracker(block: TrackerBlock, sheet: Record<string, unknown>): { max: number; current: number; raw: string | null; bad: boolean; noMax: boolean; unset: boolean } {
   const maxRaw = typeof block.max === "number" ? block.max : numberOf(valueOf(sheet, block.max));
   const noMax = !(maxRaw !== null && maxRaw >= 0);
   const max = noMax ? MAX_VALUE : Math.min(Math.floor(maxRaw), MAX_VALUE);
   const v = valueOf(sheet, block.current);
-  if (v === undefined || v === null || v === "") return { max, current: !noMax && HP_KEY.test(block.current) ? max : 0, raw: null, bad: false, noMax };
+  if (v === undefined || v === null || v === "") return { max, current: !noMax && HP_KEY.test(block.current) ? max : 0, raw: null, bad: false, noMax, unset: true };
   const n = wholeOf(v);
   if (n === null || n < 0 || n > max) {
     const near = numberOf(v);
-    return { max, current: near === null ? 0 : Math.max(0, Math.min(max, Math.floor(near))), raw: typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v), bad: true, noMax };
+    return { max, current: near === null ? 0 : Math.max(0, Math.min(max, Math.floor(near))), raw: typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v), bad: true, noMax, unset: false };
   }
-  return { max, current: n, raw: null, bad: false, noMax };
+  return { max, current: n, raw: null, bad: false, noMax, unset: false };
 }
 
 /** The tracker's label, its `{key}` placeholders filled from the sheet

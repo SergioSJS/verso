@@ -15,7 +15,7 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type Grid } from "./scene";
-import { type BarChoice, type Token, SIZES, barChoice, coarseState, sizeOf, sizeText, withBarChoice } from "./token";
+import { type BarChoice, type Token, SIZES, barChoice, barState, sizeOf, sizeText, withBarChoice } from "./token";
 import { noteBars } from "./tokenBar";
 import { type MakerStrings } from "./tokenMakerStrings";
 import { type TokenStrings } from "./tokenStrings";
@@ -82,7 +82,12 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
     // The players' state from the bar now shown (a further token's own
     // value is kept by its card).
     const shown = choice.main === null ? null : bars.find((b) => b.key === (choice.main ?? first));
-    if (out.bar && shown && !shared) out.state = coarseState(shown.current, shown.max);
+    if (out.bar && shown && !shared) {
+      // A tracker with no maximum written has none (token.ts `barState`).
+      const state = barState(shown);
+      if (state) out.state = state;
+      else delete out.state;
+    }
     onApply(out);
   };
   return (

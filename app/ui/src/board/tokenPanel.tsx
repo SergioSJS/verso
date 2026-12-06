@@ -28,7 +28,7 @@ import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, use
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
-import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, sizeStep, tokenNote } from "./token";
+import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, barMax, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { HP_KEY } from "../statblock/tracker";
 import { inTurn } from "./tokenSteps";
@@ -264,7 +264,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);
   };
-  const fill = bar && bar.max > 0 ? Math.max(0, Math.min(1, bar.current / bar.max)) : 0;
+  const fill = bar && bar.max > 0 && !bar.noMax ? Math.max(0, Math.min(1, bar.current / bar.max)) : 0;
   // A player sees her hit points only when she edits the note (she moves it).
   const showBar = bar !== null && (master || movable);
   const stepper = showBar && host.tokens !== undefined && (!shared || onOwnHp !== undefined);
@@ -276,7 +276,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
   const state: BarState | null = !showBar && token.bar && token.state ? token.state : null;
   // The pill's indicators, said (its name where it holds none: the HUD
   // itself is named for its token).
-  const said = [showBar && bar ? `${hpLabel(bar)}: ${bar.current} / ${bar.max}` : null, bar2 ? `${hpLabel(bar2)}: ${bar2.current} / ${bar2.max}` : null, state ? ts.barState(ts.state[state]) : null].filter(Boolean).join(", ");
+  const said = [showBar && bar ? `${hpLabel(bar)}: ${bar.current} / ${barMax(bar)}` : null, bar2 ? `${hpLabel(bar2)}: ${bar2.current} / ${barMax(bar2)}` : null, state ? ts.barState(ts.state[state]) : null].filter(Boolean).join(", ");
   const pillShown = label.trim() !== "" || (showBar && bar !== null) || bar2 !== null || state !== null;
 
   const [menu, setMenu] = useState<Menu>("closed");
@@ -388,7 +388,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
               <span className="board-token-hud-val" data-testid="board-token-panel-value">
                 <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
                 <span className="vtt-pill-num">
-                  {bar.current} / {bar.max}
+                  {bar.current} / {barMax(bar)}
                 </span>
               </span>
               {stepper && (
@@ -404,9 +404,9 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                 {shortLabel(bar2)}
               </span>
               <span className="board-token-hud-val is-second" data-testid="board-token-panel-value2" data-bar={bar2.key}>
-                <span className="vtt-pill-fill" style={{ width: `${Math.round((bar2.max > 0 ? Math.max(0, Math.min(1, bar2.current / bar2.max)) : 0) * 100)}%` }} />
+                <span className="vtt-pill-fill" style={{ width: `${Math.round((bar2.max > 0 && !bar2.noMax ? Math.max(0, Math.min(1, bar2.current / bar2.max)) : 0) * 100)}%` }} />
                 <span className="vtt-pill-num">
-                  {bar2.current} / {bar2.max}
+                  {bar2.current} / {barMax(bar2)}
                 </span>
               </span>
             </>

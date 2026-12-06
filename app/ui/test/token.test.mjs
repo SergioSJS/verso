@@ -208,8 +208,30 @@ describe("Its bar", () => {
     assert.equal(bar.withBar(fs, 7), null, "full stays unwritten");
     assert.match(bar.withBar(fs, 6), /hp_current: 6/);
   });
-  test("no maximum: no bar, never a maximum of 9999", () => {
-    assert.equal(bar.noteBar(sheet("hp_current: 7\n")), null);
+  // Decided 2026-12-06 (the fix round's review of f31709a56): a tracker
+  // with a current value and no maximum keeps its bar and the game
+  // master's − and +, as before; the players are served no coarse state
+  // against a maximum nobody wrote, and the maximum reads "—" as the
+  // statblock's own tracker says it.
+  test("a current value and no maximum: the bar and its steps, no state for the players", () => {
+    const s = sheet("hp_current: 7\n");
+    const b = bar.noteBar(s);
+    assert.ok(b, "a bar");
+    assert.deepEqual([b.current, b.key, b.noMax], [7, "hp_current", true]);
+    assert.match(bar.withBar(s, 6), /hp_current: 6/);
+    assert.match(bar.withBar(s, 8), /hp_current: 8/);
+    assert.equal(tk.barState(b), null, "no coarse state against no maximum");
+    assert.equal(tk.barMax(b), "—");
+  });
+  test("no maximum and no current value: no bar", () => {
+    assert.equal(bar.noteBar(sheet("")), null);
+  });
+  test("a maximum: the coarse state and the maximum as written", () => {
+    const b = bar.noteBar(sheet("hp: 7 (2d6)\nhp_current: 3\n"));
+    assert.equal(b.noMax, false);
+    assert.equal(tk.barState(b), "badly");
+    assert.equal(tk.barMax(b), "7");
+    assert.equal(tk.barState(null), null);
   });
   test("a tracker that is not hit points still starts empty", () => {
     const s = "# F\n\n```statblock\nlayout: facts-trackers\nname: F\nhealth_max: 8\nstress_max: 6\n```\n";

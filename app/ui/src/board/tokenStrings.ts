@@ -51,7 +51,7 @@ export type TokenStrings = {
   cells: (n: number) => string;
   /** A size as a screen reader says it: "meia célula", "um quarto de célula". */
   cellsSaid: (n: number) => string;
-  barOf: (label: string, current: number, max: number) => string;
+  barOf: (label: string, current: number, max: number | string) => string;
   state: Record<BarState, string>;
   barState: (state: string) => string;
   barLess: (label: string) => string;
