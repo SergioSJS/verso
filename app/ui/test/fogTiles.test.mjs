@@ -121,7 +121,7 @@ describe("the words", () => {
     const en = words.fogStrings("en");
     assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
     assert.match(pt.preparing("Cripta", 3, 17), /3 de 17/);
-    assert.match(en.missing("Crypt"), /not prepared/);
+    assert.match(en.missing("Crypt"), /has not reached you/);
     assert.match(pt.players, /jogadores/);
   });
 });
@@ -289,5 +289,21 @@ describe("a fogged map up to 16,384 pixels a side (decided 2026-12-06: the limit
     assert.equal(t.serverSideMost("a fogged map is at most 8192 pixels on its longest side"), 8192);
     assert.equal(t.serverSideMost("a fogged map is at most 16384 pixels on its longest side"), 16384);
     assert.equal(t.serverSideMost("the picture changed since it was cut: cut it again"), null);
+  });
+});
+
+describe("a player whose scene's map has not reached her", () => {
+  // The same words whether the game master's computer is preparing it or
+  // it was refused (too large, cropped): true either way, and nothing of
+  // the map said.
+  test("no promise that it is on its way, in both languages", () => {
+    const pt = words.fogStrings("pt-BR");
+    const en = words.fogStrings("en");
+    assert.match(en.missing("Crypt"), /Crypt.*has not reached you.*covered/);
+    assert.match(pt.missing("Cripta"), /Cripta.*não chegou para você.*coberta/);
+    assert.doesNotMatch(en.missing("Crypt"), /yet/);
+    assert.doesNotMatch(pt.missing("Cripta"), /ainda/);
+    assert.match(en.waiting, /has not reached you/);
+    assert.match(pt.waiting, /não chegou para você/);
   });
 });

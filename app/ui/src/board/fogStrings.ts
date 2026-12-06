@@ -77,9 +77,9 @@ const pt = {
   bentShort: "Mapa recortado ou girado: os jogadores não o recebem",
   tooLarge: (s: string, w: number, h: number, most: number) => `O mapa de ${s} tem ${w} × ${h} pixels, mais que os ${most.toLocaleString("pt-BR")} que um mapa com névoa pode ter no lado maior${most < 16384 ? " neste aparelho ou neste servidor" : ""}: os jogadores não recebem mapa nenhum. Use uma figura menor (até ${most.toLocaleString("pt-BR")} pixels no lado maior).`,
   tooLargeShort: "Mapa grande demais para os jogadores",
-  waiting: "O mapa desta cena está sendo preparado no computador do mestre, com a cena aberta lá. Ele aparece aqui sozinho quando estiver pronto.",
+  waiting: "O mapa desta cena não chegou para você: a cena aparece coberta. Quando o computador do mestre prepara o mapa, com a cena aberta lá, ele aparece aqui sozinho.",
   loading: "Carregando o mapa…",
-  missing: (s: string) => `O mapa de ${s} ainda não foi preparado pelo mestre: a cena aparece coberta.`,
+  missing: (s: string) => `O mapa de ${s} não chegou para você: a cena aparece coberta.`,
   mapOf: (s: string) => `Mapa de ${s}`,
 };
 
@@ -150,9 +150,9 @@ const en: typeof pt = {
   bentShort: "Map cropped or turned: the players are not shown it",
   tooLarge: (s, w, h, most) => `The map of ${s} is ${w} × ${h} pixels, more than the ${most.toLocaleString("en")} a fogged map may have on its longest side${most < 16384 ? " on this device or this server" : ""}: the players are shown no map. Use a smaller picture (at most ${most.toLocaleString("en")} pixels on its longest side).`,
   tooLargeShort: "Map too large for the players",
-  waiting: "This scene's map is being prepared on the game master's computer, with the scene open there. It shows here by itself when ready.",
+  waiting: "This scene's map has not reached you: the scene shows covered. When the game master's computer prepares the map, with the scene open there, it shows here by itself.",
   loading: "Loading the map…",
-  missing: (s) => `The map of ${s} is not prepared by the game master yet: the scene shows covered.`,
+  missing: (s) => `The map of ${s} has not reached you: the scene shows covered.`,
   mapOf: (s) => `Map of ${s}`,
 };
 
