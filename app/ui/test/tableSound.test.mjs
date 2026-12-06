@@ -424,3 +424,31 @@ describe("a context the system put to sleep (Atlas bug hunt 2026-12-03)", () => 
     assert.match(player, /const node = routeMedia\(this\.el, ctx\);/);
   });
 });
+
+// A scene's track whose length nobody reported (review 2026-12-06): the game
+// master's window reported it only for the scene it plays, so a playlist's
+// second track, or an effect, played while he looked at another scene never
+// ended. The window that asked for a track learns its length wherever it is.
+describe("a scene's track length is learned by the window that asked for it, wherever it looks (review 2026-12-06)", () => {
+  const door = (over = {}) => ({ revision: 3, path: "b.mp3", unseen: false, state: "playing", positionMs: 0, anchorMs: 10_000, master: 80, looping: false, durationMs: null, by: "", byId: "", unheard: [], cannot: [], ...over });
+  test("the scenes this window played, playing, not looping, with no length; not the one its own player reads", () => {
+    const states = new Map([
+      ["A", door({ path: "a2.mp3" })],
+      ["B", door({ path: "b.mp3" })],
+      ["C", door({ path: "c.mp3", durationMs: 4000 })],
+      ["D", door({ path: "d.mp3", looping: true })],
+      ["E", door({ path: "e.mp3", state: "stopped" })],
+      ["F", door({ path: "f.mp3" })],
+    ]);
+    const mine = new Map([["A", "a2.mp3"], ["B", "b.mp3"], ["C", "c.mp3"], ["D", "d.mp3"], ["E", "e.mp3"], ["F", "other.mp3"]]);
+    assert.deepEqual(m.lengthsWanted(states, mine, "B"), [{ key: "A", path: "a2.mp3" }]);
+    assert.deepEqual(m.lengthsWanted(states, mine, null).map((w) => w.key), ["A", "B"]);
+    assert.deepEqual(m.lengthsWanted(states, new Map(), null), [], "another window of the game master: nothing");
+  });
+  test("ambience.ts probes those lengths each second and reports them as the scene's duration", () => {
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(src, /lengthsWanted\(states, mine, /);
+    assert.match(src, /void changeAmbience\(at, "duration", ms\)/);
+    assert.match(src, /function watchEnds\(\): void \{\n  if \(!runsAmbience\(\)\) return;\n  probeLengths\(\);/);
+  });
+});

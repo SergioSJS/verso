@@ -40,7 +40,7 @@ import { builtinUrl, isTrack } from "./builtin";
 import { onSound, ownSound, sound, soundOn } from "./run";
 import { gain } from "./sync";
 import { soundError } from "./words";
-import { endSteps, sounding } from "./ambienceEnds";
+import { endSteps, lengthsWanted, sounding } from "./ambienceEnds";
 import { canPlay } from "./formats";
 import { fail } from "../../errors";
 import { LANG } from "../../strings";
@@ -255,6 +255,7 @@ export async function changeAmbience(at: At, wish: "stop" | "pause" | "resume" |
 const stopping = new Set<string>();
 function watchEnds(): void {
   if (!runsAmbience()) return;
+  probeLengths();
   const now = table ? sound().serverNow() : Date.now();
   for (const { key, to } of endSteps(states, lists, now, mine)) {
     if (stopping.has(key)) continue;
@@ -266,6 +267,40 @@ function watchEnds(): void {
     const done = (): void => void stopping.delete(key);
     if (to) void playTrackAt(at, to, false, m.master, () => Promise.resolve("without")).finally(done);
     else void changeAmbience(at, "stop").finally(done);
+  }
+}
+
+/** A track this window asked a scene to play, whose length nobody told the
+ *  table: its element plays where the scene is in view, and nowhere here
+ *  when the game master looks at another scene (review 2026-12-06). One
+ *  element per such track reads only its metadata, muted and never played,
+ *  and goes once the length is told or the scene moved on. */
+const probes = new Map<string, HTMLAudioElement>();
+function probeLengths(): void {
+  const h = here();
+  const played = h && (soundOn() || table === null) ? keyOf(h) : null;
+  const wanted = lengthsWanted(states, mine, played);
+  const name = (w: { key: string; path: string }): string => `${w.key}\u0000${w.path}`;
+  for (const [k, el] of probes) {
+    if (wanted.some((w) => name(w) === k)) continue;
+    clearSource(el);
+    probes.delete(k);
+  }
+  for (const w of wanted) {
+    if (probes.has(name(w))) continue;
+    const el = document.createElement("audio");
+    el.preload = "metadata";
+    el.muted = true;
+    const [board, scene] = w.key.split("\u0000") as [string, string];
+    const at = { board, scene };
+    el.addEventListener("loadedmetadata", () => {
+      const ms = el.duration * 1000;
+      const m = states.get(w.key);
+      if (m && m.path === w.path && m.durationMs === null && Number.isFinite(ms) && ms > 0) void changeAmbience(at, "duration", ms);
+    });
+    el.addEventListener("error", () => void retryPlain(el));
+    probes.set(name(w), el);
+    void setSource(el, urlOf(w.path));
   }
 }
 

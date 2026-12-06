@@ -36,3 +36,18 @@ export function endSteps(states: ReadonlyMap<string, Music>, lists: ReadonlyMap<
 
 /** Whether a scene's ambience sounds now: played and not past its end. */
 export const sounding = (m: Music | null | undefined, now: number): boolean => !!m && m.state !== "stopped" && !ended(m, now);
+
+/** The scenes whose track this window asked for (`mine`) and whose length
+ *  the table does not know: playing, not looping, no length yet. `played`
+ *  is the scene this window's own player plays, which reads its length
+ *  itself. Without it a playlist's next track, or an effect, played while
+ *  the game master looked at another scene never ended (review 2026-12-06). */
+export function lengthsWanted(states: ReadonlyMap<string, Music>, mine: ReadonlyMap<string, string>, played: string | null): { key: string; path: string }[] {
+  const out: { key: string; path: string }[] = [];
+  for (const [key, m] of states) {
+    if (key === played || !m.path || mine.get(key) !== m.path) continue;
+    if (m.state !== "playing" || m.looping || m.durationMs !== null) continue;
+    out.push({ key, path: m.path });
+  }
+  return out;
+}
