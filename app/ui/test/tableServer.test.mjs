@@ -369,6 +369,28 @@ test("a secret roll: the roller and the owners have it, the others a line withou
   assert.deepEqual(f.calls.at(-1).slice(0, 5), ["roll", "1d6", null, "N.md", null]);
 });
 
+test("the Secret mode chosen holds across a rejoin of the same table, and is not carried to another table", async () => {
+  // A rejoin (the link back, a switch flipped, another table and back) builds the table anew;
+  // the game master's next roll must not go out public because of it.
+  const f = fake({ table: "Campanha" });
+  const t = await m.openServerTable({ ...f.deps, folder: "/f" });
+  t.secret = true;
+  await t.close();
+  const again = await m.openServerTable({ ...f.deps, folder: "/f" });
+  assert.equal(again.secret, true);
+  await again.roll("1d20", { secret: again.secret });
+  assert.deepEqual(f.calls.at(-1).slice(0, 5), ["roll", "1d20", null, null, true]);
+  // Another table, or the same table name in another folder, starts public.
+  const other = await m.openServerTable({ ...fake({ table: "Outra" }).deps, folder: "/f" });
+  assert.equal(other.secret, false);
+  const elsewhere = await m.openServerTable({ ...fake({ table: "Campanha" }).deps, folder: "/g" });
+  assert.equal(elsewhere.secret, false);
+  // Back to public holds too.
+  again.secret = false;
+  const third = await m.openServerTable({ ...f.deps, folder: "/f" });
+  assert.equal(third.secret, false);
+});
+
 test("what each role may do", async () => {
   const mk = async (role) => m.openServerTable(fake({ role, entries: [wire(1, { by_id: "acc-ana", by: "Ana" }), wire(2), rollWire(3, { by_id: "acc-ana", by: "Ana" })] }).deps);
   const owner = await mk("owner");

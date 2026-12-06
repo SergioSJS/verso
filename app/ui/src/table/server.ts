@@ -37,6 +37,8 @@ export type Deps = {
   api: Api;
   /** The table to join: its folder inside the open folder; null when the folder has no table to name. */
   table: string | null;
+  /** The open folder, to keep this window's Secret mode per table (`secretModes`). */
+  folder?: string | null;
   /** The person's dice, closed form, sent with every roll and the join. */
   styles(): WireStyles | null;
   /** The presence colour of the person named, `#rrggbb`; null: the server's. */
@@ -68,6 +70,12 @@ const num = (id: string): bigint => {
     return 0n;
   }
 };
+
+/** The roll mode (Secret or Public) this window chose, per folder and table, for
+ *  the window's life: a rejoin (the link back, a switch flipped, another
+ *  table and back) builds the table anew, and the game master's next hidden
+ *  roll must not go out public because of it. */
+const secretModes = new Map<string, boolean>();
 
 const memberOf = (m: TableMember): Member => ({ name: m.name, byId: m.by_id, color: m.color, styles: m.styles ? readDiceStyles(m.styles) : null });
 
@@ -225,6 +233,8 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
   files = joined.data.files ?? images;
   members = joined.data.roster.map(memberOf);
   hasMore = joined.data.more;
+  const modeKey = `${deps.folder ?? ""}\n${where}`;
+  secret = secretModes.get(modeKey) ?? false;
   // The music (ADR 0116): an older server says nothing of it.
   const sound = { play: joined.data.play ?? false, playback: joined.data.playback ?? [], share: joined.data.share ?? null, broadcast: joined.data.broadcast ?? false };
   for (const w of joined.data.entries) ingest(w, false);
@@ -333,6 +343,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     },
     set secret(v: boolean) {
       secret = v;
+      secretModes.set(modeKey, v);
       tell();
     },
     // The server says it at the join and when it changes (the rules' `SendFile`).

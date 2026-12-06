@@ -162,6 +162,7 @@ async function rejoinNow(): Promise<void> {
   const table = await openServerTable({
     api,
     table: choice.kind === "table" ? choice.root : null,
+    folder: currentFolder,
     styles: () => wireStyles(),
     colorFor: presenceColor,
     oracleWords: (d: OracleDraw) => drawWords(d),
