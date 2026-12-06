@@ -29,6 +29,7 @@ import { ShareCard, shareButton } from "./shareCard";
 import { ss } from "./shareWords";
 import { asScene, filterLists, folderLists, listLabel, noteLists, type List } from "./library";
 import { ambienceHere, heardHere, onAmbience } from "./ambience";
+import { soundElsewhere, soundHereNow } from "./here";
 import { askUnheardWith, control, currentScene, cycleLoop, hearTable, loopMode, nameOf, neighbour, onSound, ownSound, playTrack, playerState, setOwn, sound, soundOn, step, takePendingSay } from "./run";
 import { isAudio, trackName } from "./scene";
 import { st } from "./strings";
@@ -97,6 +98,9 @@ class MusicView {
   private readonly follow = h("input", "music-follow");
   private readonly notes = h("div", "music-notes");
   private readonly hear = labeled("music-hear", st.hear, "volume");
+  // Another window of this device sounds the table (here.ts): said, with the way to take it over.
+  private readonly elsewhere = h("p", "music-note music-elsewhere", st.soundElsewhere);
+  private readonly here = labeled("music-here", st.soundHere, "volume");
   private readonly live = h("div", "sr-only music-said table-sound-said");
   // The library.
   private readonly filter = h("input", "music-filter");
@@ -118,6 +122,7 @@ class MusicView {
     this.live.setAttribute("aria-live", "polite");
     this.why.textContent = st.hiddenWhy;
     this.hear.title = st.hearDesc;
+    this.here.title = st.soundHereDesc;
     this.pick.title = st.playFileDesc;
     this.follow.type = "checkbox";
     this.follow.id = "music-follow";
@@ -172,6 +177,12 @@ class MusicView {
     this.follow.addEventListener("change", () => setOwn({ follow: this.follow.checked }));
     this.amb.addEventListener("input", () => setOwn({ ambience: Number(this.amb.value) }));
     this.hear.addEventListener("click", () => hearTable());
+    this.here.addEventListener("click", () => {
+      soundHereNow();
+      hearTable();
+      // The button goes once this window sounds: the focus stays in the card.
+      this.now.focus();
+    });
     this.filter.addEventListener("input", () => this.paintLibrary(true));
     // Space toggles while the card has the focus and no field takes the key (item 26).
     this.now.tabIndex = -1;
@@ -251,6 +262,7 @@ class MusicView {
       this.follow.checked = mine.follow;
     }
     const lines: Node[] = [];
+    if (soundElsewhere()) lines.push(this.elsewhere, this.here);
     // A live share waiting for a gesture asks for the same one (ADR 0116 item 25).
     // A scene's sound refused before the first touch asks for it too (review 2026-12-06).
     if ((playing && blocked && m?.path) || shareWaiting || ambienceWaiting) lines.push(this.hear);

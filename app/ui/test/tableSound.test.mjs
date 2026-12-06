@@ -517,8 +517,9 @@ describe("a scene's sound waiting for a gesture asks for it as the music does (r
     const tab = readFileSync(new URL("../src/table/sound/tab.ts", import.meta.url), "utf8");
     assert.match(tab, /\|\| shareWaiting \|\| ambienceWaiting\) lines\.push\(this\.hear\)/);
     const mini = readFileSync(new URL("../src/table/sound/mini.ts", import.meta.url), "utf8");
-    assert.match(mini, /const show = soundOn\(\) && \(track \|\| !!live \|\| ambienceWaiting\);/);
-    assert.match(mini, /this\.hear\.hidden = !\(\(track && blocked && !!m\?\.path\) \|\| shareWaiting \|\| ambienceWaiting\);/);
+    assert.match(mini, /const show = soundOn\(\) && \(track \|\| !!live \|\| ambienceWaiting \|\|/);
+    // In a window that does not sound the table (here.ts), Sound here stands in for it.
+    assert.match(mini, /this\.hear\.hidden = elsewhere \|\| !\(\(track && blocked && !!m\?\.path\) \|\| shareWaiting \|\| ambienceWaiting\);/);
   });
 });
 

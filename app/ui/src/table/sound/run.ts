@@ -24,6 +24,7 @@ import { type Music, type SoundSource, type Wish, localSound } from "./source";
 import { st } from "./strings";
 import { ended, gain, settleLength } from "./sync";
 import { EndWatch, UNOWNED_MS, afterFailure } from "./endWatch";
+import { installSoundHere, onHere, soundSeat, soundsHere } from "./here";
 import { fail } from "../../errors";
 
 /** Whether the table's music exists in this window: its switch and the Table's. */
@@ -88,6 +89,8 @@ export function setSoundSource(next: SoundSource | null, folder: string | null =
     scene = null;
   }
   activeKey = key;
+  // One window of this device sounds at a table (here.ts).
+  soundSeat(key);
   active = to;
   offActive = active.onChange(changed);
   changed();
@@ -252,7 +255,8 @@ function apply(): void {
   const want = {
     music: soundOn() ? m : null,
     url: playable && m?.path ? urlOf(m.path) : null,
-    gain: m ? gain(m.master, own.volume, own.muted, own.follow) * duck : 0,
+    // Another window of this device sounds the table: this one plays muted, in time.
+    gain: m && soundsHere() ? gain(m.master, own.volume, own.muted, own.follow) * duck : 0,
     serverNow: () => active.serverNow(),
   };
   if (player) {
@@ -420,6 +424,10 @@ export function installTableSound(): void {
     changed();
   });
   setInterval(watchEnd, 1000);
+  // This window starts or stops sounding the table (here.ts): the music,
+  // a scene's sound and a live share follow (they listen to `onSound`).
+  installSoundHere();
+  onHere(() => changed());
   // Every gesture wakes a context the system put to sleep, whatever the
   // dice's sound and the chime say (their own wake, dice3d/audio.ts
   // `armAudio`, runs only while they are on): the music and the scenes'
@@ -468,7 +476,7 @@ export function soundAlone(): boolean {
  *  person sees, playing, the switch on, not muted or unfollowed. */
 export function tableAudible(): boolean {
   const m = active.music();
-  return soundOn() && !!m?.path && m.state === "playing" && !cannotHere && !failed && gain(m.master, own.volume, own.muted, own.follow) > 0;
+  return soundOn() && soundsHere() && !!m?.path && m.state === "playing" && !cannotHere && !failed && gain(m.master, own.volume, own.muted, own.follow) > 0;
 }
 
 /** For the tests and the harness: the player's element, if loaded. */

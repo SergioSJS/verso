@@ -17,6 +17,7 @@ import { ls } from "./lookStrings";
 import type { Die3 } from "./force";
 import { type DiceLook, type DiceStyles, materialOf, readDiceLook, resolveApp, type SlotId } from "./look";
 import { armAudio } from "./audio";
+import { soundsHere } from "../table/sound/here";
 import type { SoundKit } from "./sound";
 import { dice3dActive, planRoll, rollId, seenIds } from "./plan";
 
@@ -125,7 +126,8 @@ async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().style
     // The sound is loaded before the throw (the felt and the materials the
     // dice are of), and only when the switch is on.
     let sound: SoundKit | null = null;
-    if (look.sound) {
+    // Not while another window of this device sounds the table this one sits at (table/sound/here.ts).
+    if (look.sound && soundsHere()) {
       const { loadSounds, preloadSounds, soundMaterial } = await import("./sound");
       preloadSounds();
       sound = await loadSounds(dice.map((d) => soundMaterial(materialOf(styles[String(d.slot ?? 1) as SlotId] ?? styles["1"]))));

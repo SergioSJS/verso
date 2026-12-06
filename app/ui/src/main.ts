@@ -57,6 +57,7 @@ import { installFocusMode } from "./focusMode";
 import { installSources } from "./notify/sources";
 import { installServerTable } from "./table/join";
 import { installTableSound } from "./table/sound/run";
+import { leaveSoundSeat } from "./table/sound/here";
 import { installAmbience } from "./table/sound/ambience";
 import { installStatusItem } from "./table/sound/status";
 import { hearAccess, mayHere, may } from "./access";
@@ -663,9 +664,11 @@ void getCurrentWindow().onCloseRequested(async (e) => {
   if (!(await mayEndTerminals())) return e.preventDefault();
   const all = spaces.flatMap((s) => s.layout.panes().flatMap((p) => p.leaves));
   const unsaved = await flushed(all);
-  if (unsaved.length === 0) return;
+  // A window that closes hands the table's sound to the next window of the app at once (table/sound/here.ts).
+  if (unsaved.length === 0) return leaveSoundSeat();
   const names = unsaved.map((l) => l.tabName.textContent || l.path).join("\n");
   if (!(await ask(`${t.closeUnsaved}\n${names}`, { yes: t.closeAnyway, no: t.cancel }))) e.preventDefault();
+  else leaveSoundSeat();
 });
 
 /* Quitting the app (⌘Q, or the last window going): the host asks every
@@ -679,6 +682,7 @@ void listen("quit-requested", async () => {
     if (!(await ask(`${t.closeUnsaved}\n${names}`, { yes: t.closeAnyway, no: t.cancel }))) return;
   }
   void commands.logWrite("INFO", `close ${getCurrentWindow().label}: quit-requested, the window saved and closes`).catch(() => undefined);
+  leaveSoundSeat();
   await getCurrentWindow().destroy();
 });
 

@@ -20,6 +20,8 @@ const stubs = {
   "./words": "export const soundError = (e) => String(e?.message ?? e);",
   "./player": "export class Player { constructor() { this.el = {}; } set() {} unlock() {} }",
   "../../strings": "export const LANG = 'en';",
+  // Which window of the device sounds is soundHere.test.mjs's.
+  "./here": "export const soundsHere = () => true; export const soundSeat = () => {}; export const installSoundHere = () => {}; export const onHere = () => () => {};",
 };
 const stub = {
   name: "stub",

@@ -11,6 +11,10 @@
 .table-mini-pop { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); display: flex; align-items: center; gap: .3rem; padding: .35rem .5rem; background: var(--paper); border: 1px solid var(--hair); border-radius: 8px; box-shadow: 0 8px 24px -10px oklch(0% 0 0 / .35); }
 .table-mini-pop[hidden] { display: none; }
 .table-mini-own { width: 9rem; accent-color: var(--seal); }
+/* Another window of this device sounds the table: Sound here, its words shown (table/sound/here.ts). */
+.table-mini-here { flex: none; display: inline-flex; align-items: center; gap: .25rem; height: 28px; padding: 0 .45rem; border-radius: 6px; font: inherit; font-size: .78rem; white-space: nowrap; color: var(--ink-2); }
+.table-mini-here[hidden] { display: none; }
+.music-here { align-self: flex-start; display: inline-flex; align-items: center; gap: .35rem; }
 
 /* The Music tab: looks like the panel's other tabs (panel-sub headings, panel-list rows). */
 .music-view { display: flex; flex-direction: column; gap: .35rem; min-width: 0; font-family: var(--ui); }
@@ -118,6 +122,7 @@
   .table-mini { height: 40px; }
   .table-mini .iconic { width: 36px; height: 36px; min-width: 36px; }
   .table-mini-name { height: 36px; }
+  .table-mini-here { height: 36px; }
   /* The Music tab: 44 px targets. */
   .music-view button, .music-list-box > summary, .music-track .music-track-name { min-height: 44px; }
   .music-buttons .iconic, .music-volume-row .iconic { width: 44px; height: 44px; }

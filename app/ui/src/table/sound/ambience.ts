@@ -41,6 +41,7 @@ import { gain } from "./sync";
 import { soundError } from "./words";
 import { UNOWNED_MS, afterFailure } from "./endWatch";
 import { HeardOwners } from "./heardOwners";
+import { soundsHere } from "./here";
 import { scenesOf, trackName } from "./scene";
 import { st } from "./strings";
 import { endSteps, lengthsWanted, sounding, unownedEnds } from "./ambienceEnds";
@@ -417,9 +418,10 @@ const loops = new Map<string, { el: HTMLAudioElement; node: GainNode | null }>()
 /** A file of the folder by the `verso` protocol, or one of Verso's own sounds by the window's own files. */
 const urlOf = (path: string): string => builtinUrl(path) ?? convertFileSrc(path, "verso");
 
+/** The person's gain; none while another window of this device sounds the table (here.ts). */
 function ownGain(master: number): number {
   const o = ownSound();
-  return gain(master, o.ambience, o.muted, o.follow);
+  return soundsHere() ? gain(master, o.ambience, o.muted, o.follow) : 0;
 }
 
 /** What plays here, given to the elements. */

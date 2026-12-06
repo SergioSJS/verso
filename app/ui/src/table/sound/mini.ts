@@ -12,7 +12,9 @@
 
 import { h } from "../../dom";
 import { askUnheard } from "./ask";
-import { iconButton, range, relabel, said } from "./controls";
+import { ambienceHere, heardHere, onAmbience } from "./ambience";
+import { iconButton, labeled, range, relabel, said } from "./controls";
+import { soundElsewhere, soundHereNow } from "./here";
 import { mine as sharing } from "./mine";
 import { liveShare } from "./share";
 import { stopShareNow } from "./shareCard";
@@ -29,6 +31,8 @@ export class MiniPlayer {
   private readonly next = iconButton("table-mini-next", st.next, "skipForward");
   private readonly stopShare = iconButton("table-mini-stop-share", ss.stopSharing, "stop");
   private readonly hear = iconButton("table-mini-hear", st.hear, "volume");
+  /** Another window of this device sounds the table (here.ts): *Sound here* takes it over. */
+  private readonly here = labeled("ghost table-mini-here", st.soundHere, "volumeOff");
   private readonly vol = iconButton("table-mini-volume", st.volume, "volume");
   private readonly pop = h("div", "table-mini-pop");
   private readonly mine = range("table-mini-own", st.ownVolume);
@@ -40,6 +44,7 @@ export class MiniPlayer {
     this.name.type = "button";
     this.name.title = st.openMusic;
     this.hear.title = st.hearDesc;
+    this.here.title = st.soundHereDesc;
     this.pop.hidden = true;
     this.pop.id = "table-mini-pop";
     this.pop.setAttribute("role", "group");
@@ -47,7 +52,7 @@ export class MiniPlayer {
     this.pop.append(this.mute, this.mine);
     this.vol.setAttribute("aria-expanded", "false");
     this.vol.setAttribute("aria-controls", this.pop.id);
-    this.el.append(this.name, this.prev, this.toggle, this.next, this.stopShare, this.hear, this.vol, this.pop);
+    this.el.append(this.name, this.prev, this.toggle, this.next, this.stopShare, this.hear, this.here, this.vol, this.pop);
     this.name.addEventListener("click", () => showMusic());
     this.toggle.addEventListener("click", () => {
       const m = sound().music();
@@ -57,6 +62,12 @@ export class MiniPlayer {
     this.next.addEventListener("click", () => void step(1, askUnheard).then(said));
     this.stopShare.addEventListener("click", () => stopShareNow());
     this.hear.addEventListener("click", () => hearTable());
+    this.here.addEventListener("click", () => {
+      soundHereNow();
+      hearTable();
+      // The button goes once this window sounds: the focus goes to the volume beside it.
+      this.vol.focus();
+    });
     this.vol.addEventListener("click", () => this.openPop(this.pop.hidden === true));
     this.mine.addEventListener("input", () => setOwn({ volume: Number(this.mine.value), muted: false }));
     this.mute.addEventListener("click", () => setOwn({ muted: !ownSound().muted }));
@@ -72,6 +83,7 @@ export class MiniPlayer {
       if (!this.pop.hidden && !this.el.contains(e.target as Node)) this.openPop(false);
     });
     onSound(() => this.render());
+    onAmbience(() => this.render());
     this.render();
   }
 
@@ -88,8 +100,12 @@ export class MiniPlayer {
     const own = sharing();
     const track = !!m && m.state !== "stopped";
     const { blocked, shareWaiting, ambienceWaiting } = playerState();
-    // A scene's sound waiting for a touch shows the strip for its Hear the table alone (review 2026-12-06).
-    const show = soundOn() && (track || !!live || ambienceWaiting);
+    // A scene's sound waiting for a touch shows the strip for its Hear the table alone (review 2026-12-06),
+    // and a scene's sound that another window of this device plays, for its Sound here.
+    const elsewhere = soundElsewhere();
+    const amb = ambienceHere();
+    const ambient = (!!amb?.path && amb.state === "playing") || heardHere().length > 0;
+    const show = soundOn() && (track || !!live || ambienceWaiting || (elsewhere && ambient));
     this.el.hidden = !show;
     if (!show) {
       this.openPop(false);
@@ -103,7 +119,8 @@ export class MiniPlayer {
     this.name.setAttribute("aria-label", `${track && m ? (m.state === "playing" ? st.playing(nameOf(m)) : st.paused(nameOf(m))) : shareText}. ${st.openMusic}`);
     for (const b of [this.prev, this.toggle, this.next]) b.hidden = !master || !track;
     this.stopShare.hidden = !own;
-    this.hear.hidden = !((track && blocked && !!m?.path) || shareWaiting || ambienceWaiting);
+    this.here.hidden = !elsewhere;
+    this.hear.hidden = elsewhere || !((track && blocked && !!m?.path) || shareWaiting || ambienceWaiting);
     this.name.hidden = !track && !live;
     this.vol.hidden = !!own && !track;
     if (!track || !m) {

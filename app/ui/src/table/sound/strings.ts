@@ -59,6 +59,9 @@ type Words = {
   from: (list: string) => string;
   hear: string;
   hearDesc: string;
+  soundHere: string;
+  soundHereDesc: string;
+  soundElsewhere: string;
   notHearing: (names: string) => string;
   cannot: (names: string) => string;
   cannotHere: string;
@@ -146,6 +149,9 @@ const pt: Words = {
   from: (list) => `De: ${list}`,
   hear: "Ouvir a mesa",
   hearDesc: "O navegador só toca som depois de um toque: clique para ouvir o que toca na mesa.",
+  soundHere: "Som aqui",
+  soundHereDesc: "O som desta mesa toca em outra janela deste aparelho: clique para ouvi-lo nesta.",
+  soundElsewhere: "O som desta mesa toca em outra janela deste aparelho.",
   notHearing: (names) => `Não ouvem (não veem o arquivo): ${names}`,
   cannot: (names) => `Não conseguem tocar este formato: ${names}. MP3 ou AAC tocam em todo lugar.`,
   cannotHere: "Esta janela não toca este formato. MP3 ou AAC tocam em todo lugar.",
@@ -231,6 +237,9 @@ const en: Words = {
   from: (list) => `From: ${list}`,
   hear: "Hear the table",
   hearDesc: "The browser plays sound only after a touch: click to hear what plays at the table.",
+  soundHere: "Sound here",
+  soundHereDesc: "This table's sound plays in another window of this device: click to hear it in this one.",
+  soundElsewhere: "This table's sound plays in another window of this device.",
   notHearing: (names) => `Not hearing (they do not see the file): ${names}`,
   cannot: (names) => `Cannot play this format: ${names}. MP3 or AAC play everywhere.`,
   cannotHere: "This window cannot play this format. MP3 or AAC play everywhere.",

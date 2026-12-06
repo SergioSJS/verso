@@ -47,6 +47,7 @@ import { setMayShare } from "./sound/mine";
 import { joinShare, leaveShare } from "./sound/share";
 import { soundError } from "./sound/words";
 import { setAmbienceTable } from "./sound/ambience";
+import { soundsHere } from "./sound/here";
 
 /** The last join was answered "unavailable": a synced folder out of its server's reach. */
 let unavailable = false;
@@ -199,7 +200,8 @@ function news(e: TableEntry, wire: { roll: import("../bindings").DiceRoll | null
   // or the person is writing in the table's box; whether the window is in front does not matter (the OS
   // notification below is the one that waits for it to be behind).
   const { chime, volume } = chosen();
-  if (chime !== "off" && earnsChime(e, falls, typingInTable())) playChime(chime, volume);
+  // Only the window of this device that sounds the table chimes (here.ts).
+  if (chime !== "off" && soundsHere() && earnsChime(e, falls, typingInTable())) playChime(chime, volume);
   if (tableOnScreen()) return;
   notify({
     kind: "table",

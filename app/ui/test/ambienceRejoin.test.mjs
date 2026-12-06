@@ -22,6 +22,8 @@ const stubs = {
   "./words": "export const soundError = (e) => String(e?.message ?? e);",
   "../../errors": "export const fail = () => {};",
   "../../strings": "export const LANG = 'en';",
+  // Which window of the device sounds is soundHere.test.mjs's.
+  "./here": "export const soundsHere = () => true; export const soundSeat = () => {}; export const installSoundHere = () => {}; export const onHere = () => () => {};",
   "../../board/soundStrings": "export const soundStrings = () => ({ failed: '', sourceFailed: () => '' });",
   "../../version": "export const fromRoot = (p) => p;",
 };
