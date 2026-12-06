@@ -52,7 +52,7 @@ import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
 import { fitToken } from "./tokenFit";
-import { type Dropped, HexChord, type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
+import { type Dropped, HexChord, type MoveAnswer, MoveQueue, chordName, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
 
@@ -509,14 +509,15 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   /** Whether the game master's moves in Jogar are judged by the walls now. */
   const judging = (free: boolean): boolean => master && !free && !moveFree.on();
   const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
-  /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free. */
-  const stepWith = (id: string, keys: string | readonly string[], play: boolean): boolean => {
+  /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free.
+   *  `held`: the keys, when the press is a key's repeat (MoveQueue.push). */
+  const stepWith = (id: string, keys: string | readonly string[], play: boolean, held?: readonly string[]): boolean => {
     const a = api.current;
     const cur = a?.getSceneElements().find((e) => e.id === id) as unknown as El | undefined;
     if (!cur) return false;
     const d = stepOf(sceneOfEl(cur)?.grid ?? null, keys);
     if (!d) return false;
-    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false)));
+    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false)), held ? { held } : {});
     return true;
   };
   const step = (id: string, keys: string | readonly string[]): boolean => stepWith(id, keys, true);
@@ -530,7 +531,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
    *  its scene's grid, each judged as a move as one token's is (`play`:
    *  Tokens mode, Fable 2026-11-21 board-ui M5; in Desenho the game
    *  master's are free); asked together, one step to take back. */
-  const stepGroup = (ids: readonly string[], keys: string | readonly string[], play: boolean): boolean => {
+  const stepGroup = (ids: readonly string[], keys: string | readonly string[], play: boolean, held?: readonly string[]): boolean => {
     const a = api.current;
     if (!a) return false;
     const all = a.getSceneElements() as unknown as El[];
@@ -563,7 +564,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       }
       if (asked.length === 0) return null;
       return Promise.all(asked).then((rs) => rs.find((r) => r !== "ok") ?? "ok");
-    });
+    }, held ? { held } : {});
     return true;
   };
   /** The group the moves sent now belong to (one press of the arrows on a
@@ -590,12 +591,17 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     // A hex grid's chords (ADR 0124, DECIDED 2026-11-21): W+D the
     // north-east, S+D the south-east, Up+Right likewise.
     const chord = new HexChord();
+    /** Nothing held any more: no chord, and no key's repeat waits to move. */
+    const letGo = (): void => {
+      chord.reset();
+      queue.current?.letGo();
+    };
     const at = el.closest<HTMLElement>(".board-main") ?? el;
     const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('[role="menu"]') === null));
     const onKey = (e: KeyboardEvent): void => {
       // ⌘ or Ctrl down: a key let go under it sends no key-up (macOS), so
       // the chord forgets what it held (I4 of 2026-11-22).
-      if (e.ctrlKey || e.metaKey) chord.reset();
+      if (e.ctrlKey || e.metaKey) letGo();
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !ours(e.target)) return;
       // The mode rail's and a tool's own arrows (roving focus, ADR 0124) are theirs.
       if (e.target instanceof Element && e.target.closest(".board-rail, .board-sub, .board-edit") !== null) return;
@@ -643,6 +649,9 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         return;
       }
       const judged = how === "judged";
+      // A key's repeat: its step waits at most one behind the one on its way,
+      // and is dropped when the key is let go (MoveQueue.push).
+      const held = (keys: string | readonly string[]): readonly string[] | undefined => (e.repeat ? (typeof keys === "string" ? [chordName(keys)] : keys.map(chordName)) : undefined);
       if (ids.length > 1) {
         if (!stepKey(e, mode)) return;
         const toks = ids.map((id) => all.find((x) => x.id === id));
@@ -650,10 +659,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         if (toks.some((t) => t !== undefined && hexRef.current(t))) {
           e.preventDefault();
           e.stopPropagation();
-          chord.down(e.key, e.repeat, (keys) => void groupRef.current(ids, keys, judged));
+          chord.down(e.key, e.repeat, (keys) => void groupRef.current(ids, keys, judged, held(keys)));
           return;
         }
-        if (groupRef.current(ids, e.key, judged)) {
+        if (groupRef.current(ids, e.key, judged, held(e.key))) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -671,25 +680,36 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (hexRef.current(tok)) {
         e.preventDefault();
         e.stopPropagation();
-        chord.down(e.key, e.repeat, (keys) => void stepRef.current(tok.id, keys, judged));
+        chord.down(e.key, e.repeat, (keys) => void stepRef.current(tok.id, keys, judged, held(keys)));
         return;
       }
-      if (stepRef.current(tok.id, e.key, judged)) {
+      if (stepRef.current(tok.id, e.key, judged, held(e.key))) {
         e.preventDefault();
         e.stopPropagation();
       }
     };
     at.addEventListener("keydown", onKey, true);
-    const onUp = (e: KeyboardEvent): void => chord.up(e.key);
-    const onBlur = (): void => chord.reset();
+    // A key let go: the steps its repeats asked that still wait go too (a
+    // held key stops where it is let go, the coordinator's decision of
+    // 2026-12-06; at a table over the internet they went on for up to 8
+    // cells, one a round trip).
+    const onUp = (e: KeyboardEvent): void => {
+      chord.up(e.key);
+      queue.current?.letGo(chordName(e.key));
+    };
+    const onBlur = (): void => letGo();
     // The focus gone from the board (the chat, another pane, a dialog): its
     // keys' key-ups go elsewhere, so nothing counts as held any more.
     const onOut = (e: FocusEvent): void => {
-      if (!(e.relatedTarget instanceof Node && at.contains(e.relatedTarget))) chord.reset();
+      if (!(e.relatedTarget instanceof Node && at.contains(e.relatedTarget))) letGo();
+    };
+    const onHidden = (): void => {
+      if (document.visibilityState === "hidden") letGo();
     };
     at.addEventListener("keyup", onUp, true);
     at.addEventListener("focusout", onOut);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onHidden);
     // The focus left on the page (a click on the window's tab strip, a
     // dialog closed): Esc still lets a selected token go on the board in
     // front, as Jogar's did (the gate of 2026-11-19 (d); Jogar went, ADR
@@ -715,6 +735,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       at.removeEventListener("keyup", onUp, true);
       at.removeEventListener("focusout", onOut);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onHidden);
       chord.reset();
       document.removeEventListener("keydown", onBody);
     };

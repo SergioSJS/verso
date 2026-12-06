@@ -260,6 +260,60 @@ test("every move the queue drops is told so: by a refusal before it, or with the
   assert.deepEqual(full, ["full"]);
 });
 
+test("a key held at a remote table stops where it is let go; a local one moves on every repeat", async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The OS repeats the key every 5 ms for 120 ms, the room answers in 40:
+  // at most one repeat waits behind the step on its way, and the key let
+  // go drops it; the step already sent finishes (review of 2026-12-06).
+  const q = new m.MoveQueue(() => {});
+  let sent = 0;
+  let after = 0;
+  let up = false;
+  const ask = () => {
+    sent++;
+    if (up) after++;
+    return wait(40).then(() => "ok");
+  };
+  q.push(ask);
+  for (let t = 0; t < 120; t += 5) {
+    await wait(5);
+    q.push(ask, { held: ["d"] });
+  }
+  up = true;
+  q.letGo("d");
+  while (q.pending) await wait(2);
+  assert.equal(after, 0, `${after} moves after the key was let go`);
+  assert.ok(sent >= 2, `${sent} moves while held`);
+  // Taps are not repeats: each counts, even let go before its turn.
+  const q2 = new m.MoveQueue(() => {});
+  let taps = 0;
+  for (let i = 0; i < 3; i++) {
+    q2.push(() => (taps++, wait(20).then(() => "ok")));
+    q2.letGo("d");
+  }
+  while (q2.pending) await wait(2);
+  assert.equal(taps, 3);
+  // The focus gone: every held step that waits is dropped.
+  const q3 = new m.MoveQueue(() => {});
+  let n3 = 0;
+  const ask3 = () => (n3++, wait(20).then(() => "ok"));
+  q3.push(ask3, { held: ["w"] });
+  q3.push(ask3, { held: ["w"] });
+  q3.letGo();
+  while (q3.pending) await wait(2);
+  assert.equal(n3, 1);
+  // No room (the answer at once): every repeat moves, as smooth as before.
+  const local = new m.MoveQueue(() => {});
+  let moved = 0;
+  for (let i = 0; i < 20; i++) {
+    await wait(2);
+    local.push(() => (moved++, Promise.resolve("ok")), { held: ["d"] });
+  }
+  local.letGo("d");
+  while (local.pending) await wait(1);
+  assert.equal(moved, 20);
+});
+
 test("the words, in both languages, never say where", () => {
   const pt = moveStrings("pt-BR");
   const en = moveStrings("en");

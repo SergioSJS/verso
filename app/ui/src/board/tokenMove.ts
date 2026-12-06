@@ -251,11 +251,13 @@ export function dropAt(box: Box, scene: { box: Box; grid: Grid | null } | null, 
   return { x: round(to.x + scene.box.x), y: round(to.y + scene.box.y) };
 }
 
-/** Why the queue let a move go unasked: a refusal before it, or the queue full. */
-export type Dropped = "refused" | "full";
+/** Why the queue let a move go unasked: a refusal before it, the queue
+ *  full, or the key that repeated it let go. */
+export type Dropped = "refused" | "full" | "let go";
 
-/** A move waiting its turn, and who is told if it is let go unasked. */
-type Waiting = { ask: () => Promise<MoveAnswer> | null; dropped: ((why: Dropped) => void) | undefined };
+/** A move waiting its turn, who is told if it is let go unasked, and the
+ *  keys whose repeat asked it (none: a press of its own, a drop, an undo). */
+type Waiting = { ask: () => Promise<MoveAnswer> | null; dropped: ((why: Dropped) => void) | undefined; held: readonly string[] | undefined };
 
 /** Moves asked one at a time (item 5): `ask` makes the next move from where
  *  the token is now (null: nothing to ask), `send` asks the room; a refusal
@@ -269,14 +271,30 @@ export class MoveQueue {
   constructor(private readonly told: (a: MoveAnswer) => void) {}
 
   /** A move after those before it. At most `most` wait at once: a key held
-   *  down is not a hundred moves queued. */
-  push(ask: () => Promise<MoveAnswer> | null, opts: { most?: number; dropped?: (why: Dropped) => void } = {}): void {
+   *  down is not a hundred moves queued. `held`: the keys whose repeat asks
+   *  it; one such step waits at most, behind the one on its way, and the
+   *  key let go drops it (`letGo`): a held key stops where it is let go,
+   *  however slow the room's answers (the coordinator's decision of
+   *  2026-12-06). With no room the answer comes at once, nothing waits, and
+   *  every repeat moves. */
+  push(ask: () => Promise<MoveAnswer> | null, opts: { most?: number; dropped?: (why: Dropped) => void; held?: readonly string[] } = {}): void {
+    const held = opts.held;
+    if (held && this.waiting.some((w) => w.held?.some((k) => held.includes(k)))) return;
     if (this.waiting.length >= (opts.most ?? 8)) {
       opts.dropped?.("full");
       return;
     }
-    this.waiting.push({ ask, dropped: opts.dropped });
+    this.waiting.push({ ask, dropped: opts.dropped, held });
     if (!this.busy) void this.drain();
+  }
+
+  /** The key `key` let go (none: every key, the focus gone): the steps its
+   *  repeat asked that still wait are dropped; one on its way finishes. */
+  letGo(key?: string): void {
+    const gone = this.waiting.filter((w) => w.held && (key === undefined || w.held.includes(key)));
+    if (gone.length === 0) return;
+    this.waiting = this.waiting.filter((w) => !gone.includes(w));
+    for (const w of gone) w.dropped?.("let go");
   }
 
   /** Whether a move is on its way or waits. */
