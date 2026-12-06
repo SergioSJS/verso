@@ -707,6 +707,18 @@ fn note_path(path: &str) -> Result<String, ContractError> {
     }
 }
 
+/// The folder's path of the note a window names (`note_path`): a window on
+/// a share names it from the share's root, and the table keeps it, and
+/// reads what a roll's source reaches from it, as the folder's (review of
+/// 2026-12-06); a path out of the share is refused.
+fn window_path(server: &Server, client: &str, path: &str) -> Result<String, ContractError> {
+    let path = note_path(path)?;
+    match crate::shares::scope_here(server, client) {
+        Some(scope) => scope.to_full(&path),
+        None => Ok(path),
+    }
+}
+
 /// A message as it is kept: plain text of at most [`MESSAGE_CHARS`]
 /// characters, no control character but a line break, not empty.
 pub fn message(text: &str) -> Result<String, ContractError> {
@@ -1004,7 +1016,7 @@ pub async fn command(
             let styles: Option<DiceStyles> = arg(&args, "styles")?;
             let occurrence: Option<u32> = arg(&args, "occurrence")?;
             let occurrence = crate::dice::occurrence(occurrence);
-            let path = path.map(|p| note_path(&p)).transpose()?;
+            let path = path.map(|p| window_path(&s, client, &p)).transpose()?;
             let styles = styles
                 .map(|v| crate::table_look::check(&v).map_err(|e| refused(&e)))
                 .transpose()?;

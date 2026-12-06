@@ -1123,7 +1123,7 @@ mod per_table {
                 &mut win,
                 8,
                 "table_roll",
-                json!({ "notation": "1d6", "source": null, "path": "Cripta/Ata.md", "secret": null, "styles": null, "table": null }),
+                json!({ "notation": "1d6", "source": null, "path": "Ata.md", "secret": null, "styles": null, "table": null }),
             )
             .await;
             assert!(rolled.get("ok").is_some(), "{rolled}");
