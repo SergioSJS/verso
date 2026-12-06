@@ -104,7 +104,7 @@ function build(): { shade: HTMLElement; input: HTMLInputElement } {
       if (fall) {
         say(words);
         out.setAttribute("aria-live", "off");
-        await play3d("", roll);
+        await play3d("", roll, undefined, true);
       }
       recordRoll("", roll);
       out.append(h("strong", "dice-total", String(roll.total)), h("span", "dice-roller-said", words));

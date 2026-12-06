@@ -336,7 +336,7 @@ export function diceBox(code: DiceCode, host: DiceHost, look: DiceLook = {}): HT
     const fall = s.roll !== null && will3d(path, s.roll);
     if (fall && s.roll) {
       say(said(s, false));
-      await play3d(path, s.roll);
+      await play3d(path, s.roll, undefined, true);
     }
     busy = false;
     roll.removeAttribute("aria-busy");

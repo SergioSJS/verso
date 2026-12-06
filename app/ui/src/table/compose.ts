@@ -44,7 +44,7 @@ export async function rollNotation(notation: string, accepted?: () => void): Pro
     if ("error" in r) return refusalOf(r.error);
     accepted?.();
     if (t.secret) ui.status.textContent = tt.secretRollStatus;
-    if (r.entry.roll && will3d("", r.entry.roll)) await play3d("", r.entry.roll).catch(() => undefined);
+    if (r.entry.roll && will3d("", r.entry.roll)) await play3d("", r.entry.roll, undefined, true).catch(() => undefined);
     return null;
   }
   const read = readNotation(notation);
@@ -52,7 +52,7 @@ export async function rollNotation(notation: string, accepted?: () => void): Pro
   const roll = rollHere(read);
   accepted?.();
   const fall = will3d("", roll);
-  if (fall) await play3d("", roll).catch(() => undefined);
+  if (fall) await play3d("", roll, undefined, true).catch(() => undefined);
   recordRoll("", roll);
   return null;
 }

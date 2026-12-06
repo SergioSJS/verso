@@ -125,6 +125,14 @@ export function soundsHere(): boolean {
   return !seat || seat.e.sounds();
 }
 
+/** Whether this window sounds a roll's dice (decided 2026-12-06): a roll
+ *  it made itself (`own`) always — its own action's feedback, even while
+ *  another window of this device sounds the table; anyone else's only
+ *  where the table sounds. */
+export function diceSoundHere(own: boolean): boolean {
+  return own || soundsHere();
+}
+
 /** Whether another window of this device sounds this table instead. */
 export function soundElsewhere(): boolean {
   return !!seat && !seat.e.sounds();

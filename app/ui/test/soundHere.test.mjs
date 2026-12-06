@@ -245,3 +245,38 @@ describe("two windows of this device over a real BroadcastChannel", () => {
     }
   });
 });
+
+describe("the dice of a window that does not sound (decided 2026-12-06)", () => {
+  test("its own roll sounds in it; another person's sounds only in the window that sounds", async () => {
+    for (const w of ["c", "d"]) {
+      await esbuild.build({
+        stdin: { contents: `export * from "./src/table/sound/here";`, resolveDir: ".", loader: "ts" },
+        bundle: true,
+        format: "esm",
+        platform: "node",
+        outfile: `test/.bundles/soundHere-${w}.test-bundle.mjs`,
+        logLevel: "error",
+      });
+    }
+    const A = await import("./.bundles/soundHere-c.test-bundle.mjs");
+    const B = await import("./.bundles/soundHere-d.test-bundle.mjs");
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (ok) => {
+      for (let i = 0; i < 200 && !ok(); i++) await wait(10);
+    };
+    const key = "Campanha\u0000dados";
+    try {
+      A.soundSeat(key);
+      await until(() => A.soundsHere());
+      B.soundSeat(key);
+      await until(() => B.soundElsewhere());
+      assert.equal(B.diceSoundHere(true), true, "the roll it made itself is its own action's feedback");
+      assert.equal(B.diceSoundHere(false), false, "another person's roll: the window that sounds plays it");
+      assert.equal(A.diceSoundHere(false), true);
+      assert.equal(A.diceSoundHere(true), true);
+    } finally {
+      A.soundSeat(null);
+      B.soundSeat(null);
+    }
+  });
+});
