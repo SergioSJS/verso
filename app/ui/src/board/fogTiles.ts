@@ -45,6 +45,71 @@ export function mapBent(el: { angle?: unknown; scale?: unknown; customData?: unk
 export const TILE = 256;
 /** The longest side of a fogged map (ADR 0121 item 15, Q19). */
 export const SIDE_MOST = 8192;
+/** Whether a picture of `w` × `h` pixels is refused as a fogged map: past
+ *  {@link SIDE_MOST} on its longest side (the server refuses its tiles), or
+ *  of no size. */
+export function sideRefused(w: number, h: number): boolean {
+  return !(w > 0 && h > 0) || Math.max(w, h) > SIDE_MOST;
+}
+
+/** A picture refused for its size, its size said (review 2026-12-06,
+ *  render-fog-light 2: the message said "try again", which never could). */
+export class PictureTooLarge extends Error {
+  constructor(
+    readonly width: number,
+    readonly height: number,
+  ) {
+    super(`side ${Math.max(width, height)}`);
+  }
+}
+
+/** The pictures refused for their size, by hash (the server's, of the
+ *  picture's bytes): the game master's window decodes such a picture once,
+ *  not again after each fog stroke; a picture made smaller has another
+ *  hash and is cut. A few kept, the oldest let go. */
+const tooLarge = new Map<string, { width: number; height: number }>();
+const TOO_LARGE_MOST = 64;
+
+export function keepTooLarge(hash: string, e: PictureTooLarge): void {
+  if (!hash) return;
+  tooLarge.delete(hash);
+  tooLarge.set(hash, { width: e.width, height: e.height });
+  while (tooLarge.size > TOO_LARGE_MOST) {
+    const first = tooLarge.keys().next().value;
+    if (first === undefined) break;
+    tooLarge.delete(first);
+  }
+}
+
+export function tooLargeOf(hash: string): { width: number; height: number } | undefined {
+  return hash ? tooLarge.get(hash) : undefined;
+}
+
+/** A picture's size read from its header, before its pixels are decoded
+ *  (loaded as an image, never drawn, as `sceneMaps.ts` reads it); null when
+ *  it cannot be read so. */
+async function pictureSide(blob: Blob): Promise<{ width: number; height: number } | null> {
+  if (typeof Image === "undefined") return null;
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.decoding = "async";
+  try {
+    await new Promise<void>((ok, no) => {
+      img.onload = () => ok();
+      img.onerror = () => no(new Error("unread"));
+      img.src = url;
+    });
+    return img.naturalWidth > 0 && img.naturalHeight > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : null;
+  } catch {
+    return null;
+  } finally {
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** The quality a painted map's tiles are encoded at, lossy WebP (item 9:
  *  "lossy at a stated quality for painted art"). */
 export const PAINTED_QUALITY = 0.82;
@@ -373,6 +438,10 @@ export async function cutPicture(
 ): Promise<{ width: number; height: number; times: CutTimes }> {
   const t0 = performance.now();
   const times: CutTimes = { decode: 0, draw: 0, encode: 0, base64: 0, waited: 0, total: 0, tiles: 0, bytes: 0 };
+  // Its size first, from its header: a picture past the side is refused
+  // before its pixels are decoded (hundreds of MB for a large map).
+  const side = blob instanceof Blob ? await pictureSide(blob) : { width: blob.width, height: blob.height };
+  if (side && sideRefused(side.width, side.height)) throw new PictureTooLarge(side.width, side.height);
   const bmp = await createImageBitmap(blob);
   times.decode = performance.now() - t0;
   const { width, height } = bmp;
@@ -386,7 +455,7 @@ export async function cutPicture(
     sending = each(tiles, done, total);
   };
   try {
-    if (Math.max(width, height) > SIDE_MOST || width === 0 || height === 0) throw new Error(`side ${Math.max(width, height)}`);
+    if (sideRefused(width, height)) throw new PictureTooLarge(width, height);
     sized(width, height);
     const { levels, total } = pyramid(width, height);
     const c = document.createElement("canvas");

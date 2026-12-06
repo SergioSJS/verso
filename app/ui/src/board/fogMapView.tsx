@@ -16,7 +16,7 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, keepTooLarge, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -443,8 +443,10 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
       for (const s of now.current.scenes.filter((x) => x.picture || x.drawing)) {
         if (r.gone) return;
         const words = now.current.fs;
+        let hash = "";
         try {
           let st = await ft.state(s.id);
+          hash = st.hash;
           // Cropped, turned or flipped under fog: no tile is served of it
           // (the server fails closed), so none is cut; the bar says why,
           // the status line once.
@@ -457,6 +459,13 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           }
           if (r.bent.delete(s.id)) say("", "");
           if (!st.needed || st.ready) continue;
+          // A picture refused for its size: said again, never downloaded
+          // and decoded again after each stroke (review 2026-12-06).
+          const big = tooLargeOf(st.hash);
+          if (big) {
+            say(words.tooLarge(s.name, big.width, big.height), words.tooLargeShort);
+            continue;
+          }
           // A video map (item 9, "As built (a video map)"): its players are
           // served its poster's tiles, a still frame this window makes once,
           // beside the video, before it is cut as any picture.
@@ -466,6 +475,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
             if (!vp || !bytes || !(await vp(s.picture, bytes))) throw new Error("the video's still frame could not be made");
             st = await ft.state(s.id);
             if (!st.needed || st.ready || st.hash === "") continue;
+            hash = st.hash;
           }
           // A drawn scene's drawing, made one picture here; else the
           // picture the server names.
@@ -509,6 +519,15 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           // The drawing changed while it was cut: its newer signature asks
           // again, so nothing went wrong to say.
           if (s.drawing && /drawing changed/.test(String((e as { message?: unknown } | null)?.message ?? e))) continue;
+          // Too large: the true reason, the picture's size, kept so it is
+          // not decoded again (a drawing is made within the side).
+          if (e instanceof PictureTooLarge) {
+            if (!s.drawing) keepTooLarge(hash, e);
+            const said = words.tooLarge(s.name, e.width, e.height);
+            say(said, words.tooLargeShort);
+            now.current.host.status(said);
+            continue;
+          }
           // The server's own words stay in the log, never on the screen.
           console.warn("fog tiles", e);
           const said = words.prepareFailed(s.name, words.prepareWhy);

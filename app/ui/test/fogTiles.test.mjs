@@ -221,3 +221,33 @@ describe("a map card cropped or turned (review 2026-12-06, render-fog-light 1)",
     assert.match(en.bentShort, /cropped or turned/);
   });
 });
+
+describe("a fogged map past 8,192 pixels (review 2026-12-06, render-fog-light 2)", () => {
+  // Refused once per picture, never decoded again after each fog stroke:
+  // the game master's window keeps the refusal by the picture's hash, and
+  // says the true reason, with the size.
+  test("the refusal kept by the picture's hash", () => {
+    assert.equal(t.tooLargeOf("h-big"), undefined);
+    const e = new t.PictureTooLarge(9000, 6000);
+    assert.equal(e instanceof Error, true);
+    assert.deepEqual([e.width, e.height], [9000, 6000]);
+    t.keepTooLarge("h-big", e);
+    assert.deepEqual(t.tooLargeOf("h-big"), { width: 9000, height: 6000 });
+    assert.equal(t.tooLargeOf("h-other"), undefined, "another picture (or the same one made smaller) is cut");
+    assert.equal(t.tooLargeOf(""), undefined, "no hash: nothing kept");
+  });
+  test("a size within the side is not refused", () => {
+    assert.equal(t.sideRefused(8192, 4000), false);
+    assert.equal(t.sideRefused(8193, 10), true);
+    assert.equal(t.sideRefused(0, 10), true);
+  });
+  test("the words say the size, not 'try again', in both languages", () => {
+    const pt = words.fogStrings("pt-BR");
+    const en = words.fogStrings("en");
+    assert.match(pt.tooLarge("Cripta", 9000, 6000), /Cripta.*9000 × 6000.*8\.192/);
+    assert.match(en.tooLarge("Crypt", 9000, 6000), /Crypt.*9000 × 6000.*8,192/);
+    assert.doesNotMatch(en.tooLarge("Crypt", 9000, 6000), /try again/);
+    assert.match(pt.tooLargeShort, /grande demais/);
+    assert.match(en.tooLargeShort, /too large/);
+  });
+});
