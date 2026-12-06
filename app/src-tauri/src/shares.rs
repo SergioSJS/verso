@@ -144,6 +144,7 @@ pub(crate) fn share_of(v: &Value) -> FolderShare {
             .collect(),
         attachments: v["attachments"].as_str().map(str::to_owned),
         missing: v["missing"] == true,
+        name_clash: v["name_clash"].as_str().map(str::to_owned),
     }
 }
 

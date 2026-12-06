@@ -29,7 +29,7 @@ import { icon } from "./icons";
 import { dirOf, name } from "./paths";
 import { withServerProof } from "./serverProof";
 import { askServerProof } from "./serverProver";
-import { roleWord, sh } from "./shareStrings";
+import { roleWord, sh, withClash } from "./shareStrings";
 import { loadReadLinks, openReadLinkDialog } from "./readLinks";
 import { rl } from "./readLinkStrings";
 import { seatFirst, servedHere } from "./seatState";
@@ -243,7 +243,7 @@ function drawShareDialog(path: string): void {
         if (mayInvite(r.error)) return offerInvite(email.value.trim(), role.value);
         return void (status.textContent = said(r.error));
       }
-      status.textContent = sh.added(email.value.trim());
+      status.textContent = withClash(sh.added(email.value.trim()), r.data.name_clash);
       email.value = "";
       draw(r.data);
     });
@@ -299,7 +299,7 @@ function drawShareDialog(path: string): void {
             select.addEventListener("change", () => {
               void proved(() => commands.shareGrant(path, p.email, select.value)).then((r) => {
                 if (r.status !== "ok") return void (status.textContent = said(r.error));
-                status.textContent = sh.saved;
+                status.textContent = withClash(sh.saved, r.data.name_clash);
                 draw(r.data);
               });
             });

@@ -223,6 +223,16 @@ function folders(me: Account, item: Item): HTMLElement {
   }, explain);
 }
 
+/** A member's grant's answer: the display name another person at the table
+ *  already has, when the account granted has it too (ADR 0074, decided
+ *  2026-12-06). */
+type Granted = { name_clash?: string | null };
+
+/** What a grant says, and that there are now two of a name at the table. */
+function grantSaid(done: string, r: Granted | null): string {
+  return r?.name_clash ? `${done} ${w().nameClash(r.name_clash)}` : done;
+}
+
 function members(folder: string, me: string, item: Item): HTMLElement {
   const s = w();
   const list = el("div");
@@ -236,8 +246,8 @@ function members(folder: string, me: string, item: Item): HTMLElement {
         role.setAttribute("aria-label", `${s.inviteRole}: ${m.name}`);
         role.disabled = m.id === me;
         role.addEventListener("change", () => {
-          api("PUT", `/api/folders/${folder}/members/${m.id}`, { role: role.value })
-            .then(() => (line.textContent = s.saved))
+          api<Granted | null>("PUT", `/api/folders/${folder}/members/${m.id}`, { role: role.value })
+            .then((r) => (line.textContent = grantSaid(s.saved, r)))
             .catch((e: unknown) => {
               line.textContent = explain(e);
               void draw();
@@ -260,9 +270,10 @@ function members(folder: string, me: string, item: Item): HTMLElement {
   role.setAttribute("aria-label", s.inviteRole);
   const add = button(s.save, "save");
   act(add, line, async () => {
-    await api("PUT", `/api/folders/${folder}/members/${encodeURIComponent(email.value)}`, { role: role.value });
+    const r = await api<Granted | null>("PUT", `/api/folders/${folder}/members/${encodeURIComponent(email.value)}`, { role: role.value });
     email.value = "";
     await draw();
+    line.textContent = grantSaid(s.saved, r);
   }, explain);
   const log = el("details", { class: "web-audit" }, el("summary", {}, s.audit));
   log.addEventListener("toggle", () => {

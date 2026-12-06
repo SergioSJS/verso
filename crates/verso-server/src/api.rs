@@ -588,30 +588,58 @@ pub(crate) fn name_free_at(
     name: &str,
     folders: &[String],
 ) -> ApiResult<()> {
+    if name_taken_at(ctx, account, name, folders)? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "name_taken",
+            "another person at that table already goes by that name",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether someone other than `account` among the people of one of
+/// `folders` goes by `name`, case and accents aside ([`name_free_at`]'s
+/// reading). A grant the owner gives by e-mail asks it after the grant,
+/// which goes through all the same (decided 2026-12-06): its answer says
+/// the clash so his window warns him.
+pub(crate) fn name_taken_at(
+    ctx: &Ctx,
+    account: Option<&str>,
+    name: &str,
+    folders: &[String],
+) -> ApiResult<bool> {
     let wanted = folded_name(name);
     let other = |a: &db::Account| Some(a.id.as_str()) != account && folded_name(&a.name) == wanted;
     for folder in folders {
-        let mut taken = ctx.server.db.members(folder)?.iter().any(|(a, _)| other(a));
+        if ctx.server.db.members(folder)?.iter().any(|(a, _)| other(a)) {
+            return Ok(true);
+        }
         for share in ctx.server.db.shares_of(folder)? {
-            if taken {
-                break;
-            }
-            taken = ctx
+            if ctx
                 .server
                 .db
                 .share_people(&share.id)?
                 .iter()
-                .any(|(a, _)| other(a));
-        }
-        if taken {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
-                "name_taken",
-                "another person at that table already goes by that name",
-            ));
+                .any(|(a, _)| other(a))
+            {
+                return Ok(true);
+            }
         }
     }
-    Ok(())
+    Ok(false)
+}
+
+/// The name of `account` (as the folder's people see it) when someone else
+/// of `folder` already goes by it, for the answer of a grant by e-mail
+/// (decided 2026-12-06: the grant goes through, the owner is warned).
+pub(crate) fn name_clash(
+    ctx: &Ctx,
+    account: &db::Account,
+    folder: &str,
+) -> ApiResult<Option<String>> {
+    let taken = name_taken_at(ctx, Some(&account.id), &account.name, &[folder.to_owned()])?;
+    Ok(taken.then(|| account.name.clone()))
 }
 
 /// Every personal access token of `account` revoked, a line of the audit

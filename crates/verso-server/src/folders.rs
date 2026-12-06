@@ -134,8 +134,8 @@ pub async fn set_member(
     // A fresh proof first (ADR 0083 item 6): a role given is a power given.
     ctx.proved()?;
     crate::access::at_least(&ctx.server, who, &id, Role::Owner)?;
-    grant_whole(&ctx, &id, &account, body.role)?;
-    Ok(ok(json!(null)))
+    let clash = grant_whole(&ctx, &id, &account, body.role)?;
+    Ok(ok(json!({ "name_clash": clash })))
 }
 
 /// An account named by id or by e-mail. None: one who may invite a person
@@ -170,8 +170,16 @@ pub(crate) fn named(ctx: &Ctx, account: &str) -> ApiResult<crate::db::Account> {
 }
 
 /// The whole folder granted to `account` in `role`, the owner already
-/// checked: the share of the root (ADR 0081 item 1).
-pub(crate) fn grant_whole(ctx: &Ctx, id: &str, account: &str, role: Role) -> ApiResult<()> {
+/// checked: the share of the root (ADR 0081 item 1). Its name is not asked:
+/// the grant goes through, and when someone else of the folder already
+/// goes by it the answer is that name (`api::name_clash`), for the owner's
+/// window to warn him there (decided 2026-12-06).
+pub(crate) fn grant_whole(
+    ctx: &Ctx,
+    id: &str,
+    account: &str,
+    role: Role,
+) -> ApiResult<Option<String>> {
     let target = named(ctx, account)?;
     if role != Role::Owner && last_owner(ctx, id, &target.id)? {
         return Err(ApiError::bad("last_owner", "a folder keeps an owner"));
@@ -200,7 +208,7 @@ pub(crate) fn grant_whole(ctx: &Ctx, id: &str, account: &str, role: Role) -> Api
         Some(id),
         true,
     );
-    Ok(())
+    crate::api::name_clash(ctx, &target, id)
 }
 
 pub async fn remove_member(

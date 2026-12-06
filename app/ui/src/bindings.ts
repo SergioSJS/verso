@@ -3652,6 +3652,14 @@ export type FolderShare = {
 	attachments: string | null,
 	/**  The share points at a folder that is gone (item 13). */
 	missing: boolean,
+	/**
+	 *  The answer to a grant only: the display name of the person just
+	 *  given access when someone else of the folder already goes by it,
+	 *  case and accents aside — the grant went through, and the owner's
+	 *  window warns him there so he can ask one of them to rename (ADR
+	 *  0074 item 2, decided 2026-12-06). None everywhere else.
+	 */
+	name_clash?: string | null,
 };
 
 /**

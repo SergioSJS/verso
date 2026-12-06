@@ -11,11 +11,16 @@
 //! account that exists joining by a link, a share's member; the people of
 //! a folder are its members, its game master included, and the members of
 //! its shares. Nobody is turned away for good: the page asks another name.
+//! Access the owner grants by e-mail to an account that exists (decided
+//! 2026-12-06) goes through whatever its name, and its answer says the
+//! clash (`name_clash`), for the owner's window to warn him there.
 
 use serde_json::{Value, json};
 
 use crate::db::Role;
-use crate::tests::{Browser, Running, block_on, folder_id, get, post, sign_in, start};
+use crate::tests::{
+    Browser, Running, block_on, call, connect, folder_id, get, next, post, put, sign_in, start,
+};
 
 /// An invitation link of the admin's: its token.
 async fn link(r: &Running, admin: &Browser, body: Value) -> String {
@@ -242,5 +247,141 @@ fn a_share_member_may_not_take_the_name_of_someone_at_the_folder() {
             taken(status, &said);
         }
         assert_eq!(rename(&r, &ana, "Ana Clara").await.0, 200);
+    });
+}
+
+/// The owner gives access by e-mail to an account that exists whose name
+/// someone of the folder already goes by (decided 2026-12-06): the grant
+/// goes through — no refusal —, and its answer names the clash, by both
+/// ways (`folders::grant_whole`, the members' page; `shares::grant`, the
+/// share dialog, the whole folder or a folder inside it). A name no one
+/// else has says none; a role changed for the same person counts her once.
+#[test]
+fn a_grant_by_e_mail_goes_through_and_says_a_name_already_at_the_table() {
+    block_on(async {
+        let r = start().await;
+        let admin = sign_in(&r, "admin@casa.lan", "senha muito longa").await;
+        let id = folder_id(&r, &admin).await;
+        let mut ws = connect(&r, Some(&admin.cookie), Some(&r.origin()), None)
+            .await
+            .unwrap();
+        next(&mut ws).await;
+        call(&mut ws, 1, "open_server_folder", json!({ "id": id })).await;
+        let made = call(
+            &mut ws,
+            2,
+            "create_note",
+            json!({ "name": "Mesa/Nota", "text": "# Nota\n" }),
+        )
+        .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        for (email, name) in [
+            ("ana@casa.lan", "Ana"),
+            ("ana2@casa.lan", "ána"),
+            ("ana3@casa.lan", "ANA"),
+            ("bia@casa.lan", "Bia"),
+        ] {
+            r.server
+                .db
+                .create_account(email, name, "pt", Some("uma senha comprida"), false)
+                .unwrap();
+        }
+        let members = |who: &str| format!("/api/folders/{id}/members/{who}");
+        let shares = format!("/api/folders/{id}/shares");
+        // Ana given the folder: no one else is Ana.
+        let (status, said) = put(
+            &r,
+            &members("ana@casa.lan"),
+            json!({ "role": "reader" }),
+            &admin,
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        assert!(said["name_clash"].is_null(), "{said}");
+        // Another "Ana" (accents and case aside), by the members' page: in.
+        let (status, said) = put(
+            &r,
+            &members("ana2@casa.lan"),
+            json!({ "role": "reader" }),
+            &admin,
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        assert_eq!(said["name_clash"], "ána", "{said}");
+        let ana2 = r
+            .server
+            .db
+            .account_by_email("ana2@casa.lan")
+            .unwrap()
+            .unwrap();
+        assert_eq!(r.server.db.role(&id, &ana2.id).unwrap(), Some(Role::Reader));
+        // The same person's role changed: still the other Ana there.
+        let (status, said) = put(
+            &r,
+            &members("ana2@casa.lan"),
+            json!({ "role": "editor" }),
+            &admin,
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        assert_eq!(said["name_clash"], "ána", "{said}");
+        // By the share dialog, the whole folder: in, and said.
+        let (status, said) = put(
+            &r,
+            &shares,
+            json!({ "path": "", "email": "ana3@casa.lan", "role": "reader" }),
+            &admin,
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        assert_eq!(said["name_clash"], "ANA", "{said}");
+        assert!(
+            said["people"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["email"] == "ana3@casa.lan"),
+            "{said}"
+        );
+        // A folder inside it: Bia, no clash; then a member of the share
+        // named as the folder's game master's.
+        let (status, said) = put(
+            &r,
+            &shares,
+            json!({ "path": "Mesa", "email": "bia@casa.lan", "role": "reader" }),
+            &admin,
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        assert!(said["name_clash"].is_null(), "{said}");
+        let (_, me) = get(&r, "/api/me", Some(&admin)).await;
+        let gm = me["account"]["name"].as_str().unwrap().to_owned();
+        r.server
+            .db
+            .create_account(
+                "outro@casa.lan",
+                &gm.to_uppercase(),
+                "pt",
+                Some("uma senha comprida"),
+                false,
+            )
+            .unwrap();
+        let (status, said) = put(
+            &r,
+            &shares,
+            json!({ "path": "Mesa", "email": "outro@casa.lan", "role": "reader" }),
+            &admin,
+        )
+        .await;
+        assert_eq!(status, 200, "{said}");
+        assert_eq!(said["name_clash"], gm.to_uppercase(), "{said}");
+        assert!(
+            said["people"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["email"] == "outro@casa.lan"),
+            "{said}"
+        );
     });
 }

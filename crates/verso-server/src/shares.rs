@@ -525,7 +525,9 @@ pub struct Grant {
 
 /// The owner shares a folder of theirs with a person, or changes their
 /// role: by e-mail of an account of this server (item 4). The root is the
-/// whole folder's members.
+/// whole folder's members. Her name is not asked: the share is given, and
+/// when someone else of the folder already goes by it the answer says so
+/// (`name_clash`), for the dialog to warn him (decided 2026-12-06).
 pub async fn grant(
     ctx: Ctx,
     Path(id): Path<String>,
@@ -548,8 +550,8 @@ pub async fn grant(
                 "a person invited here reads or edits: the folder stays yours",
             ));
         }
-        crate::folders::grant_whole(&ctx, &folder.id, &body.email, body.role)?;
-        return Ok(ok(share_json(&ctx.server, &folder, "")?));
+        let clash = crate::folders::grant_whole(&ctx, &folder.id, &body.email, body.role)?;
+        return Ok(ok(with_clash(share_json(&ctx.server, &folder, "")?, clash)));
     }
     share_path(&body.path)?;
     if !exists_folder(&ctx.server, &folder, &body.path)? {
@@ -592,7 +594,20 @@ pub async fn grant(
             },
         );
     }
-    Ok(ok(of_share(&ctx.server, &folder, &share)?))
+    let clash = crate::api::name_clash(&ctx, &target, &folder.id)?;
+    Ok(ok(with_clash(
+        of_share(&ctx.server, &folder, &share)?,
+        clash,
+    )))
+}
+
+/// A share's answer to a grant, with the name of the person given it when
+/// someone else of the folder already goes by it (`name_clash`).
+fn with_clash(mut share: Value, clash: Option<String>) -> Value {
+    if let Some(o) = share.as_object_mut() {
+        o.insert("name_clash".to_owned(), json!(clash));
+    }
+    share
 }
 
 #[derive(Deserialize)]

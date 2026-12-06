@@ -118,7 +118,14 @@ Proposed; the maintainer decided the six questions on 2026-10-09
      nobody is refused for good. The name is the account's, the same at
      every table, so an account joining asks a new name for the account and
      says why. Canary: `tests_display_names.rs`. A grant the owner gives by
-     e-mail (`folders::grant_whole`, `shares::grant`) is not asked: `[OPEN]`.
+     e-mail (`folders::grant_whole`, `shares::grant`) to an account that
+     exists `[DECIDED 2026-12-06]` by the maintainer: it goes through, never
+     refused, and its answer carries `name_clash`, the name another person
+     of the folder already has (`api::name_clash`), which the owner's
+     window says right where he granted it ("there is already another
+     <name> at this table"), so he can ask one of them to rename; the
+     share dialog (`FolderShare.name_clash`) and the web page's members
+     alike. Canary: `tests_display_names.rs`.
 3. **Signing in.** In the first version: **password** (Argon2id, the
    OWASP parameters of the day, recorded in the code), and **passkeys**
    (WebAuthn) added from Settings once signed in — which need HTTPS and a

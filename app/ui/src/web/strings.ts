@@ -195,6 +195,7 @@ const pt = {
   foldersOnNetwork: (fs: string) => `As pastas estão num sistema de arquivos de rede (${fs}): mudanças feitas fora são achadas por varredura.`,
   members_: "Membros da pasta",
   addMember: "Adicionar membro (e-mail de uma conta)",
+  nameClash: (name: string) => `Já existe outra pessoa chamada ${name} nesta mesa: peça a uma das duas que troque o nome de exibição.`,
   leave: "Remover",
   when: "Quando",
   who: "Quem",
@@ -490,6 +491,7 @@ const en: WebStrings = {
   foldersOnNetwork: (fs: string) => `The folders are on a network file system (${fs}): changes made elsewhere are found by a scan.`,
   members_: "Folder members",
   addMember: "Add a member (an account's e-mail)",
+  nameClash: (name: string) => `There is already another ${name} at this table: ask one of them to change their display name.`,
   leave: "Remove",
   when: "When",
   who: "Who",
@@ -602,6 +604,9 @@ export function setLang(lang: string | undefined): void {
 export function lang(): Lang {
   return current;
 }
+
+/** Both languages, for the tests that check they say the same thing. */
+export const webWords = { pt, en };
 
 export function w(): WebStrings {
   return current === "pt" ? pt : en;
