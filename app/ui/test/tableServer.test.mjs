@@ -391,6 +391,24 @@ test("the Secret mode chosen holds across a rejoin of the same table, and is not
   assert.equal(third.secret, false);
 });
 
+test("a roll the server refused says so, apart from one that never reached it (review 2026-12-06)", async () => {
+  const f = fake();
+  const t = await m.openServerTable(f.deps);
+  f.api.roll = () => Promise.resolve({ status: "error", error: { kind: "refused", message: "join the table first" } });
+  assert.deepEqual(await t.roll("1d20", { path: "N.md" }), { error: "E:join the table first", unavailable: false });
+  f.api.roll = () => Promise.resolve({ status: "error", error: { kind: "unavailable", message: "gone" } });
+  assert.deepEqual(await t.roll("1d20", { path: "N.md" }), { error: "E:gone", unavailable: true });
+  f.api.roll = () => Promise.reject(new Error("socket closed"));
+  assert.equal((await t.roll("1d20")).unavailable, true);
+});
+
+test("a note's die refused by the table's server is not rolled here with a false reason (review 2026-12-06)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const card = readFileSync(new URL("../src/dice/card.ts", import.meta.url), "utf8");
+  const atTable = card.slice(card.indexOf("if (isServerTable(table)) {"), card.indexOf("return { roll: rollHere(notation, source), row: null, from: null, note: null };"));
+  assert.match(atTable, /if \("error" in t && !t\.unavailable\) return \{ roll: null, row: null, from: null, note: ds\.refused\(t\.error\) \};/);
+});
+
 test("what each role may do", async () => {
   const mk = async (role) => m.openServerTable(fake({ role, entries: [wire(1, { by_id: "acc-ana", by: "Ana" }), wire(2), rollWire(3, { by_id: "acc-ana", by: "Ana" })] }).deps);
   const owner = await mk("owner");

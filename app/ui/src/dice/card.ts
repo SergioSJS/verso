@@ -116,6 +116,9 @@ async function rolled(path: string, notation: string, source: string | null, occ
     if (isServerTable(table)) {
       const t = await table.roll(notation, { source, path, occurrence: occ });
       if ("entry" in t && t.entry.roll) return { roll: t.entry.roll, row: null, from: null, note: null, mine: true };
+      // A refusal (the pace, "join the table first") is said as one, and nothing is rolled here:
+      // a roll here reaches no log and nobody (review 2026-12-06). Only a server out of reach rolls here.
+      if ("error" in t && !t.unavailable) return { roll: null, row: null, from: null, note: ds.refused(t.error) };
       return { roll: rollHere(notation, source), row: null, from: null, note: ds.here };
     }
     return { roll: rollHere(notation, source), row: null, from: null, note: null };

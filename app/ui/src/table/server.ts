@@ -313,7 +313,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     say: (text) => said(api.say(text, where)),
     async roll(notation, opts) {
       const r = await making(api.roll(notation, opts?.source ?? null, opts?.path ?? null, opts?.secret ? true : null, deps.styles(), opts?.occurrence ?? null, where), (a) => byId(a) ?? (a.status === "error" && a.error.kind === "unavailable" ? (e) => (e.kind === "roll" || e.kind === "table") && e.notation === notation : null));
-      if (r.status !== "ok") return { error: deps.explain(r.error) };
+      if (r.status !== "ok") return { error: deps.explain(r.error), unavailable: r.error.kind === "unavailable" };
       ingest(r.data, false);
       return { entry: r.data };
     },
