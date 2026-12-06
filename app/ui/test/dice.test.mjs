@@ -157,3 +157,15 @@ test("a heard roll names the die that was clicked; an older peer's names none, a
   for (const o of [undefined, null, -1, 1.5, Number.NaN]) assert.equal(occurrenceOf({ occurrence: o }), 0, String(o));
   assert.equal(occurrenceOf(rollHere("1d20")), 0);
 });
+
+// The palette's roller (review 2026-12-06): a double click on Roll, or a
+// double Enter, at a server's table made two server rolls, both in
+// everyone's log; the note's card, the composer and a statblock's roll all
+// wait for the one on its way.
+test("the roller rolls once while a roll is on its way", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/dice/roller.ts", import.meta.url), "utf8");
+  const submit = src.slice(src.indexOf("const submit = async () => {"));
+  assert.match(submit, /^const submit = async \(\) => \{\n\s+if \(busy\) return;\n\s+busy = true;\n\s+go\.setAttribute\("aria-busy", "true"\);\n\s+try \{/);
+  assert.match(submit, /\} finally \{\n\s+busy = false;\n\s+go\.removeAttribute\("aria-busy"\);\n\s+\}/);
+});

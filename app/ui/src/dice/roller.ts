@@ -62,47 +62,57 @@ function build(): { shade: HTMLElement; input: HTMLInputElement } {
     e.preventDefault();
     void submit();
   });
+  // One roll at a time: a double click or a double Enter at a server's table made two (review 2026-12-06).
+  let busy = false;
   const submit = async () => {
-    const typed = input.value.trim();
-    const notation = readNotation(typed);
-    out.replaceChildren();
-    if (!notation) {
-      out.classList.add("failed");
-      out.textContent = ds.unread(typed);
-      input.setAttribute("aria-invalid", "true");
-      input.focus();
-      return;
-    }
-    out.classList.remove("failed");
-    input.removeAttribute("aria-invalid");
-    // With a server's table the server rolls it, once, for everyone at the
-    // table; "Secreta" in the table's field makes it a roll to the owners.
-    let roll: DiceRoll;
-    const table = tableSource();
-    if (isServerTable(table)) {
-      const r = await table.roll(notation, { secret: table.secret });
-      if ("error" in r || !r.entry.roll) {
+    if (busy) return;
+    busy = true;
+    go.setAttribute("aria-busy", "true");
+    try {
+      const typed = input.value.trim();
+      const notation = readNotation(typed);
+      out.replaceChildren();
+      if (!notation) {
         out.classList.add("failed");
-        out.textContent = "error" in r ? r.error : ds.unread(typed);
+        out.textContent = ds.unread(typed);
+        input.setAttribute("aria-invalid", "true");
         input.focus();
         return;
       }
-      roll = r.entry.roll;
-    } else roll = rollHere(notation);
-    const how = howSaid(roll);
-    const words = ds.said(null, notation, String(roll.total), how);
-    // With the 3D switch on (ADR 0101) the result is said at once and shown
-    // when the dice have rested; the live region below is silenced for that
-    // one fill, so it is not said twice.
-    const fall = will3d("", roll);
-    if (fall) {
-      say(words);
-      out.setAttribute("aria-live", "off");
-      await play3d("", roll);
+      out.classList.remove("failed");
+      input.removeAttribute("aria-invalid");
+      // With a server's table the server rolls it, once, for everyone at the
+      // table; "Secreta" in the table's field makes it a roll to the owners.
+      let roll: DiceRoll;
+      const table = tableSource();
+      if (isServerTable(table)) {
+        const r = await table.roll(notation, { secret: table.secret });
+        if ("error" in r || !r.entry.roll) {
+          out.classList.add("failed");
+          out.textContent = "error" in r ? r.error : ds.unread(typed);
+          input.focus();
+          return;
+        }
+        roll = r.entry.roll;
+      } else roll = rollHere(notation);
+      const how = howSaid(roll);
+      const words = ds.said(null, notation, String(roll.total), how);
+      // With the 3D switch on (ADR 0101) the result is said at once and shown
+      // when the dice have rested; the live region below is silenced for that
+      // one fill, so it is not said twice.
+      const fall = will3d("", roll);
+      if (fall) {
+        say(words);
+        out.setAttribute("aria-live", "off");
+        await play3d("", roll);
+      }
+      recordRoll("", roll);
+      out.append(h("strong", "dice-total", String(roll.total)), h("span", "dice-roller-said", words));
+      if (fall) requestAnimationFrame(() => out.setAttribute("aria-live", "polite"));
+    } finally {
+      busy = false;
+      go.removeAttribute("aria-busy");
     }
-    recordRoll("", roll);
-    out.append(h("strong", "dice-total", String(roll.total)), h("span", "dice-roller-said", words));
-    if (fall) requestAnimationFrame(() => out.setAttribute("aria-live", "polite"));
   };
   return { shade: el, input };
 }
