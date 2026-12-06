@@ -479,3 +479,15 @@ describe("a playlist's track that cannot be played in the window that runs it (r
     assert.equal((words.match(/noneCouldPlay: "/g) ?? []).length, 2, "pt and en");
   });
 });
+
+// The person's own volume, mute and Follow are kept on this device
+// (localStorage), but each window read them once, when it loaded: a mute in
+// the laptop's window left the TV's window of the same app playing (review
+// 2026-12-06). Which of two windows sounds is not decided; the shared
+// setting reaching every window is a plain defect.
+describe("the person's own sound settings reach every window of the device (review 2026-12-06)", () => {
+  test("run.ts reads them again when another window writes them, and plays by them at once", () => {
+    const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+    assert.match(src, /addEventListener\("storage", \(e\) => \{\n\s+if \(e\.key !== KEY && e\.key !== null\) return;\n\s+own = readOwn\(\);\n\s+changed\(\);/);
+  });
+});

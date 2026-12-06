@@ -371,6 +371,14 @@ function skipFailed(m: Music): void {
 /** Start: the switch followed, the end watched, the first gesture unlocks a waiting track. */
 export function installTableSound(): void {
   addEventListener("verso:features-changed", () => changed());
+  // The person's own volume, mute and Follow are the device's: another
+  // window of the app that changes them is heard here at once (a key of
+  // null: the storage was cleared).
+  addEventListener("storage", (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    own = readOwn();
+    changed();
+  });
   setInterval(watchEnd, 1000);
   // Every gesture wakes a context the system put to sleep, whatever the
   // dice's sound and the chime say (their own wake, dice3d/audio.ts
