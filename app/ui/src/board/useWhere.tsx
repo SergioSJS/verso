@@ -27,6 +27,7 @@ import { type El } from "./model";
 import { type PlayScene, boxOf, tokensIn } from "./play";
 import { type Box } from "./scene";
 import { tokenNote } from "./token";
+import { sceneHolding } from "./tokenFit";
 import { type BoardHost, type PlayAt } from "./types";
 import { landingOf, placeWords, roundBox, splitPlaces } from "./whereModel";
 import { type WhereStrings, whereStrings } from "../play/whereStrings";
@@ -245,7 +246,7 @@ export function callHereFor(host: BoardHost, scenes: readonly PlayScene[], el: E
   const w = host.where;
   if (!master || !w || !w.runs()) return null;
   const centre = { x: el.x + el.width / 2, y: el.y + el.height / 2 };
-  const sc = scenes.find((s) => centre.x >= s.box.x && centre.x <= s.box.x + s.box.width && centre.y >= s.box.y && centre.y <= s.box.y + s.box.height);
+  const sc = sceneHolding(scenes, centre);
   if (!sc) return null;
   const ws = whereStrings(host.lang);
   return () => {

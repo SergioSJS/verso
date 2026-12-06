@@ -51,7 +51,7 @@ import { tokenNote, tokenOf } from "./token";
 import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
-import { fitToken } from "./tokenFit";
+import { fitToken, sceneHolding } from "./tokenFit";
 import { type Dropped, HexChord, type MoveAnswer, MoveQueue, chordName, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
@@ -144,12 +144,6 @@ const versionOf = (e: El): number => (typeof e["version"] === "number" ? e["vers
 
 const doorKey = (scene: string, wall: string): string => `${scene}\n${wall}`;
 
-const centreIn = (e: { x: number; y: number; width: number; height: number }, s: PlayScene): boolean => {
-  const cx = e.x + e.width / 2;
-  const cy = e.y + e.height / 2;
-  return cx >= s.box.x && cy >= s.box.y && cx <= s.box.x + s.box.width && cy <= s.box.y + s.box.height;
-};
-
 /** Whether a key goes to a field that types. */
 const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
 
@@ -232,7 +226,9 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     });
   };
 
-  const sceneOfEl = (e: El): PlayScene | undefined => scenesRef.current.find((s) => centreIn(e, s));
+  // The token's scene: the smallest holding its centre, as the judge, the
+  // core and the snaps read it (overlapping scenes, review of 2026-12-06).
+  const sceneOfEl = (e: El): PlayScene | undefined => sceneHolding(scenesRef.current, { x: e.x + e.width / 2, y: e.y + e.height / 2 }) ?? undefined;
   const movable = useCallback(
     (el: El): boolean => {
       const node = nodeData(el);

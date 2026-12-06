@@ -44,6 +44,23 @@ describe("Where a dropped note falls", () => {
   });
 });
 
+describe("Scenes that overlap: the smallest holding the point, as the judge and the snaps read it", () => {
+  // A building (cell 100) inside a town (cell 50) that comes first in the
+  // board's order (review of 2026-12-06).
+  const els = [scene("town", 0, 0, 2000, 2000, { type: "square", size: 50 }), scene("house", 400, 400, 600, 600, { type: "square", size: 100 })];
+  test("the scene at a point inside both is the small one", () => {
+    assert.equal(tp.sceneAtPoint(els, { x: 650, y: 650 }, "en")?.id, "house");
+    assert.equal(tp.sceneAtPoint(els, { x: 100, y: 100 }, "en")?.id, "town");
+  });
+  test("a token's box there is in the small scene's cells, on its grid (the HUD's size, Tornar token)", () => {
+    assert.deepEqual(tp.tokenBox(els, { x: 650, y: 650 }, 1, "en"), { x: 600, y: 600, width: 100, height: 100 });
+  });
+  test("the small scene with no grid: no grid there, whatever the town's", () => {
+    const loose = [els[0], scene("house", 400, 400, 600, 600, null)];
+    assert.deepEqual(tp.tokenBox(loose, { x: 650, y: 650 }, 1, "en"), { x: 615, y: 615, width: 70, height: 70 });
+  });
+});
+
 describe("A note made a token where it was dropped", () => {
   test("one cell of the scene's grid, snapped to its cells, marked a token of size 1", () => {
     const els = [scene("s", 0, 0, 500, 500, { type: "square", size: 50 })];

@@ -16,27 +16,25 @@ type Frame = { type: string; isDeleted?: boolean; x: number; y: number; width: n
 
 const within = (p: { x: number; y: number }, b: Box): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
 
-/** The scene frame whose box holds the point (the first in the board's
- *  order), with its grid when it has one; null outside every scene. */
+/** The scene frame whose box holds the point (the smallest, when scenes
+ *  overlap: as the judge, the core and every snap read it), with its grid
+ *  when it has one; null outside every scene. */
 export function sceneAtPoint(els: readonly Frame[], p: { x: number; y: number }, lang: string): { id: string; grid: Grid | null; box: Box } | null {
+  let best: { id: string; grid: Grid | null; box: Box } | null = null;
   for (const f of els) {
     if (f.isDeleted || f.type !== "frame") continue;
-    const sc = sceneOf(nodeData(f as unknown as El), lang);
     const box = { x: f.x, y: f.y, width: f.width, height: f.height };
-    if (sc && within(p, box)) return { id: String((f as unknown as El).id), grid: sc.grid, box };
+    if (!within(p, box) || (best && best.box.width * best.box.height <= box.width * box.height)) continue;
+    const sc = sceneOf(nodeData(f as unknown as El), lang);
+    if (sc) best = { id: String((f as unknown as El).id), grid: sc.grid, box };
   }
-  return null;
+  return best;
 }
 
-/** The grid of the scene whose box holds the point, if it has one. */
+/** The grid of the scene whose box holds the point (`sceneAtPoint`), if it has one. */
 export function gridAt(els: readonly Frame[], p: { x: number; y: number }, lang: string): { grid: Grid; box: Box } | null {
-  for (const f of els) {
-    if (f.isDeleted || f.type !== "frame") continue;
-    const sc = sceneOf(nodeData(f as unknown as El), lang);
-    const box = { x: f.x, y: f.y, width: f.width, height: f.height };
-    if (sc?.grid && within(p, box)) return { grid: sc.grid, box };
-  }
-  return null;
+  const s = sceneAtPoint(els, p, lang);
+  return s?.grid ? { grid: s.grid, box: s.box } : null;
 }
 
 /** A token's box of `size` cells centred on `centre`: held to the cells of
