@@ -44,6 +44,13 @@ pub struct OracleDraw {
     pub by: String,
     /// When, RFC 3339 in UTC.
     pub at: String,
+    /// A table's draw made at the table from no note's room
+    /// (`table_oracle`, decided 2026-12-06): the name of the oracle table,
+    /// as the window that drew named it. None for a question or a spark, a
+    /// room's draw, and for a player who does not see the note the table
+    /// lives in.
+    #[serde(default)]
+    pub table_name: Option<String>,
 }
 
 /// An oracle draw in a room, heard by the others in it (event

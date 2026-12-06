@@ -161,6 +161,7 @@ pub fn draw(
         words,
         by: by.to_owned(),
         at: at.to_owned(),
+        table_name: None,
     };
     match ask {
         OracleAsk::Question { odds } => {

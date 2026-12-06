@@ -695,6 +695,13 @@ export const commands = {
 	"2": DiceStyle,
 	"3": DiceStyle,
 } | null, occurrence: number | null, table: string | null) => typedError<TableEntry, ContractError>(__TAURI_INVOKE("table_roll", { notation, source, path, secret, styles, occurrence, table })),
+	/**
+	 *  An oracle draw made by the server at the table, from no note's room (the
+	 *  palette, a board; decided 2026-12-06): `ask` as a room's, `source` the
+	 *  note an oracle table lives in and `name` its name (a built-in table has
+	 *  no note), `path` the note it was asked from, `secret` to the owners.
+	 */
+	tableOracle: (ask: OracleAsk, source: string | null, name: string | null, path: string | null, secret: boolean | null, table: string | null) => typedError<TableEntry, ContractError>(__TAURI_INVOKE("table_oracle", { ask, source, name, path, secret, table })),
 	/**  Pin or unpin an entry, for everyone at the table. */
 	tablePin: (id: string, pinned: boolean, table: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_pin", { id, pinned, table })),
 	/**  Delete a message or an image: its author, or an owner. */
@@ -4761,6 +4768,14 @@ export type OracleDraw = {
 	by: string,
 	/**  When, RFC 3339 in UTC. */
 	at: string,
+	/**
+	 *  A table's draw made at the table from no note's room
+	 *  (`table_oracle`, decided 2026-12-06): the name of the oracle table,
+	 *  as the window that drew named it. None for a question or a spark, a
+	 *  room's draw, and for a player who does not see the note the table
+	 *  lives in.
+	 */
+	table_name?: string | null,
 };
 
 /**

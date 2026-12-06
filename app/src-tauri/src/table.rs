@@ -9,7 +9,9 @@
 //! has no table, and the window shows the rolls of this run itself.
 
 use super::*;
-use verso_contract::{AudioShare, AudioShareStart, DiceStyles, TableEntry, TableJoin, TablePage};
+use verso_contract::{
+    AudioShare, AudioShareStart, DiceStyles, OracleAsk, TableEntry, TableJoin, TablePage,
+};
 
 fn no_table() -> ContractError {
     refused("the table is a server's; a folder of this computer alone has none")
@@ -103,6 +105,24 @@ pub fn table_roll(
     table: Option<String>,
 ) -> Result<TableEntry, ContractError> {
     let _ = (notation, source, path, secret, styles, occurrence, table);
+    Err(no_table())
+}
+
+/// An oracle draw made by the server at the table, from no note's room (the
+/// palette, a board; decided 2026-12-06): `ask` as a room's, `source` the
+/// note an oracle table lives in and `name` its name (a built-in table has
+/// no note), `path` the note it was asked from, `secret` to the owners.
+#[tauri::command]
+#[specta::specta]
+pub fn table_oracle(
+    ask: OracleAsk,
+    source: Option<String>,
+    name: Option<String>,
+    path: Option<String>,
+    secret: Option<bool>,
+    table: Option<String>,
+) -> Result<TableEntry, ContractError> {
+    let _ = (ask, source, name, path, secret, table);
     Err(no_table())
 }
 

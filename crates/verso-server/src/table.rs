@@ -37,8 +37,9 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use verso_contract::{
-    ContractError, DiceRoll, DiceStyles, ErrorKind, OracleDraw, TableCleared, TableEntry,
-    TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved, TableRoster,
+    ContractError, DiceRoll, DiceStyles, ErrorKind, OracleAsk, OracleDraw, TableCleared,
+    TableEntry, TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved,
+    TableRoster,
 };
 use verso_service::lock;
 
@@ -69,7 +70,7 @@ pub const BURST: f64 = 20.0;
 const COLOUR: &str = "#b5651d";
 
 /// What the commands of the table are.
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 11] = [
     "table_join",
     "table_leave",
     "table_look",
@@ -77,6 +78,7 @@ pub const COMMANDS: [&str; 10] = [
     "table_send_image",
     "table_attach",
     "table_roll",
+    "table_oracle",
     "table_pin",
     "table_delete",
     "table_clear",
@@ -163,6 +165,9 @@ fn view_in(
             if let Some(roll) = entry.roll.as_mut() {
                 roll.source = None;
             }
+            if let Some(draw) = entry.draw.as_mut() {
+                draw.table_name = None;
+            }
         }
         // A random table in a note she does not see is not named to her.
         if let Some(roll) = entry.roll.as_mut()
@@ -173,6 +178,18 @@ fn view_in(
                 .and_then(|b| b.source_at);
             if crate::table_source::kept_from(veil, viewer, at.as_deref()) {
                 roll.source = None;
+            }
+        }
+        // Nor an oracle table's name (`table_oracle`): its note, when it
+        // lives in one, judged as a roll's source (a built-in has none).
+        if let Some(draw) = entry.draw.as_mut()
+            && draw.table_name.is_some()
+        {
+            let at = serde_json::from_str::<Body>(&row.body)
+                .ok()
+                .and_then(|b| b.source_at);
+            if at.is_some() && crate::table_source::kept_from(veil, viewer, at.as_deref()) {
+                draw.table_name = None;
             }
         }
     }
@@ -707,6 +724,24 @@ fn note_path(path: &str) -> Result<String, ContractError> {
     }
 }
 
+/// The most characters of an oracle table's name a draw carries.
+const ORACLE_NAME_CHARS: usize = 200;
+
+/// An oracle table's name as a draw keeps it: some text of at most
+/// [`ORACLE_NAME_CHARS`] characters on one line.
+fn oracle_name(name: &str) -> Result<String, ContractError> {
+    let name = name.trim();
+    if name.is_empty()
+        || name.chars().count() > ORACLE_NAME_CHARS
+        || name.chars().any(char::is_control)
+    {
+        return Err(refused(&format!(
+            "an oracle table's name is one line of at most {ORACLE_NAME_CHARS} characters"
+        )));
+    }
+    Ok(name.to_owned())
+}
+
 /// The folder's path of the note a window names (`note_path`): a window on
 /// a share names it from the share's root, and the table keeps it, and
 /// reads what a roll's source reaches from it, as the folder's (review of
@@ -1055,6 +1090,57 @@ pub async fn command(
                         readers_hidden: false,
                         body: Body {
                             roll: Some(rolled),
+                            source_at,
+                            ..Body::default()
+                        },
+                    },
+                )
+            })
+            .await?;
+            let who_id = who.account.id.clone();
+            to_value(scoped(view(&row, &who_id, role), scope.as_deref()))
+        }
+        "table_oracle" => {
+            let ask: OracleAsk = arg(&args, "ask")?;
+            let source: Option<String> = arg(&args, "source")?;
+            let label: Option<String> = arg(&args, "name")?;
+            let path: Option<String> = arg(&args, "path")?;
+            let secret: Option<bool> = arg(&args, "secret")?;
+            let path = path.map(|p| window_path(&s, client, &p)).transpose()?;
+            let source = source.map(|p| window_path(&s, client, &p)).transpose()?;
+            let label = label.map(|l| oracle_name(&l)).transpose()?;
+            pace_roll(&s, client)?;
+            let secret = secret.unwrap_or(false);
+            let client = client.to_owned();
+            let row = blocking(move || {
+                let mut drawn = crate::collab::draw_oracle(
+                    &ask,
+                    &name,
+                    &crate::log::stamp(),
+                    &mut crate::dice::system,
+                )
+                .map_err(|e| refused(&e))?;
+                if drawn.kind == "table" {
+                    drawn.table_name = label;
+                }
+                // The note the oracle table lives in, as the folder has it
+                // now: a player who does not see it is not told its name.
+                let source_at = source.map(|src| match s.service.folder_of(&client) {
+                    Some(k) => crate::table_source::reached_exact(&s, &k, &src),
+                    None => src,
+                });
+                append(
+                    &s,
+                    (&folder, &table),
+                    New {
+                        kind: "oracle",
+                        account: &account,
+                        name: &name,
+                        path,
+                        secret,
+                        readers_hidden: false,
+                        body: Body {
+                            draw: Some(drawn),
                             source_at,
                             ..Body::default()
                         },

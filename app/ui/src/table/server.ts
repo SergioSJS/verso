@@ -10,7 +10,7 @@
 // commands and events are handed in (`Api`), so the page's module and the
 // unit tests drive the same code.
 
-import type { ContractError, DiceStyles as WireStyles, TableCleared, TableEntry as Wire, TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved, TableRoster } from "../bindings";
+import type { ContractError, DiceStyles as WireStyles, OracleAsk, TableCleared, TableEntry as Wire, TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved, TableRoster } from "../bindings";
 import { readDiceStyles } from "../dice3d/look";
 import { entryOfServer, TableLog, type Member, type OracleWords, type Role, type ServerTable, type TableEntry } from "./model";
 
@@ -27,6 +27,7 @@ export type Api = {
   say(text: string, table: string | null): Promise<R<Wire>>;
   sendImage(base64: string, table: string | null): Promise<R<Wire>>;
   roll(notation: string, source: string | null, path: string | null, secret: boolean | null, styles: WireStyles | null, occurrence: number | null, table: string | null): Promise<R<Wire>>;
+  oracle(ask: OracleAsk, source: string | null, name: string | null, path: string | null, secret: boolean | null, table: string | null): Promise<R<Wire>>;
   pin(id: string, pinned: boolean, table: string | null): Promise<R<null>>;
   del(id: string, table: string | null): Promise<R<null>>;
   clear(keepPinned: boolean, table: string | null): Promise<R<null>>;
@@ -318,6 +319,12 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     say: (text) => said(api.say(text, where)),
     async roll(notation, opts) {
       const r = await making(api.roll(notation, opts?.source ?? null, opts?.path ?? null, opts?.secret ? true : null, deps.styles(), opts?.occurrence ?? null, where), (a) => byId(a) ?? (a.status === "error" && a.error.kind === "unavailable" ? (e) => (e.kind === "roll" || e.kind === "table") && e.notation === notation : null));
+      if (r.status !== "ok") return { error: deps.explain(r.error), unavailable: r.error.kind === "unavailable" };
+      ingest(r.data, false);
+      return { entry: r.data };
+    },
+    async draw(ask, opts) {
+      const r = await making(api.oracle(ask, opts?.source ?? null, opts?.name ?? null, opts?.path ?? null, opts?.secret ? true : null, where), byId);
       if (r.status !== "ok") return { error: deps.explain(r.error), unavailable: r.error.kind === "unavailable" };
       ingest(r.data, false);
       return { entry: r.data };

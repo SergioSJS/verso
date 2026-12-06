@@ -52,6 +52,19 @@ pub(crate) fn reached(
         .ok()
 }
 
+/// The file at `path` of the folder behind `key` (an oracle table's note,
+/// named by its path, `table_oracle`), as the folder has it; `path` itself
+/// when it is none or the folder cannot be asked, for the veil to judge.
+pub(crate) fn reached_exact(server: &Server, key: &str, path: &str) -> String {
+    let p = path.to_owned();
+    server
+        .service
+        .with_key(key, move |ws| Ok(ws.reached_exact(&p)))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| path.to_owned())
+}
+
 /// Whether `account`, a player, is kept from the table that `reached`
 /// (as [`reached`] says) names: unknown, kept.
 pub(crate) fn kept_from(veil: &Veil, account: &str, reached: Option<&str>) -> bool {

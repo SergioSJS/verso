@@ -94,6 +94,10 @@ pub const SERVER_READS: &[(&str, &str)] = &[
         "table_roll",
         "a roll the server makes at the table, from no note",
     ),
+    (
+        "table_oracle",
+        "a draw the server makes at the table, from no note's room, of the words the asker sent; an oracle table's name only when its note is one the reader sees",
+    ),
     ("table_pin", "an entry the reader is told, pinned"),
     ("table_delete", "the reader's own message, deleted"),
     ("table_time", "the server's clock"),

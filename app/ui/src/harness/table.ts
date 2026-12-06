@@ -269,6 +269,18 @@ export class Table {
       const path = typeof a["path"] === "string" ? a["path"] : null;
       return this.add(root, { kind: "roll", by: this.name, by_id: this.account, roll, path, secret: a["secret"] === true });
     };
+    // An oracle draw from no note's room (decided 2026-12-06): the server
+    // draws and keeps it as a room's draw; an oracle table's name rides on it.
+    h["table_oracle"] = (a) => {
+      const root = need(a["table"]);
+      paced();
+      const name = typeof a["name"] === "string" ? a["name"].trim() : null;
+      if (name !== null && (name === "" || [...name].length > 200 || /[\u0000-\u001f\u007f]/.test(name))) refuse("an oracle table's name is one line of at most 200 characters");
+      const draw = oracleDrawHere(a["ask"] as OracleAsk, this.name, new Date().toISOString());
+      if (draw.kind === "table") draw.table_name = name;
+      const path = typeof a["path"] === "string" ? a["path"] : null;
+      return this.add(root, { kind: "oracle", by: this.name, by_id: this.account, draw, path, secret: a["secret"] === true });
+    };
     h["table_pin"] = (a) => {
       const root = need(a["table"]);
       const row = this.find(root, String(a["id"]));

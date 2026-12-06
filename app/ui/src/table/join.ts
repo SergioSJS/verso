@@ -66,6 +66,7 @@ const api: Api = {
   say: (text, table) => commands.tableSay(text, table),
   sendImage: (base64, table) => commands.tableSendImage(base64, table),
   roll: (notation, source, path, secret, styles, occurrence, table) => commands.tableRoll(notation, source, path, secret, styles, occurrence, table),
+  oracle: (ask, source, name, path, secret, table) => commands.tableOracle(ask, source, name, path, secret, table),
   pin: (id, pinned, table) => commands.tablePin(id, pinned, table),
   del: (id, table) => commands.tableDelete(id, table),
   clear: (keepPinned, table) => commands.tableClear(keepPinned, table),

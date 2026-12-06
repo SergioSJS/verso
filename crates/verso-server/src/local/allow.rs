@@ -87,6 +87,7 @@ pub const READ: &[&str] = &[
     "table_history",
     "table_say",
     "table_roll",
+    "table_oracle",
     "table_pin",
     "table_delete",
     // The table's music (ADR 0116): a phone listens — the server's clock,

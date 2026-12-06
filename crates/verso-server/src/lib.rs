@@ -692,6 +692,8 @@ mod tests_table_initiative;
 #[cfg(test)]
 mod tests_table_move;
 #[cfg(test)]
+mod tests_table_oracle;
+#[cfg(test)]
 mod tests_table_play;
 #[cfg(test)]
 mod tests_table_play_leaks;

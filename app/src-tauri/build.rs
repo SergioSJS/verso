@@ -154,6 +154,7 @@ fn main() {
         "table_send_image",
         "table_attach",
         "table_roll",
+        "table_oracle",
         "table_pin",
         "table_delete",
         "table_clear",

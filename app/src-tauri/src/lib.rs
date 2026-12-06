@@ -818,6 +818,7 @@ macro_rules! commands_for {
                 table::table_send_image,
                 table::table_attach,
                 table::table_roll,
+                table::table_oracle,
                 table::table_pin,
                 table::table_delete,
                 table::table_clear,

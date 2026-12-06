@@ -51,7 +51,7 @@ const GRACE: Duration = Duration::from_secs(120);
 pub const ROLLS_KEPT: usize = 20;
 #[path = "collab_dice.rs"]
 mod rolls;
-pub use rolls::{Opts as RollOpts, oracle, roll};
+pub use rolls::{Opts as RollOpts, draw as draw_oracle, oracle, roll};
 #[path = "collab_leave.rs"]
 mod leaving;
 #[path = "collab_players.rs"]
