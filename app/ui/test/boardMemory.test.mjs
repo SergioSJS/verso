@@ -399,6 +399,80 @@ describe("the scenes' maps", () => {
   });
 });
 
+// --- One open board's maps, asked for as the table's layer asks ---------------
+// (sceneLayer.tsx's paint: `begin` once a frame, then `mapFor` for every
+// scene with a map; the review of 2026-12-06: every scene's map counted as
+// drawn in every frame, so the budget never bit on an open board.)
+
+describe("the maps of one open board, asked for frame by frame", () => {
+  // Four scenes in a row, 4000 px maps: 85 MB each with their halves.
+  const row = (tag) => [0, 1, 2, 3].map((i) => ({ src: `verso://m/${tag}${i}.jpg`, box: { x: i * 5000, y: 0, width: 4000, height: 4000 } }));
+  const decodes = () => page.decodes + page.bitmapCalls.length;
+  const frames = async (h, scenes, v, n = 8) => {
+    for (let i = 0; i < n; i++) {
+      h.begin();
+      for (const s of scenes) B.maps.mapFor(s.src, s.box, v, () => undefined, h);
+      await flush(4);
+    }
+  };
+  /** A phone's view (390 × 844) at a quarter, its left edge at `x`. */
+  const at = (x, zoom = 0.25) => ({ scrollX: -x, scrollY: 0, zoom, width: 390, height: 844 });
+  const held = (s) => B.maps.mapBytes() > 0 && B.maps.mapFor(s.src, s.box, at(s.box.x), () => undefined, { begin() {}, release() {} }) !== null;
+
+  test("on a phone, the maps out of view are let go past the budget; the one in view stays", async () => {
+    const scenes = row("phone");
+    for (const s of scenes) page.files.set(s.src, picture(4000, 4000));
+    const h = B.maps.holdMaps(true, () => undefined);
+    await frames(h, scenes, at(0));
+    // Measured before this change: 4 × 85 MB = 340 MB held, every map "drawn".
+    assert.ok(B.maps.mapBytes() <= B.maps.PHONE_MAPS.bytes, `${(B.maps.mapBytes() / MB).toFixed(0)} MB held on a phone`);
+    assert.ok(held(scenes[0]), "the map in view kept");
+    // Panned to the last scene: it is read, still within the budget.
+    await frames(h, scenes, at(15000));
+    assert.ok(held(scenes[3]), "the map panned to read");
+    assert.ok(B.maps.mapBytes() <= B.maps.PHONE_MAPS.bytes);
+    // Staying there reads nothing more (no let go, read again, let go).
+    const d = decodes();
+    await frames(h, scenes, at(15000), 12);
+    assert.equal(decodes(), d, "no map read again while the view stays");
+    h.release();
+  });
+
+  test("maps in view together are all kept over the budget, and never read again", async () => {
+    const scenes = row("near");
+    for (const s of scenes) page.files.set(s.src, picture(4000, 4000));
+    const h = B.maps.holdMaps(true, () => undefined);
+    // Zoomed out over three scenes (255 MB): none is let go for the budget.
+    await frames(h, scenes, at(0, 0.03));
+    const d = decodes();
+    await frames(h, scenes, at(0, 0.03), 12);
+    assert.equal(decodes(), d, "no map read twice");
+    for (const s of scenes.slice(0, 3)) assert.ok(held(s), `${s.src} kept`);
+    h.release();
+  });
+
+  test("under the budget nothing changes: every map read once, none read again on a pan", async () => {
+    const scenes = row("desk");
+    for (const s of scenes) page.files.set(s.src, picture(4000, 4000));
+    const before = decodes();
+    const h = B.maps.holdMaps(false, () => undefined);
+    const v = (x) => ({ scrollX: -x, scrollY: 0, zoom: 0.5, width: 1440, height: 900 });
+    await frames(h, scenes, v(0), 10);
+    assert.equal(decodes() - before, 4, "the maps out of view read ahead too");
+    for (const x of [5000, 10000, 15000, 0]) await frames(h, scenes, v(x), 3);
+    assert.equal(decodes() - before, 4, "a pan reads nothing again");
+    h.release();
+  });
+
+  test("the test that a box lies near the view is cheap: no allocation, a few comparisons", () => {
+    const v = { scrollX: -1000, scrollY: -500, zoom: 0.5, width: 1440, height: 900 };
+    assert.equal(B.maps.nearView({ x: 1000, y: 500, width: 10, height: 10 }, v), true, "in view");
+    assert.equal(B.maps.nearView({ x: 1000 + 2880 + 100, y: 500, width: 10, height: 10 }, v), true, "within half a view of it");
+    assert.equal(B.maps.nearView({ x: 1000 + 2880 + 1500, y: 500, width: 10, height: 10 }, v), false, "farther");
+    assert.equal(B.maps.nearView({ x: 1000, y: 500 - 900 - 20, width: 10, height: 10 }, v), false, "above, farther");
+  });
+});
+
 // --- The game master's fog (fogDraw.ts) --------------------------------------
 
 describe("the game master's fog composed for the view", () => {

@@ -74,6 +74,27 @@ export function mapPicture(src: string, ready: () => void, by: Holder): MapPictu
   return cache.get(src, ready, by);
 }
 
+/** The map at `src` for a frame of the view `v`, its card at `box`: one
+ *  in or near the view is drawn by `by` this frame and never let go; one
+ *  farther off may be let go past the budget, and is read ahead only while
+ *  the budget allows (`PictureCache.ahead`). Null while it is read (a map
+ *  coming back into view shows its card's copy meanwhile). */
+export function mapFor(src: string, box: Box, v: View, ready: () => void, by: Holder): MapPicture | null {
+  return nearView(box, v) ? cache.get(src, ready, by) : cache.ahead(src, ready);
+}
+
+/** Whether `box` (board units) lies in the view `v` or within half a view
+ *  of it on any side, so a pan finds a map near the edge already read. A
+ *  few comparisons, nothing made: it runs for every scene in every frame. */
+export function nearView(box: Box, v: View): boolean {
+  if (!(v.zoom > 0) || !(v.width > 0) || !(v.height > 0)) return true;
+  const w = v.width / v.zoom;
+  const h = v.height / v.zoom;
+  const x0 = -v.scrollX - w / 2;
+  const y0 = -v.scrollY - h / 2;
+  return box.x < x0 + 2 * w && box.x + box.width > x0 && box.y < y0 + 2 * h && box.y + box.height > y0;
+}
+
 /** Whether the picture at `src` could not be read, and is no longer tried
  *  until the folder's files are listed again. */
 export function mapGaveUp(src: string): boolean {

@@ -12,7 +12,13 @@
 //
 // Here:
 // - a byte budget: past it, the pictures no board drew in its last frame
-//   go, the longest undrawn first; what a board draws now is never dropped;
+//   go, the longest undrawn first; what a board draws now is never dropped.
+//   A board counts as drawn only what lies in or near its view (`get`); a
+//   picture farther off is read ahead while the budget allows (`ahead`),
+//   one at a time and no more once the budget has bitten, so under the
+//   budget a pan reads nothing again and past it nothing is read, let go
+//   and read again in a loop (the review of 2026-12-06: every scene's map
+//   was asked for as drawn each frame, and the budget never bit);
 // - every picture let go when the last board that holds the cache closes;
 // - a read that failed is tried again after a wait that grows, a few times
 //   (the board drawn again when the wait is over); then it has given up
@@ -72,6 +78,10 @@ export class PictureCache<T> {
   private waiting = new Map<string, Set<() => void>>();
   private holders = new Set<HolderIn>();
   private uses = 0;
+  /** Reads under way (a picture read ahead waits for none). */
+  private reading = 0;
+  /** The budget let a picture go: nothing more is read ahead until all is let go. */
+  private full = false;
   private readonly waits: readonly number[];
   private readonly clock: Clock;
 
@@ -122,6 +132,23 @@ export class PictureCache<T> {
       return e.old?.value ?? null;
     }
     this.start(src, 0, null);
+    return null;
+  }
+
+  /** The picture at `src` when no board draws it now but one may soon (it
+   *  lies off the view): held as it is, never counted as drawn, so it is
+   *  the first to go past the budget. One not held is read only while
+   *  nothing else is being read, the pictures are under the budget, and the
+   *  budget has never let one go (no read, let go, read again on every
+   *  frame); `ready` is called when it comes. One that failed is tried
+   *  again when it is drawn. */
+  ahead(src: string, ready: () => void): T | null {
+    const e = this.entries.get(src);
+    if (e?.state === "ready") return e.held.value;
+    if (e?.state === "loading") return e.old?.value ?? null;
+    if (e || this.full || this.reading > 0 || this.bytes() >= this.opts.budget()) return null;
+    this.wait(src, ready);
+    this.start(src, 0, null, 0);
     return null;
   }
 
@@ -194,10 +221,13 @@ export class PictureCache<T> {
     for (const cb of all ?? []) cb();
   }
 
-  private start(src: string, tries: number, old: Held<T> | null): void {
-    const entry: Entry<T> = { state: "loading", tries, old, used: ++this.uses };
+  /** Read `src`; `used`: its place in the order the pictures go past the
+   *  budget (a picture read ahead, 0: before any drawn). */
+  private start(src: string, tries: number, old: Held<T> | null, used = ++this.uses): void {
+    const entry: Entry<T> = { state: "loading", tries, old, used };
     this.entries.set(src, entry);
     let got: Promise<Held<T> | null>;
+    this.reading++;
     try {
       got = this.opts.read(src);
     } catch {
@@ -206,6 +236,7 @@ export class PictureCache<T> {
     void got
       .catch(() => null)
       .then((held) => {
+        this.reading--;
         // Let go meanwhile (the boards closed, the file changed again).
         if (this.entries.get(src) !== entry) {
           if (held) this.opts.free(held.value);
@@ -242,6 +273,7 @@ export class PictureCache<T> {
     for (const [src, e] of idle) {
       if (total <= budget) break;
       if (e.state !== "ready") continue;
+      this.full = true;
       this.entries.delete(src);
       this.opts.free(e.held.value);
       total -= e.held.bytes;
@@ -256,5 +288,6 @@ export class PictureCache<T> {
     }
     this.entries.clear();
     this.waiting.clear();
+    this.full = false;
   }
 }
