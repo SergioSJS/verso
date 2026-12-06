@@ -157,7 +157,7 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
 // ADR 0124 R4 (Juntar, decided 2026-11-19): "Trazer todos aqui" also calls
 // the players who are elsewhere. On another board, her window asks first
 // (Não and the seconds); with no answer it opens the board and lands on the
-// place he called her to (the maintainer, 2026-11-20), on the board; a call to a scene she is not served is said and she stays. Her scene chip lists only
+// place he called her to (the maintainer, 2026-11-20), on the board; a call to a scene she is not served is sent her nothing (he is told who was left out) and she stays. Her scene chip lists only
 // the scenes she is served (a visibility canary: the secret scene's name
 // never reaches her).
 test("Juntar: a player on another board is asked, then lands where he called her; a scene she is not served keeps her; her chip lists only her scenes", async ({ browser, page: gm }, info) => {
@@ -213,7 +213,7 @@ test("Juntar: a player on another board is asked, then lands where he called her
     await her.waitForTimeout(6000);
     expect(await her.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "n1"))).toBe(true);
     // Called to a scene she is not served (his view on the secret Zqcovil):
-    // told plainly, never asked, and she stays on the other board.
+    // sent nothing, and she stays on the other board.
     const centre = async (page, cx, cy, z) => {
       const s = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState());
       await look(page, s.width / (2 * z) - cx, s.height / (2 * z) - cy, z);
@@ -221,9 +221,14 @@ test("Juntar: a player on another board is asked, then lands where he called her
     await centre(gm, 1750, 350, 1);
     await gm.waitForTimeout(800);
     await gm.getByTestId("board-scene-bar-bring").click();
-    await expect(her.getByTestId("table-call-unseen")).toBeVisible({ timeout: 15_000 });
+    // The server sends her nothing (decided 2026-12-06): he is told who was
+    // left out, and to show the scene first; she sees no notice, no question.
+    await expect(gm.locator("#status")).toContainText("Ana não vê esta cena: mostre a cena aos jogadores primeiro", { timeout: 15_000 });
+    await expect(her.getByTestId("table-call-unseen")).toHaveCount(0);
     await expect(her.getByTestId("table-call-ask")).toHaveCount(0);
     await her.waitForTimeout(6000);
+    await expect(her.getByTestId("table-call-unseen")).toHaveCount(0);
+    await expect(her.getByTestId("table-call-ask")).toHaveCount(0);
     expect(await her.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "n1"))).toBe(true);
     expect(await heard(her)).not.toContain("zqcovil");
     // Again, on a spot of the Cripta away from her token, no answer: the
