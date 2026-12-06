@@ -79,6 +79,8 @@ const pt = {
   plainHttpHelpTitle: "Sem HTTPS",
   plainHttpMark: "sem HTTPS",
   plainHttpMarkTitle: "Conexão sem HTTPS: o que fica desligado e como ligar",
+  settingsUnsavedTitle: "Ajuste não guardado na conta",
+  settingsUnsavedSay: "Os ajustes mudaram em outra janela ao mesmo tempo. A mudança vale nesta janela e vai para a conta com a próxima mudança de um ajuste; recarregar a página antes disso a perde.",
   plainHttpOffLead: "O UniVerso funciona por HTTP, e em casa isso basta. Sem HTTPS, fica de fora:",
   plainHttpOff: [
     "Proteção na rede: quem está na mesma rede consegue ler a senha e as notas que passam por ela. Não use assim numa rede pública.",
@@ -373,6 +375,8 @@ const en: WebStrings = {
   plainHttpHelpTitle: "Without HTTPS",
   plainHttpMark: "no HTTPS",
   plainHttpMarkTitle: "Connection without HTTPS: what is off and how to turn it on",
+  settingsUnsavedTitle: "Setting not saved to the account",
+  settingsUnsavedSay: "The settings changed in another window at the same time. The change holds in this window and goes to the account with your next change of a setting; reloading the page before that loses it.",
   plainHttpOffLead: "UniVerso works over HTTP, and at home that is enough. Without HTTPS, these are left out:",
   plainHttpOff: [
     "Protection on the network: anyone on the same network can read the password and the notes that cross it. Do not use it so on a public network.",

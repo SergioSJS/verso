@@ -72,10 +72,10 @@ fn the_page_lets_the_window_reach_only_the_approved_tile_origins() {
                 "javascript://x",
             ]
         });
-        let (status, _) = put(
+        let (status, wrote) = put(
             &r,
             "/api/me/settings",
-            json!({ "settings": settings.to_string() }),
+            json!({ "settings": settings.to_string(), "base": "none" }),
             &admin,
         )
         .await;
@@ -107,7 +107,13 @@ fn the_page_lets_the_window_reach_only_the_approved_tile_origins() {
         // A visitor, and a person who approved nothing, reach no origin.
         let (connect, _) = connect_src(&r, "/", None).await;
         assert!(!connect.contains("openfreemap"), "{connect}");
-        let (status, _) = put(&r, "/api/me/settings", json!({ "settings": "{}" }), &admin).await;
+        let (status, _) = put(
+            &r,
+            "/api/me/settings",
+            json!({ "settings": "{}", "base": wrote["revision"] }),
+            &admin,
+        )
+        .await;
         assert_eq!(status, 200);
         let (connect, _) = connect_src(&r, "/", Some(&admin.cookie)).await;
         assert!(!connect.contains("openfreemap"), "{connect}");
@@ -129,7 +135,7 @@ fn a_map_never_makes_the_server_fetch_a_tile() {
         put(
             &r,
             "/api/me/settings",
-            json!({ "settings": settings.to_string() }),
+            json!({ "settings": settings.to_string(), "base": "none" }),
             &admin,
         )
         .await;

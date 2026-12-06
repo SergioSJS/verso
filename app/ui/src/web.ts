@@ -211,7 +211,9 @@ async function start(): Promise<void> {
   if (path === "/account") history.replaceState(null, "", "/");
   document.documentElement.dataset.host = "server";
   await pullSettings(s.account);
-  pushSettings();
+  // A change the account kept refusing is said, in the window's own toast
+  // (imported later, for the reason given at plainHttpNotice below).
+  pushSettings((title, sentence) => void import("./main").then((m) => m.flash("warning", title, sentence)));
   // Ask the browser to keep this site's storage (ADR 0073 item 8): WebKit
   // is likelier to grant it to a page installed on the home screen; a
   // refusal changes nothing today, when nothing is kept offline.

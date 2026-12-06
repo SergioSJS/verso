@@ -16,17 +16,26 @@ for (const name of ["window", "document", "location", "localStorage", "addEventL
 }
 
 /** What `GET /api/me/settings` answers, and its revision: a write over
- *  another revision is refused (409), as the server does. */
+ *  another revision, or naming none, is refused (409), as the server does. */
 let kept = null;
 let revision = 0;
 /** The settings each accepted write sent. */
 const writes = [];
+/** How many writes still to come another window wins (its own write lands
+ *  first: this one is refused). */
+let raced = 0;
+/** The notices the page gave. */
+const notices = [];
 globalThis.fetch = async (path, init = {}) => {
   const key = `${init.method ?? "GET"} ${path}`;
   if (key === "GET /api/me/settings") return new Response(JSON.stringify({ settings: kept, revision: `r${revision}` }), { status: 200 });
   if (key === "PUT /api/me/settings") {
     const body = JSON.parse(init.body);
-    if (body.base !== undefined && body.base !== `r${revision}`) {
+    if (raced > 0) {
+      raced -= 1;
+      revision += 1;
+    }
+    if (body.base !== `r${revision}`) {
       return new Response(JSON.stringify({ error: "stale", message: "stale" }), { status: 409 });
     }
     kept = body.settings;
@@ -103,7 +112,7 @@ describe("The settings this browser keeps", () => {
   });
 });
 
-pushSettings();
+pushSettings((title, sentence) => notices.push({ title, sentence }));
 
 /** The window saves `text` as its settings and asks for them to be written
  *  back at once; resolves when they were. */
@@ -155,5 +164,75 @@ describe("A change written back to the account (Atlas bug hunt 2026-12-03)", () 
     await pullSettings(ana);
     await save(JSON.stringify({ theme: "dark" }));
     assert.equal(writes.length, 0);
+  });
+});
+
+describe("A change to a list of settings (review 2026-12-06)", () => {
+  const A = "http://192.168.1.20:8123";
+  const B = "http://192.168.1.21:8123";
+  const C = "http://192.168.1.22:8123";
+
+  test("never brings back an embed origin another browser revoked", async () => {
+    kept = JSON.stringify({ lang: "pt", embedOrigins: [A, B] });
+    await pullSettings(ana);
+    // The phone revokes A meanwhile.
+    kept = JSON.stringify({ lang: "pt", embedOrigins: [B] });
+    revision += 1;
+    // This browser, on its start-up copy, approves C.
+    await save(JSON.stringify({ lang: "pt", embedOrigins: [A, B, C] }));
+    assert.deepEqual(JSON.parse(kept), { lang: "pt", embedOrigins: [B, C] }, "the revoked origin came back");
+  });
+
+  test("keeps what another browser approved, and takes away what this one revoked", async () => {
+    kept = JSON.stringify({ embedOrigins: [A, B], mapTileOrigins: [] });
+    await pullSettings(ana);
+    kept = JSON.stringify({ embedOrigins: [A, B, C], mapTileOrigins: ["https://tiles.example"] });
+    revision += 1;
+    await save(JSON.stringify({ embedOrigins: [B], mapTileOrigins: [] }));
+    assert.deepEqual(JSON.parse(kept), { embedOrigins: [B, C], mapTileOrigins: ["https://tiles.example"] });
+  });
+
+  test("inside a map of settings, changes only the entries this browser changed", async () => {
+    kept = JSON.stringify({ hiddenFromTree: { f1: ["a", "b"] }, hotkeys: { save: "Mod-s" } });
+    await pullSettings(ana);
+    kept = JSON.stringify({ hiddenFromTree: { f1: ["b"], f2: ["x"] }, hotkeys: { save: "Mod-s", find: "Mod-f" } });
+    revision += 1;
+    await save(JSON.stringify({ hiddenFromTree: { f1: ["a", "b", "c"] }, hotkeys: { save: "Mod-Shift-s" } }));
+    assert.deepEqual(JSON.parse(kept), {
+      hiddenFromTree: { f1: ["b", "c"], f2: ["x"] },
+      hotkeys: { save: "Mod-Shift-s", find: "Mod-f" },
+    });
+  });
+
+  test("with nothing changed elsewhere, is this window's list as it is, its order too", async () => {
+    kept = JSON.stringify({ lookRecent: ["a.verso-theme", "b.verso-theme"] });
+    await pullSettings(ana);
+    await save(JSON.stringify({ lookRecent: ["b.verso-theme", "a.verso-theme"] }));
+    assert.deepEqual(JSON.parse(kept), { lookRecent: ["b.verso-theme", "a.verso-theme"] });
+  });
+});
+
+describe("A write the account keeps refusing (review 2026-12-06)", () => {
+  test("is read again and made anew over the account's, once refused", async () => {
+    kept = JSON.stringify({ lang: "pt", embedOrigins: ["http://192.168.1.20:8123"] });
+    await pullSettings(ana);
+    raced = 1;
+    await save(JSON.stringify({ lang: "en", embedOrigins: ["http://192.168.1.20:8123"] }));
+    assert.deepEqual(JSON.parse(kept), { lang: "en", embedOrigins: ["http://192.168.1.20:8123"] });
+    assert.equal(notices.length, 0);
+  });
+
+  test("is said to the person, never lost in silence", async () => {
+    kept = JSON.stringify({ lang: "pt" });
+    await pullSettings(ana);
+    raced = 99;
+    await save(JSON.stringify({ lang: "en" }));
+    assert.deepEqual(JSON.parse(kept), { lang: "pt" }, "nothing written");
+    assert.equal(notices.length, 1, "the page said nothing");
+    assert.ok(notices[0].title && notices[0].sentence);
+    // Its next change carries this one along.
+    raced = 0;
+    await save(JSON.stringify({ lang: "en", theme: "dark" }));
+    assert.deepEqual(JSON.parse(kept), { lang: "en", theme: "dark" });
   });
 });

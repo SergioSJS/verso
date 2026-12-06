@@ -15,6 +15,7 @@
 // the notes) never reaches another who signs in here.
 
 import { api, ApiError } from "./api";
+import { w } from "./strings";
 
 const KEY = "verso.settings";
 /** Whose the settings under `KEY` are: this server's origin and the
@@ -37,31 +38,70 @@ let account: { text: string | null; revision: string | null } = { text: null, re
  *  only that. `null`: everything here is (the account held none). */
 let base: string | null = null;
 
-const parsed = (text: string | null): Record<string, unknown> => {
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const parsed = (text: string | null): Obj => {
   try {
     const v: unknown = JSON.parse(text ?? "{}");
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    return isObj(v) ? v : {};
   } catch {
     return {};
   }
 };
 
+/** This window's change of one setting, from `was` to `now`, made over the
+ *  account's `kept`. A list (the approved embed and map-tile origins, the
+ *  folders hidden…) takes this window's additions and removals one by one,
+ *  never this window's whole list: what another browser revoked since
+ *  stays revoked, what it approved stays approved (review 2026-12-06: the
+ *  laptop approving one origin approved again the one the phone had just
+ *  revoked). A map is changed entry by entry, the same way. Anything else
+ *  is this window's value. */
+function merged(kept: unknown, was: unknown, now: unknown): unknown {
+  if (Array.isArray(now) && (was === undefined || Array.isArray(was))) {
+    const k = Array.isArray(kept) ? kept : [];
+    const then = Array.isArray(was) ? was : [];
+    // Nothing changed elsewhere: this window's list as it is, its order too.
+    if (same(k, then)) return now;
+    const key = (v: unknown): string => JSON.stringify(v);
+    const inKept = new Set(k.map(key));
+    const inWas = new Set(then.map(key));
+    // This window's, but for what was taken away elsewhere…
+    const out = now.filter((v) => inKept.has(key(v)) || !inWas.has(key(v)));
+    // …and with what was added elsewhere.
+    const have = new Set(out.map(key));
+    for (const v of k) {
+      if (inWas.has(key(v)) || have.has(key(v))) continue;
+      out.push(v);
+      have.add(key(v));
+    }
+    return out;
+  }
+  if (isObj(now) && (was === undefined || isObj(was))) {
+    const out: Obj = isObj(kept) ? { ...kept } : {};
+    const then: Obj = isObj(was) ? was : {};
+    for (const k of new Set([...Object.keys(then), ...Object.keys(now)])) {
+      if (same(then[k], now[k])) continue;
+      if (k in now) out[k] = merged(out[k], then[k], now[k]);
+      else delete out[k];
+    }
+    return out;
+  }
+  return now;
+}
+
 /** The settings this window changed from `before` to `after`, laid over the
  *  account's `kept`: a setting changed elsewhere since stays as it is
- *  there. `null` when this window changed nothing. */
+ *  there, and so does each item of a list or a map this window did not
+ *  touch ([`merged`]). `null` when this window changed nothing. */
 export function laidOver(kept: string | null, before: string | null, after: string): string | null {
-  const was = before === null ? null : parsed(before);
+  const was = before === null ? {} : parsed(before);
   const now = parsed(after);
-  const changed = [...new Set([...Object.keys(was ?? {}), ...Object.keys(now)])].filter(
-    (k) => was === null || JSON.stringify(was[k]) !== JSON.stringify(now[k]),
-  );
-  if (changed.length === 0) return null;
-  const out = parsed(kept);
-  for (const k of changed) {
-    if (k in now) out[k] = now[k];
-    else delete out[k];
-  }
-  return JSON.stringify(out);
+  const keys = new Set([...Object.keys(was), ...Object.keys(now)]);
+  if (![...keys].some((k) => before === null || !same(was[k], now[k]))) return null;
+  return JSON.stringify(merged(parsed(kept), before === null ? undefined : was, now));
 }
 
 /** The account's settings into this browser, before the window reads them;
@@ -111,8 +151,11 @@ let timer = 0;
 
 /** Each change written back to the account, a moment after the last; at
  *  once when the window asks (`verso:settings-flush`: a page about to
- *  reload, ADR 0094 item 10), then `verso:settings-pushed`. */
-export function pushSettings(): void {
+ *  reload, ADR 0094 item 10), then `verso:settings-pushed`. A change the
+ *  account kept refusing (other windows writing all the while) is said
+ *  through `notice`, never dropped in silence: it holds in this window,
+ *  and goes with the next. */
+export function pushSettings(notice: (title: string, sentence: string) => unknown = () => undefined): void {
   const write = async (): Promise<void> => {
     let text: string | null = null;
     try {
@@ -143,6 +186,7 @@ export function pushSettings(): void {
         account.revision = null;
       }
     }
+    notice(w().settingsUnsavedTitle, w().settingsUnsavedSay);
   };
   // One write at a time: a change made while one is under way goes after it.
   let under: Promise<void> = Promise.resolve();

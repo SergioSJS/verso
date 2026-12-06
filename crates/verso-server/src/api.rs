@@ -840,8 +840,10 @@ pub struct Settings {
     /// The revision this write was made over (Atlas bug hunt 2026-12-03:
     /// a browser holding its start-up copy undid what another changed
     /// since). Another one is refused with 409, and the window reads the
-    /// account's again and makes its change over them. A window from
-    /// before revisions names none, and writes as it did.
+    /// account's again and makes its change over them. None named is
+    /// refused the same way (review 2026-12-06): a page from before
+    /// revisions, kept in a browser's cache, wrote its whole start-up copy
+    /// back, an embed origin revoked elsewhere since with it.
     #[serde(default)]
     base: Option<String>,
 }
@@ -865,7 +867,7 @@ pub async fn set_settings(ctx: Ctx, Json(body): Json<Settings>) -> ApiResult<Res
     let wrote = ctx.server.db.set_person_settings(&who.account.id, |kept| {
         body.base
             .as_deref()
-            .is_none_or(|base| base == settings_revision(kept))
+            .is_some_and(|base| base == settings_revision(kept))
             .then(|| body.settings.clone())
     })?;
     if !wrote {
