@@ -23,7 +23,8 @@ import { type Scene, nextIn, previousIn, trackName } from "./scene";
 import { type Music, type SoundSource, type Wish, localSound } from "./source";
 import { st } from "./strings";
 import { ended, gain, settleLength } from "./sync";
-import { EndWatch } from "./endWatch";
+import { EndWatch, afterFailure } from "./endWatch";
+import { fail } from "../../errors";
 
 /** Whether the table's music exists in this window: its switch and the Table's. */
 export function soundOn(): boolean {
@@ -171,14 +172,17 @@ export function takePendingSay(): string | null {
 }
 function changed(): void {
   const m = active.music();
+  let cannotNow = false;
   if (m?.path !== lastPath) {
     lastPath = m?.path ?? null;
     failed = false;
     cannotHere = !!m?.path && !canPlay(m.path, (mime) => document.createElement("audio").canPlayType(mime));
     if (cannotHere && m) active.cannotPlay(m.revision);
+    cannotNow = cannotHere;
   }
   if (m && m.revision !== lastRevision) lastRevision = m.revision;
   ends.heard(m);
+  if (cannotNow && m) skipFailed(m);
   apply();
   say(m);
   tell();
@@ -231,6 +235,7 @@ function apply(): void {
         }
       },
       started: () => {
+        failedHere.clear();
         if (blocked) {
           blocked = false;
           tell();
@@ -241,6 +246,7 @@ function apply(): void {
         const now = active.music();
         if (now) active.cannotPlay(now.revision);
         tell();
+        if (now) skipFailed(now);
       },
       length: reportLength,
     });
@@ -276,6 +282,7 @@ export type Unheard = (names: string[]) => Promise<"release" | "without" | "canc
 export async function playTrack(path: string, from: Scene | null, unheard: Unheard, positionMs = 0): Promise<string | null> {
   unlockAudio();
   if (!active.controls()) return st.onlyMaster;
+  if (from !== scene) failedHere.clear();
   scene = from;
   ends.asking(path);
   const opts = { looping: false, durationMs: null, ask: true, positionMs };
@@ -341,6 +348,22 @@ function watchEnd(): void {
   if (!m || !active.controls() || !soundOn()) return;
   if (!ended(m, active.serverNow()) || !ends.moveOn(m)) return;
   const to = neighbour(1);
+  if (to) void playTrack(to, scene, unheardAsk);
+  else void active.change("stop");
+}
+
+/** The scene's tracks that did not play in this window in this pass; a
+ *  track that plays, or another scene, clears it. */
+const failedHere = new Set<string>();
+/** A track of the scene did not load or decode in the window that asked
+ *  for it (decided 2026-12-06): the next one plays, said with the file's
+ *  name; when every track failed, the list stops and says so. A track
+ *  played alone, not from a scene, is left as it was (said in the tab). */
+function skipFailed(m: Music): void {
+  if (!m.path || !scene || !active.controls() || !soundOn() || !ends.moveOn(m)) return;
+  failedHere.add(m.path);
+  const { to, all } = afterFailure(m.looping ? [m.path] : scene.tracks, sceneLoop, m.path, failedHere);
+  fail(all ? st.noneCouldPlay : st.skipped(trackName(m.path)));
   if (to) void playTrack(to, scene, unheardAsk);
   else void active.change("stop");
 }

@@ -35,11 +35,13 @@ import { onPlace, placeNow } from "../../play/where";
 import { resolveFileByName } from "../../resolve";
 import { type Player } from "./player";
 import { type Music, readPlayback } from "./source";
-import { scenesOf } from "./scene";
 import { builtinUrl, isTrack } from "./builtin";
 import { onSound, ownSound, sound, soundOn } from "./run";
 import { gain } from "./sync";
 import { soundError } from "./words";
+import { afterFailure } from "./endWatch";
+import { scenesOf, trackName } from "./scene";
+import { st } from "./strings";
 import { endSteps, lengthsWanted, sounding } from "./ambienceEnds";
 import { canPlay } from "./formats";
 import { fail } from "../../errors";
@@ -102,6 +104,7 @@ export function setAmbienceTable(t: { table: string; controls: boolean; playback
   states.clear();
   lists.clear();
   mine.clear();
+  failedAt.clear();
   heard = [];
   table = t ? { table: t.table, controls: t.controls } : null;
   if (t) {
@@ -187,6 +190,7 @@ export async function playAmbience(at: At, src: string, o: { loop: boolean; volu
   let path = src;
   let looping = o.loop;
   lists.delete(keyOf(at));
+  failedAt.delete(keyOf(at));
   if (!isTrack(src)) {
     const tracks = await tracksOf(src);
     if (tracks.length === 0) return null;
@@ -296,12 +300,42 @@ function probeLengths(): void {
     el.addEventListener("loadedmetadata", () => {
       const ms = el.duration * 1000;
       const m = states.get(w.key);
+      failedAt.delete(w.key);
       if (m && m.path === w.path && m.durationMs === null && Number.isFinite(ms) && ms > 0) void changeAmbience(at, "duration", ms);
     });
-    el.addEventListener("error", () => void retryPlain(el));
+    el.addEventListener("error", () => void (retryPlain(el) || skipFailed(w.key, w.path)));
     probes.set(name(w), el);
     void setSource(el, urlOf(w.path));
   }
+}
+
+/** The tracks of each scene's playlist that did not play in this window
+ *  in this pass; a track that plays (or whose length reads) clears it. */
+const failedAt = new Map<string, Set<string>>();
+const skippedAt = new Map<string, string>();
+/** A playlist's track did not load or decode in the window that asked for
+ *  it (decided 2026-12-06): the next one plays, said with the file's name;
+ *  when every track failed, the scene's sound stops and says so. A track
+ *  played alone, not from a note's list, is left as it was. */
+function skipFailed(key: string, path: string): void {
+  const m = states.get(key);
+  const list = lists.get(key);
+  if (!runsAmbience() || !m || m.path !== path || mine.get(key) !== path || !list || stopping.has(key)) return;
+  // Once per track played: its element and the probe may both fail.
+  const once = `${path}\u0000${m.revision}`;
+  if (skippedAt.get(key) === once) return;
+  skippedAt.set(key, once);
+  const failed = failedAt.get(key) ?? new Set<string>();
+  failed.add(path);
+  failedAt.set(key, failed);
+  const { to, all } = afterFailure(list.tracks, list.loop, path, failed);
+  fail(all ? st.noneCouldPlay : st.skipped(trackName(path)));
+  const [board, scene] = key.split("\u0000") as [string, string];
+  const at = { board, scene };
+  stopping.add(key);
+  const done = (): void => void stopping.delete(key);
+  if (to) void playTrackAt(at, to, false, m.master, () => Promise.resolve("without")).finally(done);
+  else void changeAmbience(at, "stop").finally(done);
 }
 
 // --- Said when a sound cannot be played (sound-web I2) ----------------------
@@ -346,7 +380,11 @@ function changed(): void {
   const m = ambienceHere();
   const on = soundOn() || table === null;
   // A file this engine does not play (an OGG on an iPhone) is said, not tried.
-  if (on && m && m.path && m.state !== "stopped" && !builtinUrl(m.path) && !canPlay(m.path, (mime) => document.createElement("audio").canPlayType(mime))) cannotPlayHere(m);
+  if (on && m && m.path && m.state !== "stopped" && !builtinUrl(m.path) && !canPlay(m.path, (mime) => document.createElement("audio").canPlayType(mime))) {
+    cannotPlayHere(m);
+    const h = here();
+    if (h) skipFailed(keyOf(h), m.path);
+  }
   const playable = on && !!m && !!m.path && m.state !== "stopped";
   const want = { music: on ? m : null, url: playable && m?.path ? urlOf(m.path) : null, gain: m ? ownGain(m.master) : 0, serverNow: () => (table ? sound().serverNow() : Date.now()) };
   if (player) player.set(want);
@@ -356,11 +394,15 @@ function changed(): void {
         blocked: () => void (blocked = true),
         started: () => {
           blocked = false;
+          const h = here();
+          if (h) failedAt.delete(keyOf(h));
           settleStart(true);
         },
         failed: () => {
           const now = ambienceHere();
           if (now) cannotPlayHere(now);
+          const h = here();
+          if (now?.path && h) skipFailed(keyOf(h), now.path);
           settleStart(false);
         },
         length: (ms) => {

@@ -55,3 +55,21 @@ export class EndWatch {
     return true;
   }
 }
+
+/** A track of a list (`tracks`) did not load or decode in the window that
+ *  runs the list (decided 2026-12-06): the next track that has not failed
+ *  in this pass (`failed`, the one just failed included), wrapping when the
+ *  list loops; `to` null at the end of a list that does not loop; `all`
+ *  when every track failed, so the list stops instead of spinning. */
+export function afterFailure(tracks: readonly string[], loop: boolean, path: string, failed: ReadonlySet<string>): { to: string | null; all: boolean } {
+  if (tracks.length > 0 && tracks.every((t) => failed.has(t))) return { to: null, all: true };
+  const i = tracks.indexOf(path);
+  if (i < 0) return { to: null, all: false };
+  for (let step = 1; step < tracks.length; step++) {
+    const j = i + step;
+    if (j >= tracks.length && !loop) break;
+    const t = tracks[j % tracks.length]!;
+    if (!failed.has(t)) return { to: t, all: false };
+  }
+  return { to: null, all: false };
+}

@@ -452,3 +452,30 @@ describe("a scene's track length is learned by the window that asked for it, whe
     assert.match(src, /function watchEnds\(\): void \{\n  if \(!runsAmbience\(\)\) return;\n  probeLengths\(\);/);
   });
 });
+
+// A track that does not load or decode in the window that runs the playlist
+// (review 2026-12-06, decided 2026-12-06): skipped to the next with a notice
+// naming the file; when every track failed, the list stops and says so.
+describe("a playlist's track that cannot be played in the window that runs it (review 2026-12-06)", () => {
+  const tracks = ["a.mp3", "b.ogg", "c.mp3"];
+  test("the next track not failed yet; the end of a list that does not loop; all failed", () => {
+    assert.deepEqual(m.afterFailure(tracks, false, "b.ogg", new Set(["b.ogg"])), { to: "c.mp3", all: false });
+    assert.deepEqual(m.afterFailure(tracks, false, "c.mp3", new Set(["c.mp3"])), { to: null, all: false }, "the list's end: it ends");
+    assert.deepEqual(m.afterFailure(tracks, true, "c.mp3", new Set(["c.mp3"])), { to: "a.mp3", all: false }, "a looping list wraps");
+    assert.deepEqual(m.afterFailure(tracks, true, "c.mp3", new Set(["c.mp3", "a.mp3"])), { to: "b.ogg", all: false }, "a failed track is passed over");
+    assert.deepEqual(m.afterFailure(tracks, true, "c.mp3", new Set(tracks)), { to: null, all: true }, "every track failed: no spinning");
+    assert.deepEqual(m.afterFailure(tracks, false, "b.ogg", new Set(tracks)), { to: null, all: true });
+    assert.deepEqual(m.afterFailure(["x.mp3"], true, "x.mp3", new Set(["x.mp3"])), { to: null, all: true });
+    assert.deepEqual(m.afterFailure(tracks, false, "z.mp3", new Set(["z.mp3"])), { to: null, all: false }, "a track not of the list: nothing to walk");
+  });
+  test("the music and a scene's sound skip on a failure, only in the window that asked for the track, and say it in both languages", () => {
+    const run = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+    assert.match(run, /skipFailed\(/);
+    assert.match(run, /ends\.moveOn\(m\)/);
+    const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(amb, /afterFailure\(list\.tracks, list\.loop, /);
+    const words = readFileSync(new URL("../src/table/sound/strings.ts", import.meta.url), "utf8");
+    assert.equal((words.match(/skipped: \(name\) =>/g) ?? []).length, 2, "pt and en");
+    assert.equal((words.match(/noneCouldPlay: "/g) ?? []).length, 2, "pt and en");
+  });
+});

@@ -70,6 +70,10 @@ type Words = {
   without: string;
   cancel: string;
   released: (name: string) => string;
+  /** A playlist's track that did not play in the window that runs the list: passed over. */
+  skipped: (name: string) => string;
+  /** Every track of the list failed there: the list stopped. */
+  noneCouldPlay: string;
   releaseFailed: (why: string) => string;
   playButton: (name: string) => string;
   onlyMaster: string;
@@ -153,6 +157,8 @@ const pt: Words = {
   without: "Tocar sem eles",
   cancel: "Cancelar",
   released: (name) => `“${name}” liberado para a mesa.`,
+  skipped: (name) => `“${name}” não tocou nesta janela e foi pulada.`,
+  noneCouldPlay: "Nenhuma faixa da lista tocou nesta janela: a lista parou.",
   releaseFailed: (why) => `O arquivo não foi liberado: ${why}`,
   playButton: (name) => `Tocar “${name}” na mesa`,
   onlyMaster: "Só o mestre controla a música da mesa.",
@@ -236,6 +242,8 @@ const en: Words = {
   without: "Play without them",
   cancel: "Cancel",
   released: (name) => `“${name}” released to the table.`,
+  skipped: (name) => `“${name}” did not play in this window and was skipped.`,
+  noneCouldPlay: "No track of the list played in this window: the list stopped.",
   releaseFailed: (why) => `The file was not released: ${why}`,
   playButton: (name) => `Play “${name}” at the table`,
   onlyMaster: "Only the game master controls the table's music.",
