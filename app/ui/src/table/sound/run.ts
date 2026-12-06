@@ -141,13 +141,32 @@ export function setShareDeaf(on: boolean): void {
   shareDeaf = on;
   tell();
 }
+/** A scene's sound (its ambience, a positional source) the engine refused
+ *  to start without a gesture (ambience.ts): "Hear the table" too. */
+let ambienceWaiting = false;
+export function setAmbienceWaiting(on: boolean): void {
+  if (ambienceWaiting === on) return;
+  ambienceWaiting = on;
+  tell();
+  if (on) focusHear();
+}
+/** Whether a scene's sound is heard here now (ambience.ts): a sleeping context is said for it too. */
+let ambienceAudible: () => boolean = () => false;
+export function watchAmbienceAudible(fn: () => boolean): void {
+  ambienceAudible = fn;
+}
+/** The control takes focus when it appears (item 26). */
+function focusHear(): void {
+  requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".music-hear, .table-mini-hear")].find((b) => b.getClientRects().length > 0)?.focus());
+}
 /** The window's audio context the system put to sleep (an iPhone's lock
  *  screen, a call, Siri leave it suspended or interrupted) while the
  *  table's sound goes through it: the music's element still plays, into
  *  nothing. Said as "Hear the table", woken by the next gesture. */
 let asleep = false;
-export function playerState(): { blocked: boolean; failed: boolean; cannotHere: boolean; shareWaiting: boolean; shareDeaf: boolean } {
-  return { blocked: blocked || asleep, failed, cannotHere, shareWaiting, shareDeaf };
+export function playerState(): { blocked: boolean; failed: boolean; cannotHere: boolean; shareWaiting: boolean; shareDeaf: boolean; ambienceWaiting: boolean } {
+  // Asleep with only a scene's sound playing: asked as a scene's sound waiting.
+  return { blocked: blocked || asleep, failed, cannotHere, shareWaiting, shareDeaf, ambienceWaiting: ambienceWaiting || (asleep && !tableAudible()) };
 }
 
 /** Whether a context in `state` plays nothing until it is resumed. */
@@ -230,8 +249,7 @@ function apply(): void {
         if (!blocked) {
           blocked = true;
           tell();
-          // The control takes focus when it appears (item 26).
-          requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".music-hear, .table-mini-hear")].find((b) => b.getClientRects().length > 0)?.focus());
+          focusHear();
         }
       },
       started: () => {
@@ -395,7 +413,7 @@ export function installTableSound(): void {
   }
   whenContext((c) =>
     c.addEventListener("statechange", () => {
-      const now = sleeping(c.state) && tableAudible();
+      const now = sleeping(c.state) && (tableAudible() || ambienceAudible());
       if (now === asleep) return;
       asleep = now;
       tell();

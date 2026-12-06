@@ -87,14 +87,15 @@ export class MiniPlayer {
     const live = liveShare();
     const own = sharing();
     const track = !!m && m.state !== "stopped";
-    const show = soundOn() && (track || !!live);
+    const { blocked, shareWaiting, ambienceWaiting } = playerState();
+    // A scene's sound waiting for a touch shows the strip for its Hear the table alone (review 2026-12-06).
+    const show = soundOn() && (track || !!live || ambienceWaiting);
     this.el.hidden = !show;
     if (!show) {
       this.openPop(false);
       return;
     }
     const master = src.controls();
-    const { blocked, shareWaiting } = playerState();
     // A live share is the table's performance (item 16): named when no track plays, beside the track when one does.
     const shareText = own ? ss.sharing(own.name) : live ? ss.by(live.by, live.name) : "";
     this.name.textContent = track && m ? nameOf(m) : shareText;
@@ -102,7 +103,8 @@ export class MiniPlayer {
     this.name.setAttribute("aria-label", `${track && m ? (m.state === "playing" ? st.playing(nameOf(m)) : st.paused(nameOf(m))) : shareText}. ${st.openMusic}`);
     for (const b of [this.prev, this.toggle, this.next]) b.hidden = !master || !track;
     this.stopShare.hidden = !own;
-    this.hear.hidden = !((track && blocked && !!m?.path) || shareWaiting);
+    this.hear.hidden = !((track && blocked && !!m?.path) || shareWaiting || ambienceWaiting);
+    this.name.hidden = !track && !live;
     this.vol.hidden = !!own && !track;
     if (!track || !m) {
       this.openPop(false);

@@ -36,7 +36,7 @@ import { resolveFileByName } from "../../resolve";
 import { type Player } from "./player";
 import { type Music, readPlayback } from "./source";
 import { builtinUrl, isTrack } from "./builtin";
-import { onSound, ownSound, sound, soundOn } from "./run";
+import { onSound, ownSound, setAmbienceWaiting, sound, soundOn, watchAmbienceAudible } from "./run";
 import { gain } from "./sync";
 import { soundError } from "./words";
 import { afterFailure } from "./endWatch";
@@ -365,6 +365,13 @@ function sourceCannotPlay(path: string): void {
 let player: Player | null = null;
 let loading: Promise<void> | null = null;
 let blocked = false;
+/** The engine refused a play without a gesture: "Hear the table", as the
+ *  music's (review 2026-12-06: a scene's sound waited in silence). */
+function setBlocked(on: boolean): void {
+  blocked = on;
+  setAmbienceWaiting(on);
+}
+const refused = (e: unknown): boolean => e instanceof DOMException && e.name === "NotAllowedError";
 const loops = new Map<string, { el: HTMLAudioElement; node: GainNode | null }>();
 
 /** A file of the folder by the `verso` protocol, or one of Verso's own sounds by the window's own files. */
@@ -391,9 +398,9 @@ function changed(): void {
   else if (playable)
     loading ??= import("./player").then(({ Player }) => {
       player = new Player({
-        blocked: () => void (blocked = true),
+        blocked: () => setBlocked(true),
         started: () => {
-          blocked = false;
+          setBlocked(false);
           const h = here();
           if (h) failedAt.delete(keyOf(h));
           settleStart(true);
@@ -459,7 +466,7 @@ function loopsFor(list: readonly { path: string; gain: number }[]): void {
       }
     }
     l.el.muted = g === 0;
-    if (l.el.paused) void l.el.play().catch(() => void (blocked = true));
+    if (l.el.paused) void l.el.play().catch((e: unknown) => void (refused(e) && setBlocked(true)));
   }
 }
 
@@ -505,6 +512,12 @@ async function askHeard(): Promise<void> {
 /** Start: the place followed, the person's volume, the first gesture, the
  *  playlists' ends and a player's sources. */
 export function installAmbience(): void {
+  // A context put to sleep while only a scene's sound plays is said too.
+  watchAmbienceAudible(() => {
+    const m = ambienceHere();
+    const on = soundOn() || table === null;
+    return on && ((!!m?.path && m.state === "playing" && ownGain(m.master) > 0) || [...loops.values()].some((l) => !l.el.muted));
+  });
   onPlace(() => {
     // Another scene: what was heard of the last one goes (the board, or the
     // server, tells the new one's). The states of other scenes stay: a
@@ -525,10 +538,10 @@ export function installAmbience(): void {
       t,
       () => {
         if (!blocked) return;
-        blocked = false;
+        setBlocked(false);
         unlockAudio();
         player?.unlock();
-        for (const l of loops.values()) void l.el.play().catch(() => void (blocked = true));
+        for (const l of loops.values()) void l.el.play().catch((e: unknown) => void (refused(e) && setBlocked(true)));
       },
       true,
     );

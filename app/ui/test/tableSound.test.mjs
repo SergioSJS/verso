@@ -416,7 +416,7 @@ describe("a context the system put to sleep (Atlas bug hunt 2026-12-03)", () => 
   });
   test("its sleep is watched and said as Hear the table while the music plays", () => {
     assert.match(src, /c\.addEventListener\("statechange"/);
-    assert.match(src, /const now = sleeping\(c\.state\) && tableAudible\(\);/);
+    assert.match(src, /const now = sleeping\(c\.state\) && \(tableAudible\(\) \|\| ambienceAudible\(\)\);/);
     assert.match(src, /blocked: blocked \|\| asleep/);
   });
   test("the player still routes the music through the shared context", () => {
@@ -489,5 +489,30 @@ describe("the person's own sound settings reach every window of the device (revi
   test("run.ts reads them again when another window writes them, and plays by them at once", () => {
     const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
     assert.match(src, /addEventListener\("storage", \(e\) => \{\n\s+if \(e\.key !== KEY && e\.key !== null\) return;\n\s+own = readOwn\(\);\n\s+changed\(\);/);
+  });
+});
+
+// A scene's ambience or a positional source refused by the engine before
+// the person's first touch (autoplay), or a context put to sleep while only
+// they played, was silent with nothing on screen (review 2026-12-06): the
+// same "Hear the table" the music gets now shows.
+describe("a scene's sound waiting for a gesture asks for it as the music does (review 2026-12-06)", () => {
+  const run = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+  const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+  test("ambience.ts tells run.ts when its sound waits, and when it plays again", () => {
+    assert.match(amb, /function setBlocked\(on: boolean\): void \{\n\s+blocked = on;\n\s+setAmbienceWaiting\(on\);/);
+    assert.doesNotMatch(amb, /blocked = true\)/, "every refusal goes through setBlocked");
+    assert.match(amb, /blocked: \(\) => setBlocked\(true\)/);
+    assert.match(amb, /\.play\(\)\.catch\(\(e: unknown\) => void \(refused\(e\) && setBlocked\(true\)\)\)/);
+    assert.match(amb, /watchAmbienceAudible\(/);
+  });
+  test("the Music tab and the strip show Hear the table for it; a sleeping context counts it", () => {
+    assert.match(run, /ambienceWaiting/);
+    assert.match(run, /const now = sleeping\(c\.state\) && \(tableAudible\(\) \|\| ambienceAudible\(\)\);/);
+    const tab = readFileSync(new URL("../src/table/sound/tab.ts", import.meta.url), "utf8");
+    assert.match(tab, /\|\| shareWaiting \|\| ambienceWaiting\) lines\.push\(this\.hear\)/);
+    const mini = readFileSync(new URL("../src/table/sound/mini.ts", import.meta.url), "utf8");
+    assert.match(mini, /const show = soundOn\(\) && \(track \|\| !!live \|\| ambienceWaiting\);/);
+    assert.match(mini, /this\.hear\.hidden = !\(\(track && blocked && !!m\?\.path\) \|\| shareWaiting \|\| ambienceWaiting\);/);
   });
 });

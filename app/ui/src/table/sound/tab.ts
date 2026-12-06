@@ -205,7 +205,7 @@ class MusicView {
     const m = src.music();
     const master = src.controls();
     const playing = !!m && m.state !== "stopped";
-    const { blocked, failed, cannotHere, shareWaiting, shareDeaf } = playerState();
+    const { blocked, failed, cannotHere, shareWaiting, shareDeaf, ambienceWaiting } = playerState();
     // A live share is something playing too (item 16): the card says whose, the person's own controls stay.
     const live = liveShare();
     const hearsShare = !!live && !sharing();
@@ -252,7 +252,8 @@ class MusicView {
     }
     const lines: Node[] = [];
     // A live share waiting for a gesture asks for the same one (ADR 0116 item 25).
-    if ((playing && blocked && m?.path) || shareWaiting) lines.push(this.hear);
+    // A scene's sound refused before the first touch asks for it too (review 2026-12-06).
+    if ((playing && blocked && m?.path) || shareWaiting || ambienceWaiting) lines.push(this.hear);
     if (shareDeaf) lines.push(h("p", "music-note", ss.deaf));
     if (playing && cannotHere) lines.push(h("p", "music-note", st.cannotHere));
     else if (playing && failed) lines.push(h("p", "music-note", st.missing));
