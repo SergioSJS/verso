@@ -5395,8 +5395,19 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     pixels of it, all scenes' in at most 4.5 GB (the 48 × 96 MB of before).
     Measured on 2026-12-06 (headless Chromium in Docker, 4 cores, no GPU; a
     synthetic painted JPEG): 8,192 a side, 1,365 tiles in 8.4 s, +371 MB;
-    12,288, 3,074 tiles in 20 s, +769 MB; 16,384, 5,461 tiles in 43 s,
-    +1.4 GB at its peak, gone once cut. A picture past the limit is refused
+    12,288, 3,074 tiles in 20 s, +769 MB; 16,384, 5,461 tiles in 26 to
+    43 s, +1.2 to 1.4 GB at its peak, gone once cut. WebKit (Playwright's
+    Linux build, as the Linux app's web view; the Mac app's WKWebView is
+    not measured) cuts 8,192² in 18 s at +1.7 GB and 11,000² (121
+    megapixels) in 20 s at +3.3 GB, but decodes 11,585² (134 megapixels)
+    and more into a bitmap of the right size with every pixel blank. So a
+    picture past 8,192² is looked at in nine points once decoded, and one
+    decoded blank (its middle not blank when decoded alone) is refused on
+    that device, never cut blank; the game master is told it is more than
+    his device opens at once and that the Windows app or a Chrome or Edge
+    browser cuts it. Cutting such a picture in bands of rows decoded one at
+    a time worked there but held +4 to +6.8 GB, and in Chromium a band
+    costs a whole decode: not taken. A picture past the limit is refused
     once, before its pixels are decoded, the game master told its size and
     the limit, and an older server's lower limit is said the same way; the
     players are told only that the scene's map has not reached them. Device

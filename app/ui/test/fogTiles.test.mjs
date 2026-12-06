@@ -232,7 +232,7 @@ describe("a fogged map past 8,192 pixels (review 2026-12-06, render-fog-light 2)
     assert.equal(e instanceof Error, true);
     assert.deepEqual([e.width, e.height, e.most], [20000, 6000, 16384]);
     t.keepTooLarge("h-big", e);
-    assert.deepEqual(t.tooLargeOf("h-big"), { width: 20000, height: 6000, most: 16384 });
+    assert.deepEqual(t.tooLargeOf("h-big"), { width: 20000, height: 6000, most: 16384, mb: 0, here: false });
     assert.equal(t.tooLargeOf("h-other"), undefined, "another picture (or the same one made smaller) is cut");
     assert.equal(t.tooLargeOf(""), undefined, "no hash: nothing kept");
   });
@@ -284,6 +284,29 @@ describe("a fogged map up to 16,384 pixels a side (decided 2026-12-06: the limit
     // The last tile of the first level: its square on the board.
     const corner = t.tilesIn(m, 0, [8191, 8191, 8192, 8192]);
     assert.deepEqual(corner.map((x) => [x.x, x.y, x.box]), [[63, 63, { x: 8064, y: 8064, w: 128, h: 128 }]]);
+  });
+  test("past 8,192² what was decoded is checked; a picture this web view cannot decode whole is refused here", () => {
+    assert.equal(t.CHECKED_PIXELS, 8192 * 8192);
+    const e = new t.PictureTooLarge(12288, 12288, 16384, 0, true);
+    t.keepTooLarge("h-here", e);
+    assert.equal(t.tooLargeOf("h-here").here, true);
+    const pt = words.fogStrings("pt-BR");
+    const en = words.fogStrings("en");
+    assert.match(t.refusedWords(en, "Crypt", e), /Crypt.*12288 × 12288.*this device can open at once/);
+    assert.match(t.refusedWords(pt, "Cripta", e), /Cripta.*12288 × 12288.*este aparelho consegue abrir/);
+    assert.match(t.refusedWords(en, "Crypt", new t.PictureTooLarge(20000, 6000, 16384)), /20000 × 6000.*16,384/);
+    assert.match(t.refusedWords(en, "Crypt", new t.PictureTooLarge(16384, 16384, 0, 384)), /384 MB/);
+  });
+  test("a server's refusal of the tiles' bytes is read too", () => {
+    assert.equal(t.serverBytesMost("a picture's tiles hold at most 384 MB together"), 384);
+    assert.equal(t.serverBytesMost("a fogged map is at most 8192 pixels on its longest side"), null);
+    const e = new t.PictureTooLarge(16384, 16384, 0, 384);
+    t.keepTooLarge("h-heavy", e);
+    assert.equal(t.tooLargeOf("h-heavy").mb, 384);
+    const pt = words.fogStrings("pt-BR");
+    const en = words.fogStrings("en");
+    assert.match(en.tooHeavy("Crypt", 384), /Crypt.*384 MB.*JPEG or WebP/);
+    assert.match(pt.tooHeavy("Cripta", 384), /Cripta.*384 MB.*JPEG ou WebP/);
   });
   test("an older server's refusal names the side it takes", () => {
     assert.equal(t.serverSideMost("a fogged map is at most 8192 pixels on its longest side"), 8192);

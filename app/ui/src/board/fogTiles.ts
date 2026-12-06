@@ -81,8 +81,13 @@ export class PictureTooLarge extends Error {
     readonly width: number,
     readonly height: number,
     readonly most: number = cutSideMost(),
+    /** The server refused its tiles' bytes, at most this many MB, not
+     *  its side (0: its side). */
+    readonly mb: number = 0,
+    /** This web view could not decode it whole (blank, or refused). */
+    readonly here: boolean = false,
   ) {
-    super(`side ${Math.max(width, height)} past ${most}`);
+    super(here ? `not decoded whole here` : mb > 0 ? `tiles past ${mb} MB` : `side ${Math.max(width, height)} past ${most}`);
   }
 }
 
@@ -95,17 +100,40 @@ export function serverSideMost(message: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** The MB a server's refusal of an upload says a picture's tiles may hold
+ *  ("a picture's tiles hold at most N MB together": its tiles, lossless for
+ *  a PNG, weigh more than the server keeps for a picture of its size);
+ *  null for any other refusal. */
+export function serverBytesMost(message: string): number | null {
+  const m = /tiles hold at most (\d+) MB together/.exec(message);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** What the game master is told of a picture refused for its size: past
+ *  the side (this device's or the server's), past the bytes its tiles may
+ *  hold on the server, or more than this web view decodes whole. */
+export function refusedWords(
+  words: { tooLarge: (s: string, w: number, h: number, most: number) => string; tooHeavy: (s: string, mb: number) => string; tooLargeHere: (s: string, w: number, h: number) => string },
+  name: string,
+  e: { width: number; height: number; most: number; mb: number; here: boolean },
+): string {
+  if (e.here) return words.tooLargeHere(name, e.width, e.height);
+  if (e.mb > 0) return words.tooHeavy(name, e.mb);
+  return words.tooLarge(name, e.width, e.height, e.most);
+}
+
 /** The pictures refused for their size, by hash (the server's, of the
  *  picture's bytes): the game master's window decodes such a picture once,
  *  not again after each fog stroke; a picture made smaller has another
  *  hash and is cut. A few kept, the oldest let go. */
-const tooLarge = new Map<string, { width: number; height: number; most: number }>();
+const tooLarge = new Map<string, { width: number; height: number; most: number; mb: number; here: boolean }>();
 const TOO_LARGE_MOST = 64;
 
 export function keepTooLarge(hash: string, e: PictureTooLarge): void {
   if (!hash) return;
   tooLarge.delete(hash);
-  tooLarge.set(hash, { width: e.width, height: e.height, most: e.most });
+  tooLarge.set(hash, { width: e.width, height: e.height, most: e.most, mb: e.mb, here: e.here });
   while (tooLarge.size > TOO_LARGE_MOST) {
     const first = tooLarge.keys().next().value;
     if (first === undefined) break;
@@ -113,7 +141,7 @@ export function keepTooLarge(hash: string, e: PictureTooLarge): void {
   }
 }
 
-export function tooLargeOf(hash: string): { width: number; height: number; most: number } | undefined {
+export function tooLargeOf(hash: string): { width: number; height: number; most: number; mb: number; here: boolean } | undefined {
   return hash ? tooLarge.get(hash) : undefined;
 }
 
@@ -451,6 +479,43 @@ export type CutTile = { level: number; x: number; y: number; data: string };
  *  upload before it; and the whole. */
 export type CutTimes = { decode: number; draw: number; encode: number; base64: number; waited: number; total: number; tiles: number; bytes: number };
 
+/** The most pixels of a picture a cut decodes without checking what it
+ *  got: 8,192 × 8,192, what a cut always decoded (ADR 0121 item 15). A
+ *  larger picture is looked at in a few points once decoded: WebKit (the
+ *  Linux app's, measured 2026-12-06) decodes a picture of 134 megapixels
+ *  or more into a bitmap of the right size with every pixel blank (11,000²
+ *  decodes), and its tiles would go up blank. Such a picture is refused on
+ *  that device, its size said, never cut blank. (Cutting it in bands of
+ *  rows decoded one at a time works there, but held 5 GB for a 12,288²
+ *  picture, against 1.7 GB for 8,192² whole: not taken.) */
+export const CHECKED_PIXELS = 8192 * 8192;
+
+/** Whether `bmp`, a picture decoded whole, came out blank though the
+ *  picture is not: every one of nine points transparent, and the middle
+ *  one not, decoded on its own from `blob`. */
+async function decodedBlank(bmp: ImageBitmap, blob: Blob): Promise<boolean> {
+  const c = document.createElement("canvas");
+  c.width = 3;
+  c.height = 3;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  const at = (n: number, of: number): number => Math.min(of - 1, Math.floor(((2 * n + 1) * of) / 6));
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) ctx.drawImage(bmp, at(i, bmp.width), at(j, bmp.height), 1, 1, i, j, 1, 1);
+  const px = ctx.getImageData(0, 0, 3, 3).data;
+  for (let k = 3; k < px.length; k += 4) if (px[k] !== 0) return false;
+  const one = await createImageBitmap(blob, at(1, bmp.width), at(1, bmp.height), 1, 1);
+  try {
+    ctx.clearRect(0, 0, 3, 3);
+    ctx.drawImage(one, 0, 0);
+    return ctx.getImageData(0, 0, 1, 1).data[3] !== 0;
+  } finally {
+    one.close();
+    c.width = 0;
+    c.height = 0;
+  }
+}
+
+
 /** The picture `blob` cut by this device into the pyramid of 256-pixel
  *  tiles (ADR 0121 item 9, Q6 (b2)): decoded once by the browser, each tile
  *  drawn from it at its level and encoded — lossy WebP at
@@ -460,6 +525,8 @@ export type CutTimes = { decode: number; draw: number; encode: number; base64: n
  *  time, never more than {@link PUT_MOST} of base64 at once, coarsest level
  *  last, one part at a time and in order; the next part is cut while the
  *  one before is being uploaded (the cutting and the network overlap).
+ *  A picture of more than {@link CHECKED_PIXELS} this web view decodes
+ *  blank, or will not decode, is refused ({@link PictureTooLarge}, `here`).
  *  Refused past `most` on its longest side (this device's,
  *  {@link cutSideMost}), read from the picture's header before its pixels
  *  are decoded. A canvas is cut as a picture is: a drawn scene's drawing,
@@ -477,7 +544,27 @@ export async function cutPicture(
   // before its pixels are decoded (hundreds of MB for a large map).
   const side = blob instanceof Blob ? await pictureSide(blob) : { width: blob.width, height: blob.height };
   if (side && sideRefused(side.width, side.height, most)) throw new PictureTooLarge(side.width, side.height, most);
-  const bmp = await createImageBitmap(blob);
+  let bmp: ImageBitmap;
+  if (!(blob instanceof Blob) || side === null || side.width * side.height <= CHECKED_PIXELS) bmp = await createImageBitmap(blob);
+  else {
+    // Past 8,192²: refused on a web view that cannot decode it whole.
+    const here = new PictureTooLarge(side.width, side.height, most, 0, true);
+    try {
+      bmp = await createImageBitmap(blob);
+    } catch {
+      throw here;
+    }
+    let blank = true;
+    try {
+      blank = await decodedBlank(bmp, blob);
+    } catch {
+      // Not to be told from a blank decode: refused, never cut blank.
+    }
+    if (blank) {
+      bmp.close();
+      throw here;
+    }
+  }
   times.decode = performance.now() - t0;
   const { width, height } = bmp;
   // The part being uploaded: awaited before the next is handed over, so
@@ -500,45 +587,58 @@ export async function cutPicture(
     let done = 0;
     let batch: CutTile[] = [];
     let bytes = 0;
-    for (let level = 0; level < levels; level++) {
-      const [lw, lh] = levelSize(width, height, level);
-      const k = width / lw;
-      for (let y = 0; y * TILE < lh; y++) {
-        for (let x = 0; x * TILE < lw; x++) {
-          const tw = Math.min(TILE, lw - x * TILE);
-          const th = Math.min(TILE, lh - y * TILE);
-          let t = performance.now();
-          if (c.width !== tw || c.height !== th) {
-            c.width = tw;
-            c.height = th;
-          } else ctx.clearRect(0, 0, tw, th);
-          const sx = x * TILE * k;
-          const sy = y * TILE * k;
-          ctx.drawImage(bmp, sx, sy, Math.min(width - sx, tw * k), Math.min(height - sy, th * (height / lh)), 0, 0, tw, th);
-          times.draw += performance.now() - t;
-          t = performance.now();
-          let out = painted ? await encode(c, "image/webp", PAINTED_QUALITY) : null;
-          if (!out || out.type !== "image/webp") out = await encode(c, "image/png");
-          if (!out) throw new Error("encode");
-          times.encode += performance.now() - t;
-          t = performance.now();
-          const data = await toBase64(out);
-          times.base64 += performance.now() - t;
-          times.bytes += out.size;
-          // Each upload stays under the server's 1 MB a message (a
-          // command's arguments, `verso-server::inflight::SMALL`): sent
-          // before the tile that would carry it past.
-          if (batch.length > 0 && (batch.length >= 48 || bytes + data.length + TILE_OVERHEAD > PUT_MOST)) {
-            await send(batch, done, total);
-            batch = [];
-            bytes = 0;
+    /** The tile canvas made `tw` × `th` and cleared. */
+    const fresh = (tw: number, th: number): void => {
+      if (c.width !== tw || c.height !== th) {
+        c.width = tw;
+        c.height = th;
+      } else ctx.clearRect(0, 0, tw, th);
+    };
+    /** The tile drawn on the canvas, encoded and put in the part sent. */
+    const put = async (level: number, x: number, y: number): Promise<void> => {
+      let t = performance.now();
+      let out = painted ? await encode(c, "image/webp", PAINTED_QUALITY) : null;
+      if (!out || out.type !== "image/webp") out = await encode(c, "image/png");
+      if (!out) throw new Error("encode");
+      times.encode += performance.now() - t;
+      t = performance.now();
+      const data = await toBase64(out);
+      times.base64 += performance.now() - t;
+      times.bytes += out.size;
+      // Each upload stays under the server's 1 MB a message (a
+      // command's arguments, `verso-server::inflight::SMALL`): sent
+      // before the tile that would carry it past.
+      if (batch.length > 0 && (batch.length >= 48 || bytes + data.length + TILE_OVERHEAD > PUT_MOST)) {
+        await send(batch, done, total);
+        batch = [];
+        bytes = 0;
+      }
+      batch.push({ level, x, y, data });
+      bytes += data.length + TILE_OVERHEAD;
+      done++;
+    };
+    /** The levels from `first` cut from `src`, the picture at `sw` × `sh`
+     *  pixels. */
+    const levelsFrom = async (src: CanvasImageSource, sw: number, sh: number, first: number): Promise<void> => {
+      for (let level = first; level < levels; level++) {
+        const [lw, lh] = levelSize(width, height, level);
+        const k = sw / lw;
+        for (let y = 0; y * TILE < lh; y++) {
+          for (let x = 0; x * TILE < lw; x++) {
+            const tw = Math.min(TILE, lw - x * TILE);
+            const th = Math.min(TILE, lh - y * TILE);
+            const t = performance.now();
+            fresh(tw, th);
+            const sx = x * TILE * k;
+            const sy = y * TILE * k;
+            ctx.drawImage(src, sx, sy, Math.min(sw - sx, tw * k), Math.min(sh - sy, th * (sh / lh)), 0, 0, tw, th);
+            times.draw += performance.now() - t;
+            await put(level, x, y);
           }
-          batch.push({ level, x, y, data });
-          bytes += data.length + TILE_OVERHEAD;
-          done++;
         }
       }
-    }
+    };
+    await levelsFrom(bmp, width, height, 0);
     await send(batch, done, total);
     const w = performance.now();
     await sending;

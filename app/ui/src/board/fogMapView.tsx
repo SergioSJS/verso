@@ -16,7 +16,7 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, keepTooLarge, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -465,7 +465,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           // and decoded again after each stroke (review 2026-12-06).
           const big = tooLargeOf(st.hash);
           if (big) {
-            say(words.tooLarge(s.name, big.width, big.height, big.most), words.tooLargeShort);
+            say(refusedWords(words, s.name, big), words.tooLargeShort);
             continue;
           }
           // A video map (item 9, "As built (a video map)"): its players are
@@ -525,11 +525,15 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           // device, or for the server: one older than this window refuses
           // a picture past its own side (8,192 before 2026-12-06), and says
           // the side it takes.
-          const server = e instanceof PictureTooLarge ? null : serverSideMost(String((e as { message?: unknown } | null)?.message ?? e));
-          const big = e instanceof PictureTooLarge ? e : server !== null && size.w > 0 ? new PictureTooLarge(size.w, size.h, server) : null;
+          // Its tiles past the bytes the server keeps for its size (a PNG's
+          // are lossless): refused for good too, said so.
+          const why = e instanceof PictureTooLarge ? "" : String((e as { message?: unknown } | null)?.message ?? e);
+          const server = serverSideMost(why);
+          const mb = serverBytesMost(why);
+          const big = e instanceof PictureTooLarge ? e : server !== null && size.w > 0 ? new PictureTooLarge(size.w, size.h, server) : mb !== null && size.w > 0 ? new PictureTooLarge(size.w, size.h, server ?? 0, mb) : null;
           if (big) {
             if (!s.drawing) keepTooLarge(hash, big);
-            const said = words.tooLarge(s.name, big.width, big.height, big.most);
+            const said = refusedWords(words, s.name, big);
             say(said, words.tooLargeShort);
             now.current.host.status(said);
             continue;
