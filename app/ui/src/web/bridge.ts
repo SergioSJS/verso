@@ -31,6 +31,7 @@ import { w } from "./strings";
 import { linkNotePath, soleFolder, type Listed } from "./landing";
 import { sortMessage } from "../table/sound/frameHeader";
 import { askSession } from "./sessionAsk";
+import { refuseUnanswered } from "./refuseUnanswered";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 
@@ -416,15 +417,15 @@ function connect(): void {
     open = false;
     reopening = false;
     // What was asked and not answered may or may not have happened: it is
-    // refused as unavailable, never sent again (a write twice is worse).
-    // (A request not sent yet, for a folder kept on this device, waits to be
-    // answered from the copy: it has not happened anywhere.)
-    const unsent = new Set(folderId !== null && offline.keeps(folderId) ? waiting.map((q) => q.id) : []);
-    for (const [id, p] of pending) {
-      if (unsent.has(id)) continue;
-      pending.delete(id);
-      p.reject({ kind: "unavailable", message: fullSaid ?? w().offline, transport: true } satisfies ContractError & { transport: boolean });
-    }
+    // refused as unavailable and leaves the queue, never sent again (a
+    // write twice is worse). (A request not sent yet, for a folder kept on
+    // this device, waits to be answered from the copy: it has not happened
+    // anywhere.)
+    refuseUnanswered(pending, waiting, folderId !== null && offline.keeps(folderId), {
+      kind: "unavailable",
+      message: fullSaid ?? w().offline,
+      transport: true,
+    } satisfies ContractError & { transport: boolean });
     quick = Date.now() - openedAt < LIVED ? quick + 1 : 0;
     retry++;
     // Dropped: said to the window as the desktop's host says it (ADR 0084
