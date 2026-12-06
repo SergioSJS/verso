@@ -123,6 +123,34 @@ fn point_in_room(m: &Mesa, key: &str) -> Value {
     els["s"]["customData"]["canvas"]["verso"]["scene"]["teleports"][0]["board"].clone()
 }
 
+/// The game master's window draws the hall, as `text` holds it, into its
+/// room.
+async fn drawn(m: &mut Mesa, text: &str) {
+    let (_, copy, _) = join(&mut m.owner, &[]).await;
+    let canvas: Value = serde_json::from_str(text).unwrap();
+    let mut updates: Vec<Vec<u8>> = canvas["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let kind = if n["type"] == "group" {
+                "frame"
+            } else {
+                "embeddable"
+            };
+            let e = json!({ "type": kind, "x": n["x"], "y": n["y"], "width": n["width"],
+                "height": n["height"], "index": format!("a{i}"), "isDeleted": false,
+                "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
+            put(&copy.doc, n["id"].as_str().unwrap(), 1, 5, &e)
+        })
+        .collect();
+    updates.push(seeded(&copy.doc));
+    let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+    let (sent, _) = send(&mut m.owner, &seed, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+}
+
 /// The server's rewrite of a board open in a room (a rename by a player's
 /// device, through a share: `share_links::apply`, the room still open)
 /// goes in as the room's edit: the point follows, the room's own changes
@@ -132,30 +160,7 @@ fn the_servers_rewrite_of_an_open_board_goes_through_its_room() {
     crate::tests::block_on(async {
         let mut m = staged().await;
         let key = key_of(&m);
-        // The game master's window draws the hall into its room.
-        let (_, copy, _) = join(&mut m.owner, &[]).await;
-        let canvas: Value = serde_json::from_str(&hall()).unwrap();
-        let mut updates: Vec<Vec<u8>> = canvas["nodes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .enumerate()
-            .map(|(i, n)| {
-                let kind = if n["type"] == "group" {
-                    "frame"
-                } else {
-                    "embeddable"
-                };
-                let e = json!({ "type": kind, "x": n["x"], "y": n["y"], "width": n["width"],
-                    "height": n["height"], "index": format!("a{i}"), "isDeleted": false,
-                    "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
-                put(&copy.doc, n["id"].as_str().unwrap(), 1, 5, &e)
-            })
-            .collect();
-        updates.push(seeded(&copy.doc));
-        let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
-        let (sent, _) = send(&mut m.owner, &seed, &[]).await;
-        assert!(sent.get("ok").is_some(), "{sent}");
+        drawn(&mut m, &hall()).await;
         assert_eq!(point_in_room(&m, &key), json!(TOWER));
         let read = m.owner.call("read_text", json!({ "path": HALL })).await;
         let (before, revision) = (
@@ -276,5 +281,71 @@ fn a_rename_elsewhere_keeps_an_open_boards_room() {
             !m.r.server.rooms.has(&key, HALL),
             "the hall's room outlived its file"
         );
+    });
+}
+
+/// A scene's sounds follow a rename into a board open in a room, as its
+/// teleport points do (the review of 2026-12-06; the core's rewrite of
+/// 2026-12-03, 83db6b1b6): a player's, a co-game-master's or a share
+/// receiver's rename of the sound file points the room's ambience and its
+/// positional sources anew, the room's own edit, where the room still
+/// holds the old path; a source the room changed since keeps its change.
+#[test]
+fn a_renamed_sound_follows_into_an_open_boards_room() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let key = key_of(&m);
+        let mut hall: Value = serde_json::from_str(&hall()).unwrap();
+        hall["nodes"][0]["verso"]["scene"]["sound"] =
+            json!({ "src": "Sons/dragao.mp3", "volume": 0.5 });
+        hall["nodes"][0]["verso"]["scene"]["sounds"] = json!([
+            { "id": "a", "at": [70, 70], "src": "Sons/dragao.mp3" },
+            { "id": "b", "at": [140, 70], "src": "Sons/vento.mp3" },
+            { "id": "c", "at": [210, 70], "src": "Sons/dragao.mp3" },
+        ]);
+        // The room's own change since the plan read it: source c now plays
+        // another file, and keeps it.
+        let mut held = hall.clone();
+        held["nodes"][0]["verso"]["scene"]["sounds"][2]["src"] = json!("Sons/rio.mp3");
+        drawn(&mut m, &held.to_string()).await;
+        let before = hall.to_string();
+        let after = before.replace("Sons/dragao.mp3", "Sons/Dragão.mp3");
+        let done = crate::share_links::apply(
+            &m.r.server,
+            &key,
+            (&m.ana_id, "ana@casa.lan"),
+            &m.id,
+            vec![crate::share_links::Outside {
+                path: HALL.to_owned(),
+                revision: String::new(),
+                before,
+                after,
+            }],
+        );
+        assert_eq!(done.laid, [HALL], "the rewrite was not laid: {done:?}");
+        let (_, els) = crate::collab::board_elements(&m.r.server, &key, HALL).expect("the room");
+        let scene = &els["s"]["customData"]["canvas"]["verso"]["scene"];
+        assert_eq!(
+            scene["sound"]["src"],
+            json!("Sons/Dragão.mp3"),
+            "the ambience"
+        );
+        assert_eq!(scene["sound"]["volume"], json!(0.5));
+        assert_eq!(
+            scene["sounds"][0]["src"],
+            json!("Sons/Dragão.mp3"),
+            "source a"
+        );
+        assert_eq!(
+            scene["sounds"][1]["src"],
+            json!("Sons/vento.mp3"),
+            "source b"
+        );
+        assert_eq!(
+            scene["sounds"][2]["src"],
+            json!("Sons/rio.mp3"),
+            "source c's own change"
+        );
+        assert_eq!(scene["teleports"][0]["board"], json!(TOWER), "the point");
     });
 }

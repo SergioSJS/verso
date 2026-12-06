@@ -14,9 +14,11 @@
 //!
 //! Only what a rename changes is laid — a card's `file`, a text card's
 //! `text`, a teleport point's `board` (ADR 0121 item 21, DECIDED
-//! 2026-11-21) — and each only where the room still holds what the plan
-//! read (invariant 11, per string): an element edited since keeps its
-//! edit, and that string its old value.
+//! 2026-11-21), a scene's sounds' `src` (its ambience's and each
+//! positional source's, ADR 0124 item 11, as the core rewrites them) —
+//! and each only where the room still holds what the plan read
+//! (invariant 11, per string): an element edited since keeps its edit,
+//! and that string its old value.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -55,6 +57,45 @@ fn laid(card: &mut Value, was: &Value, now: &Value) -> bool {
             any = true;
         }
     }
+    any |= laid_sounds(card, was, now);
+    any | laid_points(card, was, now)
+}
+
+/// A scene's sounds: its ambience's `src`, and each positional source's,
+/// by its place in the list (the core's `set_scene_sound` names them so).
+fn laid_sounds(card: &mut Value, was: &Value, now: &Value) -> bool {
+    let mut any = laid_at(card, was, now, "/verso/scene/sound/src");
+    let n = now
+        .pointer("/verso/scene/sounds")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    for i in 0..n {
+        any |= laid_at(card, was, now, &format!("/verso/scene/sounds/{i}/src"));
+    }
+    any
+}
+
+/// The string at `at` changed from `was` to `now`, laid where the room
+/// still holds the old one.
+fn laid_at(card: &mut Value, was: &Value, now: &Value, at: &str) -> bool {
+    let (Some(old), Some(new)) = (was.pointer(at), now.pointer(at)) else {
+        return false;
+    };
+    if old == new || !new.is_string() {
+        return false;
+    }
+    match card.pointer_mut(at) {
+        Some(mine) if mine == old => {
+            *mine = new.clone();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// A scene's teleport points' far `board`, by the point's id.
+fn laid_points(card: &mut Value, was: &Value, now: &Value) -> bool {
+    let mut any = false;
     let points = |n: &Value| {
         n.pointer("/verso/scene/teleports")
             .and_then(Value::as_array)
