@@ -68,7 +68,7 @@ Em **Ajustes › RPG & Mesa Solo › Oráculos e Solo RPG**, tudo se salva sozin
 
 Esses ajustes ficam **na pasta** e valem para todos que a abrem: se você compartilha a pasta, a pessoa vê o oráculo como você vê. Onde você só lê a pasta, a página mostra os valores e diz por que não dá para mudá-los.
 
-Numa sala de um servidor, quem **sorteia** é o servidor, e todos da sala veem quem consultou. Com a **Mesa** ligada, cada consulta entra também no painel **Mesa**.
+Numa sala de um servidor, quem **sorteia** é o servidor, e todos da sala veem quem consultou. Com a **Mesa** ligada, cada consulta entra também no painel **Mesa**. Fora de uma sala — pela paleta ou num board —, numa mesa de um servidor, quem sorteia é o servidor da mesa, e a consulta entra no painel **Mesa** de todos, como uma rolagem: com **Secreta** ligada, os outros só veem que você rolou em segredo. O que saiu é dito a todos, como se você lesse em voz alta; o nome de uma tabela sua só aparece para quem vê a nota em que ela está. Sem alcançar o servidor, o Verso sorteia neste aparelho e avisa que ninguém mais viu.
 
 ---
 

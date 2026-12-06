@@ -68,7 +68,7 @@ In **Settings › RPG & Solo Play › Oracles & Solo RPG**, everything saves its
 
 These settings stay **in the folder** and apply to everyone who opens it: if you share the folder, the other person sees the oracle the way you do. Where you can only read the folder, the page shows the values and says why they cannot be changed.
 
-In a server room, it is the server that **draws**, and everyone in the room sees who asked. With the **Table** on, each question also goes into the **Table** panel.
+In a server room, it is the server that **draws**, and everyone in the room sees who asked. With the **Table** on, each question also goes into the **Table** panel. Outside a room — from the palette or on a board — at a server's table, the table's server draws, and the question goes into everyone's **Table** panel as a roll does: with **Secret** on, the others only see that you rolled in secret. What came out is told to everyone, as if you read it aloud; the name of a table of your own shows only to those who see the note it is in. Out of the server's reach, Verso draws on this device and says nobody else saw it.
 
 ---
 
