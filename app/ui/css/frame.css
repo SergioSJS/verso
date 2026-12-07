@@ -26,16 +26,10 @@
    bar beneath is left alone. */
 .framed .spaces { min-height: 2.45rem; box-sizing: border-box; }
 
-/* macOS, as Obsidian has it: one title row across the window, the
-   system's buttons in it. The side bar's head is that row's height, its
-   folder name beside the buttons; a strip in the row's color covers the
-   ribbon's top, so the ribbon — pushed down by frame.ts — starts below the
-   row, its line with it. Not in full screen, where the buttons hide. */
-/* The folder's name centred on the system's buttons, whose centre is
-   15.5 px down whatever the font size (they stay at the system's place):
-   the row's padding below takes what the row has beyond 31 px. */
-.framed-mac .side-head { height: 2.45rem; min-height: 2.45rem; padding-top: 0; padding-bottom: max(0px, calc(2.45rem - 31px)); }
-.framed-mac .side-head.frame-push-t { height: calc(2.45rem + var(--frame-t)); min-height: calc(2.45rem + var(--frame-t)); }
+/* One title row across the window, as Obsidian has it: the system's
+   buttons, the top row's groups (css/toprow.css), the tabs. A strip in the
+   row's color covers the ribbon's top, so the ribbon — pushed down by
+   frame.ts — starts below the row, its line with it. */
 .frame-strip {
   position: fixed;
   top: 0;
@@ -45,7 +39,6 @@
   height: max(37px, 2.45rem);
   background: var(--paper-2);
 }
-.frame-fullscreen .frame-strip { display: none; }
 
 /* Windows: the app's own buttons, the top row's height, at the right end.
    The system's metrics (46 px each, a 10 px glyph of 1 px lines), the

@@ -83,7 +83,10 @@ for (const width of [1440, 1073, 900, 761]) {
         // the modes and the pane's tools together, at the right.
         const head = await boxOf(page.locator(".leaf-head:visible").first());
         const title = await boxOf(page.locator(".note-title:visible").first());
-        expect(title.y - head.y, "the title at the row's top").toBeLessThanOrEqual(24);
+        // A head sent below the window's top row (src/frame.ts, 2026-12-06)
+        // starts under that row: its title at the top of what is left.
+        const below = await page.locator(".leaf-head:visible").first().evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth) || 0);
+        expect(title.y - head.y - below, "the title at the row's top").toBeLessThanOrEqual(24);
         const modes = await boxOf(page.locator(".leaf-head:visible .modes").first());
         const tools = page.locator(".leaf-head:visible .pane-tools").first();
         if (await tools.isVisible()) {
@@ -96,18 +99,22 @@ for (const width of [1440, 1073, 900, 761]) {
           e.scrollTo(0, 400);
         });
         await expect(page.locator(".leaf-head:visible").first()).toHaveClass(/stuck/);
-        const stuck = await boxOf(page.locator(".leaf-head:visible").first());
-        expect(stuck.height, "the stuck row's height").toBeLessThanOrEqual(width < 1000 ? 90 : 60);
+        // Measured once the top row's corner is cleared again, on the next
+        // frame (src/frame.ts): a row that went below it may come back beside.
+        const stuck = () => page.locator(".leaf-head:visible").first().evaluate((e) => e.getBoundingClientRect().height - (parseFloat(getComputedStyle(e).borderTopWidth) || 0));
+        await expect.poll(stuck, { message: "the stuck row's height" }).toBeLessThanOrEqual(width < 1000 ? 90 : 60);
       }
-      // Wider than 1100 px the file list's toggle is the ribbon's only; the status bar's is hidden.
-      if (width > 1100) await expect(page.locator("#toggle-side")).toBeHidden();
-      for (const id of width > 1100 ? ["toggle-right"] : ["toggle-side", "toggle-right"]) {
+      // The toggles in the window's top row (2026-12-06): the file list's at
+      // its top-left, the right panel's at its top-right, inside the window.
+      for (const id of ["toggle-side", "toggle-right"]) {
         const b = page.locator(`#${id}`);
         await expect(b).toBeVisible();
         const r = await boxOf(b);
-        const work = await boxOf(page.locator("main.work"));
-        expect(r.x).toBeGreaterThanOrEqual(work.x - 1);
-        expect(r.x + r.width).toBeLessThanOrEqual(work.x + work.width + 1);
+        expect(r.y).toBeLessThan(10);
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(width);
+        if (id === "toggle-side") expect(r.x).toBeLessThan(120);
+        else expect(r.x + r.width).toBeGreaterThan(width - 60);
       }
     }
     // Clickable: the right bar closes and opens again from its toggle.

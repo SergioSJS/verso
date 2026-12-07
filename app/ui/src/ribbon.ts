@@ -42,12 +42,11 @@ export const RIBBON: RibbonItem[] = [
   { id: "new-window", icon: "maximize", label: () => t.newWindow, needsFolder: false, run: () => void commands.newWindow(false).then((r) => r.status === "ok" || fail(r.error)) },
   // On a server, the person's account and, for an admin, the server's
   // administration are sections of the settings (ADR 0074 items 7 and 9):
-  // their button stands above the file list's toggle and the gear.
+  // their button stands above the gear.
   { id: "account", icon: "user", label: () => t.sAccount, bottom: true, run: () => settingsDialog.show("account") },
-  // The file list's toggle sits at the foot, above the gear (the maintainer,
-  // 2026-11-24: at the top it was counter-intuitive). The right panel has no
-  // button here: the status bar's, its keys and the palette open it.
-  { id: "files", icon: "sidebar", label: () => t.ribbonFiles, keys: "toggle-side", bottom: true, run: () => toggleSide() },
+  // No file list's toggle here: it is the window's top row's, at its
+  // top-left over this column (2026-12-06), as the right panel's is at the
+  // top-right; their keys and the palette open both.
   { id: "settings", icon: "gear", label: () => t.settings, keys: "settings", bottom: true, run: () => settingsDialog.show() },
 ];
 /** The button that is never hidden: the settings, where the others come
@@ -142,9 +141,6 @@ export class Ribbon {
       b.setAttribute("aria-label", it.label());
       b.append(icon(it.icon));
       b.disabled = Boolean(it.needsFolder) && !hasFolder;
-      if (id === "files") b.classList.toggle("on", !document.body.classList.contains("no-side"));
-      // The toggle says whether what it shows is on screen.
-      if (id === "files") b.setAttribute("aria-expanded", String(sideShown()));
       if (id === "new") b.setAttribute("aria-haspopup", "menu");
       b.addEventListener("click", () => { if (!this.dragged) it.run(b); this.dragged = false; });
       b.addEventListener("contextmenu", (e) => {

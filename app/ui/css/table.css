@@ -63,9 +63,9 @@ body[data-table-unread] .bar-right::after {
   position: absolute; top: -.1rem; right: -.1rem; min-width: 1.05rem; height: 1.05rem; padding: 0 .25rem; box-sizing: border-box;
   border-radius: 999px; background: var(--seal); color: var(--paper); font: 700 .65rem/1.05rem var(--ui); text-align: center; pointer-events: none;
 }
-/* In the status bar, which clips what passes its top: the count inside it
-   (the maintainer, 2026-11-23: the chat's bubble half hidden). */
-body[data-table-unread] .status-bar #toggle-right::after { top: .05rem; right: -.3rem; }
+/* In the top row (2026-12-06): the count on the toggle's corner, inside the
+   window (the maintainer, 2026-11-23: the chat's bubble half hidden). */
+body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem; }
 /* The phone: the panel's Mesa tab is a sheet over the page (ADR 0107 item 10); it comes in from the right, as the right panel does and as the sideways swipe brings it (the maintainer, 2026-11-15). */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* The sheet takes the height above the bottom bar (the log is what it is for; fix/phone-table-space, 2026-10-24). */

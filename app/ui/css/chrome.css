@@ -17,17 +17,11 @@
 .status-bar > * { white-space: nowrap; }
 .status-bar .status { flex: 1 1 10rem; min-width: min(7rem, 30%); overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 .status-keys { margin-left: auto; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; height: 24px; overflow: hidden; }
-/* The bar's toggles and its bug button are the way back to the side bars: never
-   squeezed, never clipped (2026-10-30: at a narrow width the right bar's toggle
-   went past the bar's end). What else the bar holds shrinks first, cut with an
-   ellipsis, and the least useful goes, by the window's width. */
+/* The bar's icon buttons (the bell, the bug) are never squeezed, never clipped
+   (2026-10-30). What else the bar holds shrinks first, cut with an ellipsis,
+   and the least useful goes, by the window's width. The side bars' toggles
+   are the window's top row's (2026-12-06, css/toprow.css). */
 .status-bar > .bar-toggle { flex: none; }
-/* The file list's toggle is the ribbon's (its foot, above the gear) wherever the
-   ribbon is its own column: the status bar's would be a second one beside it
-   (the maintainer, 2026-11-24). Where the ribbon is not shown — a drawer's
-   window, whose ribbon is inside the closed drawer — the status bar keeps it,
-   the way back to the files. A phone has neither (its bottom bar's Files). */
-body:has(> .ribbon) .status-bar > #toggle-side { display: none; }
 .status-bar > :not(.bar-toggle):not(.status-keys):not(.status) { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 @container (max-width: 1000px) { .status-keys button:not([data-cmd="palette"]) { display: none; } }
 @container (max-width: 760px) { .status-bar .status-words, .status-bar .status-live { display: none; } .status-bar { gap: .7rem; } }
@@ -150,6 +144,8 @@ html.focus-mode .failed-line:not([hidden]) { display: flex; }
 /* A row that destroys (menu.ts, `danger`) is in the accent: the row says
    so itself, not its place at the bottom of the menu. */
 .menu li > button.menu-danger, .menu li > button.menu-danger .icon { color: var(--seal); }
+/* A row's keys at its right end (menuKeys.ts), quiet, as the palette's. */
+.menu li > button > .menu-keys { margin-left: auto; padding-left: 1.5rem; font: inherit; font-size: .8rem; color: var(--ink-3); white-space: nowrap; }
 /* A list with any icon keeps an icon's room on the rows without one: every
    label of it starts at the same x. */
 .menu li > button > .menu-icon-room { display: none; }

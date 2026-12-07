@@ -1,8 +1,16 @@
 /* ---------- Sidebar ---------- */
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--paper-2); border-right: 1px solid var(--hair); }
-.side-head { display: flex; align-items: center; gap: .5rem; padding: 1.1rem 1rem .4rem 1.1rem; }
-.folder-button { flex: 1; min-width: 0; display: flex; align-items: center; gap: .55rem; text-align: left; padding: .35rem .55rem; margin-left: -.55rem; border-radius: 6px; }
+/* The folder's picker, a row of its own under the top row (2026-12-06):
+   the folder's name whole, no longer beside the Mac's window buttons. */
+.side-head { display: flex; align-items: center; gap: .5rem; padding: .2rem .7rem .4rem; }
+.folder-button { flex: 1; min-width: 0; display: flex; align-items: center; gap: .55rem; text-align: left; padding: .45rem .6rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); }
 .folder-button:hover { background: var(--paper-3); }
+/* A phone's drawer has no top row: its head as it was, the folder's name
+   plain. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .side-head { padding: 1.1rem 1rem .4rem 1.1rem; }
+  .folder-button { padding: .35rem .55rem; margin-left: -.55rem; border: 0; border-radius: 6px; background: none; }
+}
 /* Not wired yet (the window's script still loading in a browser): a click
    is kept and made once it is; the button says it is not ready. */
 .folder-button[aria-busy="true"] { cursor: progress; opacity: .6; }

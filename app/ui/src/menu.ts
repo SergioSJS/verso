@@ -17,6 +17,8 @@ import { activeFocusItem, addFocusPrompt, focusesList, focusesSummary, FocusWith
 import { allEntries, popout } from "./folder";
 import { icon, type IconName } from "./icons";
 import { danger as markDanger, isDanger } from "./menuDanger";
+import { keysOf } from "./menuRowKeys";
+import { prettyKeys } from "./keyNames";
 import { showStickerPicker } from "./labels";
 import { layout, openFolder, openNote } from "./layout/spaces";
 import { convertToBoard, newBoard } from "./leaves/board";
@@ -424,6 +426,13 @@ function buildList(ul: HTMLElement, items: MenuItem[]): void {
       if (iconName) b.append(icon(iconName));
       else b.append(h("span", "menu-icon-room"));
       b.append(h("span", "", label));
+      // Its keys at the right end, read by the eye; the name stays the label.
+      const combo = keysOf(item);
+      if (combo) {
+        const k = h("kbd", "menu-keys", prettyKeys(combo));
+        k.setAttribute("aria-hidden", "true");
+        b.append(k);
+      }
       b.setAttribute("role", check ? "menuitemcheckbox" : "menuitem");
       li.append(b);
       if (check && mark) {

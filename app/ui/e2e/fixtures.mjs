@@ -58,7 +58,20 @@ export class App {
     const tab = this.page.locator(".pane .tab", { hasText: name }).filter({ visible: true }).first();
     if (await tab.count()) return tab.click({ button: "right" });
     const head = this.page.locator(".pane.one-tab .leaf:not([hidden]) .leaf-head").filter({ hasText: name }).first();
-    await head.click({ button: "right", position: { x: 12, y: 3 } });
+    // A bare point of the row, near its top-left: not a control, nor under
+    // the window's top row's buttons, which sit over a row of the top row
+    // (2026-12-06).
+    const at = await head.evaluate((h) => {
+      const r = h.getBoundingClientRect();
+      for (let y = r.top + 3; y < r.bottom; y += 4) {
+        for (let x = r.left + 4; x < r.right; x += 8) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && h.contains(hit) && !hit.closest("button, a, input, select, textarea, [contenteditable], .modes, .pane-tools, .note-title")) return { x, y };
+        }
+      }
+      return { x: r.left + 12, y: r.top + 3 };
+    });
+    await this.page.mouse.click(at.x, at.y, { button: "right" });
   }
 
   /** The note in front put in a mode by its name (Leitura, Editar, Fonte). */

@@ -16,13 +16,15 @@ import { mayOfferExample } from "./web/landing";
 import { DRAWER_MEDIA, PHONE_MEDIA } from "./screen/phone";
 
 /* ---------- Toggles ---------- */
+/** The side bars' toggles, in the window's top row (the maintainer,
+ *  2026-12-06): the file list's at the top-left, beside the arrows, the
+ *  right panel's at the top-right (index.html, css/toprow.css). A phone
+ *  has its bottom bar's instead. */
 export const toggleSideButton = el<HTMLButtonElement>("toggle-side");
 export const toggleRightButton = el<HTMLButtonElement>("toggle-right");
 export function paintToggles(): void {
   refreshFrame();
   ribbon?.paint();
-  toggleSideButton.classList.toggle("off", document.body.classList.contains("no-side"));
-  toggleRightButton.classList.toggle("off", document.body.classList.contains("no-right"));
   paintExpanded();
 }
 /** The sidebar, and the right panel, on screen: a drawer open in a
@@ -40,13 +42,19 @@ export function paintExpanded(): void {
   refreshFrame();
   // The table's unread count follows whether the right panel is on screen (ADR 0107 item 13).
   dispatchEvent(new Event("verso:table-visibility"));
-  toggleSideButton.setAttribute("aria-expanded", String(sideShown()));
+  const side = sideShown();
+  // Named for what a press does now, with its keys: "Ocultar arquivos
+  // (⌘⌥←)", "Mostrar painel da direita (⌘⌥→)".
+  const sideLabel = side ? t.hideSide : t.showSide;
+  toggleSideButton.setAttribute("aria-expanded", String(side));
+  toggleSideButton.dataset["label"] = sideLabel;
+  toggleSideButton.title = withKeys(sideLabel, keyOf("toggle-side"));
+  toggleSideButton.setAttribute("aria-label", sideLabel);
   // The phone's bottom bar (and the edge tab) open the same drawer: they say
   // whether it is out, as the panel's buttons do below.
-  for (const b of document.querySelectorAll<HTMLElement>(".bar-files")) b.setAttribute("aria-expanded", String(sideShown()));
+  for (const b of document.querySelectorAll<HTMLElement>(".bar-files")) b.setAttribute("aria-expanded", String(side));
   const shown = rightShown();
-  // Named for what a press does now, with its keys: "Mostrar painel da
-  // direita (⌘⌥→)". The same name on every control that toggles it.
+  // The same name on every control that toggles the right panel.
   const verbLabel = shown ? t.hideRight : t.showRight;
   for (const b of [toggleRightButton, ...document.querySelectorAll<HTMLElement>(".bar-right")]) {
     b.setAttribute("aria-expanded", String(shown));
@@ -54,22 +62,25 @@ export function paintExpanded(): void {
     b.title = withKeys(verbLabel, keyOf("toggle-right"));
     b.setAttribute("aria-label", verbLabel);
   }
-  ui.ribbon.querySelector('[data-id="files"]')?.setAttribute("aria-expanded", String(sideShown()));
 }
 /** A phone's window (screen/phone.ts). */
 export const narrow = window.matchMedia(PHONE_MEDIA);
 /** A window whose file list is a drawer: a phone's, or one up to 1100 px
  *  wide (screen/phone.ts). */
 export const drawer = window.matchMedia(DRAWER_MEDIA);
-/** Up to 1100 px, off a phone, the ribbon is the drawer's first row
- *  (2026-11-20): inside the side bar, so its icons wrap with the drawer's
+/** Up to 1100 px, off a phone, the ribbon is a row of the drawer
+ *  (2026-11-20), under its top row, where the file list's toggle sits
+ *  (2026-12-06): inside the side bar, so its icons wrap with the drawer's
  *  width; back before it, its own column, on a wider window. A phone has
  *  no ribbon (its bottom bar and the drawer's foot). */
 export function placeRibbon(): void {
   const side = document.querySelector("aside.side");
   if (!side) return;
   if (drawer.matches && !narrow.matches) {
-    if (ui.ribbon.parentElement !== side) side.prepend(ui.ribbon);
+    if (ui.ribbon.parentElement === side) return;
+    const top = side.querySelector(".side-top");
+    if (top) top.after(ui.ribbon);
+    else side.prepend(ui.ribbon);
   } else if (ui.ribbon.parentElement === side) side.before(ui.ribbon);
 }
 export function toggleSide(): void {

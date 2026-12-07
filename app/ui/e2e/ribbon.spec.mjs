@@ -5,9 +5,9 @@
 // A button hidden from the ribbon has a way back (src/ribbon.ts): the
 // gear is never hidden, the status bar says where the others come back
 // from, the gear's menu shows them again, and the settings' Appearance
-// lists every button with its switch. The file list's toggle (Arquivos)
-// stands at the foot, the button right above the gear, on every size of
-// computer's window and on the web; the right panel has no ribbon button.
+// lists every button with its switch. The ribbon has no toggle of a side
+// bar: the file list's is the window's top row's, at its top-left over the
+// column, the right panel's at its top-right (2026-12-06).
 import { expect, test } from "./fixtures.mjs";
 import { existsSync, mkdirSync } from "node:fs";
 
@@ -37,26 +37,23 @@ test("a hidden ribbon button comes back, and the gear never hides", async ({ app
   await expect(page.locator(".setting", { has: page.locator(".setting-title", { hasText: /^Ajustes$/ }) }).locator("input")).toHaveCount(0);
 });
 
-test("the file list's toggle is the button right above the gear: it hides and brings back the list, the top has none, the right panel's is gone", async ({ app, page }, info) => {
+test("the file list's toggle is the top row's, over the ribbon: it hides and brings back the list, the ribbon has none, nothing sits under the Mac's buttons", async ({ app, page }, info) => {
   test.skip(!["chromium", "webkit"].includes(info.project.name), "a computer's window");
   await page.setViewportSize({ width: 1440, height: 900 });
   await app.open("?frame=mac");
-  const files = page.locator('.ribbon-item[data-id="files"]');
-  const gear = page.locator('.ribbon-item[data-id="settings"]');
-  // Right above the gear: the last button of the column but it, in the foot group.
+  const files = page.locator("#toggle-side");
   const column = await page.locator(".ribbon .ribbon-item").evaluateAll((bs) => bs.map((b) => b.dataset.id));
-  expect(column.slice(-2)).toEqual(["files", "settings"]);
-  expect(column.indexOf("files"), "not at the top").toBeGreaterThan(0);
-  expect(await page.locator(".ribbon-bottom .ribbon-item").first().getAttribute("data-id")).toBe("files");
-  const [f, g] = [await files.boundingBox(), await gear.boundingBox()];
-  expect(f.y + f.height).toBeLessThanOrEqual(g.y + 1);
-  expect(g.y - (f.y + f.height)).toBeLessThan(12);
-  // Its name, its keys and its state.
-  await expect(files).toHaveAttribute("aria-label", "Arquivos");
-  await expect(files).toHaveAttribute("title", /^Arquivos \(.+\)$/);
+  expect(column).not.toContain("files");
+  expect(column.at(-1)).toBe("settings");
+  // Its name says what a press does, with its keys; and its state.
+  await expect(files).toHaveAttribute("aria-label", "Ocultar arquivos");
+  await expect(files).toHaveAttribute("title", /^Ocultar arquivos \(.+\)$/);
   await expect(files).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("aside.side")).toBeVisible();
-  // Nothing under the traffic lights: the column starts with a real button, below the system's band.
+  // In the top row, right of the Mac's buttons; the column starts below the row.
+  const f = await files.boundingBox();
+  expect(f.y).toBeLessThan(5);
+  expect(f.x).toBeGreaterThanOrEqual(78);
   const top = await page.locator(".ribbon .ribbon-item").first().boundingBox();
   expect(top.y).toBeGreaterThanOrEqual(37);
   try { mkdirSync(SHOTS, { recursive: true }); } catch { /* no place to write */ }
@@ -65,8 +62,10 @@ test("the file list's toggle is the button right above the gear: it hides and br
   await files.click();
   await expect(page.locator("aside.side")).toBeHidden();
   await expect(files).toHaveAttribute("aria-expanded", "false");
+  await expect(files).toHaveAttribute("aria-label", "Mostrar arquivos");
   // The way back is still there, in the same place.
   await expect(files).toBeVisible();
+  expect(await files.boundingBox()).toEqual(f);
   await rail("rail-collapsed");
   await files.click();
   await expect(page.locator("aside.side")).toBeVisible();
@@ -76,7 +75,7 @@ test("the file list's toggle is the button right above the gear: it hides and br
   await expect(page.locator("aside.side")).toBeHidden();
   await app.key("Mod+Alt+ArrowLeft");
   await expect(page.locator("aside.side")).toBeVisible();
-  // The old foot button, the right panel's, is gone; its toggle, key and palette command are not.
+  // The right panel's: no ribbon button; the top row's toggle, its key and the palette.
   await expect(page.locator('.ribbon-item[data-id="right"]')).toHaveCount(0);
   await expect(page.locator("#toggle-right")).toBeVisible();
   await app.key("Mod+Alt+ArrowRight");
@@ -85,7 +84,7 @@ test("the file list's toggle is the button right above the gear: it hides and br
   await expect(page.locator("#toggle-right")).toHaveAttribute("aria-expanded", "false");
 });
 
-test("a ribbon saved before the move had the files button hidden: it comes back at the foot", async ({ app, page }, info) => {
+test("a ribbon saved with a files button, shown or hidden: it loads without it, the rest of its order kept", async ({ app, page }, info) => {
   test.skip(!["chromium", "webkit"].includes(info.project.name), "a computer's window");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
@@ -96,7 +95,10 @@ test("a ribbon saved before the move had the files button hidden: it comes back 
   });
   await app.open();
   const column = await page.locator(".ribbon .ribbon-item").evaluateAll((bs) => bs.map((b) => b.dataset.id));
-  expect(column.slice(-2)).toEqual(["files", "settings"]);
+  expect(column.slice(0, 2)).toEqual(["search", "quick"]);
+  expect(column.at(-1)).toBe("settings");
+  expect(column).not.toContain("files");
   expect(column).not.toContain("right");
   expect(column).not.toContain("daily");
+  await expect(page.locator("#toggle-side")).toBeVisible();
 });

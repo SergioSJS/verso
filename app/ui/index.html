@@ -13,8 +13,16 @@
 </head>
 <body class="no-right">
   <div id="top-progress" class="top-progress" hidden><div id="top-progress-fill" class="top-progress-fill"></div></div>
+  <div id="top-left" class="top-group top-left">
+    <button id="toggle-side" type="button" class="ghost iconic top-button top-toggle"></button>
+    <span class="top-pill">
+      <button id="nav-back" type="button" class="ghost iconic top-button top-nav"></button>
+      <button id="nav-forward" type="button" class="ghost iconic top-button top-nav"></button>
+    </span>
+  </div>
   <nav id="ribbon" class="ribbon"></nav>
   <aside class="side">
+    <div class="side-top"></div>
     <header class="side-head">
       <button id="open" type="button" class="folder-button" title="⌘O" aria-busy="true">
         <span class="ic" data-icon="folder"></span>
@@ -40,7 +48,6 @@
     <div id="spaces" class="spaces"></div>
     <div id="panes" class="panes"></div>
     <footer class="status-bar">
-      <button id="toggle-side" type="button" class="ghost iconic bar-toggle"></button>
       <span id="status" class="status"></span>
       <div id="index-progress" class="index-progress" hidden>
         <div class="index-progress-track">
@@ -51,9 +58,11 @@
       <span id="words" class="status-words"></span>
       <span class="status-keys"><button type="button" data-cmd="new"><kbd>⌘N</kbd> <span id="keys-new"></span></button><button type="button" data-cmd="split"><kbd>⌘\</kbd> <span id="keys-split"></span></button><button type="button" data-cmd="space"><kbd>⌘T</kbd> <span id="keys-space"></span></button><button type="button" data-cmd="palette" id="keys-commands" class="status-icon"></button></span>
       <button id="report-bug" type="button" class="ghost iconic bar-toggle"></button>
-      <button id="toggle-right" type="button" class="ghost iconic bar-toggle"></button>
     </footer>
   </main>
+  <div id="top-right" class="top-group top-right">
+    <button id="toggle-right" type="button" class="ghost iconic top-button top-toggle"></button>
+  </div>
   <div id="right-divider" class="side-divider right" role="separator" aria-orientation="vertical"></div>
   <aside id="right" class="right">
     <div class="right-close"><span id="right-title"></span><button id="right-close" type="button" class="ghost iconic"></button></div>

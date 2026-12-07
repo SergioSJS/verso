@@ -44,6 +44,7 @@ import { trashStrings } from "./dialogs/trash";
 import { button, el, h, ui } from "./dom";
 import { fail } from "./errors";
 import { frameMenuButton, installFrame } from "./frame";
+import { installTopRow } from "./topRow";
 import { installBack } from "./screen/back";
 import { installShared } from "./screen/shared";
 import { installBars } from "./screen/bars";
@@ -404,11 +405,10 @@ ui.reportBug.append(icon("bug", t.reportBug));
 ui.reportBug.addEventListener("click", () => bugDialog.show());
 export const updateController = new UpdateController();
 export const settingsDialog = new SettingsDialog();
-toggleSideButton.replaceChildren(icon("sidebar", t.toggleSide));
-toggleSideButton.title = t.toggleSide;
-toggleRightButton.replaceChildren(icon("sidebar", t.toggleRight));
-toggleRightButton.title = t.toggleRight;
-toggleRightButton.classList.add("flip");
+// The side bars' toggles in the window's top row (css/toprow.css); their
+// names and tips follow what a press does (chrome.ts, paintExpanded).
+toggleSideButton.replaceChildren(icon("sidebar"));
+toggleRightButton.replaceChildren(icon("panelRight"));
 narrow.addEventListener("change", () => {
   document.body.classList.remove("side-open", "right-open");
   paintExpanded();
@@ -450,7 +450,7 @@ document.addEventListener("keydown", (e) => {
   if (at instanceof HTMLInputElement && at.value !== "") return;
   document.body.classList.remove("side-open");
   paintToggles();
-  // Back on a toggle in sight: the status bar's, else the phone's bottom bar's.
+  // Back on a toggle in sight: the top row's, else the phone's bottom bar's.
   const back = [toggleSideButton, document.querySelector<HTMLElement>(".bottom-bar .bar-files")].find((b) => b?.checkVisibility());
   back?.focus();
 });
@@ -493,8 +493,10 @@ dragResize(rightDivider, "--right-w", (x) => Math.min(Math.max(window.innerWidth
 ribbon = new Ribbon(ui.ribbon);
 keyHint(ui.open, t.open, "open-folder");
 keyHint(newSpaceButton, t.newSpace, "new-space");
-keyHint(toggleSideButton, t.toggleSide, "toggle-side");
-keyHint(toggleRightButton, t.toggleRight, "toggle-right");
+keyHint(toggleSideButton, toggleSideButton.dataset["label"] ?? t.toggleSide, "toggle-side");
+keyHint(toggleRightButton, toggleRightButton.dataset["label"] ?? t.toggleRight, "toggle-right");
+// The arrows beside the file list's toggle (topRow.ts).
+installTopRow();
 paintKeyHints();
 paintExpanded();
 // The phone's frame, the keyboard's bar and what the side cannot do

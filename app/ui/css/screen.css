@@ -9,13 +9,10 @@
    phone's pane look the same. (A container sets no containing block for
    `position: fixed`: the menus and the editor's tooltips keep theirs.) */
 .pane { container: pane / inline-size; }
-.pane-fold, .pane-switch { display: none; }
-/* A pane under 520 px folds its tools into one "…" (item 2). */
+.pane-switch { display: none; }
+/* A pane's tools are its "+" and one "⋯" at every width (the maintainer,
+   2026-12-06; pane.ts foldMenu): nothing left to fold in a narrow one. */
 @container pane (max-width: 520px) {
-  .pane-tools > :not(.pane-fold) { display: none; }
-  .pane-tools > .pane-fold { display: inline-flex; }
-  /* Closing the pane stays its own button, after the ⋯ (2026-11-23). */
-  .pane .pane-tools > .pane-close { display: inline-flex; order: 1; }
   .tab { max-width: 18ch; }
   .leaf-head { flex-wrap: wrap; gap: .4rem .8rem; }
   .sheet, .leaf-head { padding-left: .7rem; padding-right: .7rem; }

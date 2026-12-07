@@ -21,14 +21,17 @@ import { h } from "./dom";
 import { can, canAnswered, host, loadCan } from "./can";
 import { MAC } from "./platform";
 import { t } from "./strings";
+import { corners } from "./topRowCore";
 
 type Frame = "mac" | "windows";
 
 /** The bars of the top row that may reach the reserved corner: in the
  *  window of a file opened without its folder (ADR 0114), the bar above
  *  the tabs is that row. A pane with one tab draws no tab bar
- *  (2026-11-20): its tab's header row is the top row then. */
-const BARS = ".ribbon, .side-head, .spaces, .tabs, .right-tabs, .loose-bar, .leaf-head";
+ *  (2026-11-20): its tab's header row is the top row then. The side bar's
+ *  first row (`.side-top`) is the top row over the file list, where its
+ *  toggle and the arrows sit (2026-12-06). */
+const BARS = ".ribbon, .side-top, .side-head, .spaces, .tabs, .right-tabs, .loose-bar, .leaf-head";
 /** How far down the corner goes: the top row's height (2.45rem — a pane's
  *  tab bar, or the spaces bar when there are two workspaces, given the same
  *  height when framed — which follows the font size of the settings), where
@@ -41,10 +44,9 @@ function band(): number {
   const row = 2.45 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   return frame === "mac" ? Math.max(37, row) : row;
 }
-/** The corner each frame keeps: macOS's three buttons with their margins
- *  (measured on macOS 26 at the system's place, x 9–68); Windows' three of
- *  46 px. */
-const CORNER: Record<Frame, number> = { mac: 78, windows: 138 };
+/* The corner each frame keeps — macOS's three buttons with their margins
+   (measured on macOS 26 at the system's place, x 9–68), 78 px; Windows'
+   three of 46 px, 138 — and the top row's own groups: topRowCore.ts. */
 
 function which(): Frame | null {
   const asked = new URLSearchParams(location.search).get("frame");
@@ -59,6 +61,8 @@ function which(): Frame | null {
 }
 
 let frame: Frame | null = null;
+/** The top row is kept clear: set once the window is up (watchTopRow). */
+let topRow = false;
 /** The windows frame's menu button, at the top-left (winMenu.ts). */
 let menuButton: HTMLButtonElement | null = null;
 /** The menu button of Windows and Linux, once the frame is installed. */
@@ -68,6 +72,14 @@ export function frameMenuButton(): HTMLButtonElement | null {
 /** macOS hides its buttons in full screen: nothing is reserved then. */
 let fullscreen = false;
 let pending = 0;
+
+/** How far a bar's own parts spill out of their boxes, together; a
+ *  folder's path gives way under its fade (panes.css), so is not counted. */
+function cramped(bar: HTMLElement): number {
+  let n = 0;
+  for (const part of bar.children) if (!part.classList.contains("crumbs")) n += Math.max(0, part.scrollWidth - part.clientWidth);
+  return n;
+}
 
 /** Push the bars that reach into one corner clear of it: `side` is the
  *  corner's (`l` or `r`) and `corner` how far it reaches in. */
@@ -80,6 +92,8 @@ function clearCorner(bars: HTMLElement[], side: "l" | "r", corner: number, ROW: 
     if (!r.width || !r.height || r.top >= ROW - 1 || r.right <= 0 || r.left >= width) continue;
     // Nor one that is not shown (the closed side bar is hidden, not gone).
     if (!bar.checkVisibility({ visibilityProperty: true })) continue;
+    // Nor one sent down already, below the row, clear of both corners.
+    if (bar.classList.contains("frame-push-t")) continue;
     const reach = side === "l" ? corner - r.left : r.right - (width - corner);
     if (reach <= 0) continue;
     // The ribbon as a drawer's wrapping row (up to 1100 px) goes down: a
@@ -93,20 +107,32 @@ function clearCorner(bars: HTMLElement[], side: "l" | "r", corner: number, ROW: 
       const edge = side === "l" ? bar.firstElementChild : bar.lastElementChild;
       const margin = edge ? parseFloat(getComputedStyle(edge)[side === "l" ? "marginLeft" : "marginRight"]) : 0;
       const push = reach - parseFloat(side === "l" ? style.paddingLeft : style.paddingRight) - Math.min(0, margin);
+      // A pane's header row: a one-tab note's wraps, a board's keeps one line.
+      const head = style.flexWrap === "wrap" || bar.classList.contains("leaf-head");
       if (push <= 0) continue;
       const overflow = bar.scrollWidth - bar.clientWidth;
+      const crammed = head ? cramped(bar) : 0;
       // A pixel more: a button's hover may reach past its box.
       bar.style.setProperty(`--frame-${side}`, `${Math.ceil(push) + 1}px`);
       bar.classList.add(`frame-push-${side}`);
       // A bar that keeps its own tabs whole, the rest in a "⋯" menu, is
       // never sent down for want of room (panel/tabStrip.ts).
-      if (bar.classList.contains("right-tabs") || bar.scrollWidth - bar.clientWidth <= overflow + 1) continue;
+      // A head that wraps (a one-tab pane's header row) shows no overflow:
+      // it would grow a line instead, its title squeezed beside the corner
+      // and its tools sent under it, or a part of it (a board's bar at its
+      // fewest icons) would spill out of its box; it goes down too.
+      const grew = head && (bar.getBoundingClientRect().height > r.height + 1 || cramped(bar) > crammed + 1);
+      if (bar.classList.contains("right-tabs") || (!grew && bar.scrollWidth - bar.clientWidth <= overflow + 1)) continue;
       bar.classList.remove(`frame-push-${side}`);
       bar.style.removeProperty(`--frame-${side}`);
     }
     // Down by what its own padding does not cover already.
     const down = ROW - r.top - parseFloat(getComputedStyle(bar).paddingTop);
     if (down <= 0) continue;
+    // Below the row, it needs no spacer at either end.
+    bar.classList.remove("frame-push-l", "frame-push-r");
+    bar.style.removeProperty("--frame-l");
+    bar.style.removeProperty("--frame-r");
     bar.style.setProperty("--frame-t", `${Math.ceil(down) + 1}px`);
     bar.classList.add("frame-push-t");
   }
@@ -119,7 +145,7 @@ function clearCorner(bars: HTMLElement[], side: "l" | "r", corner: number, ROW: 
  *  bar) — down, below the corner. */
 function avoid(): void {
   pending = 0;
-  if (!frame) return;
+  if (!topRow) return;
   const bars = [...document.querySelectorAll<HTMLElement>(BARS)];
   for (const bar of bars) {
     bar.classList.remove("frame-push-l", "frame-push-r", "frame-push-t");
@@ -127,14 +153,23 @@ function avoid(): void {
   }
   const width = document.documentElement.clientWidth;
   const ROW = band();
-  if (frame === "mac") {
-    if (!fullscreen) clearCorner(bars, "l", CORNER.mac, ROW, width);
-  } else {
-    // Windows and Linux: the buttons at the right end, the menu button
-    // (the ribbon's width) at the left.
-    clearCorner(bars, "r", CORNER.windows, ROW, width);
-    clearCorner(bars, "l", menuButton?.getBoundingClientRect().right ?? 0, ROW, width);
-  }
+  // Windows and Linux: the buttons at the right end, the menu button (the
+  // ribbon's width) at the left; macOS: its buttons at the left, but in
+  // full screen. And on every desktop, framed or not (a browser's window
+  // too), the top row's groups: the file list's toggle and the arrows at
+  // the left, the right panel's toggle at the right (2026-12-06). A group
+  // not shown (a phone's layout, focus mode) keeps nothing.
+  const shown = (g: HTMLElement | null) => (g?.checkVisibility() ? g.getBoundingClientRect() : null);
+  const keep = corners({
+    frame,
+    fullscreen,
+    width,
+    menuRight: menuButton?.getBoundingClientRect().right ?? 0,
+    leftGroup: shown(document.getElementById("top-left")),
+    rightGroup: shown(document.getElementById("top-right")),
+  });
+  clearCorner(bars, "r", keep.right, ROW, width);
+  clearCorner(bars, "l", keep.left, ROW, width);
   observeBars(bars);
   // A bar that fits its own tabs in the room it is left (the right
   // panel's) measures again now that the corner is cleared.
@@ -149,16 +184,26 @@ function soon(): void {
  *  or move without any observed box changing size — the panes mounted, the
  *  workspaces shown, a side bar opened or closed. */
 export function refreshFrame(): void {
-  if (frame) soon();
+  if (topRow) soon();
 }
 
 const sizes = new ResizeObserver(soon);
 const watched = new WeakSet<Element>();
 function observeBars(bars: HTMLElement[]): void {
   for (const bar of bars) {
+    // A header row's parts too: a board's bar filled after the row was
+    // measured leaves the row's own size as it was (frame-push in clearCorner).
+    if (bar.classList.contains("leaf-head")) {
+      for (const part of bar.children) {
+        if (watched.has(part)) continue;
+        watched.add(part);
+        sizes.observe(part);
+      }
+    }
     if (watched.has(bar)) continue;
     watched.add(bar);
-    bar.setAttribute("data-tauri-drag-region", "deep");
+    // Only a window without the system's title bar is dragged by its bars.
+    if (frame) bar.setAttribute("data-tauri-drag-region", "deep");
     sizes.observe(bar);
   }
 }
@@ -231,7 +276,33 @@ export function framesWindows(): boolean {
 export function installFrame(): Promise<void> {
   return loadCan().then(() => {
     if (framesWindows()) setUp();
+    watchTopRow();
   });
+}
+
+/** Keep the top row's corners clear on every desktop, framed or not: its
+ *  groups (topRow.ts) sit in them, over whatever bar reaches there, in a
+ *  browser's window too. A phone's layout hides the groups: nothing is
+ *  kept there. */
+function watchTopRow(): void {
+  if (topRow) return;
+  topRow = true;
+  // As Obsidian has it: one title row across the window — the system's
+  // buttons, the file list's toggle and the arrows, the tabs, the right
+  // panel's toggle — and the ribbon starting below it. This strip carries
+  // the row over the ribbon's top.
+  const strip = h("div", "frame-strip");
+  if (frame) strip.setAttribute("data-tauri-drag-region", "");
+  strip.setAttribute("aria-hidden", "true");
+  document.body.append(strip);
+  sizes.observe(document.body);
+  window.addEventListener("resize", soon);
+  // A side bar sliding in over a narrow window moves without changing
+  // size: measured again once it stops.
+  document.addEventListener("transitionend", (e) => {
+    if (e.target instanceof Element && e.target.matches("aside")) soon();
+  });
+  soon();
 }
 
 function setUp(): void {
@@ -245,15 +316,6 @@ function setUp(): void {
     menuButton.type = "button";
     menuButton.tabIndex = 0;
     document.body.append(menuButton);
-  }
-  // macOS, as Obsidian has it: one title row across the window — the
-  // system's buttons, the side bar's head, the tabs — and the ribbon
-  // starting below it. This strip carries the row over the ribbon's top.
-  if (frame === "mac" || frame === "windows") {
-    const strip = h("div", "frame-strip");
-    strip.setAttribute("data-tauri-drag-region", "");
-    strip.setAttribute("aria-hidden", "true");
-    document.body.append(strip);
   }
   // The window's own focus dims the buttons, as the system does — the
   // window's, not the web view's: a web page's child view taking the focus
@@ -273,12 +335,4 @@ function setUp(): void {
       soon();
     }).catch(() => {}));
   }
-  sizes.observe(document.body);
-  window.addEventListener("resize", soon);
-  // A side bar sliding in over a narrow window moves without changing
-  // size: measured again once it stops.
-  document.addEventListener("transitionend", (e) => {
-    if (e.target instanceof Element && e.target.matches("aside")) soon();
-  });
-  soon();
 }

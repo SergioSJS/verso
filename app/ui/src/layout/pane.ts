@@ -13,7 +13,7 @@ import { movePrompt, newUntitled } from "../files";
 import { popout } from "../folder";
 import { closedTabs, remember } from "../history";
 import { icon } from "../icons";
-import { keyHint } from "../keys";
+import { keyHint, keyOf } from "../keys";
 import { BaseLeaf } from "../leaves/base";
 import { BoardLeaf } from "../leaves/board";
 import { FolderLeaf } from "../leaves/folderView";
@@ -35,6 +35,8 @@ import { NoteLeaf } from "../leaves/note";
 import { PdfLeaf } from "../leaves/pdf";
 import { TextLeaf } from "../leaves/textfile";
 import { MenuItem, showMenu } from "../menu";
+import { danger } from "../menuDanger";
+import { keyed } from "../menuRowKeys";
 import { Kind, kindOf } from "../paths";
 import { periodicMenu } from "../periodic/notes";
 import { PhoneHead } from "../screen/phoneHead";
@@ -85,14 +87,17 @@ export class Pane {
   private trailAt = -1;
   /** The trail itself is moving the pane: what follows is not recorded. */
   private navigating = false;
-  private readonly orient = button("ghost iconic", t.verticalTabs, "vtabs");
-  private readonly backButton = button("ghost iconic", t.navBack, "chevronLeft");
-  private readonly forwardButton = button("ghost iconic", t.navForward, "chevron");
   /** On a phone a split layout shows one pane at a time: this names which,
    *  and switches (ADR 0076 item 2). */
   readonly switcher = button("ghost pane-switch", st.paneSwitch(1, 1));
-  /** A pane under 520 px folds its tools into this one (ADR 0076 item 2). */
+  /** The pane's one menu (the maintainer, 2026-12-06): its tabs, the tabs'
+   *  side, maximize, close, beside the new note's "+" — every size, one
+   *  menu (paneMenu). */
   readonly fold = button("ghost iconic pane-fold", st.paneTools, "more");
+  /** Shown only while this pane is maximized: the way back, in sight. */
+  private readonly restore = button("ghost iconic pane-restore", t.restore, "maximize");
+  /** The new note's "+", in sight but where it is folded (a phone). */
+  private plus: HTMLButtonElement | null = null;
   /** On a phone, the one top bar in place of the tabs (screen/phoneHead.ts). */
   readonly phone: PhoneHead;
 
@@ -102,20 +107,6 @@ export class Pane {
     this.tabList.setAttribute("aria-label", t.tabs);
     this.tabList.setAttribute("aria-orientation", "horizontal");
     this.tabList.addEventListener("keydown", (e) => this.tabKeys(e));
-    const all = button("ghost iconic", t.allTabs, "more");
-    all.setAttribute("aria-haspopup", "menu");
-    all.addEventListener("click", (e) => {
-      const r = all.getBoundingClientRect();
-      showMenu(r.left, r.bottom + 4, [
-        ...this.leaves.map((l) => [`${l.tabName.textContent ?? ""}${l.dirty ? ` (${t.unsaved})` : ""}`, () => this.activate(l, true)] as [string, () => void]),
-        ["—", () => {}],
-        // With one tab its bar is not drawn: the tab's own menu is reached here.
-        ...(this.el.classList.contains("one-tab") && this.active ? [[st.tabActions, () => this.active && this.tabMenu(this.active, r.left, r.bottom + 4), "tab"] as MenuItem] : []),
-        [this.vertical ? t.horizontalTabs : t.verticalTabs, () => this.setVertical(!this.vertical), "vtabs"],
-        [t.hideTabs, () => this.setTabsHidden(true), "collapse"],
-      ]);
-      e.stopPropagation();
-    });
     // With one tab, a right click on its header row (not on a control, a
     // field or a link) is the tab's right click: its menu.
     this.el.addEventListener("contextmenu", (e) => {
@@ -158,27 +149,26 @@ export class Pane {
       const at = e.target instanceof Element ? e.target : null;
       if (at === this.body || at?.closest(".pane-empty") || (at?.classList.contains("leaf") && at.parentElement === this.body)) this.setTabsHidden(false);
     });
-    const orient = this.orient;
-    orient.addEventListener("click", () => this.setVertical(!this.vertical));
     const plus = button("ghost iconic pane-new", t.newNote, "plus");
     keyHint(plus, t.newNote, "new-note");
     plus.addEventListener("click", () => void newUntitled(this));
-    const max = button("ghost iconic", t.maximize, "maximize");
-    max.addEventListener("click", () => layout().toggleMaximize(this));
-    const close = button("ghost iconic pane-close", t.closePane, "close");
-    close.addEventListener("click", () => void this.closeAll());
-    this.backButton.addEventListener("click", () => this.go(-1));
-    this.forwardButton.addEventListener("click", () => this.go(1));
+    this.plus = plus;
+    keyHint(this.restore, t.restore, "maximize");
+    this.restore.addEventListener("click", () => layout().toggleMaximize(this));
     this.refreshNav();
     this.switcher.setAttribute("aria-haspopup", "menu");
     this.switcher.addEventListener("click", () => this.switchMenu());
     this.fold.setAttribute("aria-haspopup", "menu");
+    this.fold.title = st.paneTools;
     this.fold.addEventListener("click", (e) => {
       e.stopPropagation();
       const r = this.fold.getBoundingClientRect();
       this.foldMenu(r.left, r.bottom + 4);
     });
-    this.tools.append(this.backButton, this.forwardButton, all, orient, plus, max, close, this.fold);
+    // In sight: the new note's "+" and one "⋯" with the rest (the
+    // maintainer, 2026-12-06): back and forward are the window's top row's,
+    // for the focused pane (topRow.ts); a phone reaches them in the menu.
+    this.tools.append(plus, this.restore, this.fold);
     this.phone = new PhoneHead(this);
     const follow = (): void => this.paintOneTab();
     narrow.addEventListener("change", follow);
@@ -225,7 +215,7 @@ export class Pane {
     persistSoon();
   }
   /** One tab in the pane (the maintainer, 2026-11-20): the tab bar is not
-   *  drawn and its tools — back, forward, the tabs' ⋯, vertical, +,
+   *  drawn and its tools — the tabs' ⋯, vertical, +,
    *  maximize, close — sit at the end of the tab's own header row, in the
    *  same order. A second tab, or the setting, brings the bar back. Not on
    *  a phone, whose top bar is the tabs' row; not with vertical tabs, which
@@ -344,9 +334,6 @@ export class Pane {
     this.vertical = v;
     this.el.classList.toggle("vertical", v);
     this.tabList.setAttribute("aria-orientation", v ? "vertical" : "horizontal");
-    const word = v ? t.horizontalTabs : t.verticalTabs;
-    this.orient.title = word;
-    this.orient.replaceChildren(icon("vtabs", word));
     // The tools come first in the column, on screen and in the focus order.
     if (v) this.tabs.insertBefore(this.tools, this.tabList);
     else this.tabList.after(this.tools);
@@ -443,36 +430,38 @@ export class Pane {
       [t.closeAll, () => void this.closeExcept((l) => l.pinned), "close"],
     ]);
   }
-  /** The pane's tools folded into one menu, for a pane under 520 px: the
-   *  same verbs as its buttons, and the front tab's own menu — what a long
-   *  press on the tab opens, reached without the gesture (ADR 0076 items 2
-   *  and 9). */
+  /** The pane's one menu, at every size (the maintainer, 2026-12-06): its
+   *  open tabs first, then the tab's own menu, the tabs' side, maximize or
+   *  restore, and closing the pane last, apart, as what destroys; each with
+   *  its keys. A phone's also has back and forward, the new note and its
+   *  bottom bar, as before (ADR 0076 items 2 and 9). */
   foldMenu(x: number, y: number): void {
     const many = layout().paneCount() > 1;
     const sep: MenuItem = ["—", () => {}];
     const active = this.active;
+    const phone = narrow.matches;
+    const keys = <T extends MenuItem>(row: T, id: string): T => keyed(row, keyOf(id));
     showMenu(x, y, [
-      ...(this.canGo(-1) ? [[t.navBack, () => this.go(-1), "chevronLeft"] as MenuItem] : []),
-      ...(this.canGo(1) ? [[t.navForward, () => this.go(1), "chevron"] as MenuItem] : []),
+      ...(phone && this.canGo(-1) ? [keys([t.navBack, () => this.go(-1), "chevronLeft"] as MenuItem, "nav-back")] : []),
+      ...(phone && this.canGo(1) ? [keys([t.navForward, () => this.go(1), "chevron"] as MenuItem, "nav-forward")] : []),
+      ...(phone ? [sep] : []),
+      ...this.leaves.map((l): MenuItem => [`${l.tabName.textContent ?? ""}${l.dirty ? ` (${t.unsaved})` : ""}`, () => this.activate(l, true), l === active ? "check" : "tab"]),
+      sep,
       ...(active ? [[st.tabActions, () => {
-        // The tab, or with its bar not drawn the fold's own place.
+        // The tab, or with its bar not drawn the menu's own place.
         const r = active.tab.getClientRects().length > 0 ? active.tab.getBoundingClientRect() : this.fold.getBoundingClientRect();
         this.tabMenu(active, r.left + 12, r.bottom);
       }, "tab"] as MenuItem] : []),
-      sep,
-      ...this.leaves.map((l): MenuItem => [`${l.tabName.textContent ?? ""}${l.dirty ? ` (${t.unsaved})` : ""}`, () => this.activate(l, true), l === active ? "check" : undefined]),
-      sep,
-      [this.vertical ? t.horizontalTabs : t.verticalTabs, () => this.setVertical(!this.vertical), "vtabs"],
-      [t.hideTabs, () => this.setTabsHidden(true), "collapse"],
-      // After the tabs' own entries, as the pane's buttons have it (back,
-      // forward, the tabs, vertical, +): one order on every size (ADR 0076).
-      ...(mayHere() ? [[t.newNote, () => void newUntitled(this), "plus"] as MenuItem] : []),
+      keys([this.vertical ? t.horizontalTabs : t.verticalTabs, () => this.setVertical(!this.vertical), "vtabs"] as MenuItem, "vertical-tabs"),
+      keys([t.hideTabs, () => this.setTabsHidden(true), "collapse"] as MenuItem, "hide-tabs"),
+      // The "+" where it is folded (a phone).
+      ...(mayHere() && !this.plus?.checkVisibility() ? [keys([t.newNote, () => void newUntitled(this), "plus"] as MenuItem, "new-note")] : []),
       // On a phone the bar of verbs at the bottom comes and goes from here too.
-      ...(narrow.matches ? [[settings.phoneBottomBar ? st.hideBar : st.showBar, () => setBottomBar(!settings.phoneBottomBar), "panelRight"] as MenuItem] : []),
-      ...(many && !narrow.matches ? [[layout().maximized === this ? t.restore : t.maximize, () => layout().toggleMaximize(this), "maximize"] as MenuItem] : []),
-      // Beside the ⋯ on a computer (its own button, 2026-11-23); in the menu on a phone.
-      ...(narrow.matches ? [[t.closePane, () => void this.closeAll(), "close"] as MenuItem] : []),
-    ]);
+      ...(phone ? [[settings.phoneBottomBar ? st.hideBar : st.showBar, () => setBottomBar(!settings.phoneBottomBar), "panelRight"] as MenuItem] : []),
+      ...(many && !phone ? [keys([layout().maximized === this ? t.restore : t.maximize, () => layout().toggleMaximize(this), "maximize"] as MenuItem, "maximize")] : []),
+      sep,
+      keys(danger([t.closePane, () => void this.closeAll(), "close"] as MenuItem), "close-pane"),
+    ], st.paneTools);
   }
   /** On a phone, the panes of a split layout one at a time: the menu of
    *  them, each by the tab in front (ADR 0076 item 2). */
@@ -595,9 +584,8 @@ export class Pane {
     this.refreshNav();
   }
   private refreshNav(): void {
-    this.backButton.disabled = !this.canGo(-1);
-    this.forwardButton.disabled = !this.canGo(1);
-    // The phone's bottom bar has a back of its own (screen/frame.ts).
+    // The top row's arrows (topRow.ts) and the phone's bottom bar's back
+    // (screen/frame.ts) follow it.
     document.dispatchEvent(new Event("verso:nav"));
   }
   /** Whether there is a step back (`-1`) or forward (`1`) to take. */

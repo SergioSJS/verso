@@ -58,9 +58,8 @@ test.describe("targets of 24 px", () => {
     const mark = await page.locator(".tab[aria-selected='true'] .tab-close").boundingBox();
     expect(mark.width).toBe(17);
     expect(before.height).toBeLessThan(33);
-    // The file list's toggle is the ribbon's on a wide window (the status bar's only where the ribbon is not shown).
-    const ids = (await page.locator("#toggle-side").isVisible()) ? ["#toggle-side", "#toggle-right", "#report-bug"] : ["#toggle-right", "#report-bug"];
-    for (const id of ids) {
+    // The top row's toggles and arrows (2026-12-06), and the status bar's bug.
+    for (const id of ["#toggle-side", "#nav-back", "#nav-forward", "#toggle-right", "#report-bug"]) {
       expect(await hitBox(page, id), id).toEqual(Array(8).fill(true));
     }
     for (const sel of [".status-keys button:first-child", ".status-keys button:last-child"]) {

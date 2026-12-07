@@ -79,14 +79,17 @@ async function checkRow(page, info, label) {
     const head = page.locator(".leaf-head", { has: bar });
     await expect(head).toHaveCount(1);
     const { head: hb, parts: ps } = await parts(head);
-    // One line, compact: a finger's 44 px buttons and the padding at most.
-    expect(hb.height, "one row").toBeLessThan(62);
+    // One line, compact: a finger's 44 px buttons and the padding at most;
+    // a row sent below the window's top row (src/frame.ts, 2026-12-06)
+    // counted from under it.
+    const below = await head.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth) || 0);
+    expect(hb.height - below, "one row").toBeLessThan(62);
     expect(ps.length).toBeGreaterThan(5);
     for (const p of ps) {
       expect(inside(p, hb), `${p.name} inside the row`).toBe(true);
       expect(p.x + p.width, `${p.name} inside the window`).toBeLessThanOrEqual(view.width + 1);
       // All on the row's one line.
-      expect(Math.abs(p.y + p.height / 2 - (hb.y + hb.height / 2)), `${p.name} on the row's line`).toBeLessThan(10);
+      expect(Math.abs(p.y + p.height / 2 - (hb.y + below + (hb.height - below) / 2)), `${p.name} on the row's line`).toBeLessThan(10);
     }
     for (const a of ps) for (const b of ps) if (a !== b && a.name !== "crumbs" && b.name !== "crumbs") expect(overlap(a, b), `${a.name} over ${b.name}`).toBe(false);
     // The path is never under the bar: it ends before the chip begins.

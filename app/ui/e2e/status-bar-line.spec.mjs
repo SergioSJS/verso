@@ -68,6 +68,8 @@ test("the status bar's items give way by priority: the keys' hints, then the cou
   expect(await shown("#words")).toBe(false);
   expect(await shown("#keys-commands")).toBe(false);
   expect(await page.locator(".status-bar").evaluate((b) => b.getBoundingClientRect().height)).toBeLessThanOrEqual(26.5);
+  // The side bars' toggles are the top row's (2026-12-06), in sight still.
   await expect(page.locator("#toggle-side")).toBeVisible();
   await expect(page.locator("#toggle-right")).toBeVisible();
+  await expect(page.locator(".status-bar #toggle-side, .status-bar #toggle-right")).toHaveCount(0);
 });

@@ -58,7 +58,8 @@ for (const frame of ["mac", "windows"]) {
     expect(await page.locator(".tabs").first().evaluate((el) => el.className)).not.toMatch(/frame-push/);
     expect(tabsTop).toBeGreaterThan(30);
     // Vertical tabs: a column, pushed down below the corner.
-    await page.locator(".tabs").first().getByRole("button", { name: "Abas na vertical" }).click();
+    await page.locator(".tabs").first().locator(".pane-fold").click();
+    await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Abas na vertical" }).click();
     await clear("vertical tabs");
     // The bars drag the window; their buttons and tabs do not.
     await expect(page.locator(".tabs").first()).toHaveAttribute("data-tauri-drag-region", "deep");

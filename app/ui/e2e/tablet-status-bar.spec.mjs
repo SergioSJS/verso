@@ -28,9 +28,15 @@ test("a tablet's status bar is close to the desktop's, its controls at least 24p
   const height = await barHeight(tab);
   test.info().annotations.push({ type: "heights", description: `desktop ${desktop}px, tablet ${height}px` });
   expect(height).toBeLessThanOrEqual(desktop * 1.3 + 1);
-  for (const id of ["#toggle-side", "#report-bug", "#toggle-right"]) {
+  for (const id of ["#report-bug", "#keys-commands"]) {
     const box = await tab.locator(`footer.status-bar ${id}`).boundingBox();
     if (box) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+  }
+  // The side bars' toggles and the arrows are the top row's (2026-12-06): a
+  // finger's 44 px there.
+  for (const id of ["#toggle-side", "#nav-back", "#nav-forward", "#toggle-right"]) {
+    const box = await tab.locator(id).boundingBox();
+    expect(Math.min(box.width, box.height), id).toBeGreaterThanOrEqual(44);
   }
   await expect(tab.locator("footer.status-bar .status-keys")).toBeHidden();
   await tablet.close();

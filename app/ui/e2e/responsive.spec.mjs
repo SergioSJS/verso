@@ -167,22 +167,24 @@ test("a split layout on a phone: one pane at a time, a switcher, the layout kept
   await page.setViewportSize(size);
 });
 
-test("a pane under 520 px folds its tools into one button, which also reaches the tab's menu @layout", async ({ app, page }) => {
+// A pane's tools (the maintainer, 2026-12-06): its "+" and one ⋯ at every
+// width; a phone's top bar keeps the ⋯ alone, the new note inside it.
+test("a pane's tools are its + and one ⋯ at every width, which also reaches the tab's menu @layout", async ({ app, page }) => {
   await app.open();
   await app.quickOpen("01 - Guia");
   const pane = page.locator(".pane.focused");
-  const width = (await pane.boundingBox()).width;
   const fold = pane.locator(".pane-fold");
-  if (width >= 520) {
-    await expect(fold).toBeHidden();
-    await expect(pane.locator(".pane-new")).toBeVisible();
-    return;
-  }
   await expect(fold).toBeVisible();
-  await expect(pane.locator(".pane-new")).toBeHidden();
-  await fold.click();
   const menu = page.locator(".menu:not([hidden])");
-  await expect(menu.getByRole("menuitem", { name: "Nova nota" })).toBeVisible();
+  if (phone(page)) {
+    await expect(pane.locator(".pane-new")).toBeHidden();
+    await fold.click();
+    await expect(menu.getByRole("menuitem", { name: "Nova nota" })).toBeVisible();
+  } else {
+    await expect(pane.locator(".pane-new").filter({ visible: true })).toHaveCount(1);
+    await fold.click();
+    await expect(menu.getByRole("menuitem", { name: "Nova nota" })).toHaveCount(0);
+  }
   await menu.getByRole("menuitem", { name: "Ações da aba…" }).click();
   await expect(menu.getByRole("menuitem", { name: "Fechar aba" })).toBeVisible();
 });

@@ -99,8 +99,11 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     const el = bar.current?.closest<HTMLElement>(".leaf-head") ?? bar.current?.parentElement;
     if (!el) return;
     let was = -1;
+    // Less the spacers that clear the window's top row (frame.ts), which
+    // leave the row's own width as it was.
+    const spacer = (side: "l" | "r"): number => (el.classList.contains(`frame-push-${side}`) ? parseFloat(el.style.getPropertyValue(`--frame-${side}`)) || 0 : 0);
     const read = (): void => {
-      const w = el.clientWidth;
+      const w = el.clientWidth - spacer("l") - spacer("r");
       if (w === was) return;
       was = w;
       setWidth(w);
@@ -110,7 +113,12 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     read();
     const watch = new ResizeObserver(read);
     watch.observe(el);
-    return () => watch.disconnect();
+    // The row cleared of the window's top row again: read once more.
+    addEventListener("verso:frame-avoided", read);
+    return () => {
+      watch.disconnect();
+      removeEventListener("verso:frame-avoided", read);
+    };
   }, []);
   const narrow = width > 0 && width < BAR_FORMS.icons;
   // On a phone a chip with nobody to list is a slot taken from the icons.

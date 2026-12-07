@@ -18,8 +18,6 @@
      unfold: on a phone they stay in ⋯ (22px buttons otherwise). */
   .pane-tools > :not(.pane-fold) { display: none; }
   .pane-tools > .pane-fold { display: inline-flex; }
-  /* A phone closes the pane from its ⋯ (pane.ts foldMenu). */
-  .pane .pane-tools > .pane-close, .leaf-head > .pane-tools > .pane-close { display: none; }
   /* Vertical tabs are a desktop's: on a phone the one bar stays a row. */
   .pane.vertical { flex-direction: column; }
   .pane.vertical .tabs { flex-direction: row; align-items: center; width: auto; height: 44px; min-height: 44px; max-height: 44px; border-right: 0; border-bottom: 1px solid var(--hair); padding: 0 48px 0 0; overflow: hidden; }

@@ -49,7 +49,11 @@ for (const [locale, show, hide, tab, shortcutHint] of [
       // What it holds, not a blank column: its tabs and a line on why it is empty.
       const tabs = page.locator("#right-tabs [role=tab]");
       await expect(tabs.first()).toBeVisible();
-      await expect(page.locator("#right-tabs").getByRole("tab", { name: tab })).toBeVisible();
+      // In the bar, or — a narrow panel (a tablet's) beside the top row's
+      // toggle (2026-12-06) — in its "⋯", which then stands.
+      const named = page.locator("#right-tabs").getByRole("tab", { name: tab });
+      const more = page.locator("#right-tabs .right-tab-more");
+      await expect.poll(async () => (await named.isVisible()) || (await more.first().isVisible())).toBe(true);
       expect(await tabs.count()).toBeGreaterThanOrEqual(4);
       await expect(page.locator("#right-body")).not.toBeEmpty();
       await shot(page, `open-${locale}`);
@@ -87,20 +91,19 @@ test("every control of the right panel carries the same name @layout", async ({ 
   const names = await page.evaluate(() => [...document.querySelectorAll("#toggle-right, .bar-right")].map((b) => b.getAttribute("aria-label")));
   expect(names.length).toBeGreaterThanOrEqual(2);
   for (const n of names) expect(n).toBe("Mostrar painel da direita");
-  // The ribbon has no button for it (the file list's toggle took the foot, 2026-11-24).
+  // The ribbon has no button for it: its toggle is the top row's (2026-12-06).
   if (!phone(page)) await expect(page.locator('.ribbon-item[data-id="right"]')).toHaveCount(0);
 });
 
-test.describe("the ribbon's top", () => {
+test.describe("the ribbon's foot", () => {
   test.skip(({ viewport }) => viewport.width < 760, "a phone has no ribbon");
-  test("the files button is not at the ribbon's top: the foot has it, above the gear; the status bar's only where the ribbon is not shown @layout", async ({ app, page }) => {
+  test("the ribbon has no files button: the top row's toggle is the one, at every desktop width; the gear ends the column @layout", async ({ app, page }) => {
     await app.open("?vault=empty");
     const column = await page.locator(".ribbon .ribbon-item").evaluateAll((bs) => bs.map((b) => b.dataset.id));
-    expect(column[0]).not.toBe("files");
-    expect(column.slice(-2)).toEqual(["files", "settings"]);
-    // A wide window's ribbon is its own column: one files button, the ribbon's (2026-11-24).
-    // Up to 1100 px the ribbon is inside the closed drawer, and the status bar's is the way back.
-    if (page.viewportSize().width > 1100) await expect(page.locator("#toggle-side")).toBeHidden();
-    else await expect(page.locator("#toggle-side")).toBeVisible();
+    expect(column).not.toContain("files");
+    expect(column.at(-1)).toBe("settings");
+    // One files button, the top row's (2026-12-06), whether the ribbon is its
+    // own column or inside the closed drawer (up to 1100 px).
+    await expect(page.locator("#toggle-side")).toBeVisible();
   });
 });

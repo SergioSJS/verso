@@ -49,10 +49,10 @@ test("one tab: no tab bar, its tools end the header row in the bar's order; a se
   });
   expect(Math.abs(mids.modes - mids.title)).toBeLessThan(14);
   expect(Math.abs(mids.tools - mids.title)).toBeLessThan(14);
-  // Back and forward work from the row.
+  // Back and forward: the top row's, for the focused pane (2026-12-06).
   await app.quickOpen("01 - Guia");
   await expect(bar).toBeHidden();
-  await head.locator(".pane-tools button").first().click();
+  await page.locator("#nav-back").click();
   await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-title")).toContainText("Bem-vindo");
   // A second tab: the bar comes back, with its tools.
   await page.locator(".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools .pane-new").click();
@@ -152,7 +152,9 @@ test("up to 1100 px the file list is a drawer with the ribbon at its top, in the
     const ribbon = await page.locator(".ribbon").boundingBox();
     const side = await page.locator("aside.side").boundingBox();
     expect(Math.abs(ribbon.x - side.x)).toBeLessThan(2);
-    expect(ribbon.y).toBeLessThan(2);
+    // Under the drawer's top row, where its toggle stays (2026-12-06).
+    const topRow = await page.locator("aside.side > .side-top").boundingBox();
+    expect(Math.abs(ribbon.y - (topRow.y + topRow.height))).toBeLessThan(2);
     // Its icons wrap with the drawer's width: every one inside it, none scrolled away.
     for (const b of await page.locator(".ribbon .ribbon-item").all()) {
       const r = await b.boundingBox();
@@ -171,7 +173,7 @@ test("up to 1100 px the file list is a drawer with the ribbon at its top, in the
     if (width === 768) {
       await page.locator("#notes button").first().focus();
       await page.keyboard.press("Escape");
-      // The focus goes back to the toggle in sight, the status bar's.
+      // The focus goes back to the toggle in sight, the top row's.
       await expect(page.locator("#toggle-side")).toBeFocused();
     } else await page.mouse.click(width - 40, 400);
     await expect(page.locator("aside.side")).toBeHidden();
@@ -181,15 +183,15 @@ test("up to 1100 px the file list is a drawer with the ribbon at its top, in the
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator("aside.side")).toBeVisible();
   await expect(page.locator(".ribbon")).toBeVisible();
-  // With the ribbon its own column the status bar has no second files button (2026-11-24);
-  // the ribbon's hides and shows the list, and stays in sight to bring it back.
-  await expect(page.locator("#toggle-side")).toBeHidden();
-  const files = page.locator('.ribbon .ribbon-item[data-id="files"]');
+  // With the ribbon its own column, one files button: the top row's, over the
+  // ribbon (2026-12-06; the ribbon's own was a second one), in sight to bring
+  // the list back.
+  await expect(page.locator('.ribbon .ribbon-item[data-id="files"]')).toHaveCount(0);
+  const files = page.locator("#toggle-side");
   await files.click();
   await expect(page.locator("aside.side")).toBeHidden();
   await expect(files).toBeVisible();
   await expect(files).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator("#toggle-side")).toBeHidden();
   await page.screenshot({ path: info.outputPath("side-toggle-1440-hidden.png") });
   await files.click();
   await expect(page.locator("aside.side")).toBeVisible();
@@ -278,7 +280,7 @@ test("split view at 1440: each pane's one tab puts its tools in its own row; the
   const b = await panes.nth(1).locator(".leaf:not([hidden]) .leaf-head").boundingBox();
   expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1);
   // The ⋯ of the tabs, from the left pane's row: its menu on top of everything.
-  // (Each pane is under 700 px: its tools fold into one ⋯, in the same order.)
+  // (The pane's one ⋯, beside its "+", 2026-12-06.)
   await panes.nth(0).locator(".leaf:not([hidden]) .leaf-head .pane-tools button[aria-haspopup='menu']").filter({ visible: true }).first().click();
   const menu = page.locator(".menu").last();
   await expect(menu).toBeVisible();
