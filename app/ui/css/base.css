@@ -119,6 +119,12 @@ body.no-right aside.right { border: 0; }
   body.no-right, body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
   body aside.side, body.no-side aside.side { position: fixed; top: 0; bottom: 25px; left: 0; width: min(85vw, 320px); z-index: 8; overflow: visible; transform: translateX(-100%); visibility: hidden; transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out), visibility 0s .22s; }
   body.side-open aside.side { transform: none; visibility: visible; box-shadow: 0 0 48px oklch(0% 0 0 / .28); transition-delay: 0s; }
+  /* Closed, the drawer takes no press while it slides away: closed by the
+     person, or a wider window narrowed past this width, when the file
+     list leaves its column for the drawer and slides out over the page's
+     top-left. A press there went to the folder's button under it and the
+     pane switcher's never came (WebKit, 2026-11-24 and 2026-12-07). */
+  body:not(.side-open) aside.side { pointer-events: none; }
   body.side-open .drawer-veil { display: block; position: fixed; inset: 0; z-index: 7; }
   /* The status bar stays over the veil, as a phone's bottom bar does: the
      drawer ends above it. Its toggle, in the top row, stays over the drawer
@@ -139,6 +145,8 @@ body.no-right aside.right { border: 0; }
   body aside.side { left: 0; transform: translateX(-100%); }
   body aside.right { right: 0; transform: translateX(100%); }
   body.side-open aside.side, body.right-open aside.right { transform: none; box-shadow: 0 0 48px oklch(0% 0 0 / .28); }
+  /* Closed, the file list's drawer takes no press (as up to 1100 px, above). */
+  body:not(.side-open) aside.side { pointer-events: none; }
   /* The page beside an open drawer: a clear veil under the drawers (8) and
      the bottom bar (9) that keeps the finger for the page (src/main.ts). */
   body.side-open .drawer-veil, body.right-open .drawer-veil { display: block; position: fixed; inset: 0; z-index: 7; touch-action: none; }

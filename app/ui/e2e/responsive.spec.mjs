@@ -128,11 +128,11 @@ test("a split layout on a phone: one pane at a time, a switcher, the layout kept
   await app.command("Dividir à direita");
   await expect(page.locator(".pane")).toHaveCount(2);
   await app.quickOpen("02 - Links");
-  // The window is a phone's once the browser has told the page so. WebKit
-  // tells it late (0.5 to 1.1 s after the size is set), and a tap sent
-  // before that reached no handler once under the battery (2026-11-24: the
-  // press 346 ms after the shrink, "click action done", the menu never
-  // opened; 0 of 240 since, the press always after the event).
+  // The window is a phone's once the browser has told the page so: WebKit
+  // tells it late (0.5 to 1.1 s after the size is set). The tap that
+  // opened no menu (2026-11-24, again 2026-12-07 after this wait) was the
+  // file list's drawer sliding away over the switcher, which took the
+  // press; a closed drawer takes none now (the next test).
   const told = page.evaluate(() => new Promise((done) => window.addEventListener("resize", () => done(), { once: true })));
   await page.setViewportSize({ width: 390, height: 844 });
   await told;
@@ -164,6 +164,28 @@ test("a split layout on a phone: one pane at a time, a switcher, the layout kept
   // A wider window: both panes again, as they were.
   await page.setViewportSize({ width: 1200, height: 900 });
   await expect(page.locator(".pane:visible")).toHaveCount(2);
+  await page.setViewportSize(size);
+});
+
+// The file list's drawer, closed, slides away over the page's top-left for
+// .22 s — closed by the person, or a wider window narrowed into a phone's,
+// the list leaving its column (the test above). A press there went to the
+// folder's button under it: the pane switcher's tap opened nothing, twice
+// in 70 tries on a tablet under load (2026-12-07; css/base.css).
+test("a closed file list's drawer takes no press while it slides away @layout", async ({ app, page }) => {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.open();
+  await tree(app);
+  const hit = await page.locator("aside.side").evaluate((aside) => {
+    const r = aside.getBoundingClientRect();
+    document.body.classList.remove("side-open");
+    // Its first frame of sliding away: still where it was.
+    const at = document.elementFromPoint(r.left + 40, r.top + 30);
+    return { sliding: aside.getAnimations().length > 0, inside: Boolean(at?.closest("aside.side")) };
+  });
+  expect(hit.sliding).toBe(true);
+  expect(hit.inside).toBe(false);
   await page.setViewportSize(size);
 });
 
