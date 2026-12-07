@@ -62,6 +62,9 @@
    card's own height comes from a card's column, which the slot is not, so
    the video was 0 px high and she saw the grid on paper). */
 .board-fog-map-slot > .board-card-video { position: absolute; inset: 0; }
+/* A video map turned as the game master's card is (its box's middle). */
+.board-fog-video-turn { position: absolute; inset: 0; }
+.board-fog-video-turn > .board-card-video { position: absolute; inset: 0; }
 .board-fog-map { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .board-fog-map .map-tile { image-rendering: auto; }
 /* A drawn scene's tiles in a dark board: Excalidraw's own dark filter, as over the drawing itself. */

@@ -63,6 +63,12 @@ pub struct FogMap {
     /// on every request (`verso_server::scene_video`). Empty otherwise.
     #[serde(default)]
     pub video: String,
+    /// With [`FogMapState::Video`]: the map card's turn, in radians, about
+    /// its box's middle, as the game master's board draws it (2026-12-06:
+    /// a turned video map was shown the players upright). 0 otherwise, and
+    /// from an older server.
+    #[serde(default)]
+    pub angle: f64,
 }
 
 /// A tile asked for: its level and place in the pyramid.

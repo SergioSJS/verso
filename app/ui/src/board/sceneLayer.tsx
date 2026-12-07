@@ -23,7 +23,7 @@ import { useDrawnSigs } from "./useDrawnMap";
 import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture, isBareVideo } from "./cards";
-import { isVideoFile } from "./videoMap";
+import { isVideoFile, videoTurn } from "./videoMap";
 import { VideoCard } from "./videoCard";
 import { WeatherCanvas } from "./weatherLayer";
 import { type Weather, weatherOf, withWeather } from "./weather";
@@ -774,7 +774,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             {m.state === "video" ? (
               // A video map that hides nothing from her: read at the scene's
               // own address, never its path (B1 of 2026-11-21).
-              <VideoCard file={m.video ?? ""} host={host} name={fsx.mapOf(sc.name)} unreadable={ambienceStrings(host.lang).videoUnreadable} />
+              // Turned as his card is (2026-12-06: it was drawn upright).
+              <div className="board-fog-video-turn" style={videoTurn(m.angle)}>
+                <VideoCard file={m.video ?? ""} host={host} name={fsx.mapOf(sc.name)} unreadable={ambienceStrings(host.lang).videoUnreadable} />
+              </div>
             ) : (
               <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} loading={fsx.loading} looked={looking === sc.id} canvas={tileCanvas} watch={watch} />
             )}

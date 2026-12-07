@@ -182,6 +182,19 @@ pub fn card_turned(map: &Value) -> bool {
     turned || flipped
 }
 
+/// A map card's turn in radians, as it is drawn (an element's `angle`, else
+/// its node's `verso.angle`); 0 when it has none or none that reads.
+#[must_use]
+pub fn card_angle(map: &Value) -> f64 {
+    let node = map.pointer("/customData/canvas").unwrap_or(map);
+    map.get("angle")
+        .filter(|a| !a.is_null())
+        .or_else(|| node.get("verso").and_then(|v| v.get("angle")))
+        .and_then(Value::as_f64)
+        .filter(|a| a.is_finite())
+        .unwrap_or(0.0)
+}
+
 /// What a scene's memories are made on: its group's size and, when it names
 /// a map, the map card's box relative to the group's corner (to a tenth of
 /// a unit) and its crop. Moving the group with its contents leaves it as it

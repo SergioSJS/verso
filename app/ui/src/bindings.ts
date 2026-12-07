@@ -3302,6 +3302,13 @@ export type FogMap = {
 	 *  on every request (`verso_server::scene_video`). Empty otherwise.
 	 */
 	video?: string,
+	/**
+	 *  With [`FogMapState::Video`]: the map card's turn, in radians, about
+	 *  its box's middle, as the game master's board draws it (2026-12-06:
+	 *  a turned video map was shown the players upright). 0 otherwise, and
+	 *  from an older server.
+	 */
+	angle?: number | null,
 };
 
 /**  How a scene's map stands for the asker (`table_fog_map`). */

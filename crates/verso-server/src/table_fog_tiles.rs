@@ -198,6 +198,9 @@ struct Scene {
     /// The map card carries a crop that does not read
     /// (`scene_anchor::card_crop`): no tile is cut nor served of it.
     bad_crop: bool,
+    /// The map card's turn in radians (an element's `angle`, a node's
+    /// `verso.angle`): a video map that hides nothing is drawn turned so.
+    angle: f64,
 }
 
 /// A source as a blocking closure may hold it.
@@ -339,6 +342,7 @@ fn scene_of(
         video,
         card: Some(map_id.to_owned()),
         bad_crop: crop == verso_core::scene_anchor::Crop::Unread,
+        angle: verso_core::scene_anchor::card_angle(&map.1),
     })
 }
 
@@ -370,6 +374,7 @@ fn drawn_scene(
         video: None,
         card: None,
         bad_crop: false,
+        angle: 0.0,
     })
 }
 
@@ -557,6 +562,7 @@ fn map(
         picture: String::new(),
         drawn: false,
         video: String::new(),
+        angle: 0.0,
     };
     let Some(sc) = found else {
         return Ok(empty(FogMapState::None));
@@ -571,6 +577,7 @@ fn map(
             y,
             w,
             h,
+            angle: sc.angle,
             ..empty(FogMapState::Video)
         });
     }
@@ -608,6 +615,7 @@ fn map(
             .collect(),
         drawn: sc.source.drawn(),
         video: String::new(),
+        angle: 0.0,
     })
 }
 

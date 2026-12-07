@@ -180,3 +180,32 @@ fn a_scenes_address_is_refused_once_anything_is_hidden_and_to_anyone_else() {
         assert_eq!(map["ok"]["video"], "", "{map}");
     });
 }
+
+/// A video map turned on the game master's board, no fog (item 4 of the
+/// review of 2026-12-06): the map's answer carries the card's angle, so her
+/// window draws the video turned as his card is, not upright.
+#[test]
+fn a_turned_video_map_is_served_with_its_angle() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let (map, _) = exchange(&mut m.ana, "table_fog_map", args(), CANARIES).await;
+        assert_eq!(map["ok"]["state"], "video", "{map}");
+        assert_eq!(map["ok"]["angle"], 0.0, "{map}");
+        let mut turned: Value = serde_json::from_str(&board(false)).unwrap();
+        turned["nodes"][1]["verso"] = json!({ "angle": 0.5 });
+        let read = made(&mut m, "read_text", json!({ "path": PATH })).await;
+        let revision = read["ok"]["revision"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        made(
+            &mut m,
+            "write_text",
+            json!({ "path": PATH, "text": turned.to_string(), "revision": revision }),
+        )
+        .await;
+        let (map, _) = exchange(&mut m.ana, "table_fog_map", args(), CANARIES).await;
+        assert_eq!(map["ok"]["state"], "video", "{map}");
+        assert_eq!(map["ok"]["angle"], 0.5, "{map}");
+    });
+}

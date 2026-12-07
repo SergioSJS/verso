@@ -78,3 +78,11 @@ export function stillSize(w: number, h: number): { w: number; h: number } | null
 export function posterTime(durationS: number): number {
   return Number.isFinite(durationS) && durationS > 0 ? Math.min(0.1, durationS / 2) : 0;
 }
+
+/** How a player's window turns a video map that hides nothing from her, as
+ *  the game master's board draws its card (the server's `angle`, radians,
+ *  about the box's middle, as Excalidraw turns an element): none upright,
+ *  or from an older server. */
+export function videoTurn(angle: number | null | undefined): { transform?: string } {
+  return typeof angle === "number" && Number.isFinite(angle) && angle !== 0 ? { transform: `rotate(${angle}rad)` } : {};
+}

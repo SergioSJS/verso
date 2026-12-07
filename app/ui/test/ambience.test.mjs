@@ -40,6 +40,13 @@ test("a video map's poster is named as the core names it", () => {
   assert.deepEqual([...exts[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort(), ["m4v", "mov", "mp4", "webm"]);
 });
 
+test("a turned video map is drawn turned for the players, as the game master's card is (item 4 of the review of 2026-12-06)", () => {
+  assert.deepEqual(vm.videoTurn(0.5), { transform: "rotate(0.5rad)" });
+  for (const none of [0, null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) assert.deepEqual(vm.videoTurn(none), {});
+  const layer = readFileSync(new URL("../src/board/sceneLayer.tsx", import.meta.url), "utf8");
+  assert.match(layer, /board-fog-video-turn" style=\{videoTurn\(m\.angle\)\}/);
+});
+
 test("a video plays only shown, on the screen and with motion not reduced", () => {
   assert.equal(vm.plays({ hidden: false, reduced: false, onScreen: true }), true);
   assert.equal(vm.plays({ hidden: true, reduced: false, onScreen: true }), false);
