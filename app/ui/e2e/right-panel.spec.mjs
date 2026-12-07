@@ -49,11 +49,13 @@ for (const [locale, show, hide, tab, shortcutHint] of [
       // What it holds, not a blank column: its tabs and a line on why it is empty.
       const tabs = page.locator("#right-tabs [role=tab]");
       await expect(tabs.first()).toBeVisible();
-      // In the bar, or — a narrow panel (a tablet's) beside the top row's
-      // toggle (2026-12-06) — in its "⋯", which then stands.
+      // In the bar, beside the top row's toggle (2026-12-06) too. Only a
+      // tablet's narrower panel (34vw), whose toggle is a finger's 44 px,
+      // may fold it into the "⋯", which then stands.
       const named = page.locator("#right-tabs").getByRole("tab", { name: tab });
       const more = page.locator("#right-tabs .right-tab-more");
-      await expect.poll(async () => (await named.isVisible()) || (await more.first().isVisible())).toBe(true);
+      if (phone(page) || page.viewportSize().width >= 1000) await expect(named).toBeVisible();
+      else await expect.poll(async () => (await named.isVisible()) || (await more.first().isVisible())).toBe(true);
       expect(await tabs.count()).toBeGreaterThanOrEqual(4);
       await expect(page.locator("#right-body")).not.toBeEmpty();
       await shot(page, `open-${locale}`);

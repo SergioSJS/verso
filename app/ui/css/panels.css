@@ -403,6 +403,14 @@ input.pdf-search:focus { outline: none; border-color: var(--brass-ink); }
   z-index: 1;
 }
 .right-tab .icon { width: 15px; height: 15px; }
+/* Beside the top row's toggle (2026-12-06: frame.ts ends the bar with a
+   spacer as wide as the toggle's corner), tighter, as the phone's are
+   (ADR 0072, 2026-11-01): a 320 px panel leaves the tabs 276 px, and the
+   eight take 8 × 32 + 7 × 2 = 270, where at their own size (8 × 33.75 +
+   7 × 3.75 = 296) two of them folded into the "⋯". Only the start's
+   padding gives way: the end's is what the spacer is measured against. */
+.right-tabs.frame-push-r { gap: 2px; padding-left: 6px; }
+.right-tabs.frame-push-r > .right-tab { width: 32px; }
 .right-tab[data-overflow] { display: none; }
 .right-tab[data-gone] { display: none; }
 .right-tab.dragging { background: var(--brass-wash); color: var(--seal); box-shadow: 0 0 0 1px var(--brass); cursor: grabbing; }

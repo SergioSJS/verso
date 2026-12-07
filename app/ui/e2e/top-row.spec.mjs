@@ -94,6 +94,35 @@ for (const frame of ["mac", "windows"]) {
   });
 }
 
+// The right panel's toggle took the bar's top-right corner (2026-12-06): at
+// the panel's default width the eight tabs still stand in the bar beside it
+// (tighter there, css/panels.css), none folded into the "⋯", and none under
+// the toggle. Windows' and Linux's three buttons take more: some fold there.
+for (const frame of ["", "mac"]) {
+  test(`${frame || "no frame"}: at the default width every tab of the right panel is in the bar beside the toggle`, async ({ app, page }) => {
+    await app.open(frame ? `?frame=${frame}` : "");
+    const right = page.locator("#toggle-right");
+    if ((await right.getAttribute("aria-expanded")) !== "true") await right.click();
+    await expect(page.locator("aside.right")).toBeVisible();
+    // The default width, nothing saved: min(320px, 34vw).
+    expect(await page.locator("aside.right").evaluate((e) => e.getBoundingClientRect().width)).toBe(320);
+    const all = ["outline", "backlinks", "tags", "bookmarks", "focuses", "calendar", "table", "music"];
+    for (const id of all) await expect(page.locator(`#right-tabs .right-tab[data-tab="${id}"]`), `${id} in the bar`).toBeVisible();
+    await expect(page.locator("#right-tabs .right-tab-more")).toBeHidden();
+    // In the bar's order, each whole and clear of the toggle.
+    const tabs = await page.locator("#right-tabs [role=tab]:visible").evaluateAll((bs) => bs.map((b) => ({ id: b.dataset.tab, ...b.getBoundingClientRect().toJSON() })));
+    expect(tabs.map((x) => x.id)).toEqual(all);
+    const toggle = await box(page, "#toggle-right");
+    const last = tabs.at(-1);
+    expect(last.right).toBeLessThanOrEqual(toggle.left);
+    for (let i = 1; i < tabs.length; i++) expect(tabs[i].left).toBeGreaterThanOrEqual(tabs[i - 1].right);
+    // The 15 px icons, and a tab wider than its icon by a margin on each side.
+    for (const ic of await page.locator("#right-tabs [role=tab]:visible .icon").evaluateAll((s) => s.map((e) => e.getBoundingClientRect().width))) expect(ic).toBe(15);
+    for (const x of tabs) expect(x.width).toBeGreaterThanOrEqual(30);
+    await expect.poll(() => overlaps(page, frame || null)).toEqual([]);
+  });
+}
+
 test("the arrows walk the focused pane's history and are dimmed at its ends", async ({ app, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await app.open("?frame=mac");
