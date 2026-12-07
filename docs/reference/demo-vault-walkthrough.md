@@ -1090,7 +1090,9 @@ hand, on a phone and an iPad, the server's window in the browser.
    board's Sumário is open. Level: H; U: `edgeHandles.test.mjs`; E:
    `board-phone.spec.mjs` ("the side panels' handles").
 2. A layout split on a wide window, then narrowed: one pane at a time and a
-   switcher "2/2" in the tab bar; the panes are listed and chosen from it; the
+   switcher "2/2" in the tab bar; the panes are listed and chosen from it, also
+   when tapped the moment the window narrows (the closed file list takes no
+   tap while it slides away); the
    split commands are absent from the palette and from a tab's menu; widened
    again, both panes are back. A pane's tools are in its "⋯" at every width,
    which reaches "Ações da aba…". Level: H; E: `responsive.spec.mjs`, "a
