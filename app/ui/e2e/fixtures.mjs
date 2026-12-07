@@ -304,9 +304,28 @@ export const test = base.extend({
       addEventListener("DOMContentLoaded", () => {
         const work = document.querySelector("main.work");
         if (!work) return;
+        window.__shellPending = 0;
         new ResizeObserver(() => {
           const h = Math.round(work.getBoundingClientRect().height);
-          if (h !== innerHeight) window.__shellJumps.push(`the work area is ${h} px tall in a window of ${innerHeight}`);
+          if (h === innerHeight) return;
+          const seen = `the work area is ${h} px tall in a window of ${innerHeight}`;
+          // A window being resized: WebKit lays the page out at its new size
+          // before `innerHeight` (and `visualViewport`) say it, until its
+          // `resize` event (the work area 844 px tall in a window of 900,
+          // 4 times in 3600 resizes, 2026-12-07). Judged again then; with no
+          // resize the page itself jumped, and it is kept as seen.
+          window.__shellPending++;
+          let judged = false;
+          const judge = (resized) => {
+            if (judged) return;
+            judged = true;
+            window.__shellPending--;
+            removeEventListener("resize", onResize);
+            if (!resized || Math.round(work.getBoundingClientRect().height) !== innerHeight) window.__shellJumps.push(seen);
+          };
+          const onResize = () => judge(true);
+          addEventListener("resize", onResize);
+          setTimeout(() => judge(false), 1500);
         }).observe(work);
       });
     });
@@ -373,6 +392,8 @@ export const test = base.extend({
     if (!there) problems.push("the harness is gone at the end of the test: its log and console were not read");
     const logged = await page.evaluate(() => window.__harness?.log.filter((l) => l.level === "ERROR").map((l) => l.message) ?? []).catch(() => []);
     for (const l of logged) problems.push(`app log: ${l}`);
+    // A reading still waiting for the window's resize is judged first.
+    await page.waitForFunction(() => !window.__shellPending, null, { timeout: 3000 }).catch(() => {});
     const jumps = await page.evaluate(() => window.__shellJumps ?? []).catch(() => []);
     for (const j of new Set(jumps)) problems.push(`layout: ${j}`);
     expect(problems.filter((p) => !app.expected.some((re) => re.test(p))), "the window's console and the app's log stay clean").toEqual([]);
