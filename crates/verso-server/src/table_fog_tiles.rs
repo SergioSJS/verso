@@ -317,13 +317,12 @@ fn scene_of(
     // Q0, fails closed; `scene_anchor`). Nor while the card is turned or
     // flipped: the tiles are laid upright in its box, so they would show
     // what lies under his fog once turned (review 2026-12-06;
-    // `card_turned`). Nor, for now, a cropped card under fog: its tiles are
-    // cut of the crop's part, but the fog's squares are laid on them in the
-    // next step.
+    // `card_turned`). A cropped card's tiles are its crop's part, laid in
+    // its box as the card draws it: the fog's squares land on the pixels he
+    // sees there (`Placed::fitted` of the part's size).
     let fog = if needed
         && (!verso_core::scene_anchor::anchor_holds(&node.1, Some(&map.1))
             || verso_core::scene_anchor::card_turned(&map.1)
-            || (fog.is_some() && cropped)
             || crop == verso_core::scene_anchor::Crop::Unread)
     {
         Some(Err(()))

@@ -184,7 +184,8 @@ pub fn card_turned(map: &Value) -> bool {
 
 /// What a scene's memories are made on: its group's size and, when it names
 /// a map, the map card's box relative to the group's corner (to a tenth of
-/// a unit). Moving the group with its contents leaves it as it was.
+/// a unit) and its crop. Moving the group with its contents leaves it as it
+/// was.
 #[must_use]
 pub fn shape_of(scene: &Value, map: Option<&Value>) -> String {
     let tenth = |n: f64| (n * 10.0).round() / 10.0;
@@ -206,6 +207,14 @@ pub fn shape_of(scene: &Value, map: Option<&Value>) -> String {
                 tenth(m[3])
             )),
             None => out.push_str("@-"),
+        }
+        // A crop changed lays other pixels of the picture under the same
+        // squares: what was explored of the old part is not served of the
+        // new one (2026-12-06).
+        match map.map(card_crop) {
+            Some(Crop::Part(c)) => out.push_str(&format!("#{}", crop_key(c))),
+            Some(Crop::Unread) => out.push_str("#crop:?"),
+            _ => {}
         }
     }
     out
@@ -349,6 +358,13 @@ mod tests {
             ),
             here
         );
-        assert_ne!(shape_of(&group(0.0, 0.0, a), None), here);
+        assert_ne!(shape_of(&group(0.0, 0.0, a.clone()), None), here);
+        // Cropped, or the crop changed: another shape.
+        let mut cropped = card(100.0, 100.0, 600.0, 400.0);
+        cropped["customData"] = json!({ "canvas": { "id": "m", "verso": { "crop": { "x": 0, "y": 0, "w": 0.5, "h": 1 } } } });
+        let one = shape_of(&group(0.0, 0.0, a.clone()), Some(&cropped));
+        assert_ne!(one, here);
+        cropped["customData"]["canvas"]["verso"]["crop"]["w"] = json!(0.4);
+        assert_ne!(shape_of(&group(0.0, 0.0, a), Some(&cropped)), one);
     }
 }

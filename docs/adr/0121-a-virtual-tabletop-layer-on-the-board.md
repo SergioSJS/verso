@@ -198,9 +198,12 @@ Rules that follow from (a):
   card moved or resized inside the group, its `file` pointed at another
   picture, the picture's bytes replaced — or when a scene the server's
   record knows as fogged has lost its `fog` key, a player is served the
-  scene **fully covered** and the game master is told. Map tiles are keyed
-  by (board, scene, picture hash), so tiles of an old picture are never
-  masked by a new outline. Moving the group moves its contents with it in
+  scene **fully covered** and the game master is told. So is a scene whose
+  map card is turned or flipped while anything of it is covered (its tiles
+  lie upright in the card's box; 2026-12-06); a cropped map card is served
+  as its crop's part (item 9, *A map card's crop hides*). Map tiles are keyed
+  by (board, scene, picture hash — and the card's crop, 2026-12-06), so tiles
+  of an old picture or an old crop are never masked by a new outline. Moving the group moves its contents with it in
   Verso and in Obsidian; the fog, relative to the group, follows.
   Observation for the step: move and resize a scene in Obsidian, **move and
   resize the picture inside the group**, reopen in Verso.
@@ -2960,6 +2963,41 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    board, not on the picture (a rule of its own, named here). **Not
    reversible**: covering again does not take back what was already served
    or synced; the dialog says so.
+   `[DECIDED 2026-12-06]` **A map card's crop hides** (the maintainer: what
+   the game master cropped away must never reach a player's device, with
+   fog or without). A scene's map card that carries a crop (`verso.crop`,
+   0057 point 10) is withheld from every player and reader on every path
+   that projects the board, fog or none (`Fogs::cropped`, as a players'
+   picture's map node is), with every other *cropped* card of its picture
+   (a copy of the scene); so the board no longer releases the picture
+   (`campaign_serve::opened` reads the board as she is served it), and its
+   file is hers only by another right — an access of its own or its
+   folder's, a note she reads that links it, an uncropped card of it she is
+   served (the game master showing it whole). She is served the crop's part
+   **as tiles, fog or none**: his window cuts the decoded picture's crop
+   into a bitmap of those pixels alone (no smoothing reaches past its edge)
+   and cuts that, naming the crop in the upload (`FogUpload.crop`, the crop
+   `table_fog_tiles` named, `FogTilesState.crop`); the tiles are kept by
+   the picture's hash **and the crop**, laid in the card's box as a picture
+   of the part's size is (`object-fit: contain`, as the card draws its
+   crop), so the fog's squares land on the pixels he sees there. An upload
+   that names no crop (a window from before 2026-12-06, which cuts the whole
+   picture) or another crop is refused; a crop changed makes the tiles
+   missing until cut again, never the old crop's; a crop that does not read
+   (a field missing, not a finite number, a negative place, an empty part,
+   one past the picture) serves nothing and his window is told. A turned or
+   flipped card still serves nothing while anything is covered, nor while it
+   is cropped (its tiles would lie upright). A window from before the change
+   against this server cuts nothing for a cropped card (it took it for
+   "cropped or turned"); this window against an older server, whose state
+   names no crop, cuts nothing for a cropped card and says the server is to
+   be updated (that server serves the picture whole when nothing is
+   covered: the server goes first). Not reversible either: a crop made
+   after the picture was served takes nothing back, and the board's file
+   releases the picture until the room writes the crop to it.
+   Built 2026-12-06; canaries `tests_board_crop.rs` and
+   `a_cropped_map_card_serves_only_its_crop_under_fog_and_a_turned_one_nothing`,
+   the end-to-end `e2e-server/board-crop-hides.spec.mjs`.
 
    **As built (T11b, 2026-11-17): the map picture under fog, as tiles.**
    *Measured first* (release build, Apple M3 Max, one core; `fog_tiles_tests.rs`
@@ -5400,7 +5438,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     picture at most **16,384 pixels on its longest side when the game
     master's computer cuts it, 8,192 when his phone or tablet does**
     (`[DECIDED 2026-12-06]` the maintainer: raise the limit, rather than
-    scale the picture down or refuse it; it was 8,192 for every device). The
+    scale the picture down or refuse it; it was 8,192 for every device; for
+    a cropped map card, item 9, the limit is the whole picture's on his
+    device, which decodes it whole, and the crop's part's on the server,
+    which keeps only that part's tiles). The
     reason: the picture is decoded whole once on his device and cut into
     256-pixel tiles there (item 9); 16,384 × 16,384 (268 megapixels) is the
     most a computer's web view holds as one picture on a canvas (Chromium,

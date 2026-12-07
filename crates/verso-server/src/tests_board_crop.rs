@@ -484,3 +484,109 @@ fn two_cards_of_one_picture_cropped_apart_are_two_maps() {
         );
     });
 }
+
+/// The server's cost of a cropped map (ADR 0121 item 9, "A map card's crop
+/// hides"): the picture's hash read once (never its pixels decoded), the
+/// crop's tiles kept and served. `cargo test --release -p verso-server
+/// measured_crop -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement for the crop of 2026-12-06"]
+fn measured_crop() {
+    use std::time::Instant;
+    let rss = || {
+        std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+            .output()
+            .ok()
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+            })
+            .unwrap_or(0)
+            / 1024
+    };
+    crate::tests::block_on(async {
+        for (side, mb) in [(8192_u32, 14_usize), (16384, 34)] {
+            let big = "Mapas/zqgrande.png";
+            let text = board(Some(left()), &[]).replace(PICTURE, big);
+            let mut m = staged(&text).await;
+            // The picture's bytes: the server reads them only to hash them.
+            let bytes: Vec<u8> = (0..mb * 1024 * 1024)
+                .map(|i| (i as u32).wrapping_mul(2_654_435_761).to_le_bytes()[3])
+                .collect();
+            made(
+                &mut m,
+                "create_file",
+                json!({ "path": big, "base64": STANDARD.encode(&bytes) }),
+            )
+            .await;
+            made(&mut m, "reindex", json!({})).await;
+            let before = rss();
+            let t = Instant::now();
+            let state = made(&mut m, "table_fog_tiles", args("s", json!({}))).await;
+            let first = t.elapsed();
+            let t = Instant::now();
+            made(&mut m, "table_fog_tiles", args("s", json!({}))).await;
+            let again = t.elapsed();
+            let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
+            // The crop's part: the left half.
+            let size = (side / 2, side);
+            let (levels, _) = verso_core::maptiles::pyramid(size.0, size.1);
+            let mut kept: std::collections::HashMap<(u32, u32), String> = Default::default();
+            let mut all = Vec::new();
+            for level in 0..levels {
+                for y in 0..(size.1 >> level).div_ceil(256) {
+                    for x in 0..(size.0 >> level).div_ceil(256) {
+                        let Some(wh) =
+                            verso_core::fog_tiles::tile_size(size.0, size.1, (level, x, y))
+                        else {
+                            continue;
+                        };
+                        let data = kept
+                            .entry(wh)
+                            .or_insert_with(|| {
+                                let px = vec![90_u8; (wh.0 * wh.1 * 4) as usize];
+                                STANDARD.encode(
+                                    verso_core::fog_tiles::webp(wh.0, wh.1, &px)
+                                        .unwrap_or_default(),
+                                )
+                            })
+                            .clone();
+                        all.push(json!({ "level": level, "x": x, "y": y, "data": data }));
+                    }
+                }
+            }
+            let total = all.len();
+            let t = Instant::now();
+            let mut done = 0;
+            for part in all.chunks(48) {
+                done += part.len();
+                let up = json!({ "hash": hash, "width": size.0, "height": size.1, "tiles": part, "last": done == total, "crop": left() });
+                let got = m
+                    .owner
+                    .call("table_fog_tiles_put", args("s", json!({ "upload": up })))
+                    .await;
+                assert!(got.get("ok").is_some(), "{got}");
+            }
+            let put = t.elapsed();
+            let asked: Vec<Value> = (0..32)
+                .map(|i| json!({ "level": 0, "x": i % 8, "y": i / 8 }))
+                .collect();
+            let t = Instant::now();
+            let got = m
+                .ana
+                .call("table_fog_tiles_get", args("s", json!({ "tiles": asked })))
+                .await;
+            let get = t.elapsed();
+            assert_eq!(served(&got), 32, "{got}");
+            println!(
+                "MEASURE crop of a {side}² picture ({mb} MB): hash {first:?} (again {again:?}); {total} tiles of its {}×{} part put in {put:?}; 32 served in {get:?}; server process {before} → {} MB",
+                size.0,
+                size.1,
+                rss()
+            );
+        }
+    });
+}
