@@ -1391,7 +1391,7 @@ in a note long enough to scroll.
   file.
 - [ ] **No title bar** (ADR 0072, 2026-10-08): on the Mac, full screen
   (the buttons hide, the ribbon goes back up), a second window, dragging by
-  the tab bar and by the side bar's head; on Windows, snapping to a screen
+  the window's top row, the tab bar and the side bar's head; on Windows, snapping to a screen
   edge and Win+arrows, resizing from each border, a double click on the
   tab bar's empty space; on Linux (GNOME, KDE), the same: dragging,
   resizing from each border, Super+arrows, a double click.
@@ -1532,10 +1532,11 @@ end-to-end tests cover the rest.
 - [ ] **A ribbon button hidden and brought back** in the installed app:
   right click › *Ocultar este botão*, the status bar says where; *Ajustes* ›
   *Aparência* › its switch brings it back; the gear has no *Ocultar*.
-- [ ] **The ribbon's file-list toggle at the foot** in the installed Mac app
-  (2026-11-24): the column's top, under the traffic lights, holds only the
-  first verb (no empty hit area, the title row still drags the window);
-  *Arquivos* is the button right above the gear and hides and shows the tree.
+- [ ] **The ribbon's top under the traffic lights** in the installed Mac app
+  (2026-11-24; the file-list button moved to the window's top row on
+  2026-12-06): the column's top holds only the first verb (no empty hit
+  area, the title row still drags the window); the ribbon has no *Arquivos*
+  button, the top row's one hides and shows the tree.
 
 ### The window on every screen (ADR 0076)
 
@@ -2140,7 +2141,7 @@ Built and tested in Docker (the harness in chromium, webkit, tablet and phone si
 
 Tested in Docker (`e2e/status-bar-line.spec.mjs`, chromium and webkit, 900 px, 1100 to 1320 px every 20 px, 1440 px). What only the app shows:
 
-1. **The status bar between 1100 and 1320 px on the Mac app** (A, unticked): with the files panel open, the bar stays one line whatever its message; nothing breaks letter by letter; the side bars' buttons are whole.
+1. **The status bar between 1100 and 1320 px on the Mac app** (A, unticked): with the files panel open, the bar stays one line whatever its message; nothing breaks letter by letter; the bar's buttons are whole.
 
 ## Area templates, *Área* (lesson 20, ADR 0121 item 3's amendment, 2026-11-20)
 
@@ -2211,10 +2212,10 @@ Built and tested in Docker (the harness in chromium and WebKit at 1920 to 390 px
 
 1. **The Mac app without its title bar, one tab, the tree closed** (A, unticked): the note's title row is the top row; nothing of it lies under the system's three buttons, and the row's empty part drags the window.
 2. **Windows and Linux** (A, unticked): the same with the app's own buttons at the right end and the menu button at the left; at 1000 px the tree's drawer opens over the work with the ribbon at its top.
-3. **An iPad held upright** (A, unticked): the tree is a drawer opened from the status bar's button; the ribbon's row at its top takes a finger; the right panel stays a column.
+3. **An iPad held upright** (A, unticked): the tree is a drawer opened from the top row's top-left button; the ribbon's row at its top takes a finger; the right panel stays a column.
 4. **Focus mode on the Mac app** (A, unticked): ⌘⇧F is not taken by a menu of the host; the corner button stays above the board's rail and the toasts.
 5. **A UniVerso over plain HTTP in a new browser** (A, unticked): the toast *Conexão sem HTTPS* once, then only the status bar's mark.
-6. **VoiceOver** (A, unticked): the pane's buttons in the title row are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.
+6. **VoiceOver** (A, unticked): the pane's **+** and **⋯** in the title row and the top row's buttons are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.
 
 ## Targets and auras (lesson 20, ADR 0124's T and ADR 0121's auras, 2026-11-21)
 
@@ -2297,3 +2298,7 @@ Built with unit tests, the server's tests and the harness's end-to-end specs (ru
 8. **A 12,000 × 12,000 fogged map in the Mac app, and in the Linux app** (as GM of a server table, fog painted over part of it): the picture is either cut into tiles and ends on *Mapa pronto para os jogadores*, or the Névoa bar says it is more than this device opens at once, naming its size; the player is never served a blank map. WebKit decodes 134 megapixels and more blank, so the Linux app (WebKitGTK) is the one expected to refuse; the Mac app's WKWebView must be seen, not assumed. On the Windows app, or in Chrome or Edge, a picture up to 16,384 px on a side is cut.
 9. **The 8,192 px limit on a phone or tablet** (the Android app or Safari on an iPad, as GM): a fogged map of 9,000 × 6,000 px is refused once, with its size and 8,192 named in the fog's bar and the status line, and no stroke downloads it again; a picture of 8,192 px or less is cut as before.
 10. **The board's read-only banner when the server restarts, in a browser and on the phone** (as GM on a server folder, a board with a scene and a token open): restart the server (or cut the network for more than two minutes): the banner appears over the board, drawing, moving, deleting, pasting and ⌘Z change nothing and make the banner pulse; when the server is back the banner goes by itself and the board is editable. No automated end-to-end test covers it yet (no e2e-server spec drops a board's link); only the unit tests `test/boardDown.test.mjs` and `test/lostCopy.test.mjs` do.
+11. **The window's top row in the real Mac app** (the maintainer's decision of 2026-12-06): the left group (the files button and the ‹ › pill) sits on the line of the system's three buttons (their centre 15.5 px down) and is never overlapped by them, nor are they by the toggle or the arrows, with the tree open or closed; the empty parts of the top row still drag the window and a double click on them maximizes it; in full screen the group moves to the corner the buttons left. The right panel's button at the top-right is whole, with the Table's count on it.
+12. **The same top row on Windows and Linux** (the app's own frame): the files button and the arrows after the left edge, the right panel's button left of minimize, maximize and close, never under them; dragging by the row's empty parts, a double click maximizing, snapping to an edge and Win+arrows (Super+arrows on GNOME and KDE) work as before.
+13. **The top row on an iPad** (coarse pointer): its buttons, the arrows in their pill too, are 44 px and a finger reaches each.
+14. **A cropped map with no fog reaching a player only as its crop** (the Mac app as GM of a server table, a phone as the player): a scene whose map is a large picture (12,000 × 9,000) cropped to a quarter: the GM's computer prepares the crop's tiles (the limit is the whole picture's: it decodes it whole), and the player's phone shows only the quarter, its file neither among her files nor opened by its address; a turned cropped map shows nothing and says so in the fog's bar.
