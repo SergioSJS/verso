@@ -519,24 +519,38 @@ of its proposal on 2026-11-20. What was built, item by item:
    said one line of 24 px; the build's 26 px (24 inside the hairline) is
    his to accept or bring back to 24.
 2. **Up to 1100 px the file list is a drawer**, the phone's: over the page,
-   opened by the status bar's toggle, its keys and the palette, closed by a
-   click beside it, Escape, or opening a file. It ends above the status
-   bar, which stays over its veil and answers, as a phone's bottom bar. The right panel stays a
+   opened by the top row's toggle (at the window's top-left since
+   2026-12-06, the status bar's until then; ADR 0072 item 1), its keys and
+   the palette, closed by a click beside it, Escape, or opening a file. The
+   toggle stays over the drawer, in the same corner, to close it. The
+   drawer ends above the status bar, which stays over its veil, as a
+   phone's bottom bar. The right panel stays a
    column. `DRAWER_MEDIA` (screen/phone.ts) is the CSS's `max-width: 1100px`
    with a phone's query.
-3. **The ribbon is the drawer's first row** there, inside it (it wraps with
-   the drawer's width), the same icons in the same order. A phone keeps its bottom bar and the drawer's foot.
-4. **A pane with one tab draws no tab bar.** Its tools — back, forward, the
-   tabs' ⋯, vertical tabs, new note, maximize, close, in that order — end
-   the tab's own header row; a second tab in the pane brings the bar back
-   with them (each pane of a split decides for itself). A pane under 700 px
-   folds them into its ⋯, the same verbs in the same order; a right click
+3. **The ribbon is a row of the drawer** there, inside it, under the
+   drawer's top row where its toggle sits (2026-12-06; its first row until
+   then) — it wraps with the drawer's width —, the same icons in the same order. A phone keeps its bottom bar and the drawer's foot.
+4. **A pane with one tab draws no tab bar.** Its tools end the tab's own
+   header row; a second tab in the pane brings the bar back with them
+   (each pane of a split decides for itself). A pane's tools are, at every
+   width, the new note's "+" and one ⋯ (the maintainer, 2026-12-06, "too
+   many icons"; until then back, forward, the tabs' ⋯, vertical tabs, new
+   note, maximize and close, folded into a ⋯ under 700 px): the ⋯'s menu
+   lists the pane's tabs, then *Tab actions…*, the tabs' side, *Hide tab
+   bar*, maximize or restore (two panes or more), and closing the pane
+   last, apart, as a row that destroys, each row with its keys; a
+   maximized pane shows *Restore panes* beside its "+". Back and forward
+   are the window's top row's, one pair for the focused pane
+   ([0072](0072-window-controls-in-the-app.md) item 1); a phone's ⋯ keeps
+   them, with the new note and its bottom bar, as before. A right click
    on the row, and the ⋯'s *Tab actions…*, open the tab's menu. Not on a phone (its top bar is the tabs' row), not with
    vertical tabs, not for a view with no header row (an image, a terminal).
    *Settings › Editor › Tab bar with a single tab* keeps the bar
    (`[PROPOSED]`, chosen in the code); *Hide the tab bar* is unchanged. In a window without the system's title bar
    ([0072](0072-window-controls-in-the-app.md)) a header row of the top
-   row is pushed clear of the window's buttons as the tab bar was.
+   row is pushed clear of the window's buttons as the tab bar was, or
+   starts below the top row where beside it the row would wrap again or a
+   part of it would not fit.
    A drawing or a web page shown in a note's place keeps the row above it.
 5. **A note's header is one row** at the top of its sheet: the title and
    its tools, the modes, and with one tab the pane's tools. The folder's

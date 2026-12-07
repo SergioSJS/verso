@@ -51,13 +51,13 @@ Inside a note being edited, `⌘⇧H` is the formatting bar's **Highlight**; to 
 
 ## Back and Forward
 
-Each pane remembers where it has been: **‹** and **›** in the tab bar, `⌘[` and `⌘]`, or the mouse's back and forward buttons.
+Each pane remembers where it has been: **‹** and **›** in the window's top-left corner, beside the files button — they act on the focused pane: with the screen split, click a pane to walk it —, `⌘[` and `⌘]`, or the mouse's back and forward buttons. On a phone, the pane's **⋯** has Back and Forward too. When there is nowhere to go, the arrow is dimmed.
 
 ---
 
 ## The Side Panel
 
-`⌘⌥→`, or the button at the right end of the status bar, opens the panel with six tabs:
+`⌘⌥→`, or the button in the window's top-right corner, opens the panel with six tabs:
 
 - **Outline** — the open note's headings;
 - **Links** — who points to it (the **Backlinks**, and the **Unlinked mentions**) and, below, where it points to (the **Outgoing links**);

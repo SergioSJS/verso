@@ -51,13 +51,13 @@ Dentro de uma nota sendo editada, `⌘⇧H` é o **Destaque** da barra de format
 
 ## Voltar e Avançar
 
-Cada painel lembra por onde passou: **‹** e **›** na barra de abas, `⌘[` e `⌘]`, ou os botões de voltar e avançar do mouse.
+Cada painel lembra por onde passou: **‹** e **›** no canto de cima, à esquerda, da janela, ao lado do botão dos arquivos — valem para o painel em foco: com a tela dividida, clique num painel para andar nele —, `⌘[` e `⌘]`, ou os botões de voltar e avançar do mouse. No celular, o **⋯** do painel também tem Voltar e Avançar. Quando não há para onde ir, a seta fica apagada.
 
 ---
 
 ## O Painel da Direita
 
-`⌘⌥→`, ou o botão no canto direito da barra de status, abre o painel com seis abas:
+`⌘⌥→`, ou o botão no canto de cima, à direita, da janela, abre o painel com seis abas:
 
 - **Estrutura** — os títulos da nota aberta;
 - **Links** — quem aponta para ela (os **Backlinks**, e as **Menções sem link**) e, embaixo, para onde ela aponta (os **Links de saída**);
