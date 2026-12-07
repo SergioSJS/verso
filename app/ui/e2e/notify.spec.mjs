@@ -131,7 +131,7 @@ test("toasts sit above Settings and are never made inert: an action is reached w
   await expect(page.locator(".settings-title")).toHaveText("Servidores");
   await expect(toast).toHaveCount(0);
   if (phone(page)) {
-    // On a phone the toasts are at the bottom, above the bottom bar, the
+    // On a phone the toasts are at the bottom, above the floating bar, the
     // whole width but the margins (T.6): never over the first line.
     await app.emit("share-given", { id: "s10", name: "Mapa", role: "editor", by: "Bia", share: true, server: "https://notas.casa" });
     const box = await toasts(page).first().boundingBox();

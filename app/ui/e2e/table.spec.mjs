@@ -276,10 +276,11 @@ test("the phone: the table is a sheet over the page, reached from the bottom bar
   const size = page.viewportSize();
   expect(Math.round(box.x)).toBe(0);
   expect(Math.round(box.width)).toBe(size.width);
-  // It rests on the bottom bar, which stays in reach (Painel closes it).
+  // It reaches the foot: the floating bar steps aside while it is out
+  // (2026-12-07); its close and Back shut it.
   expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-  expect(box.y + box.height).toBeGreaterThan(size.height - 100);
-  await expect(page.locator(".bar-right")).toBeVisible();
+  expect(box.y + box.height).toBeGreaterThan(size.height - 40);
+  await expect(page.locator(".bottom-bar")).toBeHidden();
   expect(box.height).toBeLessThan(size.height);
   // Nothing wider than the screen, the entry menu within reach.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

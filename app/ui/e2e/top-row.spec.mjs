@@ -272,8 +272,9 @@ test("a phone keeps its bottom bar, in its order, and draws no top row", async (
   await app.open();
   await expect(page.locator(".bottom-bar")).toBeVisible();
   for (const sel of ["#top-left", "#top-right", ".side-top"]) await expect(page.locator(sel)).toBeHidden();
-  const verbs = await page.locator(".bottom-bar .bottom-bar-item").evaluateAll((bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.querySelector(".bottom-bar-label")?.textContent));
-  expect(verbs).toEqual(["Arquivos", "Buscar", "Nova nota", "Voltar", "Comandos", "Painel"]);
+  // A floating pill since 2026-12-07: five marks, Voltar out (Android's Back and the pane's ⋯ have it).
+  const verbs = await page.locator(".bottom-bar .bottom-bar-item").evaluateAll((bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.dataset.word));
+  expect(verbs).toEqual(["Arquivos", "Buscar", "Nova nota", "Comandos", "Painel"]);
   // The drawer's head as it was: the folder's picker its first row.
   await page.locator(".bottom-bar .bar-files").click();
   await expect(page.locator("aside.side")).toBeVisible();

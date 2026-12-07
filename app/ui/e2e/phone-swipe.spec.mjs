@@ -164,10 +164,11 @@ test("the sheet's switch turns the swipe off and back on", async ({ app, page })
   await expect(sheet).toBeHidden();
   await swipe(page, 300, 450, -20);
   await expect(body(page)).not.toHaveClass(/\bright-open\b/);
-  // The buttons still open it.
+  // The buttons still open it; its close shuts it (the pill steps aside while it is out).
   await page.locator(".bottom-bar .bar-right").click();
   await expect(body(page)).toHaveClass(/\bright-open\b/);
-  await page.locator(".bottom-bar .bar-right").click();
+  await expect(page.locator(".bottom-bar")).toBeHidden();
+  await page.locator("#right-close").click();
   await expect(body(page)).not.toHaveClass(/\bright-open\b/);
   // Kept for the next start, and back on from the same switch.
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("verso.settings") ?? "{}").phoneSwipe)).toBe(false);

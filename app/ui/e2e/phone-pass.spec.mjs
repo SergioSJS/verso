@@ -148,7 +148,7 @@ test("the Table's dice row on a phone: 44px dice, nothing wider than the row @la
 
 // The maintainer's answers of 2026-11-10, third set: a phone held sideways
 // (a touch screen under 500px high) gets the phone's layout; the bottom bar's
-// words shrink, then leave the marks alone, each still named; a base's
+// marks stand alone, each still named (words gone with the pill, 2026-12-07); a base's
 // column headers and the folder page's views are 44px on touch.
 
 test("a touch screen under 500px high gets the phone's layout @layout", async ({ app, page }) => {
@@ -159,16 +159,16 @@ test("a touch screen under 500px high gets the phone's layout @layout", async ({
   expect(await page.evaluate(() => document.documentElement.classList.contains("desk-on-phone"))).toBe(false);
 });
 
-test("the bottom bar's words shrink, then the marks stay alone, still named @layout", async ({ app, page }) => {
+test("the bottom bar's marks stand alone, each named, at any text size @layout", async ({ app, page }) => {
   await app.open();
   const bar = page.locator(".bottom-bar");
   if (!(await bar.isVisible())) return;
-  await expect(bar).not.toHaveClass(/marks-only/);
-  await bar.evaluate((b) => { b.style.width = "200px"; });
-  await expect(bar).toHaveClass(/marks-only/);
+  // The pill (2026-12-07) draws no words: nothing to cut at Android's largest text.
+  await expect(bar.locator(".bottom-bar-label")).toHaveCount(0);
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
   await expect(bar.getByRole("button", { name: "Comandos" })).toBeVisible();
-  await bar.evaluate((b) => { b.style.width = ""; });
-  await expect(bar).not.toHaveClass(/marks-only/);
+  const box = await bar.getByRole("button", { name: "Comandos" }).boundingBox();
+  expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
 });
 
 test("a base's column headers and the folder page's views are 44px on a touch screen @layout", async ({ app, page }) => {

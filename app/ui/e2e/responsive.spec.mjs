@@ -55,24 +55,26 @@ const center = async (locator) => {
   return [b.x + b.width / 2, b.y + b.height / 2];
 };
 
-test("the frame follows the screen: a phone's bar of six verbs, the desktop's ribbon and status bar @layout", async ({ app, page }) => {
+test("the frame follows the screen: a phone's floating bar of five verbs, the desktop's ribbon and status bar @layout", async ({ app, page }) => {
   await app.open();
   const width = page.viewportSize().width;
   if (phone(page)) {
     await expect(page.locator(".ribbon")).toBeHidden();
     await expect(page.locator(".status-bar")).toBeHidden();
     const items = page.locator(".bottom-bar .bottom-bar-item");
-    await expect(items).toHaveCount(6);
+    await expect(items).toHaveCount(5);
     for (const b of await items.all()) {
       const box = await b.boundingBox();
       expect(Math.round(box.height), "a target of 44 px at least").toBeGreaterThanOrEqual(44);
-      // Every word whole at this width, in Portuguese (ADR 0076 item 12).
-      const cut = await b.locator(".bottom-bar-label").evaluate((e) => e.scrollWidth > e.clientWidth + 1);
-      expect(cut, await b.textContent()).toBe(false);
+      expect(Math.round(box.width), "a target of 44 px at least").toBeGreaterThanOrEqual(44);
+      // A mark, named by its word (ADR 0076 item 12; the pill, 2026-12-07).
+      expect(await b.getAttribute("aria-label")).toBeTruthy();
     }
-    // The bar sits at the bottom of the window.
+    // The pill floats above the window's foot; the page runs under it.
     const bar = await page.locator(".bottom-bar").boundingBox();
-    expect(Math.round(bar.y + bar.height)).toBe(page.viewportSize().height);
+    expect(Math.round(bar.y + bar.height)).toBeLessThan(page.viewportSize().height);
+    const panes = await page.locator(".panes").boundingBox();
+    expect(Math.round(panes.y + panes.height)).toBe(page.viewportSize().height);
   } else {
     await expect(page.locator(".bottom-bar")).toBeHidden();
     await expect(page.locator(".status-bar")).toBeVisible();
@@ -90,29 +92,30 @@ test("the frame follows the screen: a phone's bar of six verbs, the desktop's ri
 
 test.describe("a phone's", () => {
   test.skip(({ viewport }) => viewport.width >= PHONE, "the bottom bar is a phone's");
-  test("the phone's bar: the drawer, the search, the palette, a new note and back @layout", async ({ app, page }) => {
+  test("the phone's bar: the drawer, the search, the palette and a new note; back is Android's and the pane's ⋯ @layout", async ({ app, page }) => {
   await app.open();
   const bar = page.locator(".bottom-bar");
   await bar.locator(".bar-files").click();
   await expect(page.locator("body.side-open")).toHaveCount(1);
-  await bar.locator(".bar-files").click();
+  // The drawer out, the pill steps aside: the page beside it closes it.
+  await expect(bar).toBeHidden();
+  await page.mouse.click(page.viewportSize().width - 20, 400);
   await expect(page.locator("body.side-open")).toHaveCount(0);
   await bar.getByRole("button", { name: "Buscar" }).click();
   await expect(page.locator("body.side-open")).toHaveCount(1);
   await expect(page.locator("#search")).toBeFocused();
   await page.keyboard.press("Escape");
-  await bar.locator(".bar-files").click();
+  if (await page.locator("body.side-open").count()) await page.mouse.click(page.viewportSize().width - 20, 400);
+  await expect(page.locator("body.side-open")).toHaveCount(0);
   await bar.getByRole("button", { name: "Comandos" }).click();
   await expect(page.locator(".quick.palette:not([hidden])")).toBeVisible();
   await page.keyboard.press("Escape");
-  // Back: disabled until the pane has somewhere to go back to.
-  const back = bar.getByRole("button", { name: "Voltar" });
-  await expect(back).toBeDisabled();
+  // Back left the bar (2026-12-07): Android's Back steps the pane back.
+  await expect(bar.getByRole("button", { name: "Voltar" })).toHaveCount(0);
   await app.quickOpen("01 - Guia");
   await app.quickOpen("02 - Links");
-  await expect(back).toBeEnabled();
-  await back.click();
-  await expect(page.locator('.pane.focused .tab[aria-selected="true"]')).toContainText("01 - Guia");
+  expect(await page.evaluate(() => window.versoBack?.())).toBe(true);
+  await expect(page.locator(".pane.focused .phone-title-name")).toContainText("01 - Guia");
   // A new note, where the focus is.
   const before = (await app.files()).length;
   await bar.getByRole("button", { name: "Nova nota" }).click();
@@ -442,7 +445,7 @@ test("targets and words: rows of 44 px on a phone, 40 on a tablet; no text under
   else if (coarse) expect(Math.round(height)).toBeGreaterThanOrEqual(40);
   if (!coarse) return;
   const sizes = await page.evaluate(() =>
-    [".side-title", ".status-bar", ".bottom-bar-label"]
+    [".side-title", ".status-bar"]
       .map((s) => document.querySelector(s))
       .filter((e) => e && e.getClientRects().length > 0)
       .map((e) => parseFloat(getComputedStyle(e).fontSize)),
