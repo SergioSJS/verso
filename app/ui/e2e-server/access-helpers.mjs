@@ -149,7 +149,21 @@ export async function pickFolder(dialog, name) {
   const more = dialog.getByRole("button", { name: /^Mais \d+…$/ });
   await expect(folder.or(more).first()).toBeVisible({ timeout: 30_000 });
   while (!(await folder.first().isVisible()) && (await more.count()) > 0) await more.first().click();
+  const page = dialog.page();
+  // The folder open already (the window opened its last folder on load):
+  // the switcher is closed, as a person in it would. Picked, the folder
+  // opens again, and until the server answers the tree on screen is the
+  // earlier opening's, whose clicks that opening's end drops (a reader's
+  // note never opened, WebKit, 2026-12-07).
+  if ((await folder.getAttribute("aria-current")) === "true") {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    return;
+  }
   await folder.click();
+  // Opened once the window names it: what is pressed from then on is kept
+  // until its tabs are back (layout/restoring.ts).
+  await expect(page.locator("#folder")).toHaveText(name, { timeout: 30_000 });
 }
 
 export async function openFolder(page, id) {
