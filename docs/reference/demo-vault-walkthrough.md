@@ -875,7 +875,7 @@ point 13).
     reaches a toast and Escape closes it, the focus going back where it
     was; a toast never takes the focus. With Settings open a toast stays
     above it and its action works. On a phone the toasts are at the bottom,
-    above the bottom bar and the keyboard's bar, the whole width but the margins. Level: H; E: `notify.spec.mjs`, "the
+    above the floating bar and the keyboard's bar, the whole width but the margins. Level: H; E: `notify.spec.mjs`, "the
     toasts" and "toasts sit above Settings" (phone and tablet too).
 11a. Someone joining a note or text file (2026-10-27; amended 2026-10-28:
     the maintainer, "it should notify, but subtly"; a board's live line says
@@ -1023,12 +1023,31 @@ tagged `@layout` run at 390 × 844 (WebKit), 412 × 915 (Chromium, touch) and
 820 × 1180 (WebKit) besides the desktop's size (`playwright.config.mjs`); by
 hand, on a phone and an iPad, the server's window in the browser.
 
-1. Under 760 px: no ribbon, no status bar; a bar of five verbs at the bottom
-   — Arquivos, Buscar, Nova nota, Voltar, Comandos — every word whole in
-   Portuguese, each a target of 44 px; Arquivos opens the drawer, Buscar the
-   drawer with the search field, Comandos the palette; Voltar steps back in
-   the pane. Level: H; E: `responsive.spec.mjs`, "the frame follows the
-   screen" and "the phone's bar".
+1. Under 760 px: no ribbon, no status bar; a pill of five marks floats at
+   the bottom — Arquivos, Buscar, Nova nota, Comandos, Painel — each a
+   target of 44 px at least; Arquivos opens the drawer, Buscar the drawer
+   with the search field, Comandos the palette. Level: H; E:
+   `responsive.spec.mjs`, "the frame follows the screen" and "the phone's
+   bar".
+1p. The floating pill (the maintainer's variant B, 2026-12-07,
+   `app/ui/css/pill.css`): at 390 × 844, open note 01 and scroll: the text
+   passes under the pill, blurred behind light glass with a hairline and a
+   soft warm shadow, 16 px above the window's foot and 14 px from each side;
+   no words under the marks, each named by a screen reader (*Arquivos*,
+   *Buscar*, *Nova nota*, *Comandos*, *Mostrar painel da direita*) and in the
+   ⋯ sheet by its word. Scrolled to the end, the note's last line stands
+   above the pill. A finger down on a mark washes it in the seal's colour.
+   With the Table's unread count, the count sits on *Painel*'s mark. Tap
+   *Arquivos*: the drawer reaches the foot and the pill steps aside; a tap
+   on the page beside it closes it and the pill comes back; the same for
+   *Painel* and the Table's sheet (its message field at the sheet's foot).
+   Tap into note 04 in Editar on a touch screen: the keyboard's bar comes,
+   the pill goes; *Esconder o teclado* brings it back. A board you draw on
+   has its tools at the foot and no pill. With the system's *reduce
+   transparency* on, the pill is solid paper. On Android, Back with nothing
+   open steps back to the pane's previous note before it leaves the app;
+   ⋯ › Voltar and Avançar do the same everywhere. Level: H; U:
+   `phonePill.test.mjs`; E: `phone-pill.spec.mjs`.
 1a. One top bar (ADR 0076 item 6, revised 2026-11-14): with the bottom bar
    hidden (⋯ › *Ocultar a barra inferior*; it is on by default), open note
    04: the pane's top is one row of 44 px —
@@ -1037,7 +1056,7 @@ hand, on a phone and an iPad, the server's window in the browser.
    starts under it: no tab row, no row of folder and modes, no bottom bar.
    The book turns the note to Editar (a pencil now) and back. A tap on "1"
    or on the name drops the sheet: the tab (×closes it), the path's
-   folders, Leitura / Editar / Fonte, Arquivos, Buscar, Nova nota, Voltar,
+   folders, Leitura / Editar / Fonte, Arquivos, Buscar, Nova nota,
    Comandos, Painel, and *Barra inferior sempre visível*; a tap outside,
    Escape or Android's Back closes it; Arquivos opens the drawer. The switch
    brings the bottom bar back and it stays after a reload; ⋯ hides it
@@ -1073,7 +1092,7 @@ hand, on a phone and an iPad, the server's window in the browser.
    de desenho ficam no lugar dela.* Texto shows the JSON with its own row,
    whose Board comes back. At 844 × 390 on a touch screen: the eight tools are
    one column at the right edge, the board as tall as the screen under the top
-   bar. A reader's board (`?side=server&role=reader`) keeps the bottom bar and
+   bar. A reader's board (`?side=server&role=reader`) keeps the bottom bar, floating over it, and
    its sheet's Board part has only Buscar, Sumário and the menu; no pencil at
    the top right. *Desenho do Excalidraw* has one row over it: *Desenho do
    Obsidian, só para ver*, Converter em board, Ver o texto. Level: H; U:
@@ -1836,8 +1855,8 @@ Open note 25 (*The Table*) in a folder that has the demo content
 7. *Ajustes* › *RPG & Mesa Solo* › *Dados e RPG* › *Mesa* off: no tab, no
    button, no count; the dice roll as before. On: back. Level: H; E:
    `table.spec.mjs`.
-8. On a phone's width, *Painel* › *Mesa* opens a sheet from the bottom, resting
-   on the bottom bar, that never scrolls the page sideways; the add button is
+8. On a phone's width, *Painel* › *Mesa* opens a sheet down to the screen's
+   foot (the floating bar steps aside while it is out), that never scrolls the page sideways; the add button is
    at least 32 px. Level: H; E: `table.spec.mjs` (`@layout`).
 9. Saved rolls (note 25, *Saved rolls*): in the dice row under the message
    field, the bookmark button opens a pop-over; *Escolher nota…*, pick a note

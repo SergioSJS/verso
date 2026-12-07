@@ -51,7 +51,7 @@ Inside a note being edited, `⌘⇧H` is the formatting bar's **Highlight**; to 
 
 ## Back and Forward
 
-Each pane remembers where it has been: **‹** and **›** in the window's top-left corner, beside the files button — they act on the focused pane: with the screen split, click a pane to walk it —, `⌘[` and `⌘]`, or the mouse's back and forward buttons. On a phone, the pane's **⋯** has Back and Forward too. When there is nowhere to go, the arrow is dimmed.
+Each pane remembers where it has been: **‹** and **›** in the window's top-left corner, beside the files button — they act on the focused pane: with the screen split, click a pane to walk it —, `⌘[` and `⌘]`, or the mouse's back and forward buttons. On a phone, the pane's **⋯** has Back and Forward, and on Android the system's **Back** walks the pane back too, once it has closed whatever is open. When there is nowhere to go, the arrow is dimmed.
 
 ---
 

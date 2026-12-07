@@ -20,6 +20,15 @@ in the real app.
 
 ## Not yet checked
 
+### The phone's floating bar of verbs (variant B, 2026-12-07)
+
+- [ ] **The iPhone's safe area** (I, the iPhone app or the server's window in Safari, Face ID model): the pill stands clear of the home indicator (its foot about 22 px up, the indicator under it with room), 14 px from each side, the text passing under it blurred; upright and sideways (sideways the left and right safe areas keep it off the notch); in dark mode too.
+- [ ] **Android's gesture handle** (A, the installed beta with gesture navigation): the pill's foot about 24 px up, the handle well under it, a swipe up from the handle still goes home and never presses a mark. With three-button navigation: the pill stands right above the buttons' bar, never over it.
+- [ ] **The keyboard** (A and I): tap into a note in Editar: the pill goes as the keyboard comes and the keyboard's own bar takes the foot (on Android the pill never rides up on the keys); the same in the Table's message field, in a property's field and in the search; dismiss the keyboard: the pill comes back.
+- [ ] **Back on Android** (A): open three notes in a row in one pane, open the file list: Back closes the list, then steps back to the second note, then the first, and only then leaves the app; with a menu or Settings open, Back closes that first. ⋯ › Voltar / Avançar walk the pane on both phones; on the iPhone that menu (or the palette) is the only way back.
+- [ ] **Reduce transparency** (I: Settings › Accessibility › Display & Text Size › Reduce Transparency; A where the system offers it): the pill is solid paper, no blur.
+- [ ] **Speed** (A, the maintainer's phone): scrolling a long note and panning a reader's board under the pill stays smooth; no lag from the blur.
+
 ### A refused token move and the window's buttons on Android (feat/after-beta3, 2026-11-22)
 
 - [ ] **A refused move draws the token back** (A, the Android phone, a player who only reads the folder and edits her character's sheet, on a board the game master's window is not on): drag one of her tokens (one with an aura, among several of the same note): if the table says *A mesa recusou o movimento do token.*, the token is drawn back at once where it stood, its aura and label with it, and the other tokens keep their numbers; nothing needs a reload.

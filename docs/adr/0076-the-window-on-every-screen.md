@@ -132,7 +132,8 @@ maintainer chooses.)*
    verbs and a status bar of index counts; line numbers in Source mode.
    - (a) Under 760 px the ribbon and the status bar leave; a bar at the
      bottom carries four or five verbs — the drawer, search, new note,
-     back, the palette — above the phone's safe area; what the status bar
+     the palette, the right panel (back was one until the bar became a
+     pill, 2026-12-07, below) — above the phone's safe area; what the status bar
      says that matters on a phone (the connection to the server, a save
      that failed) moves to the top of the pane. Line numbers off under
      760 px unless the person turned them on.
@@ -306,7 +307,7 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
 - The count and the name open a **sheet** under the bar
   (`app/ui/src/screen/phoneSheet.ts`): the open tabs (to the front, ×
   closes), the folder path as links, the three modes by name (and *View as a
-  reader* when the note offers it), the bottom bar's six verbs, and a switch
+  reader* when the note offers it), the bottom bar's five verbs, and a switch
   *Bottom bar always shown*. A tap outside, Escape and Android's Back close
   it.
 - The **bottom bar of (a) stays, on by default** (`phoneBottomBar`, a
@@ -316,6 +317,27 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
   back. With it off,
   the top bar stays even with no tab open — the way to the verbs — showing
   the folder's name.
+- **The bottom bar floats** (the maintainer, 2026-12-07, variant B of three
+  mockups): one pill over the page (`app/ui/css/pill.css`,
+  `app/ui/src/screen/pill.ts`) with **five marks and no words** — *Arquivos,
+  Buscar, Nova nota, Comandos, Painel*, the bar's order — each named by its
+  word (its name and tip; the right panel's by what a press does), targets of
+  70 × 46 px at 390 px. Light glass (`--paper-2` at 80 %, 84 % dark, blurred),
+  the page's hairline, a warm soft shadow; solid paper under *reduced
+  transparency* or with no blur. It stands 16 px above the foot, 12 px inside
+  iOS's safe area when that is larger, and at least 24 px (never inside the
+  inset) on Android, clear of the gesture handle. The page runs under it to
+  the screen's foot; what scrolls keeps one measure of room under its end
+  (`--pill-room`) so its last line reads above it, and the toasts stand on
+  it. The Table's unread count sits on *Painel*'s mark. It steps aside while
+  the keyboard or its bar is up, while a drawer is out (the drawers and the
+  Table's and Music's sheets reach the foot, and close from the page beside
+  them, a swipe or Back), and while a board's tools hold the foot (below).
+  No hiding on scroll. *Voltar* left the bar: **Android's Back**, once it has
+  closed a menu, a dialog and a drawer, steps back through the focused
+  pane's history before it leaves the app (`screen/backStep.ts`); back and
+  forward stay in the pane's ⋯. iOS has no back gesture: there the ⋯ (and
+  the palette) are the way back.
 - Default chosen in the code (the maintainer's to change): the mode button
   goes between Reading and Edit only (Source is in the sheet).
 - Tried in `e2e/phone-top-bar.spec.mjs`, and on the maintainer's phone
@@ -436,7 +458,8 @@ two by orientation); he chose the third, with one column sideways. Built
   while a board that draws is in front it **takes the bottom bar's place**,
   even with *Bottom bar always shown* on — the switch says so beneath it
   (*On a board, the drawing tools take its place*); the bar's verbs are in
-  the sheet. A board that only reads keeps the bottom bar. About 89 % of the
+  the sheet. A scene's rail of modes at the foot takes its place too; a board
+  that only reads, with no rail, keeps the bottom bar floating over it. About 89 % of the
   screen is canvas.
 - **Sideways**: one column at the right edge, the thumb's, clear of the
   right safe area, all eight tools sharing the height under the top bar;
