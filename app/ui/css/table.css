@@ -68,8 +68,8 @@ body[data-table-unread] .bar-right::after {
 body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem; }
 /* The phone: the panel's Mesa tab is a sheet over the page (ADR 0107 item 10); it comes in from the right, as the right panel does and as the sideways swipe brings it (the maintainer, 2026-11-15). */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  /* The sheet takes the height above the bottom bar (the log is what it is for; fix/phone-table-space, 2026-10-24). */
-  body[data-right-tab="table"] aside.right { top: calc(env(safe-area-inset-top) + .4rem); padding-top: 0; bottom: calc(3.4rem + env(safe-area-inset-bottom)); left: 0; right: 0; width: 100%; height: auto; transform: translateX(100%); border: 0; border-top: 1px solid var(--hair); border-radius: 14px 14px 0 0; }
+  /* The sheet takes the height down to the safe area: the bar of verbs steps aside while it is out (css/pill.css; the log is what it is for, fix/phone-table-space, 2026-10-24). */
+  body[data-right-tab="table"] aside.right { top: calc(env(safe-area-inset-top) + .4rem); padding-top: 0; bottom: env(safe-area-inset-bottom); left: 0; right: 0; width: 100%; height: auto; transform: translateX(100%); border: 0; border-top: 1px solid var(--hair); border-radius: 14px 14px 0 0; }
   /* The sheet starts below the status bar, its close at its own top. */
   body[data-right-tab="table"] .right-close { top: 0; }
   body.right-open[data-right-tab="table"] aside.right { transform: none; }
@@ -144,7 +144,7 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 .table-lightbox-close { color: #fff; border: 1px solid #fff6; border-radius: 7px; padding: .35rem .9rem; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* The sheet rises above the on-screen keyboard while the field has it (screen/viewport.ts). */
-  body[data-right-tab="table"] aside.right { bottom: max(calc(3.4rem + env(safe-area-inset-bottom)), var(--table-kb, 0px)); }
+  body[data-right-tab="table"] aside.right { bottom: max(env(safe-area-inset-bottom), var(--table-kb, 0px)); }
   .table-menu { width: 2.2rem; height: 2.2rem; min-width: 2.2rem; opacity: 1; }
     .table-input { font-size: 16px; }
   .table-older { min-height: 2.2rem; }

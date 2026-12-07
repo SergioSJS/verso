@@ -54,8 +54,6 @@
   html:not(.phone-bar-on) .panes:not(.many) .pane:not(:has(.tab)) > .tabs { display: flex; }
   html:not(.phone-bar-on) .bottom-bar { display: none; }
   html:not(.phone-bar-on) main.work { padding-bottom: env(safe-area-inset-bottom); }
-  html:not(.phone-bar-on) body aside.side, html:not(.phone-bar-on) body aside.right { bottom: env(safe-area-inset-bottom); }
-  html:not(.phone-bar-on) .notify-toasts { bottom: max(calc(env(safe-area-inset-bottom) + 8px), calc(var(--keyboard, 0px) + 8px)); }
 
   /* The sheet: from under the bar, over a veil. */
   .phone-sheet-veil { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: oklch(20% .02 60 / .38); }

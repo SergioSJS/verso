@@ -25,10 +25,12 @@
      face keeps its row, the way back to the board. */
   .leaf.board-face .leaf-head { display: none; }
 
-  /* While a board that draws is in front, its tools take the bottom bar's
-     place; the bar's verbs are in ⋯ (the switch there says so). A board
-     that only reads keeps the bar. */
-  html:has(.leaf.board-face:not([hidden]) .excalidraw--mobile-toolbar) .bottom-bar { display: none; }
+  /* While a board that draws is in front, its tools take the foot, and the
+     floating bar of verbs goes; its verbs are in ⋯ (the switch there says
+     so). So does a scene's rail of modes, at the foot too (css/rail.css): the
+     pill over it would hide it. A board that only reads, with no rail,
+     keeps the pill over it (css/pill.css). */
+  html:has(.leaf.board-face:not([hidden]) :is(.excalidraw--mobile-toolbar, .board-rail.is-phone)) .bottom-bar { display: none; }
 
   /* Excalidraw's menu is ⋯ › Board › "Export, background and help": its
      button goes, its place stays, so the menu opens there. */

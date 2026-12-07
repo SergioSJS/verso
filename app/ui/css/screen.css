@@ -43,10 +43,10 @@
   .graph-body.controls-open .graph-show-all.in-panel { display: inline-flex; }
 }
 
-/* ---------- The frame's rows: what the pane says on top, the phone's bar ---------- */
-.work { grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "spaces" "notices" "panes" "status" "bar"; }
+/* ---------- The frame's rows: what the pane says on top ---------- */
+/* (The phone's bar of verbs floats over the page: css/pill.css.) */
+.work { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "spaces" "notices" "panes" "status"; }
 .work-notices { grid-area: notices; min-width: 0; }
-.bottom-bar { grid-area: bar; display: none; }
 /* The closed lock beside the folder's name, for a folder one only reads. */
 .folder-lock { flex: none; display: inline-flex; align-items: center; color: var(--ink-3); }
 .folder-lock[hidden] { display: none; }
@@ -59,23 +59,13 @@
 
 /* ---------- A phone (item 6) ---------- */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-    /* The ribbon and the status bar leave; a bar of five verbs comes. */
+    /* The ribbon and the status bar leave; a pill of five verbs comes (css/pill.css). */
   body, body.no-side, body.no-right, body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
   .ribbon, .status-bar { display: none; }
   /* A lone pane with no tab has nothing for its bar to show but "··": the bar waits for the first tab (the bell floats over the empty pane). */
   .panes:not(.many) .pane:not(:has(.tab)) > .tabs { display: none; }
-  /* Over the drawers, which end above it: the bar stays within reach. */
-  .bottom-bar { position: relative; z-index: 9; display: flex; align-items: stretch; justify-content: space-around; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--paper-2); border-top: 1px solid var(--hair); }
-  .bottom-bar-item { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; padding: .3rem .1rem; color: var(--ink-2); }
-  .bottom-bar-item .icon { width: 20px; height: 20px; }
-  .bottom-bar-item:disabled { opacity: .35; }
-  .bottom-bar-item:active:not(:disabled) { color: var(--seal); background: var(--paper-3); }
   /* The focus ring inside the item: at the screen's edges an outer ring was cut off. */
-  .bottom-bar-item:focus-visible, .pane .tab:focus-visible, .notify-bell-phone:focus-visible, .right-close button:focus-visible { outline-offset: -3px; }
-  .bottom-bar-label { font-size: var(--bar-label-size, 12px); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* No room for the words even small (Android's largest text): the marks alone, the words kept for a screen reader (screen/frame.ts `fitBar`). */
-  .bottom-bar.marks-only .bottom-bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cannot-write .bar-write { display: none; }
+  .pane .tab:focus-visible, .notify-bell-phone:focus-visible, .right-close button:focus-visible { outline-offset: -3px; }
   /* A save that failed, at the top of the pane; the server's word on the
      connection there too, not under the bar. */
   .failed-line:not([hidden]) { display: flex; }
@@ -95,7 +85,8 @@
   .panes.many .pane:not(.focused), .panes.many .divider, .panes.many .split:not(:has(.pane.focused)) { display: none; }
   .panes.many .pane-switch { display: inline-flex; align-self: center; flex: none; min-width: 44px; min-height: 36px; justify-content: center; font-variant-numeric: tabular-nums; }
   /* The drawers keep to the safe areas of a phone with a notch. */
-  body aside.side, body aside.right { padding-top: env(safe-area-inset-top); bottom: calc(52px + 1px + env(safe-area-inset-bottom)); }
+  /* They reach the foot: the bar of verbs steps aside while one is out (css/pill.css). */
+  body aside.side, body aside.right { padding-top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); }
   /* Rows of 44 px, the size Apple and Google ask, where the tree is a
      drawer of its own (item 10). */
   aside.side #notes li > button, aside.side #notes summary { min-height: 44px; }
@@ -124,8 +115,9 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 
 /* ---------- The keyboard's bar (item 7) ---------- */
 /* Room under the text for what the keyboard and its bar cover: the last
-   line can still scroll above them (screen/keyboard.ts sets the measure). */
-.sheet { padding-bottom: calc(6rem + var(--keyboard, 0px)); }
+   line can still scroll above them (screen/keyboard.ts sets the measure);
+   on a phone at least the floating bar's room (`--pill-room`, css/pill.css). */
+.sheet { padding-bottom: calc(max(6rem, var(--pill-room, 0px) + 1rem) + var(--keyboard, 0px)); }
 /* One row that scrolls sideways when it does not fit (ADR 0076 item 7,
    decided 2026-10-16): the page never does. */
 .key-bar { position: fixed; z-index: 19; display: flex; gap: .1rem; padding: .2rem max(.3rem, env(safe-area-inset-right)) .2rem max(.3rem, env(safe-area-inset-left)); background: var(--paper-2); border-top: 1px solid var(--hair); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; box-sizing: border-box; }
@@ -190,7 +182,7 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 }
 
 @media (forced-colors: active) {
-  .bottom-bar, .key-bar, .select-bar, .cm-tooltip.cm-link-card { border: 1px solid CanvasText; }
+  .key-bar, .select-bar, .cm-tooltip.cm-link-card { border: 1px solid CanvasText; }
   .select-mode li > button.row::after, .select-mode summary::after { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
   .select-mode li > button.row.selected::after, .select-mode summary.selected::after { background-color: Highlight; }
 }
@@ -208,7 +200,7 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 .loose .crumbs { visibility: hidden; }
 html.loose body, html.loose body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
 html.loose body.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
-html.loose .work { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; grid-template-areas: "loose" "spaces" "notices" "panes" "status" "bar"; }
+html.loose .work { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "loose" "spaces" "notices" "panes" "status"; }
 .loose .right-tabs [data-tab="backlinks"], .loose .right-tabs [data-tab="tags"], .loose .right-tabs [data-tab="bookmarks"], .loose .right-tabs [data-tab="focuses"], .loose .right-tabs [data-tab="calendar"], .loose .right-tabs [data-tab="table"] { display: none; }
 .loose .pane-new, .loose .folder-button .folder-switch { display: none; }
 /* The bar is the window's top row, the height of a folder window's tab bar:

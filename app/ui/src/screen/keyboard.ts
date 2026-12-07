@@ -20,6 +20,7 @@ import { MAC } from "../platform";
 import { t } from "../strings";
 import { blockBar, type BlockBar } from "./blockbar";
 import { st } from "./strings";
+import { keyboardUp } from "./pill";
 import { keyboardInset, onViewport, visibleBox } from "./viewport";
 
 /** Made on install: the editor's extensions load this module in tests
@@ -152,6 +153,10 @@ function paint(): void {
   // The room under the text grows by what the keyboard covers, so that
   // even the last line can scroll above it (`.sheet`, css/screen.css).
   document.documentElement.style.setProperty("--keyboard", `${coveredBelow()}px`);
+  // The keyboard (or its bar) owns the foot: the floating bar of verbs
+  // steps aside meanwhile (css/pill.css), the Table's composer too.
+  const typing = active instanceof HTMLElement ? active : null;
+  document.documentElement.classList.toggle("keyboard-up", show || keyboardUp(typing, Boolean(touchScreen?.matches), keyboardInset()));
   if (!show) return;
   const box = visibleBox();
   bar.style.left = `${box.left}px`;

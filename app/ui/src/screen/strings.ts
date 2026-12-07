@@ -15,7 +15,6 @@ export type ScreenStrings = {
   barFiles: string;
   barSearch: string;
   barNew: string;
-  barBack: string;
   barCommands: string;
   barPanel: string;
   /** The side panels' handles over a canvas (edgeHandles.ts). */
@@ -142,7 +141,6 @@ const pt: ScreenStrings = {
   barFiles: "Arquivos",
   barSearch: "Buscar",
   barNew: "Nova nota",
-  barBack: "Voltar",
   barCommands: "Comandos",
   barPanel: "Painel",
   edgeFiles: "Abrir os arquivos",
@@ -239,7 +237,6 @@ const en: ScreenStrings = {
   barFiles: "Files",
   barSearch: "Search",
   barNew: "New note",
-  barBack: "Back",
   barCommands: "Commands",
   barPanel: "Panel",
   edgeFiles: "Open the files",
@@ -332,3 +329,5 @@ const en: ScreenStrings = {
 };
 
 export const st: ScreenStrings = LANG.toLowerCase().startsWith("pt") ? pt : en;
+/** Both languages' words, for what is said in each (test/phonePill.test.mjs). */
+export const screenStrings: Record<"pt" | "en", ScreenStrings> = { pt, en };

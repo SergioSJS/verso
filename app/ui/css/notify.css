@@ -78,10 +78,11 @@
   .work-notices > :not(.notify-bell-phone) { padding-right: 48px; }
   .notify-bell-phone { display: inline-flex; position: absolute; top: 0; right: 0; z-index: 6; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: var(--ink-2); background: var(--paper-2); }
   .notify-bell-phone .notify-count { top: .25rem; right: .3rem; }
-  /* At the bottom (T.6, 2026-10-22): above the bottom bar, and above the
-     keyboard and its bar when they show (--keyboard, screen/keyboard.ts) —
-     never over the first line of the note or the board. */
-  .notify-toasts { top: auto; bottom: max(calc(53px + env(safe-area-inset-bottom) + 8px), calc(var(--keyboard, 0px) + 8px)); left: 16px; right: 16px; width: auto; }
+  /* At the bottom (T.6, 2026-10-22): above the floating bar of verbs
+     (--pill-top, css/pill.css), and above the keyboard and its bar when
+     they show (--keyboard, screen/keyboard.ts) — never over the first line
+     of the note or the board. */
+  .notify-toasts { top: auto; bottom: max(calc(var(--pill-top, 0px) + 8px), calc(var(--keyboard, 0px) + 8px)); left: 16px; right: 16px; width: auto; }
   .notify-action, .notify-toast-close, .notify-centre-head button { min-height: 40px; }
 }
 
@@ -99,7 +100,7 @@
 .move-toast-undo:hover { background: var(--paper-3); }
 .move-toast-undo:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .move-toast { bottom: max(calc(53px + env(safe-area-inset-bottom) + 8px), calc(var(--keyboard, 0px) + 8px)); }
+  .move-toast { bottom: max(calc(var(--pill-top, 0px) + 8px), calc(var(--keyboard, 0px) + 8px)); }
 }
 
 @media (forced-colors: active) {
