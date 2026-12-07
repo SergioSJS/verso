@@ -446,7 +446,8 @@ document.addEventListener("mousedown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented || !drawer.matches || !document.body.classList.contains("side-open")) return;
   const at = document.activeElement;
-  if (at && at !== document.body && !at.closest(".side, .ribbon")) return;
+  // (The phone's bar steps aside while the drawer is out: its Arquivos may still hold the focus.)
+  if (at && at !== document.body && !at.closest(".side, .ribbon, .bottom-bar")) return;
   if (at instanceof HTMLInputElement && at.value !== "") return;
   document.body.classList.remove("side-open");
   paintToggles();
