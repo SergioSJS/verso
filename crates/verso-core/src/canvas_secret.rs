@@ -391,7 +391,8 @@ fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
             })
         })
     }) || drawn_of(root).into_iter().any(drawn_is_fog)
-        || dangling();
+        || dangling()
+        || cropped_map(&nodes);
     if !holds_fog {
         return;
     }
@@ -426,6 +427,25 @@ fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
             .collect();
         hidden.fog_points.push((f.id.clone(), points));
     }
+}
+
+/// Whether a scene names a map card that carries a crop (`verso.crop`):
+/// such a card is withheld from a reader as a fogged map is (the
+/// maintainer's decision of 2026-12-06, `board_fog::Fogs::cropped`), so the
+/// projection is read whole.
+fn cropped_map(nodes: &[&Json]) -> bool {
+    let maps: std::collections::BTreeSet<&str> = nodes
+        .iter()
+        .flat_map(|n| all(n, "verso"))
+        .flat_map(|v| all(v, "scene"))
+        .flat_map(|s| all(s, "map"))
+        .filter_map(text)
+        .collect();
+    !maps.is_empty()
+        && nodes.iter().any(|n| {
+            all(n, "id").filter_map(text).any(|id| maps.contains(id))
+                && all(n, "verso").any(|v| all(v, "crop").any(|c| !matches!(c, Json::Null)))
+        })
 }
 
 /// A scene node's `verso.scene` given the fog it is served (`served`).

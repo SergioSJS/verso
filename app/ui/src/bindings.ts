@@ -3257,6 +3257,20 @@ export type FogCleared = {
 };
 
 /**
+ *  The part of a map's picture its card shows (`verso.crop` on the map
+ *  card's node, ADR 0057 point 10): fractions of the picture's width and
+ *  height. A cropped map's tiles are cut from this part alone, on the game
+ *  master's device: what he cropped away never reaches a player (the
+ *  maintainer's decision of 2026-12-06).
+ */
+export type FogCrop = {
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+};
+
+/**
  *  A scene's map as tiles (`table_fog_map`): the picture's size, its
  *  pyramid, and where it lies on the board (fitted in its map node).
  */
@@ -3365,12 +3379,20 @@ export type FogTilesState = {
 	ready: boolean,
 	have: number,
 	total: number,
+	/**
+	 *  The part of the picture to cut: the map card's crop, as the server
+	 *  reads it now (null: the whole picture). Absent from an older server,
+	 *  which serves a cropped card's picture whole: the window then cuts
+	 *  nothing of a cropped card.
+	 */
+	crop?: FogCrop | null,
 };
 
 /**
  *  Tiles uploaded together (`table_fog_tiles_put`): the picture they were
- *  cut from (its hash, as `table_fog_tiles` named it, and its size), the
- *  tiles, and whether these are the last.
+ *  cut from (its hash, as `table_fog_tiles` named it, and its size — the
+ *  crop's part's, for a cropped card), the tiles, and whether these are the
+ *  last.
  */
 export type FogUpload = {
 	hash: string,
@@ -3378,6 +3400,13 @@ export type FogUpload = {
 	height: number,
 	tiles: FogTilePut[],
 	last: boolean,
+	/**
+	 *  The part of the picture the tiles were cut from, as
+	 *  `table_fog_tiles` named it (null: the whole picture). Refused unless
+	 *  it is the map card's crop now: an older window, which names none,
+	 *  cuts the whole picture, and is refused for a cropped card.
+	 */
+	crop?: FogCrop | null,
 };
 
 /**

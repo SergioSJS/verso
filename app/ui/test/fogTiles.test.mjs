@@ -194,31 +194,68 @@ describe("a tile the server did not serve though it is open here (I2 of 2026-11-
   });
 });
 
-describe("a map card cropped or turned (review 2026-12-06, render-fog-light 1)", () => {
-  // The server serves no tile of such a card's map under fog (fails closed:
-  // its tiles are of the whole upright picture, `scene_anchor::card_bent`);
-  // the game master's window tells him why, by the same rule.
+describe("a map card cropped or turned (review 2026-12-06; a crop hides, decided 2026-12-06)", () => {
+  // A turned or flipped card serves no tile while something is covered
+  // (fails closed: its tiles are laid upright, `scene_anchor::card_turned`);
+  // a cropped one serves its players only the crop's part, which the game
+  // master's window cuts (`scene_anchor::card_crop`).
   const card = (over = {}, node = {}) => ({ id: "m", type: "embeddable", angle: 0, customData: { canvas: { id: "m", type: "file", file: "mapa.jpg", ...node } }, ...over });
-  test("upright and whole: not bent", () => {
-    assert.equal(t.mapBent(card()), false);
-    assert.equal(t.mapBent(card({ scale: [1, 1] })), false);
-    assert.equal(t.mapBent(undefined), false);
+  const crop = { x: 0.5, y: 0, w: 0.5, h: 1 };
+  test("upright and whole: neither turned nor cropped", () => {
+    assert.equal(t.mapTurned(card()), false);
+    assert.equal(t.mapTurned(card({ scale: [1, 1] })), false);
+    assert.equal(t.mapTurned(undefined), false);
+    assert.equal(t.mapCropped(card()), false);
+    assert.equal(t.mapCropped(card({}, { verso: { crop: null } })), false);
+    assert.equal(t.mapCropped(undefined), false);
   });
-  test("cropped, turned or flipped: bent", () => {
-    assert.equal(t.mapBent(card({}, { verso: { crop: { x: 0.5, y: 0, w: 0.5, h: 1 } } })), true);
-    assert.equal(t.mapBent(card({ angle: Math.PI / 2 })), true);
-    assert.equal(t.mapBent(card({ scale: [-1, 1] })), true);
+  test("turned or flipped: turned; a crop is no turn", () => {
+    assert.equal(t.mapTurned(card({ angle: Math.PI / 2 })), true);
+    assert.equal(t.mapTurned(card({ scale: [-1, 1] })), true);
+    assert.equal(t.mapTurned(card({}, { verso: { crop } })), false);
+    assert.equal(t.mapCropped(card({}, { verso: { crop } })), true);
+    // A crop that does not read is still a crop: the server serves nothing.
+    assert.equal(t.mapCropped(card({}, { verso: { crop: "left" } })), true);
   });
   test("the element's own angle wins over its node's", () => {
-    assert.equal(t.mapBent(card({ angle: 0 }, { verso: { angle: 1.5708 } })), false);
+    assert.equal(t.mapTurned(card({ angle: 0 }, { verso: { angle: 1.5708 } })), false);
+  });
+  test("the crop's part in whole pixels, and none for a crop that names none", () => {
+    assert.deepEqual(t.cropRect(800, 600, { x: 0, y: 0, w: 0.5, h: 1 }), { x: 0, y: 0, w: 400, h: 600 });
+    assert.deepEqual(t.cropRect(800, 600, { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }), { x: 400, y: 300, w: 400, h: 300 });
+    // Rounded to the nearest pixel; past the picture held to its edge.
+    assert.deepEqual(t.cropRect(1001, 1001, { x: 0.1234, y: 0, w: 0.8766, h: 1.0001 }), { x: 124, y: 0, w: 877, h: 1001 });
+    for (const bad of [{ x: 0, y: 0, w: 0, h: 1 }, { x: -0.1, y: 0, w: 0.5, h: 1 }, { x: 0, y: 0, w: NaN, h: 1 }, { x: 1, y: 0, w: 0.5, h: 1 }, { x: 0, y: 0, w: 0.0001, h: 1 }]) {
+      assert.equal(t.cropRect(800, 600, bad), null, JSON.stringify(bad));
+    }
+  });
+  test("what his window does: cut the crop the server names, never the whole picture for an older server", () => {
+    const plain = {};
+    const cropped = { cropped: true };
+    assert.equal(t.cutPlan({ needed: false, ready: false, crop: null }, cropped), "none");
+    assert.equal(t.cutPlan({ needed: true, ready: true, crop }, cropped), "none");
+    assert.equal(t.cutPlan({ needed: true, ready: false, crop }, cropped), "cut");
+    assert.equal(t.cutPlan({ needed: true, ready: false, crop: null }, plain), "cut");
+    // A server from before 2026-12-06 names no crop: nothing is cut.
+    assert.equal(t.cutPlan({ needed: true, ready: false }, cropped), "old-server");
+    assert.equal(t.cutPlan({ needed: true, ready: false }, plain), "cut");
+    // Turned: nothing cut, said.
+    assert.equal(t.cutPlan({ needed: true, ready: false, crop }, { turned: true, cropped: true }), "turned");
+    assert.equal(t.cutPlan({ needed: false, ready: false, crop: null }, { turned: true }), "none");
   });
   test("the words, in both languages", () => {
     const pt = words.fogStrings("pt-BR");
     const en = words.fogStrings("en");
-    assert.match(pt.bent("Cripta"), /Cripta.*recortado ou girado/);
-    assert.match(en.bent("Crypt"), /Crypt.*cropped or turned/);
-    assert.match(pt.bentShort, /recortado ou girado/);
-    assert.match(en.bentShort, /cropped or turned/);
+    assert.match(pt.turned("Cripta"), /Cripta.*girado/);
+    assert.match(en.turned("Crypt"), /Crypt.*turned/);
+    assert.doesNotMatch(pt.turnedShort, /recortado/);
+    assert.doesNotMatch(en.turnedShort, /cropped/);
+    assert.match(pt.turnedShort, /girado/);
+    assert.match(en.turnedShort, /turned/);
+    assert.match(pt.croppedOld("Cripta"), /Cripta.*recortado.*servidor/);
+    assert.match(en.croppedOld("Crypt"), /Crypt.*cropped.*server/);
+    assert.match(pt.croppedOldShort, /servidor/);
+    assert.match(en.croppedOldShort, /server/);
   });
 });
 

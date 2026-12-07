@@ -20,6 +20,10 @@
 //!   on — the group's size and the map card's box in it, as they lie. A
 //!   memory kept for another shape lies over other pixels of the map now:
 //!   it is not served, and is forgotten when sight is next written.
+//! - [`card_crop`], [`card_turned`]: how the map card is drawn — the part
+//!   of its picture it shows (a crop hides the rest from the players, the
+//!   maintainer's decision of 2026-12-06), and whether it is turned or
+//!   flipped (no tile served under fog).
 
 use serde_json::Value;
 
@@ -84,24 +88,86 @@ pub fn anchor_holds(scene: &Value, map: Option<&Value>) -> bool {
     near(b[0], m[0] - g[0]) && near(b[1], m[1] - g[1]) && near(b[2], m[2]) && near(b[3], m[3])
 }
 
-/// Whether a map card (its node or its element) is drawn other than as the
-/// whole picture, upright, in its box: cropped (`verso.crop` on its node,
-/// ADR 0057 point 10), turned (an element's `angle`, a node's
-/// `verso.angle`) or flipped (an element's `scale`). Its fog's tiles are
-/// cut from the whole upright picture and fitted in the box
-/// (`fog_tiles::Placed`), so they would lie over other pixels than the game
-/// master sees under his fog: such a card serves a player no tile (fails
-/// closed, review 2026-12-06; the crop is not yet carried into `Placed`).
+/// Whether a map card (its node or its element) carries a crop
+/// (`verso.crop` on its node, ADR 0057 point 10), readable or not: such a
+/// card is withheld from every player, fog or none, and its map is served
+/// her only as tiles of the crop's part (the maintainer's decision of
+/// 2026-12-06, "a map card's crop hides"; `board_fog::Fogs::cropped`).
 #[must_use]
-pub fn card_bent(map: &Value) -> bool {
-    let node = map.pointer("/customData/canvas").unwrap_or(map);
-    let verso = node.get("verso");
-    if verso
+pub fn has_crop(map: &Value) -> bool {
+    map.pointer("/customData/canvas")
+        .unwrap_or(map)
+        .get("verso")
         .and_then(|v| v.get("crop"))
         .is_some_and(|c| !c.is_null())
-    {
-        return true;
+}
+
+/// A map card's crop as the board draws it ([`card_crop`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Crop {
+    /// No crop: the whole picture.
+    Whole,
+    /// Fractions of the picture's width and height, `[x, y, w, h]`.
+    Part([f64; 4]),
+    /// A crop that does not read — a field missing or not a finite number,
+    /// a negative place, an empty size, a part past the picture — which
+    /// the window draws as the whole picture: no tile is served of it
+    /// (fails closed, never a guess).
+    Unread,
+}
+
+impl Crop {
+    /// The part, when it reads.
+    #[must_use]
+    pub fn part(self) -> Option<[f64; 4]> {
+        match self {
+            Self::Part(c) => Some(c),
+            Self::Whole | Self::Unread => None,
+        }
     }
+}
+
+/// A map card's crop, as the window's `cardCrop` reads it (`model.ts`).
+#[must_use]
+pub fn card_crop(map: &Value) -> Crop {
+    if !has_crop(map) {
+        return Crop::Whole;
+    }
+    let Some(c) = map
+        .pointer("/customData/canvas")
+        .unwrap_or(map)
+        .pointer("/verso/crop")
+    else {
+        return Crop::Unread;
+    };
+    let n = |k: &str| c.get(k).and_then(Value::as_f64).filter(|x| x.is_finite());
+    let (Some(x), Some(y), Some(w), Some(h)) = (n("x"), n("y"), n("w"), n("h")) else {
+        return Crop::Unread;
+    };
+    if x < 0.0 || y < 0.0 || w <= 0.0 || h <= 0.0 || x + w > 1.0001 || y + h > 1.0001 {
+        return Crop::Unread;
+    }
+    Crop::Part([x, y, w, h])
+}
+
+/// A crop as the tiles cut of it are named: the picture's hash and this
+/// (`table_fog_tiles`), so a crop changed never serves the old crop's tiles.
+#[must_use]
+pub fn crop_key(c: [f64; 4]) -> String {
+    format!("crop:{}:{}:{}:{}", c[0], c[1], c[2], c[3])
+}
+
+/// Whether a map card (its node or its element) is drawn turned (an
+/// element's `angle`, a node's `verso.angle`) or flipped (an element's
+/// `scale`). Its tiles are laid upright in the box (`fog_tiles::Placed`),
+/// so they would lie over other pixels than the game master sees under his
+/// fog: such a card serves a player no tile while something is covered
+/// (fails closed, review 2026-12-06). A crop is not a turn: its part is
+/// cut and served ([`card_crop`]).
+#[must_use]
+pub fn card_turned(map: &Value) -> bool {
+    let node = map.pointer("/customData/canvas").unwrap_or(map);
+    let verso = node.get("verso");
     // An element's own angle is the one drawn (its node's may be the one
     // it was read with); a node of the file has only its `verso.angle`.
     let angle = map
@@ -195,34 +261,62 @@ mod tests {
     }
 
     #[test]
-    fn a_card_cropped_turned_or_flipped_is_bent() {
+    fn a_card_turned_or_flipped_is_turned_and_a_crop_is_read() {
         let mut c = card(0.0, 0.0, 800.0, 600.0);
-        assert!(!card_bent(&c));
+        assert!(!card_turned(&c));
         c["angle"] = json!(0);
         c["scale"] = json!([1, 1]);
-        assert!(!card_bent(&c));
+        assert!(!card_turned(&c));
         c["angle"] = json!(1.25);
-        assert!(card_bent(&c));
+        assert!(card_turned(&c));
         c["angle"] = json!(0);
         c["scale"] = json!([-1, 1]);
-        assert!(card_bent(&c));
+        assert!(card_turned(&c));
         c["scale"] = json!([1, 1]);
+        // A crop is no turn: it is read.
         c["customData"] = json!({ "canvas": { "id": "m", "verso": { "crop": { "x": 0.5, "y": 0, "w": 0.5, "h": 1 } } } });
-        assert!(card_bent(&c));
+        assert!(!card_turned(&c));
+        assert!(has_crop(&c));
+        assert_eq!(card_crop(&c), Crop::Part([0.5, 0.0, 0.5, 1.0]));
         // The element's own angle wins over its node's (straightened in the
         // room, the node still as it was read).
         c["customData"] = json!({ "canvas": { "id": "m", "verso": { "angle": 1.25 } } });
-        assert!(!card_bent(&c));
+        assert!(!card_turned(&c));
+        assert_eq!(card_crop(&c), Crop::Whole);
         // A node of the file: its `verso`'s angle and crop.
-        assert!(card_bent(
+        assert!(card_turned(
             &json!({ "id": "m", "type": "file", "verso": { "angle": 2.5 } })
         ));
-        assert!(card_bent(
-            &json!({ "id": "m", "type": "file", "verso": { "crop": { "x": 0, "y": 0, "w": 0.5, "h": 0.5 } } })
-        ));
-        assert!(!card_bent(
-            &json!({ "id": "m", "type": "file", "verso": { "map": true } })
-        ));
+        let node = json!({ "id": "m", "type": "file", "verso": { "crop": { "x": 0, "y": 0, "w": 0.5, "h": 0.5 } } });
+        assert_eq!(card_crop(&node), Crop::Part([0.0, 0.0, 0.5, 0.5]));
+        assert!(!card_turned(&node));
+        let plain = json!({ "id": "m", "type": "file", "verso": { "map": true, "crop": null } });
+        assert!(!has_crop(&plain) && card_crop(&plain) == Crop::Whole);
+    }
+
+    #[test]
+    fn a_crop_that_does_not_read_fails_closed_and_never_panics() {
+        for bad in [
+            json!({ "x": 0, "y": 0, "w": 0, "h": 1 }),
+            json!({ "x": 0, "y": 0, "w": -0.5, "h": 1 }),
+            json!({ "x": -0.1, "y": 0, "w": 0.5, "h": 1 }),
+            json!({ "x": 0.6, "y": 0, "w": 0.5, "h": 1 }),
+            json!({ "x": 0, "y": 0, "w": 2, "h": 2 }),
+            json!({ "x": 0, "y": 0, "w": 0.5 }),
+            json!({ "x": "0", "y": 0, "w": 0.5, "h": 1 }),
+            json!({ "x": 0, "y": 0, "w": 1e308, "h": 1e308 }),
+            json!([0, 0, 0.5, 1]),
+            json!("left half"),
+            json!(true),
+        ] {
+            let node = json!({ "id": "m", "type": "file", "verso": { "crop": bad.clone() } });
+            assert!(has_crop(&node), "{bad}");
+            assert_eq!(card_crop(&node), Crop::Unread, "{bad}");
+        }
+        assert_ne!(
+            crop_key([0.0, 0.0, 0.5, 1.0]),
+            crop_key([0.0, 0.0, 0.5, 0.9999])
+        );
     }
 
     #[test]

@@ -34,7 +34,7 @@ pub(crate) fn cut(level: u32, tx: u32, ty: u32, paint: fn(u32, u32) -> [u8; 3]) 
 }
 
 /// [`cut`] for a picture of `size`.
-fn cut_of(
+pub(crate) fn cut_of(
     size: (u32, u32),
     (level, tx, ty): (u32, u32, u32),
     paint: fn(u32, u32) -> [u8; 3],
@@ -56,7 +56,7 @@ pub(crate) fn every() -> Vec<(u32, u32, u32)> {
 }
 
 /// [`every`] for a picture of `size` (at most 1,024 pixels a side).
-fn every_of(size: (u32, u32)) -> Vec<(u32, u32, u32)> {
+pub(crate) fn every_of(size: (u32, u32)) -> Vec<(u32, u32, u32)> {
     let mut out = Vec::new();
     for level in 0..3 {
         for y in 0..4 {

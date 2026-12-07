@@ -25,6 +25,14 @@
 //!   The squares are the room's when the board is open (never a file a few
 //!   seconds behind it). Maskings are paced per account
 //!   ([`MASKINGS_PER_SECOND`]); a tile past it is answered "later".
+//! - A scene whose map card is cropped (the maintainer's decision of
+//!   2026-12-06, "a map card's crop hides"), fog or none: the card is
+//!   withheld from every player (`board_fog::Fogs::cropped`) and she is
+//!   served the crop's part as tiles, which the game master's window cuts
+//!   of that part alone and uploads naming the crop; they are kept by the
+//!   picture's hash and the crop, so an older window's whole-picture tiles
+//!   are refused and a crop changed never serves the old crop's tiles. A
+//!   crop that does not read serves nothing (fails closed).
 //! - `table_fog_tiles` and `table_fog_tiles_put`: the game master's alone
 //!   (`Action::FogTiles`: never a co-game-master, never a phone, item 22) —
 //!   which picture to cut and how far its tiles are; tiles uploaded within
@@ -44,7 +52,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use verso_contract::{
-    ContractError, FogMap, FogMapState, FogTile, FogTileAt, FogTilePut, FogTilesState, FogUpload,
+    ContractError, FogCrop, FogMap, FogMapState, FogTile, FogTileAt, FogTilePut, FogTilesState,
+    FogUpload,
 };
 use verso_core::board_fog::{Fogs, Raster, place_of, rect_of};
 use verso_core::fog_tiles::{self, Cover, Placed, SIDE_MOST, TILE};
@@ -159,8 +168,9 @@ pub(crate) fn board_now(
 /// What a scene's tiles are cut from.
 enum Source {
     /// The picture the players are served (the players' picture, else the
-    /// map node's), a path of the folder.
-    Picture(String),
+    /// map node's), a path of the folder, and the part of it the map card
+    /// shows (its crop; none: the whole picture).
+    Picture(String, Option<[f64; 4]>),
     /// The drawing inside a drawn scene's frame (no map picture: the
     /// maintainer's decision of 2026-11-19), by the stamp the server reads
     /// of it now (`verso_core::scene_drawing::stamp`).
@@ -185,28 +195,37 @@ struct Scene {
     video: Option<String>,
     /// The map card's id; none for a drawn scene.
     card: Option<String>,
+    /// The map card carries a crop that does not read
+    /// (`scene_anchor::card_crop`): no tile is cut nor served of it.
+    bad_crop: bool,
 }
 
 /// A source as a blocking closure may hold it.
 #[derive(Clone)]
 enum Named {
-    Picture(String),
+    Picture(String, Option<[f64; 4]>),
     Drawing(String),
 }
 
 impl Named {
-    /// The hash its tiles are kept by: the picture's bytes', or the
+    /// The hash its tiles are kept by: the picture's bytes' (with the crop
+    /// they are cut of, so another crop's tiles are never served), or the
     /// drawing's stamp.
     fn hash(&self, ws: &mut verso_core::Workspace) -> Result<String, verso_core::CoreError> {
         match self {
             // A video map's poster not made yet: no hash, so no tiles are
             // ready (fails closed) and the game master's window makes it.
-            Self::Picture(p)
+            Self::Picture(p, _)
                 if verso_core::video_map::may_be_withheld(p) && ws.file_len(p).is_none() =>
             {
                 Ok(String::new())
             }
-            Self::Picture(p) => ws.picture_hash(p),
+            Self::Picture(p, None) => ws.picture_hash(p),
+            Self::Picture(p, Some(c)) => Ok(format!(
+                "{}#{}",
+                ws.picture_hash(p)?,
+                verso_core::scene_anchor::crop_key(*c)
+            )),
             Self::Drawing(stamp) => Ok(stamp.clone()),
         }
     }
@@ -215,7 +234,7 @@ impl Named {
 impl Source {
     fn named(&self) -> Named {
         match self {
-            Self::Picture(p) => Named::Picture(p.clone()),
+            Self::Picture(p, c) => Named::Picture(p.clone(), *c),
             Self::Drawing(s) => Named::Drawing(s.clone()),
         }
     }
@@ -223,7 +242,15 @@ impl Source {
     /// The picture's path; none for a drawing.
     fn picture(&self) -> Option<&str> {
         match self {
-            Self::Picture(p) => Some(p),
+            Self::Picture(p, _) => Some(p),
+            Self::Drawing(_) => None,
+        }
+    }
+
+    /// The part of the picture its tiles are cut of; none: all of it.
+    fn crop(&self) -> Option<[f64; 4]> {
+        match self {
+            Self::Picture(_, c) => *c,
             Self::Drawing(_) => None,
         }
     }
@@ -277,17 +304,27 @@ fn scene_of(
         [one] => Some(Ok((one.made.raster, Arc::clone(&one.made)))),
         _ => Some(Err(())),
     };
-    let needed = fog.is_some() || fogs.withheld.iter().any(|m| m == map_id);
+    // A cropped map card (the maintainer's decision of 2026-12-06, "a map
+    // card's crop hides"): withheld from every player, fog or none, so she
+    // is served the crop's part as tiles; a crop that does not read serves
+    // her nothing (fails closed).
+    let crop = verso_core::scene_anchor::card_crop(&map.1);
+    let cropped = verso_core::scene_anchor::has_crop(&map.1);
+    let needed = fog.is_some() || cropped || fogs.withheld.iter().any(|m| m == map_id);
     // The map card no longer where the scene's record says (dragged and its
     // scene not yet following it, moved in Obsidian): the fog and the
     // memories lie over other pixels of it, so no tile is served (ADR 0121
-    // Q0, fails closed; `scene_anchor`). Nor while the card is cropped,
-    // turned or flipped: the tiles are of the whole upright picture fitted
-    // in its box, so they would show what he cropped away or what lies
-    // under his fog once turned (review 2026-12-06; `card_bent`).
+    // Q0, fails closed; `scene_anchor`). Nor while the card is turned or
+    // flipped: the tiles are laid upright in its box, so they would show
+    // what lies under his fog once turned (review 2026-12-06;
+    // `card_turned`). Nor, for now, a cropped card under fog: its tiles are
+    // cut of the crop's part, but the fog's squares are laid on them in the
+    // next step.
     let fog = if needed
         && (!verso_core::scene_anchor::anchor_holds(&node.1, Some(&map.1))
-            || verso_core::scene_anchor::card_bent(&map.1))
+            || verso_core::scene_anchor::card_turned(&map.1)
+            || (fog.is_some() && cropped)
+            || crop == verso_core::scene_anchor::Crop::Unread)
     {
         Some(Err(()))
     } else {
@@ -296,12 +333,13 @@ fn scene_of(
     let video =
         (players.is_none() && verso_core::video_map::is_video(file)).then(|| file.to_owned());
     Some(Scene {
-        source: Source::Picture(picture),
+        source: Source::Picture(picture, crop.part()),
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed,
         fog,
         video,
         card: Some(map_id.to_owned()),
+        bad_crop: crop == verso_core::scene_anchor::Crop::Unread,
     })
 }
 
@@ -332,6 +370,7 @@ fn drawn_scene(
         fog,
         video: None,
         card: None,
+        bad_crop: false,
     })
 }
 
@@ -469,9 +508,10 @@ fn as_served(
 /// is not there and that one is (board-ui M12: no file is ever renamed);
 /// else as it is.
 fn old_poster(server: &Server, key: &str, mut found: Scene) -> Scene {
-    let Source::Picture(p) = &found.source else {
+    let Source::Picture(p, crop) = &found.source else {
         return found;
     };
+    let crop = *crop;
     let Some(video) = p
         .strip_suffix(verso_core::video_map::POSTER_SUFFIX)
         .filter(|v| verso_core::video_map::is_video(v))
@@ -488,7 +528,7 @@ fn old_poster(server: &Server, key: &str, mut found: Scene) -> Scene {
         .ok()
         .flatten();
     if let Some(old) = kept {
-        found.source = Source::Picture(old);
+        found.source = Source::Picture(old, crop);
     }
     found
 }
@@ -537,6 +577,9 @@ fn map(
     }
     if whole(place) || !sc.needed {
         return Ok(empty(FogMapState::Whole));
+    }
+    if sc.bad_crop {
+        return Ok(empty(FogMapState::Missing));
     }
     let (hash, row) = ready_row(server, &place.key, at, &sc.source)?;
     let Some(row) = row else {
@@ -746,8 +789,12 @@ fn state(
             ready: false,
             have: 0,
             total: 0,
+            crop: None,
         });
     };
+    if sc.bad_crop {
+        return Err(refused(BAD_CROP));
+    }
     let (b, s, src) = (board.to_owned(), scene.to_owned(), sc.source.named());
     let (hash, row) = server.service.with_key(&place.key, move |ws| {
         let hash = src.hash(ws)?;
@@ -770,7 +817,23 @@ fn state(
         total: row
             .as_ref()
             .map_or(0, |r| u32::try_from(r.total).unwrap_or(u32::MAX)),
+        crop: sc.source.crop().map(|[x, y, w, h]| FogCrop { x, y, w, h }),
     })
+}
+
+/// What the game master is told of a map card whose crop does not read.
+const BAD_CROP: &str = "this map card's crop cannot be read: crop it again";
+
+/// Whether `given`, the crop an upload names, is `now`, the map card's.
+fn same_crop(now: Option<[f64; 4]>, given: Option<FogCrop>) -> bool {
+    match (now, given) {
+        (None, None) => true,
+        (Some(a), Some(b)) => [b.x, b.y, b.w, b.h]
+            .iter()
+            .zip(a)
+            .all(|(b, a)| (a - b).abs() <= 1e-9),
+        _ => false,
+    }
 }
 
 /// One uploaded tile read: its place, and its bytes as they are kept.
@@ -811,6 +874,17 @@ fn put(
     let Some(sc) = found else {
         return Err(refused("this scene has no picture map"));
     };
+    if sc.bad_crop {
+        return Err(refused(BAD_CROP));
+    }
+    // Cut of the part the card shows now, and said so: an older window
+    // names no crop and cuts the whole picture (refused for a cropped
+    // card), and a crop changed since makes its tiles another part's.
+    if !same_crop(sc.source.crop(), up.crop) {
+        return Err(refused(
+            "the map card's crop changed since it was cut: cut it again",
+        ));
+    }
     if up.tiles.len() > PUT_MOST {
         return Err(refused("too many tiles at once"));
     }
@@ -833,7 +907,7 @@ fn put(
     let kept = server.service.with_key(&place.key, move |ws| {
         if hash.is_empty() || src.hash(ws)? != hash {
             return Ok(Err(match src {
-                Named::Picture(_) => "the picture changed since it was cut: cut it again",
+                Named::Picture(..) => "the picture changed since it was cut: cut it again",
                 Named::Drawing(_) => "the drawing changed since it was cut: cut it again",
             }
             .to_owned()));

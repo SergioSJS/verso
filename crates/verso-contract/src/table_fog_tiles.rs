@@ -86,9 +86,22 @@ pub struct FogTile {
     pub later: bool,
 }
 
+/// The part of a map's picture its card shows (`verso.crop` on the map
+/// card's node, ADR 0057 point 10): fractions of the picture's width and
+/// height. A cropped map's tiles are cut from this part alone, on the game
+/// master's device: what he cropped away never reaches a player (the
+/// maintainer's decision of 2026-12-06).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+pub struct FogCrop {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// What the server keeps of a scene's tiles (`table_fog_tiles`, the game
 /// master's): which picture is to be cut, and how far the tiles are.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct FogTilesState {
     /// The picture to cut, a path of the folder as the window names it;
     /// empty when the scene has no picture map.
@@ -102,6 +115,12 @@ pub struct FogTilesState {
     pub ready: bool,
     pub have: u32,
     pub total: u32,
+    /// The part of the picture to cut: the map card's crop, as the server
+    /// reads it now (null: the whole picture). Absent from an older server,
+    /// which serves a cropped card's picture whole: the window then cuts
+    /// nothing of a cropped card.
+    #[serde(default)]
+    pub crop: Option<FogCrop>,
 }
 
 /// One tile uploaded: its place and its bytes (WebP or PNG), base64.
@@ -114,13 +133,20 @@ pub struct FogTilePut {
 }
 
 /// Tiles uploaded together (`table_fog_tiles_put`): the picture they were
-/// cut from (its hash, as `table_fog_tiles` named it, and its size), the
-/// tiles, and whether these are the last.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+/// cut from (its hash, as `table_fog_tiles` named it, and its size — the
+/// crop's part's, for a cropped card), the tiles, and whether these are the
+/// last.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct FogUpload {
     pub hash: String,
     pub width: u32,
     pub height: u32,
     pub tiles: Vec<FogTilePut>,
     pub last: bool,
+    /// The part of the picture the tiles were cut from, as
+    /// `table_fog_tiles` named it (null: the whole picture). Refused unless
+    /// it is the map card's crop now: an older window, which names none,
+    /// cuts the whole picture, and is refused for a cropped card.
+    #[serde(default)]
+    pub crop: Option<FogCrop>,
 }

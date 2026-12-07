@@ -171,11 +171,16 @@ impl super::Fogs {
         // (the players' picture's map withheld by its path).
         let mut live: BTreeSet<&str> = BTreeSet::new();
         let mut files: BTreeMap<&str, &str> = BTreeMap::new();
+        // The cards with a crop, any version of them (fails closed).
+        let mut crops: BTreeSet<&str> = BTreeSet::new();
         for (id, v) in els {
             if v.get("isDeleted").and_then(Value::as_bool) != Some(true) {
                 live.insert(id);
                 if let Some(f) = file_of(v) {
                     files.insert(id, f);
+                }
+                if crate::scene_anchor::has_crop(v) {
+                    crops.insert(id);
                 }
             }
             if is_item(v) {
@@ -223,6 +228,21 @@ impl super::Fogs {
                 withheld_files.push((*f).to_owned());
             }
         }
+        // A cropped map card (the maintainer's decision of 2026-12-06): its
+        // node, and every cropped card of its picture, withheld from every
+        // player, fog or none; she is served the crop's part as tiles.
+        let cropped: Vec<String> = scenes
+            .iter()
+            .filter_map(|(_, _, s)| s.get("map").and_then(Value::as_str))
+            .filter(|m| crops.contains(m))
+            .map(str::to_owned)
+            .collect();
+        let mut cropped_files: Vec<String> = cropped
+            .iter()
+            .filter_map(|m| files.get(m.as_str()).map(|f| (*f).to_owned()))
+            .collect();
+        cropped_files.sort();
+        cropped_files.dedup();
         // A video map's poster goes with it.
         let posters: Vec<String> = withheld_files
             .iter()
@@ -252,6 +272,8 @@ impl super::Fogs {
                 withheld,
                 withheld_files,
                 videos,
+                cropped,
+                cropped_files,
             };
         }
         let mut by_scene: BTreeMap<&str, Read> = BTreeMap::new();
@@ -393,6 +415,8 @@ impl super::Fogs {
             withheld,
             withheld_files,
             videos,
+            cropped,
+            cropped_files,
         }
     }
 

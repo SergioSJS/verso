@@ -39,7 +39,7 @@ import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
 import { drawDrawing } from "./drawnRender";
 import { useDrawnSigs } from "./useDrawnMap";
-import { type Squares, mapBent } from "./fogTiles";
+import { type Squares, mapCropped, mapTurned } from "./fogTiles";
 import { EDIT_ICO, EditBar, EditChoice, EditRange, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
 import { railedNow } from "./railState";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
@@ -271,11 +271,13 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const sigs = useDrawnSigs(api, drawnScenes, gm);
   const uploads = useMemo(
     () => {
-      // A map card cropped, turned or flipped: no tile is served of it
-      // under fog (the server fails closed); his window says why, cuts
-      // nothing (review 2026-12-06).
+      // A map card turned or flipped: no tile is served of it under fog
+      // (the server fails closed); his window says why, cuts nothing
+      // (review 2026-12-06). A cropped one: only its part is cut, the
+      // server naming it (the maintainer's decision of 2026-12-06); its
+      // crop is part of when to ask again.
       const els = paintable.some((s) => s.map) ? (api.current?.getSceneElements() ?? []) : [];
-      const bentOf = (id: string | undefined): boolean => id !== undefined && mapBent(els.find((e) => e.id === id && !e.isDeleted) as never);
+      const cardOf = (id: string | undefined) => (id === undefined ? undefined : (els.find((e) => e.id === id && !e.isDeleted) as never));
       return paintable.map((s) => {
         const fog = fogs.find((f) => f.s.id === s.id)?.fog;
         const players = typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null;
@@ -286,8 +288,11 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
           const drawing = (): Promise<HTMLCanvasElement | null> => drawDrawing((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, api.current?.getFiles() ?? null);
           return { id: s.id, name: s.name, picture: null, why: `${why}:${sig}`, drawing };
         }
-        const bent = bentOf(s.map?.id);
-        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why: `${why}:${bent ? "b" : "-"}`, bent };
+        const card = cardOf(s.map?.id) as { customData?: { canvas?: { verso?: { crop?: unknown } } } } | undefined;
+        const turned = mapTurned(card);
+        const cropped = mapCropped(card);
+        const crop = cropped ? JSON.stringify(card?.customData?.canvas?.verso?.crop ?? null) : "-";
+        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why: `${why}:${turned ? "t" : "-"}:${crop}`, turned, cropped };
       });
     },
     [paintable, fogs, sigs, api],

@@ -1225,6 +1225,20 @@ pub struct Fogs {
     /// anything, else the video through the scene's own address), so the
     /// video's path never reaches her.
     pub videos: Vec<String>,
+    /// The map nodes of scenes whose map card is cropped (`verso.crop`,
+    /// readable or not; the maintainer's decision of 2026-12-06, "a map
+    /// card's crop hides"): never served to a player, fog or none — what
+    /// the game master cropped away must never reach her device; she is
+    /// served the crop's part as tiles (`table_fog_map`), and the card no
+    /// longer releases its picture (`campaign_serve::opened` reads the
+    /// board as she is served it).
+    pub cropped: Vec<String>,
+    /// The picture files of those map nodes: another card naming one is
+    /// withheld too while it carries a crop of its own (a copy of the scene
+    /// made outside the window names the original's map, its own card a new
+    /// id). An uncropped card of the same picture is the game master's
+    /// showing it whole: served as any card.
+    pub cropped_files: Vec<String>,
 }
 
 impl Fogs {
@@ -1234,6 +1248,7 @@ impl Fogs {
             && self.withheld.is_empty()
             && self.withheld_files.is_empty()
             && self.videos.is_empty()
+            && self.cropped.is_empty()
     }
 
     /// Whether another person's cursor at the board point `p` is told this
@@ -1274,7 +1289,19 @@ impl Fogs {
         if own {
             return false;
         }
-        if self.withheld.iter().chain(&self.videos).any(|m| m == id) {
+        if self
+            .withheld
+            .iter()
+            .chain(&self.videos)
+            .chain(&self.cropped)
+            .any(|m| m == id)
+        {
+            return true;
+        }
+        if !self.cropped_files.is_empty()
+            && crate::scene_anchor::has_crop(v)
+            && items::file_of(v).is_some_and(|f| self.cropped_files.iter().any(|w| w == f))
+        {
             return true;
         }
         if !self.withheld_files.is_empty()

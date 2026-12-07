@@ -16,7 +16,7 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -393,9 +393,13 @@ export type UploadScene = {
    *  place of a picture, by the stamp the server gives (never the
    *  window's own). */
   drawing?: (() => Promise<HTMLCanvasElement | null>) | undefined;
-  /** Its map card is cropped, turned or flipped (`mapBent`): the server
-   *  serves its players no tile under fog, so nothing is cut; said. */
-  bent?: boolean | undefined;
+  /** Its map card is turned or flipped (`mapTurned`): the server serves
+   *  its players no tile while something is covered, so nothing is cut;
+   *  said. */
+  turned?: boolean | undefined;
+  /** Its map card carries a crop (`mapCropped`): the server names the part
+   *  to cut; one that names none is older, and is given nothing. */
+  cropped?: boolean | undefined;
 };
 
 /** The game master's device makes the tiles the players need (ADR 0121
@@ -414,7 +418,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
   const key = scenes.map((s) => `${s.id}:${s.picture ?? (s.drawing ? "drawn" : "")}:${s.why}`).join("|");
   const now = useRef({ host, scenes, fs });
   now.current = { host, scenes, fs };
-  const run = useRef({ busy: false, again: false, gone: false, bent: new Set<string>() });
+  const run = useRef({ busy: false, again: false, gone: false, told: new Map<string, string>() });
   useEffect(() => {
     const r = run.current;
     r.gone = false;
@@ -449,18 +453,21 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
         try {
           let st = await ft.state(s.id);
           hash = st.hash;
-          // Cropped, turned or flipped under fog: no tile is served of it
-          // (the server fails closed), so none is cut; the bar says why,
-          // the status line once.
-          if (s.bent && st.needed) {
-            const said = words.bent(s.name);
-            say(said, words.bentShort);
-            if (!r.bent.has(s.id)) now.current.host.status(said);
-            r.bent.add(s.id);
+          // Turned under fog (or cropped and turned): no tile is served of
+          // it (the server fails closed), so none is cut; the bar says why,
+          // the status line once. A cropped card on a server too old to
+          // serve its crop: nothing cut either (it would take the whole
+          // picture's tiles).
+          const plan = cutPlan(st, s);
+          if (plan === "turned" || plan === "old-server") {
+            const said = plan === "turned" ? words.turned(s.name) : words.croppedOld(s.name);
+            say(said, plan === "turned" ? words.turnedShort : words.croppedOldShort);
+            if (r.told.get(s.id) !== plan) now.current.host.status(said);
+            r.told.set(s.id, plan);
             continue;
           }
-          if (r.bent.delete(s.id)) say("", "");
-          if (!st.needed || st.ready) continue;
+          if (r.told.delete(s.id)) say("", "");
+          if (plan !== "cut") continue;
           // A picture refused for its size: said again, never downloaded
           // and decoded again after each stroke (review 2026-12-06).
           const big = tooLargeOf(st.hash);
@@ -494,7 +501,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
             !s.drawing && isPainted(st.picture),
             async (tiles, done, total) => {
               const t = performance.now();
-              last = await ft.put(s.id, { hash: st.hash, width: size.w, height: size.h, tiles, last: done === total });
+              last = await ft.put(s.id, { hash: st.hash, width: size.w, height: size.h, tiles, last: done === total, crop: st.crop ?? null });
               upload += performance.now() - t;
               say(words.preparing(s.name, done, total), words.preparingShort(done, total));
             },
@@ -502,6 +509,9 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
               size.w = w;
               size.h = h;
             },
+            undefined,
+            // A cropped card: only its part is cut (the server names it).
+            s.drawing ? null : (st.crop ?? null),
           );
           // Where the time went, for a test that asks (`__VERSO_TEST__`).
           const test = (window as unknown as { __VERSO_TEST__?: { fogCuts?: unknown[] } }).__VERSO_TEST__;

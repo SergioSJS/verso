@@ -510,6 +510,8 @@ mod tests_board_auras;
 #[cfg(test)]
 mod tests_board_bring;
 #[cfg(test)]
+mod tests_board_crop;
+#[cfg(test)]
 mod tests_board_cursor;
 #[cfg(test)]
 mod tests_board_drawn_scene;

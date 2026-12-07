@@ -27,7 +27,7 @@ export class FogTilesHarness {
     private readonly campaign: Campaign,
   ) {
     const h = core.handlers;
-    const none: FogTilesState = { picture: "", hash: "", needed: false, ready: false, have: 0, total: 0 };
+    const none: FogTilesState = { picture: "", hash: "", needed: false, ready: false, have: 0, total: 0, crop: null };
     h["table_fog_map"] = (a): FogMap => {
       this.at(a["table"], a["board"], a["scene"]);
       return { state: "none", width: 0, height: 0, levels: 0, tile: 256, x: 0, y: 0, w: 0, h: 0, picture: "", video: "" };

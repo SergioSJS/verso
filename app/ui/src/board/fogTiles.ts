@@ -24,23 +24,61 @@ export function fogMapOf(m: Served): FogMap {
   return { ...m, x, y, w, h };
 }
 
-/** Whether a scene's map card (its element) is drawn other than as the
- *  whole picture upright in its box: cropped (`verso.crop`), turned (the
- *  element's `angle`; its node's `verso.angle` when it has none) or flipped
- *  (`scale`). The server serves no tile of such a map under fog (fails
- *  closed: its tiles are of the whole upright picture fitted in the box,
- *  review 2026-12-06), by the same rule (`scene_anchor::card_bent`); the
- *  game master's window says why and cuts nothing. */
-export function mapBent(el: { angle?: unknown; scale?: unknown; customData?: unknown } | null | undefined): boolean {
+const rec = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+/** Whether a scene's map card (its element) is drawn turned (the element's
+ *  `angle`; its node's `verso.angle` when it has none) or flipped
+ *  (`scale`). The server serves no tile of such a map while something is
+ *  covered (fails closed: its tiles are laid upright in the box, review
+ *  2026-12-06), by the same rule (`scene_anchor::card_turned`); the game
+ *  master's window says why and cuts nothing. A crop is no turn: its part
+ *  is cut ({@link cropRect}). */
+export function mapTurned(el: { angle?: unknown; scale?: unknown; customData?: unknown } | null | undefined): boolean {
   if (!el) return false;
-  const rec = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
   const node = rec(rec(el.customData)?.["canvas"]) ?? rec(el);
   const verso = rec(node?.["verso"]);
-  if (verso?.["crop"] !== undefined && verso["crop"] !== null) return true;
   const angle = el.angle !== undefined && el.angle !== null ? el.angle : verso?.["angle"];
   if (angle !== undefined && angle !== null && angle !== 0) return true;
   const scale = el.scale;
   return scale !== undefined && scale !== null && !(Array.isArray(scale) && scale.every((n) => n === 1));
+}
+
+/** Whether a scene's map card carries a crop (`verso.crop`, readable or
+ *  not): its players are served only the crop's part, as tiles (the
+ *  maintainer's decision of 2026-12-06, `scene_anchor::has_crop`). */
+export function mapCropped(el: { customData?: unknown } | null | undefined): boolean {
+  if (!el) return false;
+  const node = rec(rec(el.customData)?.["canvas"]) ?? rec(el);
+  const crop = rec(node?.["verso"])?.["crop"];
+  return crop !== undefined && crop !== null;
+}
+
+/** The part of a `w` × `h` picture a crop (fractions, as the card keeps
+ *  them) names, in whole pixels; null when it names none. */
+export function cropRect(w: number, h: number, crop: { x: number | null; y: number | null; w: number | null; h: number | null }): { x: number; y: number; w: number; h: number } | null {
+  const [x, y, cw, ch] = [crop.x, crop.y, crop.w, crop.h];
+  if (x === null || y === null || cw === null || ch === null) return null;
+  const c = { x, y, w: cw, h: ch };
+  if (![c.x, c.y, c.w, c.h].every(Number.isFinite) || c.x < 0 || c.y < 0 || c.w <= 0 || c.h <= 0) return null;
+  const x0 = Math.round(c.x * w);
+  const y0 = Math.round(c.y * h);
+  const x1 = Math.min(w, Math.round((c.x + c.w) * w));
+  const y1 = Math.min(h, Math.round((c.y + c.h) * h));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+/** What the game master's window does with a scene's map, from the
+ *  server's state of its tiles (`table_fog_tiles`) and how his card is
+ *  drawn: nothing (not needed, or ready), say it is turned (no tile is
+ *  served of it while something is covered), say the server is too old to
+ *  serve a cropped map as its crop (its state names no crop: it would take
+ *  the whole picture's tiles), or cut — the crop's part when the server
+ *  names one. */
+export function cutPlan(st: { needed: boolean; ready: boolean; crop?: unknown }, card: { turned?: boolean | undefined; cropped?: boolean | undefined }): "none" | "turned" | "old-server" | "cut" {
+  if (!st.needed) return "none";
+  if (card.turned) return "turned";
+  if (card.cropped && st.crop === undefined) return "old-server";
+  return st.ready ? "none" : "cut";
 }
 
 export const TILE = 256;
@@ -530,13 +568,21 @@ async function decodedBlank(bmp: ImageBitmap, blob: Blob): Promise<boolean> {
  *  Refused past `most` on its longest side (this device's,
  *  {@link cutSideMost}), read from the picture's header before its pixels
  *  are decoded. A canvas is cut as a picture is: a drawn scene's drawing,
- *  made one picture by the window (`drawnMap.ts`). */
+ *  made one picture by the window (`drawnMap.ts`).
+ *  With `crop` (a cropped map card, the maintainer's decision of
+ *  2026-12-06), only that part of the picture is cut: the decoded picture
+ *  is copied to a bitmap of the part's pixels alone ({@link cropRect}) and
+ *  let go before a tile is drawn, so no pixel outside the crop reaches a
+ *  tile, its smoothing at the edge included; the tiles' pyramid and the
+ *  size said are the part's. The side refused is still the whole
+ *  picture's: it is decoded whole here. */
 export async function cutPicture(
   blob: Blob | HTMLCanvasElement,
   painted: boolean,
   each: (tiles: CutTile[], done: number, total: number) => Promise<void>,
   sized: (width: number, height: number) => void = () => undefined,
   most: number = cutSideMost(),
+  crop: { x: number | null; y: number | null; w: number | null; h: number | null } | null = null,
 ): Promise<{ width: number; height: number; times: CutTimes }> {
   const t0 = performance.now();
   const times: CutTimes = { decode: 0, draw: 0, encode: 0, base64: 0, waited: 0, total: 0, tiles: 0, bytes: 0 };
@@ -564,6 +610,20 @@ export async function cutPicture(
       bmp.close();
       throw here;
     }
+  }
+  if (crop) {
+    const r = cropRect(bmp.width, bmp.height, crop);
+    if (!r) {
+      bmp.close();
+      throw new Error("the map card's crop names no part of the picture");
+    }
+    let part: ImageBitmap;
+    try {
+      part = await createImageBitmap(bmp, r.x, r.y, r.w, r.h);
+    } finally {
+      bmp.close();
+    }
+    bmp = part;
   }
   times.decode = performance.now() - t0;
   const { width, height } = bmp;
