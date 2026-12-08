@@ -91,6 +91,10 @@
      a base's sheet: css/screen.css). */
   .image-box, .pdf-scroll { padding-bottom: var(--pill-room); }
   .graph-controls { padding-bottom: calc(1rem + var(--pill-room)); }
+  /* A view whose foot stays put stands it above the pill: the data
+     diagram's one-line hint and its close (the diagram itself pans out
+     from under the pill; e2e/phone-pill-reach.spec.mjs walks every view). */
+  .dg-compact .dg-hint { margin-bottom: var(--pill-top); }
   /* A board that only reads keeps the pill over it: its foot's notes stand above it. */
   .board-reader-banner, .board-map-note:not(.board-map-loading) { bottom: max(.5rem, var(--pill-room)); }
 }
