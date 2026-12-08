@@ -1039,15 +1039,20 @@ hand, on a phone and an iPad, the server's window in the browser.
    above the pill. A finger down on a mark washes it in the seal's colour.
    With the Table's unread count, the count sits on *Painel*'s mark. Tap
    *Arquivos*: the drawer reaches the foot and the pill steps aside; a tap
-   on the page beside it closes it and the pill comes back; the same for
-   *Painel* and the Table's sheet (its message field at the sheet's foot).
+   on the page beside it closes it and the pill comes back. *Painel* opens
+   the right panel the same way; it closes from its × at the top right as
+   well. The Table's sheet takes the whole width and closes from its ×
+   (its message field at the sheet's foot); a swipe or Back close any of
+   them. Open `Dados de Exemplo/npcs-da-campanha.json` as its diagram: the
+   hint's line and its × stand above the pill, and nothing pressable in
+   any view lies under it.
    Tap into note 04 in Editar on a touch screen: the keyboard's bar comes,
    the pill goes; *Esconder o teclado* brings it back. A board you draw on
    has its tools at the foot and no pill. With the system's *reduce
    transparency* on, the pill is solid paper. On Android, Back with nothing
    open steps back to the pane's previous note before it leaves the app;
    ⋯ › Voltar and Avançar do the same everywhere. Level: H; U:
-   `phonePill.test.mjs`; E: `phone-pill.spec.mjs`.
+   `phonePill.test.mjs`; E: `phone-pill.spec.mjs`, `phone-pill-reach.spec.mjs`.
 1a. One top bar (ADR 0076 item 6, revised 2026-11-14): with the bottom bar
    hidden (⋯ › *Ocultar a barra inferior*; it is on by default), open note
    04: the pane's top is one row of 44 px —
