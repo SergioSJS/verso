@@ -106,6 +106,8 @@ test("the right-click on the empty board imports too; two imports into one board
     const st = a.getAppState();
     a.updateScene({ appState: { selectedElementIds: {}, zoom: { value: 0.25 }, scrollX: st.width / 0.5 + 600, scrollY: st.height / 0.5 + 600 } });
   });
+  // The view set must be the one drawn and still before the point is read.
+  await app.settledView();
   const at = await app.toPage(-600, -600);
   await page.mouse.click(at.x, at.y, { button: "right" });
   await expect(page.getByTestId("board-menu-scene")).toHaveText("Importar mapa do Watabou…");

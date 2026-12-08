@@ -93,6 +93,8 @@ function probe(page) {
  *  file, that line in the middle of the view, and the editor focused — as
  *  a click there leaves it. */
 async function caretInTheMiddle(page) {
+  // A mode change just before builds the editor again: wait for it.
+  await expect.poll(() => page.evaluate((src) => !!eval(src).view, VIEW)).toBe(true);
   await page.evaluate((src) => {
     const { view } = eval(src);
     const doc = view.state.doc;
