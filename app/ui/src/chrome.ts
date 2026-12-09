@@ -140,9 +140,16 @@ export function lesson(): void {
     importBtn.classList.add("lesson-secondary");
     const actions = h("div", "lesson-actions");
     actions.append(choose);
-    void commands.serverFolders(location.origin).then((r) => {
-      if (r.status === "ok" && mayOfferExample(r.data) && box.isConnected) actions.append(importBtn);
-    });
+    // A list that does not come (the page left mid-load, the network fell)
+    // offers no example: the folder button above still opens the dialog,
+    // which says what went wrong. The rejection is ended here, not left
+    // unhandled in the console.
+    void commands.serverFolders(location.origin).then(
+      (r) => {
+        if (r.status === "ok" && mayOfferExample(r.data) && box.isConnected) actions.append(importBtn);
+      },
+      () => undefined,
+    );
     box.append(h("h1", "", t.lessonServerTitle), h("p", "", t.lessonServerBody), actions);
     ui.panes.replaceChildren(box);
     return;
