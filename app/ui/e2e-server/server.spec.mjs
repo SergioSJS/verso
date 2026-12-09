@@ -1282,8 +1282,11 @@ test("an element another window deletes leaves this window's selection at once, 
   const path = `Mesa selecionada ${test.info().project.name} ${Date.now()}.canvas`;
   await made(page, path, TWO_CARDS);
   await windowOn(page, folder, path);
-  await page.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2 && window.__VERSO_TEST__.boardRoom && window.__VERSO_TEST__.board.getAppState().width > 0);
-  // A rectangle drawn here, in the room, and selected.
+  const other = await page.context().newPage();
+  const otherErrors = watch(other);
+  await windowOn(other, folder, path);
+  for (const p of [page, other]) await p.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2 && window.__VERSO_TEST__.boardRoom && window.__VERSO_TEST__.board.getAppState().width > 0);
+  // A rectangle drawn here, in the room, seen there, and selected here.
   const a = await onBoard(page, 0, 250);
   await page.mouse.click(a.x, a.y);
   await page.keyboard.press("r");
@@ -1294,25 +1297,39 @@ test("an element another window deletes leaves this window's selection at once, 
   await page.keyboard.press("Escape");
   const id = await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.type === "rectangle").id);
   await expect.poll(() => page.evaluate((i) => window.__VERSO_TEST__.boardRoom.resolved().has(i), id), { timeout: 20_000 }).toBe(true);
+  await expect.poll(async () => (await sceneOf(other)).some((e) => e.id === id), { timeout: 20_000 }).toBe(true);
   const r = (await sceneOf(page)).find((e) => e.id === id);
   const at = await onBoard(page, r.x + 4, r.y + r.height / 2);
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(true);
-  // The room hands the board another window's deletion of it; in the same
-  // task, before React renders, a key is pressed: what the board reads then
-  // must not select the deleted element (Excalidraw: "[NONDELETED]
-  // [INVARIANT] getSelectedElements skipping deleted selected element").
-  const seen = await page.evaluate((i) => {
+  // The room hands this board the other window's deletion of it; in the
+  // same task, right after the pane took it in and before React renders, a
+  // key is pressed: what the board reads then must not select the deleted
+  // element (Excalidraw: "[NONDELETED][INVARIANT] getSelectedElements
+  // skipping deleted selected element"). The deletion is the other
+  // window's edit, come through the room as any: the room writes it.
+  await page.evaluate((i) => {
     const b = window.__VERSO_TEST__.board;
-    const room = window.__VERSO_TEST__.boardRoom;
-    const remote = [...room.resolved().values()].map((e) => (e.id === i ? { ...e, isDeleted: true, version: e.version + 1_000_000, versionNonce: 1 } : e));
-    for (const pane of room.panes) pane.apply(remote, undefined);
-    const selected = b.getAppState().selectedElementIds[i] === true;
-    const deleted = b.getSceneElementsIncludingDeleted().find((e) => e.id === i)?.isDeleted === true;
-    document.querySelector(".excalidraw")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", code: "Delete", bubbles: true }));
-    return { selected, deleted };
+    for (const pane of window.__VERSO_TEST__.boardRoom.panes) {
+      const apply = pane.apply;
+      pane.apply = (remote, background, gone) => {
+        const took = apply(remote, background, gone);
+        if (!window.__VERSO_TEST__.seen && remote.some((e) => e.id === i && e.isDeleted)) {
+          const selected = b.getAppState().selectedElementIds[i] === true;
+          const deleted = b.getSceneElementsIncludingDeleted().find((e) => e.id === i)?.isDeleted === true;
+          document.querySelector(".excalidraw")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", code: "Delete", bubbles: true }));
+          window.__VERSO_TEST__.seen = { selected, deleted };
+        }
+        return took;
+      };
+    }
   }, id);
-  expect.soft(seen).toEqual({ selected: false, deleted: true });
+  await other.evaluate((i) => {
+    const b = window.__VERSO_TEST__.board;
+    b.updateScene({ elements: b.getSceneElementsIncludingDeleted().map((e) => (e.id === i ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
+  }, id);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.seen ?? null), { timeout: 20_000 }).not.toBeNull();
+  expect.soft(await page.evaluate(() => window.__VERSO_TEST__.seen)).toEqual({ selected: false, deleted: true });
   await page.waitForTimeout(500);
   expect(await page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(false);
   // The deletion written into the file before the test lets go: a board
@@ -1320,5 +1337,7 @@ test("an element another window deletes leaves this window's selection at once, 
   await page.evaluate(async (p) => window.__TAURI_INTERNALS__.invoke("collab_save", { path: p }), path).catch(() => undefined);
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom.waiting), { timeout: 20_000 }).toBe(false);
   await expect.poll(async () => JSON.stringify(JSON.parse(await onDisk(page, path))).includes(id), { timeout: 20_000 }).toBe(false);
+  await other.close();
   expect(errors).toEqual([]);
+  expect(otherErrors).toEqual([]);
 });
