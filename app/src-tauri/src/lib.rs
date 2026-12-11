@@ -1328,10 +1328,13 @@ fn on_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, event: tauri::RunEvent
             ),
         ),
         // Files dragged in from the system's file manager (T.11): the host
-        // gets the paths, the window the names and where they fell.
-        tauri::RunEvent::WindowEvent {
+        // gets the paths, the window the names and where they fell. With
+        // Tauri's `unstable` (a web page in a tab) every view is a child of
+        // its window, and a drag is told as the view's event: the window's
+        // own `WindowEvent::DragDrop` never comes.
+        tauri::RunEvent::WebviewEvent {
             label,
-            event: tauri::WindowEvent::DragDrop(drag),
+            event: tauri::WebviewEvent::DragDrop(drag),
             ..
         } => files::dragged(app, label, drag),
         tauri::RunEvent::WindowEvent {

@@ -230,6 +230,9 @@ document.addEventListener("dragover", (e) => {
   folder?.classList.add("drop");
 });
 document.addEventListener("dragleave", () => clearDropHints());
+// A drop is not followed by a "dragleave": the mark would stay. Heard on the
+// way down, as a view that takes the drop stops it there.
+document.addEventListener("drop", () => clearDropHints(), true);
 document.addEventListener("drop", (e) =>
   windowDrop(e, {
     // A theme file dropped anywhere on the window (ADR 0100 item 6).

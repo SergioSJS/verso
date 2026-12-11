@@ -160,11 +160,18 @@ pub(crate) fn dragged<R: tauri::Runtime>(
     if label != "main" && !label.starts_with("window-") {
         return;
     }
-    let scale = app
-        .get_window(label)
-        .and_then(|w| w.scale_factor().ok())
-        .filter(|s| *s > 0.0)
-        .unwrap_or(1.0);
+    // Windows gives the point in device pixels; macOS and Linux already in
+    // the window's own, whatever the type says (wry hands on AppKit's points
+    // and GTK's): divided there, a drop on a Retina screen fell at half its
+    // place.
+    let scale = if cfg!(windows) {
+        app.get_window(label)
+            .and_then(|w| w.scale_factor().ok())
+            .filter(|s| *s > 0.0)
+            .unwrap_or(1.0)
+    } else {
+        1.0
+    };
     // Whole CSS pixels: the window's coordinates, not the screen's.
     let at = |p: &tauri::PhysicalPosition<f64>| {
         ((p.x / scale).round() as i32, (p.y / scale).round() as i32)

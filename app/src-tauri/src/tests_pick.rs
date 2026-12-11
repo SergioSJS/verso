@@ -241,3 +241,35 @@ fn a_dropped_folder_is_named_as_skipped() {
 fn the_window_may_take_a_drop_and_it_is_not_forwarded_to_a_server() {
     assert!(!crate::remote::forwards("take_dropped"));
 }
+
+/// Each system's configuration replaces the list of windows whole: the Mac's
+/// kept the switch that turns the host's drops off after the general one had
+/// lost it, and a drop there went by the web view, at most 32 MB.
+#[test]
+fn no_systems_configuration_turns_the_hosts_drops_off() {
+    for (name, text) in [
+        ("all", include_str!("../tauri.conf.json")),
+        ("macos", include_str!("../tauri.macos.conf.json")),
+        ("windows", include_str!("../tauri.windows.conf.json")),
+        ("linux", include_str!("../tauri.linux.conf.json")),
+    ] {
+        let conf: serde_json::Value = serde_json::from_str(text).unwrap();
+        for w in conf["app"]["windows"].as_array().into_iter().flatten() {
+            assert_ne!(w["dragDropEnabled"], false, "{name}");
+        }
+    }
+}
+
+/// Every view is a child of its window (Tauri's `unstable`, for the pages in
+/// tabs), and a drag over one is told as the view's event. The run loop heard
+/// only the window's, which never comes: with the host taking the drops, no
+/// file got in (2026-12-10). Tauri's mock runtime sends no drag and its event
+/// cannot be made outside it, so the text itself is held.
+#[test]
+fn the_run_loop_hears_the_drag_the_views_tell() {
+    let features = include_str!("../Cargo.toml");
+    assert!(features.contains("tauri = { version = \"2\", features = [\"unstable\""));
+    let host = include_str!("lib.rs");
+    assert!(host.contains("event: tauri::WebviewEvent::DragDrop(drag)"));
+    assert!(!host.contains("event: tauri::WindowEvent::DragDrop("));
+}
