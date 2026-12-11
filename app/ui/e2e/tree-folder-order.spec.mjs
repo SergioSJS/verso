@@ -12,10 +12,18 @@ import { test, expect } from "./fixtures.mjs";
 /** Drag `from` onto `to` at its top edge, its bottom edge or its middle, and
  *  see the line (or the folder's highlight) before letting go. */
 async function dragOnto(page, from, to, where) {
-  await from.scrollIntoViewIfNeeded();
-  await to.scrollIntoViewIfNeeded();
-  const a = await from.boundingBox();
-  const b = await to.boundingBox();
+  // The drag before this one writes the order, and the tree is drawn again
+  // when that write is heard: a row read meanwhile may be gone, so both rows
+  // are read again until they are there together.
+  let a = null;
+  let b = null;
+  await expect(async () => {
+    await from.scrollIntoViewIfNeeded({ timeout: 2000 });
+    await to.scrollIntoViewIfNeeded({ timeout: 2000 });
+    a = await from.boundingBox();
+    b = await to.boundingBox();
+    expect(a && b).toBeTruthy();
+  }).toPass({ timeout: 10_000 });
   const share = { before: 0.12, after: 0.88, into: 0.5 }[where];
   await page.mouse.move(a.x + 40, a.y + a.height / 2);
   await page.mouse.down();

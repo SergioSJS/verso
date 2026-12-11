@@ -489,7 +489,14 @@ test("the Mesa notification is off until turned on; then another's message, with
   const toasts = page.locator("#notify-toasts .notify-toast");
   // The window at the table first: what was said before it joined comes as
   // the table's history, never unread.
-  await expect.poll(async () => (await app.calls("table_join")).length).toBeGreaterThan(0);
+  // The call alone does not say it: the answer is still on its way, and what
+  // is said meanwhile comes with it, as history. The panel shows the roster
+  // once the window is at the table; it is closed again for the rest.
+  await page.evaluate(() => document.body.classList.remove("no-right"));
+  await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
+  await expect(page.locator(".table-view .table-roster-button")).toHaveText("3");
+  await page.evaluate(() => document.body.classList.add("no-right"));
+  await expect(page.locator(".table-view")).toBeHidden();
   // Off by default: counted, not notified.
   await page.evaluate(() => window.__harness.table.say("Bia", "Primeira."));
   await expect(page.locator("body")).toHaveAttribute("data-table-unread", "1");
