@@ -299,8 +299,15 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .flags { margin: .5rem 0 0; font-size: .82rem; color: var(--brass-ink); }
 .flags:empty { display: none; }
 
-/* Properties: a quiet table, key column fixed, edited in place. */
-.props { margin: .9rem 0 0; padding: .1rem 0; font-size: .84rem; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); max-width: 100ch; }
+/* Properties: a quiet table, key column fixed, edited in place. Its lines
+   end where the text under them ends (the maintainer, 2026-12-10): the
+   panel carries the text's own font, as `100ch` is measured in the
+   element's, and its content the interface's; less the half rem the text
+   hangs to the left (css/reading.css). --note-line is the width chosen in
+   Settings (css/panels.css) or by the theme (css/theme-tokens.css). */
+.props { margin: .9rem 0 0; padding: .1rem 0; font-family: var(--book); font-size: calc(1.02rem * var(--note-scale, 1)); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); max-width: calc(var(--note-line, 100ch) - .5rem); }
+.props > * { font-family: var(--ui); font-size: .84rem; }
+.props > :is(.prop-new, .ib-expand) { font-family: var(--ui); }
 .props-header { display: flex; align-items: center; justify-content: space-between; padding: .1rem 0; margin-bottom: .2rem; }
 /* The typed note (ADR 0052): the type's name above the properties, or why
    its schema types nothing; declared rows, the empty ones lighter until
@@ -352,20 +359,18 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .prop:hover .prop-remove, .prop:focus-within .prop-remove { opacity: 1; }
 .prop-remove:hover { color: var(--seal); background: var(--paper-3); }
 .prop-remove .icon { width: 12px; height: 12px; }
-/* No properties: the hairline under the title stays, with the add button
-   clearly discoverable, aligned on the left. */
-.props.empty { display: flex; align-items: center; justify-content: flex-start; height: auto; min-height: 1.8rem; margin: .4rem 0 .3rem; padding: 0; border-bottom: 0; }
-.props.empty .prop-new { display: inline-flex; margin: 0; padding: .2rem .55rem; opacity: .8; color: var(--ink-3); border-radius: 5px; cursor: pointer; transition: opacity .15s ease, background .15s ease, color .15s ease; }
-.props.empty .prop-new:hover, .props.empty .prop-new:focus-visible, .sheet:hover .props.empty .prop-new { opacity: 1; }
-.props.empty .prop-new:hover { color: var(--ink); background: var(--paper-2); }
-/* No properties: the empty row is folded away (2026-11-20) and comes back
-   while the pointer is over the header row or the keyboard is in it; the
-   palette's Adicionar propriedade, and a phone's ⋯, add one anywhere. */
-.note-sheet .props.empty:not(.adding):not(:focus-within) { max-height: 0; min-height: 0; margin: 0; opacity: 0; overflow: hidden; transition: max-height .15s .6s, opacity .15s .6s; }
-.note-sheet:is(:has(> .note-head:hover), :has(> .props.empty:hover)) .props.empty:not(.adding) { max-height: 2rem; min-height: 1.8rem; margin: .1rem 0 .3rem; opacity: 1; transition-delay: 0s; }
+/* No properties: the panel takes no room and nothing unfolds it. Its
+   *Add property* is one of the title's tools (the maintainer, 2026-12-10):
+   the empty row that came back under the pointer pushed the text down and
+   let it up again, also with the row out of sight above a scrolled text. */
+.props.empty { display: none; }
+.title-tools > .note-add-prop-btn { display: none; align-items: center; padding: .15rem; color: var(--ink-3); border-radius: 4px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.note-sheet:has(> .props.empty > .prop-new:not([hidden])) .note-add-prop-btn { display: inline-flex; }
+.sheet:hover .note-add-prop-btn, .note-add-prop-btn:focus-visible { opacity: 1; }
+.note-add-prop-btn:hover { color: var(--ink); }
 .props.adding { position: relative; height: auto; margin: .5rem 0 .9rem; padding: .1rem 0; border-bottom: 1px solid var(--hair); }
 .props.adding .prop-new { display: none; }
-.prop.kind-new { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .2rem .6rem; min-height: 1.9rem; padding: .05rem .1rem; }
+.prop.kind-new { scroll-margin-top: 6rem; display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .2rem .6rem; min-height: 1.9rem; padding: .05rem .1rem; }
 .prop.kind-new .prop-key input { width: 100%; min-width: 0; }
 .prop-new { display: inline-flex; align-items: center; gap: .35rem; margin: .15rem 0; padding: .3rem .5rem; font: inherit; font-size: .8rem; color: var(--ink-3); border-radius: 5px; cursor: pointer; }
 .prop-new:hover { color: var(--ink); background: var(--paper-2); }

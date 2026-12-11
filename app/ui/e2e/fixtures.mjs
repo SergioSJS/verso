@@ -52,8 +52,8 @@ export class App {
   }
 
   /** The right click on the tab named `name` (the focused pane's front
-   *  tab when none): on the tab, or — a pane with one tab draws no tab bar
-   *  (2026-11-20) — on its header row, which opens the same menu. */
+   *  tab when none): on the tab, or — the bar of a single tab hidden
+   *  (a setting) — on its header row, which opens the same menu. */
   async tabMenu(name = "") {
     const tab = this.page.locator(".pane .tab", { hasText: name }).filter({ visible: true }).first();
     if (await tab.count()) return tab.click({ button: "right" });

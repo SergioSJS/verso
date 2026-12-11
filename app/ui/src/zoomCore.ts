@@ -37,10 +37,11 @@ export function zoomPercent(z: number): number {
 }
 
 /** The views that zoom themselves with Ctrl and the wheel or a pinch: the
- *  board (Excalidraw), the maps (maplibre), the PDF viewer and the graph.
+ *  board (Excalidraw), the maps (maplibre), the PDF viewer, the graph, and
+ *  a diagram or a picture shown large.
  *  Over one of them the event is the view's, as it was before the window
  *  zoomed. */
-export const SELF_ZOOMING = ".board-host, .board-mount, .maplibregl-map, .base-map, .pdf, .graph-stage, svg.graph, .dg-stage";
+export const SELF_ZOOMING = ".board-host, .board-mount, .maplibregl-map, .base-map, .pdf, .graph-stage, svg.graph, .dg-stage, .large-view";
 
 export function selfZooming(target: EventTarget | null): boolean {
   const el = target as { closest?: (s: string) => unknown } | null;

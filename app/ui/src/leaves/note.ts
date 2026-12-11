@@ -70,7 +70,7 @@ import * as cover from "./note/cover";
 import * as editing from "./note/editing";
 import * as reading from "./note/reading";
 import * as folds from "./note/folds";
-import { followHead, keepTextPlace, sheetSection } from "./note/head";
+import { addPropertyTool, followHead, keepTextPlace, sheetSection } from "./note/head";
 import * as live from "./note/live";
 import * as web from "./note/web";
 import { cleanCopy } from "./note/copyClean";
@@ -341,14 +341,13 @@ export class NoteLeaf extends Leaf {
     this.liveMark.hidden = true;
     // The tools are one group: wrapped under a narrow title, they stay together, at the right.
     const tools = h("span", "title-tools");
-    tools.append(this.addCoverBtn, this.star, this.access.el, this.liveMark, liveOffNotice(() => openSettingsSection("sync")));
+    tools.append(this.addCoverBtn, addPropertyTool(() => this.addProperty()), this.star, this.access.el, this.liveMark, liveOffNotice(() => openSettingsSection("sync")));
     titleRow.append(this.stickerBtn, this.title, this.dirtyMark, this.saveButton, tools);
     head.append(this.crumbs, titleRow, this.modes); // one row atop the sheet (note/head.ts)
     this.access.watchRow(titleRow);
     this.buildToolbar();
     const sheet = this.sheet;
-    followHead(this, head);
-    sheet.append(this.coverBox, head, this.flags, this.props.el, this.conflict.el, this.goneBanner.el, this.readerView.banner, this.preview, this.editorHost);
+    sheet.append(this.coverBox, head, followHead(this, head), this.flags, this.props.el, this.conflict.el, this.goneBanner.el, this.readerView.banner, this.preview, this.editorHost);
     this.readingSearch = new ReadingSearch(this.sheet, this.preview, searchStrings());
     this.buildWebBar();
     this.webBar.hidden = true;
@@ -669,6 +668,8 @@ export class NoteLeaf extends Leaf {
     const headingPart = hashIdx >= 0 ? rawTarget.slice(hashIdx + 1).trim() : "";
 
     const jumpToHeading = (leaf: Leaf, heading: string) => {
+      // Of a PDF, the page and the passage the link names.
+      if (leaf instanceof PdfLeaf) return void leaf.loading.then(() => leaf.goToFragment(heading));
       if (!heading || !(leaf instanceof NoteLeaf)) return;
       void leaf.loading.then(() => {
         // `#^id`: the block the id names, from its first line (spec Q3,
@@ -717,7 +718,7 @@ export class NoteLeaf extends Leaf {
           return;
         }
         const r = await commands.resolveAttachment(this.path, notePart);
-        if (r.status === "ok" && r.data) openIn(this.pane, r.data);
+        if (r.status === "ok" && r.data) jumpToHeading(openIn(this.pane, r.data), headingPart);
         else ui.status.textContent = ls.noSibling;
       })();
       return;
@@ -736,11 +737,10 @@ export class NoteLeaf extends Leaf {
 
     // Not a note: an attachment, maybe with `#page=N` for a PDF.
     const key = notePart;
-    const page = Number(/page=(\d+)/.exec(rawTarget)?.[1] ?? "0");
     void commands.resolveAttachment(this.path, key).then((r) => {
       if (r.status === "ok" && r.data) {
         const leaf = openIn(this.pane, r.data);
-        if (leaf instanceof PdfLeaf && page > 0) void leaf.loading.then(() => leaf.goTo(page));
+        jumpToHeading(leaf, headingPart);
         return;
       }
       // Note does not exist: auto-create note like Obsidian

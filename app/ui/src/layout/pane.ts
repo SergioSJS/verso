@@ -214,15 +214,16 @@ export class Pane {
     this.paintOneTab();
     persistSoon();
   }
-  /** One tab in the pane (the maintainer, 2026-11-20): the tab bar is not
+  /** One tab in the pane, with "Hide the tab bar with a single tab" on (the
+   *  maintainer, 2026-11-20; a choice since 2026-12-10): the bar is not
    *  drawn and its tools — the tabs' ⋯, vertical, +,
    *  maximize, close — sit at the end of the tab's own header row, in the
-   *  same order. A second tab, or the setting, brings the bar back. Not on
+   *  same order. A second tab brings the bar back. Not on
    *  a phone, whose top bar is the tabs' row; not with vertical tabs, which
    *  the person chose; not for a view with no header row (an image). */
   paintOneTab(): void {
     const head = this.active?.el.querySelector<HTMLElement>(":scope > .leaf-head, :scope > .sheet > .leaf-head") ?? null;
-    const one = head !== null && this.leaves.length === 1 && !narrow.matches && !this.vertical && !this.tabsHidden && !settings.oneTabBar;
+    const one = head !== null && this.leaves.length === 1 && !narrow.matches && !this.vertical && !this.tabsHidden && settings.hideOneTab;
     this.el.classList.toggle("one-tab", one);
     if (one) {
       if (this.tools.parentElement !== head) head.append(this.tools);

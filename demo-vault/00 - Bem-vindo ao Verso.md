@@ -33,12 +33,12 @@ Neste vault você encontrará demonstrações práticas de todas as principais c
   - [x] Conhecer o Verso
   - [ ] Explorar as notas de demonstração
   - [ ] Testar a visualização de Bases e Grafos
-  - [ ] Experimentar o leitor de PDF em duas páginas
+  - [ ] Marcar um trecho no leitor de PDF
 - **Navegação Rápida com Wikilinks**: Links internos, links para seções específicas e transclusão de notas.
 - **Painel de Propriedades Retrátil**: Metadados YAML organizados e recolhíveis no topo da nota.
 - **Bases de Dados (`.base`)**: Visualize e gerencie dados em tabelas, quadros Kanban e listas.
 - **Visualizador de Grafo Interativo**: Zoom suave na roda do mouse, pinça no trackpad e navegação fluida.
-- **Suporte a Mídia e Documentos**: PDFs com visualização lado a lado (Spread Mode), imagens com controle de escala e iframes seguros.
+- **Suporte a Mídia e Documentos**: PDFs que abrem onde você parou, com sumário, busca e marcas em cores, imagens com controle de escala e iframes seguros.
 
 > [!TIP]
 > Alterne entre o modo **Editar** e o modo **Leitura** usando o atalho `Cmd+E` (no macOS) ou `Ctrl+E` (no Linux/Windows). Você também pode alternar usando os botões na barra superior de cada nota.
@@ -80,7 +80,7 @@ As mesmas notas vistas de outro jeito: bases, grafo, diagramas, documentos e pá
 - [[15 - Visualização de Grafo e Conexões]] — Como explorar a teia de relações entre suas anotações com zoom e pan intuitivos.
 - [[16 - Dados Estruturados como Diagrama]] — Um arquivo JSON, YAML, TOML, XML ou CSV, ou um bloco de código desses formatos, visto como caixas e linhas para mover, recolher e buscar; só leitura.
 - [[17 - Diagramas Mermaid]] — Fluxogramas, sequências e outros diagramas escritos em texto e desenhados na nota.
-- [[18 - Documentos e Mídia]] — Visualização de PDFs com modo de 2 páginas, redimensionamento de imagens e incorporação de páginas web seguras via iframes.
+- [[18 - Documentos e Mídia]] — Leitura de PDFs com sumário, busca, marcas e anotações, redimensionamento de imagens e incorporação de páginas web seguras via iframes.
 - [[19 - Páginas Web e HTML]] — Páginas da web guardadas como notas e arquivos HTML.
 
 ### IV. Board

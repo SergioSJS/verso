@@ -418,7 +418,9 @@ day).
 - The window sends two rectangles (`WebPlace`): the **slot**, the box's
   whole size and true place, which may reach outside the pane and the
   window; and the **visible** part, where the box shows — inside every
-  scroller, the window, and clear of the tab bar and the status bar
+  scroller, the window, and clear of the tab bar, the status bar and the
+  note's own header, which stays at the top of its sheet (added 2026-12-10:
+  the page was drawn over the mode buttons)
   (`embedPlace`, `app/ui/src/leaves/embedClip.ts`). The scroll fields of
   the first place are gone: nothing the window sends scrolls the page.
 - The host puts the page's view inside a container whose frame is the

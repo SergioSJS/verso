@@ -1,0 +1,118 @@
+/* The PDF reader (pdf.ts, pdfread/): its bar, the side panel, the pages and
+   the marks painted on them. */
+.pdf { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.pdf-bar { display: flex; align-items: center; gap: .3rem 1rem; flex-wrap: wrap; padding: .35rem clamp(.6rem, 2vw, 1.4rem); border-bottom: 1px solid var(--hair); font-family: var(--ui); font-size: .82rem; color: var(--ink-2); }
+.pdf-bar > span { display: inline-flex; align-items: center; gap: .15rem; min-width: 0; }
+.pdf-bar button[aria-pressed="true"] { color: var(--brass-ink); background: var(--brass-wash); }
+.pdf-page canvas { display: block; }
+input.pdf-page { width: 3.2rem; font: inherit; text-align: center; padding: .15rem .2rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); }
+.pdf-total { white-space: nowrap; }
+.pdf-zoom-now { min-width: 3.4rem; padding: .2rem .3rem; text-align: center; font: inherit; font-variant-numeric: tabular-nums; color: inherit; }
+input.pdf-search { font: inherit; padding: .2rem .5rem; border: 1px solid var(--control-line); border-radius: 999px; background: var(--paper); color: var(--ink); width: 11rem; min-width: 6rem; flex: 0 1 auto; }
+input.pdf-search:focus { outline: none; border-color: var(--brass-ink); }
+.pdf-find > .icon { color: var(--ink-3); margin-right: .2rem; }
+.pdf-find-option { font: inherit; font-size: .76rem; min-width: 1.7rem; padding: .2rem .25rem; color: var(--ink-2); }
+.pdf-search-info { color: var(--ink-3); margin-left: .3rem; white-space: nowrap; }
+.pdf-search-info:empty { display: none; }
+.pdf-acts { margin-left: auto; }
+.pdf-bar > .pdf-find-open { display: none; }
+
+.pdf-body { flex: 1; min-height: 0; position: relative; display: flex; background: var(--paper-2); }
+.pdf-stage { flex: 1; min-width: 0; position: relative; }
+.pdf-scroll { position: absolute; inset: 0; overflow: auto; }
+/* Focused, the pages show it inside their edge (a box around them clips outside). */
+.pdf-scroll:focus-visible { outline-offset: -2px; }
+.pdf-scroll .pdfViewer { padding: .6rem 0 3rem; }
+.pdf-scroll .pdfViewer .page { margin: 10px auto; box-shadow: 0 1px 2px oklch(0% 0 0 / .12), 0 6px 20px -8px oklch(0% 0 0 / .3); }
+/* Side by side, the space is the row's or the spread's, not an auto margin. */
+.pdf-scroll .pdfViewer:is(.scrollHorizontal, .scrollWrapped) .page, .pdf-scroll .pdfViewer .spread .page { margin-inline: 5px; }
+
+/* The page's colours: the drawing alone is filtered, never the marks or the
+   selection over it. Dark turns black into white and keeps the hues. */
+.pdf[data-tone="sepia"] :is(.page canvas, .pdf-thumb canvas) { filter: sepia(.42) brightness(.97); }
+.pdf[data-tone="dark"] :is(.page canvas, .pdf-thumb canvas) { filter: invert(.89) hue-rotate(180deg); }
+.pdf[data-tone="dark"] .pdfViewer .page { background-color: oklch(22% 0 0); }
+.pdf[data-tone="dark"] .pdf-stage { background: oklch(15% 0 0); }
+
+.pdf { --mark-yellow: oklch(85% .17 90); --mark-green: oklch(82% .17 145); --mark-blue: oklch(78% .12 235); --mark-pink: oklch(80% .13 350); }
+::highlight(verso-mark-yellow) { background-color: oklch(85% .17 90 / .5); }
+::highlight(verso-mark-green) { background-color: oklch(82% .17 145 / .45); }
+::highlight(verso-mark-blue) { background-color: oklch(78% .12 235 / .45); }
+::highlight(verso-mark-pink) { background-color: oklch(80% .13 350 / .45); }
+
+/* Over the pages: a file that did not open, or asks for a password. */
+.pdf-message { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: .7rem; padding: 1.5rem; text-align: center; background: var(--paper-2); color: var(--ink-2); z-index: 2; }
+.pdf-message[hidden] { display: none; }
+.pdf-message p { margin: 0; max-width: 34ch; }
+.pdf-lock { display: grid; justify-items: center; gap: .6rem; }
+.pdf-lock input { font: inherit; padding: .35rem .6rem; border: 1px solid var(--control-line); border-radius: 6px; background: var(--paper); color: var(--ink); width: min(16rem, 70cqw); }
+
+/* Beside a selection: the colours, copy, quote. */
+.pdf-pick { position: absolute; z-index: 3; display: flex; align-items: center; gap: .1rem; padding: .25rem .35rem; border: 1px solid var(--hair); border-radius: 9px; background: var(--paper); color: var(--ink); box-shadow: 0 6px 24px -8px oklch(0% 0 0 / .4); font-size: .82rem; }
+.pdf-pick[hidden] { display: none; }
+.pdf-pick-color { width: 1.75rem; height: 1.75rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.pdf-pick-color::before, .pdf-mark-sign[data-color]::before { content: ""; width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid oklch(0% 0 0 / .25); background: var(--mark-yellow); }
+.pdf :is(.pdf-pick-color, .pdf-mark-sign)[data-color="green"]::before { background: var(--mark-green); }
+.pdf :is(.pdf-pick-color, .pdf-mark-sign)[data-color="blue"]::before { background: var(--mark-blue); }
+.pdf :is(.pdf-pick-color, .pdf-mark-sign)[data-color="pink"]::before { background: var(--mark-pink); }
+.pdf-pick-color:hover { background: var(--paper-3); }
+.pdf-pick-act { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .45rem; font: inherit; }
+
+/* The side panel */
+.pdf-side { flex: none; width: 15.5rem; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--hair); background: var(--paper); font-size: .84rem; }
+.pdf-side[hidden] { display: none; }
+.pdf-side-tabs { display: flex; gap: .15rem; padding: .35rem .5rem; border-bottom: 1px solid var(--hair); }
+.pdf-side-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-3); }
+.pdf-side-tabs button[aria-selected="true"] { color: var(--brass-ink); background: var(--brass-wash); }
+.pdf-side-body { flex: 1; min-height: 0; overflow: auto; padding: .5rem; overscroll-behavior: contain; }
+.pdf-side-hint { margin: .6rem .4rem; color: var(--ink-3); line-height: 1.45; }
+.pdf-side ul { list-style: none; margin: 0; padding: 0; }
+.pdf-outline .pdf-outline { padding-left: .85rem; }
+.pdf-outline-row { display: flex; align-items: flex-start; }
+.pdf-outline-fold { flex: none; width: 1.4rem; min-height: 1.6rem; padding: 0; display: inline-grid; place-items: center; color: var(--ink-3); }
+.pdf-outline-fold .icon { width: 12px; height: 12px; }
+.pdf-outline-fold[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.pdf-side :is(.pdf-outline-item, .pdf-mark-go, .pdf-hit) { font: inherit; color: var(--ink); text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.pdf-side :is(.pdf-outline-item, .pdf-mark-go, .pdf-hit):hover { background: var(--paper-2); }
+.pdf-outline-item { flex: 1; min-width: 0; padding: .2rem .35rem; line-height: 1.35; overflow-wrap: anywhere; }
+.pdf-thumbs { display: grid; justify-items: center; gap: .6rem; }
+.pdf-thumb { display: grid; justify-items: center; gap: .2rem; padding: .35rem; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: .76rem; cursor: pointer; }
+.pdf-thumb-page { display: block; width: 116px; background: white; box-shadow: 0 1px 2px oklch(0% 0 0 / .15), 0 0 0 1px var(--hair); overflow: hidden; }
+.pdf-thumb-page canvas { display: block; width: 100%; height: 100%; }
+.pdf-thumb:hover { background: var(--paper-2); }
+.pdf-thumb[aria-current="page"] { background: var(--brass-wash); color: var(--brass-ink); }
+.pdf-notes-open { display: inline-flex; align-items: center; gap: .35rem; margin: 0 0 .4rem; padding: .25rem .4rem; font: inherit; color: var(--ink-2); }
+.pdf-mark { display: flex; align-items: flex-start; }
+.pdf-mark-go { flex: 1; min-width: 0; display: flex; gap: .45rem; padding: .35rem; }
+.pdf-mark-sign { flex: none; display: grid; place-items: center; width: 1.1rem; height: 1.2rem; color: var(--brass-ink); }
+.pdf-mark-words { min-width: 0; display: grid; gap: .1rem; }
+.pdf-mark-page { color: var(--ink-3); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.pdf-mark-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1.35; }
+.pdf-mark-more { flex: none; color: var(--ink-3); }
+.pdf-hit { display: grid; gap: .1rem; width: 100%; padding: .35rem; }
+.pdf-hit-line { line-height: 1.35; overflow-wrap: anywhere; }
+.pdf-hit mark { background: var(--brass-wash); color: inherit; font-weight: 600; border-radius: 2px; }
+
+/* A narrow reader (a split, a phone, an embed): the panel over the pages. */
+@container (max-width: 620px) {
+  .pdf-side { position: absolute; inset: 0 auto 0 0; z-index: 4; width: min(17rem, 86%); box-shadow: 8px 0 24px -12px oklch(0% 0 0 / .45); }
+  /* One row, for the pages' sake: scrolling turns them, a pinch, the wheel
+     or the view menu zooms, and a selection brings its own bar. */
+  .pdf-bar { gap: .2rem .4rem; padding-inline: .5rem; }
+  .pdf-pages > button:not(.pdf-back, [aria-pressed]), .pdf-zoom > :not([aria-haspopup]), .pdf-zoom > .pdf-zoom-now, .pdf-acts > button:not([aria-pressed]), .pdf-bar > .pdf-find { display: none; }
+  .pdf-bar > .pdf-find-open { display: inline-flex; align-items: center; justify-content: center; }
+  .pdf-find-open[aria-expanded="true"] { color: var(--brass-ink); background: var(--brass-wash); }
+  .pdf-bar > .pdf-acts { margin-left: 0; }
+  .pdf-zoom { margin-left: auto; }
+  /* The same order as on a wide one, the search's own row last. */
+  .pdf.finding .pdf-find { display: inline-flex; order: 1; flex: 1 1 100%; }
+  .pdf.finding input.pdf-search { flex: 1; }
+}
+
+@media (pointer: coarse) {
+  .pdf-find button, .pdf-find-open, .pdf-zoom-now, .pdf-pick-color, .pdf-pick-act, .pdf-side-tabs button, .pdf-mark-more, .pdf-notes-open, .pdf-message button, .pdf-lock input { min-height: 44px; min-width: 44px; }
+  .pdf-find button, .pdf-zoom-now { display: inline-flex; align-items: center; justify-content: center; }
+  .pdf-outline-item, .pdf-mark-go, .pdf-hit { min-height: 44px; }
+  button.pdf-outline-fold { width: 44px; min-height: 44px; }
+  .pdf-find [hidden], .pdf-pages [hidden] { display: none !important; }
+}

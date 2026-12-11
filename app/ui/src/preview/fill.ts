@@ -13,7 +13,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { blockOfTarget, embeddedHtml } from "../blockEmbed";
 import { errorSentence } from "../errors";
 import { renderReading } from "../leaves/board";
-import { pdfStrings } from "../leaves/pdf";
+import { pdfHost } from "../leaves/pdf";
 import { opening } from "../opening";
 import { kindOf, name } from "../paths";
 import { PdfView } from "../pdf";
@@ -73,7 +73,7 @@ export async function fillPreview(req: PreviewRequest, slot: CardSlot): Promise<
   }
   if (kind === "pdf") {
     const page = Number(/page=(\d+)/.exec(req.target)?.[1] ?? "1") || 1;
-    const view = new PdfView({ strings: pdfStrings(), onCopyLink: () => {}, onQuote: () => {}, onStatus: (m) => slot.message(m), onPage: () => {} });
+    const view = new PdfView({ ...pdfHost(() => path), onStatus: (m) => slot.message(m) });
     view.container.setAttribute("aria-label", name(path));
     const box = document.createElement("div");
     box.className = "embed-pdf hover-preview-pdf";

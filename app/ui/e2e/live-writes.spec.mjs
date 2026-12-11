@@ -236,20 +236,28 @@ const COMPANION = "assets/manual-verso — Anotações.md";
 const companion = (app) => app.writeOutside(COMPANION, "# Anotações — manual-verso\n\n![[manual-verso.pdf]]\n");
 
 /** The first line of text of the PDF's first page selected in the PDF's
- *  tab (not in the companion's embed of it), and quoted with the bar's
- *  button. */
+ *  tab (not in the companion's embed of it), and quoted. */
 async function quoteFirstLine(app) {
   const tab = app.page.getByRole("tabpanel", { name: /^manual-verso\.pdf/ });
   const span = tab.locator('.page[data-page-number="1"] .textLayer span', { hasText: "Manual do Verso" }).first();
   await expect(span).toBeVisible({ timeout: 15_000 });
-  await span.evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-  });
-  await tab.getByRole("button", { name: "Citar seleção nas anotações" }).click();
+  // A narrow reader's bar is one row: the quote is in the selection's own,
+  // which shows while something is selected. A pane just made narrower draws
+  // its page again, and a selection of the old one's text goes with it: it is
+  // selected again until the selection's bar stands.
+  const picked = tab.getByRole("button", { name: "Citar", exact: true });
+  await expect(async () => {
+    await span.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    });
+    await expect(picked).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  const inBar = tab.getByRole("button", { name: "Citar seleção nas anotações" });
+  await ((await inBar.isVisible()) ? inBar : picked).click();
   await expect(app.page.locator("#status")).toContainText("Trecho citado nas anotações.");
 }
 

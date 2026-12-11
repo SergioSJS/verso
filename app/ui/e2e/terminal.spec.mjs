@@ -84,7 +84,7 @@ test("a terminal from the palette: prompt, keys answered, size, the keys that le
   await page.locator(".terminal-host").click();
   await app.key("Mod+Shift+]");
   await expect(page.locator(".tab[aria-selected=true]")).not.toHaveText(/Terminal/);
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".terminal-host")))).toBe(false);
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".terminal-host")))).toBe(false);
   // Back in it: a program runs, so closing asks; Cancelar keeps it.
   await tab.click();
   await page.locator(".terminal-host").click();

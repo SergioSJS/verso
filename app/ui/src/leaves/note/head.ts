@@ -20,9 +20,11 @@ import { WeakList } from "./weakList";
 /** What the header needs of its note. */
 type Sheeted = { readonly sheet: HTMLElement; readonly preview: HTMLElement; readonly coverBox: HTMLElement };
 
-/** The row follows the sheet's scroll and the column the sheet's width. */
-export function followHead(note: Sheeted, head: HTMLElement): void {
+/** The row follows the sheet's scroll and the column the sheet's width.
+ *  Answers the gap that goes right after the row, for its lost height. */
+export function followHead(note: Sheeted, head: HTMLElement): HTMLElement {
   const { sheet } = note;
+  const gap = h("div", "note-head-gap");
   // Stuck under the top of the sheet: the title smaller. Apart by more than
   // the title's change of height, so the change does not undo itself.
   let stuck = false;
@@ -33,12 +35,13 @@ export function followHead(note: Sheeted, head: HTMLElement): void {
     stuck = now;
     // The row is in the sheet's flow: its change of height would move the
     // text under it (a line put at the top by a change of mode went under
-    // the row). Stuck, it keeps the height it had below it, as a margin that
-    // paints nothing; the scroll is left alone, a smooth one too.
+    // the row). Stuck, the gap under it takes the height it had, painting
+    // nothing; the scroll is left alone, a smooth one too. A box, never a
+    // margin: that one merged with the margin of what follows, and the text
+    // jumped by it as the row got smaller (2026-12-10).
     const was = head.offsetHeight;
-    head.style.marginBottom = "";
     head.classList.toggle("stuck", now);
-    if (now) head.style.marginBottom = `${Math.max(0, was - head.offsetHeight)}px`;
+    gap.style.height = now ? `${Math.max(0, was - head.offsetHeight)}px` : "";
   };
   sheet.addEventListener("scroll", scrolled, { passive: true });
   // On the next frame: a change of the sheet's sides inside the observer's
@@ -56,6 +59,7 @@ export function followHead(note: Sheeted, head: HTMLElement): void {
   }).observe(sheet);
   shown.add(note);
   settingsWatch ??= watchSettings();
+  return gap;
 }
 
 /** The notes whose column follows the settings: never kept alive by it
@@ -66,10 +70,19 @@ let settingsWatch: MutationObserver | undefined;
  *  note's column is read again at once, before anything reads the text's
  *  width; a note gone from the page leaves the set. */
 function watchSettings(): MutationObserver {
+  const root = document.documentElement;
+  // pdf.js writes the height of its reader on the same element, inside its
+  // own size observer: no setting, and the column moved then was a resize
+  // loop (WebKit, 2026-12-10: a note with a PDF embedded).
+  const read = (): string => [root.dataset["measure"], root.dataset["lineWidth"], root.style.cssText.replace(/--viewer-container-height:[^;]*;?\s*/, "").trim()].join("|");
+  let was = read();
   const watch = new MutationObserver(() => {
+    const now = read();
+    if (now === was) return;
+    was = now;
     shown.each((n) => n.sheet.isConnected, centre);
   });
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-measure", "data-line-width", "style"] });
+  watch.observe(root, { attributes: true, attributeFilter: ["data-measure", "data-line-width", "style"] });
   return watch;
 }
 
@@ -88,6 +101,19 @@ export function centre(note: Sheeted): void {
   const extra = Number.isFinite(col) && !sheet.classList.contains("with-infobox") ? Math.max(0, Math.floor(room / 2)) : 0;
   if (Math.abs(extra - was) < 1) return;
   sheet.style.setProperty("--note-centre", `${extra}px`);
+}
+
+/** *Add property* among the title's tools, for a note that has none: its
+ *  panel takes no room until then (css/panes.css shows the button while the
+ *  panel is empty and may be written). */
+export function addPropertyTool(run: () => void): HTMLButtonElement {
+  const b = h("button", "note-add-prop-btn");
+  b.type = "button";
+  b.append(icon("tag"));
+  b.title = t.addProperty;
+  b.setAttribute("aria-label", t.addProperty);
+  b.addEventListener("click", run);
+  return b;
 }
 
 /** What a note's section of the phone's ⋯ sheet needs of it. */

@@ -4,8 +4,9 @@
 
 // The frame gives the room back (the maintainer's decisions of 2026-11-20
 // on the space audit; ADR 0076, "The chrome gives the room back"): a pane
-// with one tab draws no tab bar, its tools ending the tab's header row; a
-// note's header is one row, its empty properties folded; up to 1100 px the
+// with one tab keeps its tab bar (2026-12-10) unless the setting hides it,
+// its tools ending the tab's header row then; a
+// note's header is one row, no row under it for properties it has not; up to 1100 px the
 // file list and the ribbon are a drawer; focus mode; the board's foot; a
 // centred column. Every hide has its way back, tested here.
 
@@ -22,13 +23,64 @@ async function longNote(app, path = "Comece aqui.md") {
 
 const order = (page, sel) => page.locator(sel).evaluateAll((bs) => bs.filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute("aria-label") || b.title));
 
-test("one tab: no tab bar, its tools end the header row in the bar's order; a second tab brings the bar back; the setting keeps it", async ({ app, page }, info) => {
+/** Settings › Editor › "Hide the tab bar with a single tab", flipped. */
+async function flipHideOneTab(app, page) {
+  await app.key("Mod+,");
+  await page.locator(".settings-nav-item", { hasText: "Editor" }).click();
+  await page.locator(".setting", { has: page.locator(".setting-title", { hasText: /^Esconder a barra de abas com uma aba só$/ }) }).locator("label.switch").click();
+  await page.keyboard.press("Escape");
+}
+
+// The maintainer, 2026-12-10: a tab dragged to the side left a tab alone in
+// each pane, and both bars went.
+test("the tab bar stays with one tab: alone, in each pane of a split, and after the second pane closes", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Kept from before the bar stayed: the old default, in everyone's storage.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("verso.settings")) localStorage.setItem("verso.settings", JSON.stringify({ oneTabBar: false }));
+  });
+  await app.open();
+  await app.quickOpen("00 - Bem-vindo");
+  const panes = page.locator(".pane");
+  const whole = async (n) => {
+    await expect(panes).toHaveCount(n);
+    for (let i = 0; i < n; i++) {
+      await expect(panes.nth(i).locator("> .tabs")).toBeVisible();
+      await expect(panes.nth(i).locator("> .tabs .tab")).toHaveCount(1);
+      await expect(panes.nth(i).locator("> .tabs .pane-tools")).toBeVisible();
+    }
+    await expect(page.locator(".leaf-head .pane-tools")).toHaveCount(0);
+  };
+  await whole(1);
+  // A second tab, dragged to the right half: a pane of its own.
+  await app.tabMenu();
+  await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
+  const tabs = page.locator(".pane .tab");
+  await expect(tabs).toHaveCount(2);
+  const from = await tabs.nth(1).boundingBox();
+  const body = await page.locator(".pane-body").first().boundingBox();
+  await page.mouse.move(from.x + 30, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y + 60, { steps: 5 });
+  await page.mouse.move(body.x + body.width - 40, body.y + body.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await whole(2);
+  // Its tab's × closes the pane with it; the other keeps its bar.
+  await panes.nth(1).locator(".tab").hover();
+  await panes.nth(1).locator(".tab .tab-close").click();
+  await whole(1);
+});
+
+test("with the bar hidden for one tab, by the setting: its tools end the header row in the bar's order, and a second tab brings the bar back", async ({ app, page }, info) => {
   test.skip(!desktop(info), "a computer's window");
   await app.open();
   const bar = page.locator(".pane.focused > .tabs");
   // The bar's own tools, in its order, before any tab.
   const before = await order(page, ".pane.focused > .tabs .pane-tools > button");
   await app.quickOpen("00 - Bem-vindo");
+  await expect(bar).toBeVisible();
+  await flipHideOneTab(app, page);
   await expect(bar).toBeHidden();
   const head = page.locator(".pane.focused .leaf:not([hidden]) .leaf-head");
   await expect(head.locator(".pane-tools")).toBeVisible();
@@ -61,21 +113,11 @@ test("one tab: no tab bar, its tools end the header row in the bar's order; a se
   await expect(page.locator(".leaf-head .pane-tools")).toHaveCount(0);
   await app.key("Mod+w");
   await expect(bar).toBeHidden();
-  // Settings › Editor: the bar with one tab too.
-  await app.key("Mod+,");
-  await page.locator(".settings-nav-item", { hasText: "Editor" }).click();
-  const one = page.locator(".setting", { has: page.locator(".setting-title", { hasText: /^Barra de abas com uma aba só$/ }) }).locator("label.switch");
-  await one.click();
-  await page.keyboard.press("Escape");
+  await flipHideOneTab(app, page);
   await expect(bar).toBeVisible();
-  await app.key("Mod+,");
-  await page.locator(".settings-nav-item", { hasText: "Editor" }).click();
-  await one.click();
-  await page.keyboard.press("Escape");
-  await expect(bar).toBeHidden();
 });
 
-test("a note's header is one row: the path only in a subfolder, the empty properties folded and back on hover, the keyboard or the command", async ({ app, page }, info) => {
+test("a note's header is one row: the path only in a subfolder, Add property among its tools while there is none", async ({ app, page }, info) => {
   test.skip(!desktop(info), "a computer's window");
   await app.open();
   await longNote(app);
@@ -83,15 +125,15 @@ test("a note's header is one row: the path only in a subfolder, the empty proper
   await app.quickOpen("Comece aqui");
   const head = page.locator(".pane.focused .leaf:not([hidden]) .note-head");
   await expect(head.locator(".crumbs")).toBeHidden();
-  const props = page.locator(".pane.focused .leaf:not([hidden]) .props.empty");
-  await expect.poll(() => props.evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(2);
+  // No properties: no row of theirs, the button among the title's tools.
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .props.empty")).toBeHidden();
   await head.locator(".note-title").hover();
-  await expect.poll(() => props.evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(20);
-  await props.locator(".prop-new").hover();
-  await page.waitForTimeout(900);
-  await expect(props.locator(".prop-new")).toBeVisible();
-  await page.mouse.move(5, 500);
-  await expect.poll(() => props.evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(2);
+  const add = head.getByRole("button", { name: "Adicionar propriedade" });
+  await expect(add).toHaveCSS("opacity", "1");
+  await add.click();
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .props .prop.kind-new input").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .props.empty")).toBeHidden();
   // The palette's command opens the new property's row.
   await app.command("Adicionar propriedade");
   await expect(page.locator(".pane.focused .leaf:not([hidden]) .props .prop.kind-new input").first()).toBeFocused();
@@ -109,6 +151,58 @@ test("a note's header is one row: the path only in a subfolder, the empty proper
   await app.quickOpen("Fundo");
   await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-head .crumbs")).toBeVisible();
   await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-head .crumbs")).toContainText("Sub");
+});
+
+test("the pointer over a note's header never moves its text, at the top or in the middle of it, and Add property works from both", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a pointer's hover");
+  await app.open();
+  await longNote(app);
+  await app.quickOpen("Comece aqui");
+  const leaf = page.locator(".pane.focused .leaf:not([hidden])");
+  const head = leaf.locator(".note-head");
+  const sheet = leaf.locator(".note-sheet");
+  for (const scroll of [0, 600]) {
+    await page.mouse.move(5, 500);
+    await sheet.evaluate((e, top) => e.scrollTo(0, top), scroll);
+    if (scroll) await expect(head).toHaveClass(/stuck/);
+    // The text's place and the scroll at every frame while the pointer
+    // comes over the header, crosses its lower edge and leaves.
+    await leaf.evaluate((el) => {
+      const s = el.querySelector(".note-sheet");
+      const p = el.querySelector(".preview");
+      const seen = (window.__places = new Set());
+      const look = () => {
+        seen.add(`${Math.round(p.getBoundingClientRect().top)} ${Math.round(s.scrollTop)} ${s.scrollHeight}`);
+        if (window.__places === seen) requestAnimationFrame(look);
+      };
+      look();
+    });
+    const r = await head.boundingBox();
+    const x = r.x + 60;
+    for (const y of [r.y + r.height / 2, r.y + r.height - 2, r.y + r.height + 6, r.y + r.height - 2, r.y + r.height + 14]) {
+      await page.mouse.move(x, y, { steps: 3 });
+      await page.waitForTimeout(200);
+    }
+    await page.mouse.move(5, 500);
+    await page.waitForTimeout(1000);
+    const places = await page.evaluate(() => {
+      const all = [...window.__places];
+      window.__places = null;
+      return all;
+    });
+    expect(places).toHaveLength(1);
+  }
+  // From the middle of the text too, the new row opens in sight.
+  await head.hover();
+  await head.getByRole("button", { name: "Adicionar propriedade" }).click();
+  const input = leaf.locator(".props .prop.kind-new input").first();
+  await expect(input).toBeFocused();
+  await expect
+    .poll(async () => {
+      const [i, h] = [await input.boundingBox(), await head.boundingBox()];
+      return i !== null && h !== null && i.y >= h.y + h.height - 1;
+    })
+    .toBe(true);
 });
 
 test("a wide pane centres the note's column: the row, the properties and the text", async ({ app, page }, info) => {
@@ -129,6 +223,63 @@ test("a wide pane centres the note's column: the row, the properties and the tex
   const head = await page.locator(".pane.focused .leaf:not([hidden]) .note-head").boundingBox();
   const text = await page.locator(".pane.focused .leaf:not([hidden]) .preview").boundingBox();
   expect(Math.abs(head.x - text.x)).toBeLessThan(24);
+});
+
+test("the properties' lines end where the text does, at every text width, in Reading and in Edit", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a width of the window");
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await app.open();
+  await app.writeOutside("Larga.md", `---\nestado: rascunho\n---\n\n${"Palavras bastantes para encher a linha inteira do texto. ".repeat(12)}\n`);
+  await app.folderChanged(["Larga.md"], true);
+  await app.quickOpen("Larga");
+  const leaf = page.locator(".pane.focused .leaf:not([hidden])");
+  const apart = (text) => leaf.evaluate((el, sel) => Math.abs(el.querySelector(".props").getBoundingClientRect().right - el.querySelector(sel).getBoundingClientRect().right), text);
+  // The rows keep the interface's font and size.
+  const row = await leaf.locator(".props > .prop").first().evaluate((e) => [getComputedStyle(e).fontFamily, getComputedStyle(document.body).fontFamily, parseFloat(getComputedStyle(e).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)]);
+  expect(row[0]).toBe(row[1]);
+  expect(row[2]).toBeCloseTo(0.84, 2);
+  for (const [mode, text] of [["Leitura", ".preview p"], ["Editar", ".editor .cm-content"]]) {
+    await leaf.locator(".modes button", { hasText: mode }).click();
+    await expect(leaf.locator(text).first()).toBeVisible();
+    for (const measure of [null, "narrow", "medium", "standard", "large", "full"]) {
+      await page.evaluate((m) => (m ? (document.documentElement.dataset.measure = m) : delete document.documentElement.dataset.measure), measure);
+      await expect.poll(() => apart(text), `${mode}, ${measure ?? "the theme's"}`).toBeLessThan(1.5);
+    }
+    await page.evaluate(() => delete document.documentElement.dataset.measure);
+    await page.evaluate(() => (document.documentElement.dataset.lineWidth = "narrow"));
+    await expect.poll(() => apart(text), `${mode}, a theme's narrow`).toBeLessThan(1.5);
+    await page.evaluate(() => delete document.documentElement.dataset.lineWidth);
+  }
+});
+
+test("the header getting smaller as the text scrolls, and whole again at its top, never moves the text, with properties or without", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await app.open();
+  await app.writeOutside("Sem.md", NOTE);
+  await app.writeOutside("Com.md", `---\nestado: rascunho\n---\n\n${NOTE}`);
+  await app.folderChanged(["Sem.md", "Com.md"], true);
+  for (const name of ["Sem", "Com"]) {
+    await app.quickOpen(name);
+    const leaf = page.locator(".pane.focused .leaf:not([hidden])");
+    await expect(leaf.locator(".note-title")).toHaveText(name);
+    const head = leaf.locator(".note-head");
+    for (const [mode, text] of [["Leitura", ".preview"], ["Editar", ".editor"]]) {
+      await leaf.locator(".modes button", { hasText: mode }).click();
+      await expect(leaf.locator(text).first()).toBeVisible();
+      // The text's place in the sheet, whatever the scroll.
+      const place = () => leaf.evaluate((el, sel) => el.querySelector(sel).getBoundingClientRect().top + el.querySelector(".note-sheet").scrollTop, text);
+      const to = (top) => leaf.locator(".note-sheet").evaluate((e, y) => e.scrollTo(0, y), top);
+      await to(0);
+      await expect(head).not.toHaveClass(/stuck/);
+      const before = await place();
+      await to(300);
+      await expect(head).toHaveClass(/stuck/);
+      expect(Math.abs((await place()) - before), `${name}, ${mode}: stuck`).toBeLessThan(1);
+      await to(0);
+      await expect(head).not.toHaveClass(/stuck/);
+      expect(Math.abs((await place()) - before), `${name}, ${mode}: whole again`).toBeLessThan(1);
+    }
+  }
 });
 
 test("up to 1100 px the file list is a drawer with the ribbon at its top, in the ribbon's order; Escape and a click beside close it", async ({ app, page }, info) => {
@@ -263,11 +414,12 @@ test("a phone shows the note's title once, in its top bar; the title's tools are
   await expect(page.locator(".phone-sheet")).toHaveCount(0);
 });
 
-test("split view at 1440: each pane's one tab puts its tools in its own row; the tabs' menu opens over both", async ({ app, page }, info) => {
+test("split view at 1440, the bar hidden for one tab: each pane's one tab puts its tools in its own row; the tabs' menu opens over both", async ({ app, page }, info) => {
   test.skip(info.project.name !== "chromium", "a width of the window");
   await page.setViewportSize({ width: 1440, height: 900 });
   await app.open();
   await app.quickOpen("00 - Bem-vindo");
+  await flipHideOneTab(app, page);
   await app.key("Mod+\\");
   await app.quickOpen("01 - Guia");
   const panes = page.locator(".pane");

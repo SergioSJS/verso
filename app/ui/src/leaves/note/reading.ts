@@ -19,6 +19,7 @@ import { renderSticker } from "../../labels";
 import { layout, openIn, openNote } from "../../layout/spaces";
 import { redraw, sizeOf } from "../../live";
 import { panel } from "../../main";
+import { largeButton, largeDiagram } from "../../largeView";
 import { renderMermaid } from "../../mermaid";
 import { hasCapability } from "../../capabilities";
 import { wireRollBlocks } from "../../rollblock/wire";
@@ -38,7 +39,7 @@ import { baseStrings, t } from "../../strings";
 import { cardEditor } from "../board";
 import { byFocusKey, focusKey } from "../focus";
 import { NoteLeaf } from "../note";
-import { pdfStrings, quoteIntoNotes } from "../pdf";
+import { pdfHost } from "../pdf";
 import { TASK } from "../text";
 import { tableWidths, wireColumnGrips } from "../../tableWidths";
 import { currentFolder } from "../../folder";
@@ -111,7 +112,7 @@ export function wireMermaidBlocks(this: NoteLeaf, root: HTMLElement): void {
     });
 
     const wrapper = h("div", "mermaid-svg-container");
-    container.append(btn, wrapper);
+    container.append(btn, largeDiagram(wrapper, true), wrapper);
     pre.replaceWith(container);
     void renderMermaid(text, wrapper);
   }
@@ -221,7 +222,7 @@ export function wirePreviewImages(this: NoteLeaf, root: HTMLElement): void {
       fitWhenSizeless(img, box);
       const grip = h("span", "cm-lp-grip");
       grip.title = "⤡";
-      box.append(grip);
+      box.append(grip, largeButton(() => img, () => alt.replace(/\|?\d+(x\d+)?$/, "").trim()));
 
       grip.addEventListener("pointerdown", (e) => {
         e.preventDefault();
@@ -936,13 +937,7 @@ export function livePdf(this: NoteLeaf, target: string, mount: HTMLElement): () 
       return;
     }
     const rel = r.data;
-    view = new PdfView({
-      strings: pdfStrings(),
-      onCopyLink: (fragment) => void navigator.clipboard.writeText(`[[${rel.split("/").pop() ?? rel}#${fragment}]]`).then(() => (ui.status.textContent = t.pageLinkCopied)),
-      onQuote: (fragment, page, text) => void quoteIntoNotes(rel, fragment, page, text),
-      onStatus: (m) => (ui.status.textContent = m),
-      onPage: () => {},
-    });
+    view = new PdfView(pdfHost(() => rel));
     mount.append(view.el);
     view.container.setAttribute("aria-label", rel.split("/").pop() ?? rel);
     this.embeds.push(view);
@@ -1138,13 +1133,7 @@ export async function embedImages(this: NoteLeaf, forPath: string, root: HTMLEle
       const box = h("div", "embed-pdf");
       if (spec.height) box.style.height = `${spec.height}px`;
       if (spec.width) box.style.width = `${spec.width}px`;
-      const view = new PdfView({
-        strings: pdfStrings(),
-        onCopyLink: (fragment) => void navigator.clipboard.writeText(`[[${rel.split("/").pop() ?? rel}#${fragment}]]`).then(() => (ui.status.textContent = t.pageLinkCopied)),
-        onQuote: (fragment, page, text) => void quoteIntoNotes(rel, fragment, page, text),
-        onStatus: (m) => (ui.status.textContent = m),
-        onPage: () => {},
-      });
+      const view = new PdfView(pdfHost(() => rel));
       box.append(view.el);
       view.container.setAttribute("aria-label", rel.split("/").pop() ?? rel);
       span.replaceWith(box);

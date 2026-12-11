@@ -34,6 +34,11 @@ for (const [w, h] of SIZES) {
   test(`the frame leaves the work its room at ${w}×${h}, light and dark`, async ({ app, page }, info) => {
     test.skip(info.project.name !== "chromium", "measured once, in one engine");
     test.setTimeout(120_000);
+    // The audit's floor is of the window with the bar of a single tab
+    // hidden: a setting since 2026-12-10, the bar itself taking one row.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("verso.settings")) localStorage.setItem("verso.settings", JSON.stringify({ hideOneTab: true }));
+    });
     const out = {};
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
@@ -81,3 +86,22 @@ for (const [w, h] of SIZES) {
     if (floor.board) expect(out["board-light"].useful, `a board's map at ${w}`).toBeGreaterThanOrEqual(floor.board[w]);
   });
 }
+
+// As the window comes, the tab bar shown: nothing covered, cut or laid over another.
+test("with the bar of a single tab shown, nothing of the frame covers another part", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "measured once, in one engine");
+  test.setTimeout(120_000);
+  for (const [w, h] of SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    await app.open();
+    await app.writeOutside("Comece aqui.md", NOTE);
+    await app.folderChanged(["Comece aqui.md"], true);
+    await app.quickOpen("Comece aqui");
+    await expect(page.locator(".pane.focused div.preview")).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await faults(page), `a note at ${w}`).toEqual([]);
+    await furnish(app, { seat: "owner" });
+    await page.waitForTimeout(400);
+    expect(await faults(page), `a board at ${w}`).toEqual([]);
+  }
+});

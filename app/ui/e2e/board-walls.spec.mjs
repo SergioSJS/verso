@@ -334,7 +334,10 @@ test("at a table, a door the game master opens lets his token through at once", 
   await page.waitForTimeout(400);
   expect(await y()).toBe(250);
   // Opened from its button: kept by the table, and his token goes through.
-  await clickDoor(page, "d1");
+  // (Pressed clear of the token, which stands against it: its middle is on
+  // the token's very corner, and half a pixel decided whose the press was.)
+  const door = await page.locator('.board-door[data-door="d1"]').boundingBox();
+  await page.mouse.click(door.x + door.width / 2 - 5, door.y + door.height / 2 + 4);
   await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "open");
   await expect.poll(() => page.evaluate(() => window.__harness.doors.kept("Mundo/Cena.canvas", "cena", "d1")?.open)).toBe(true);
   await step();

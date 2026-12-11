@@ -28,18 +28,7 @@ async function caretIn(page, words) {
 async function gripOf(page, words) {
   const line = page.locator(".cm-line", { hasText: words }).first();
   // Away first, beside the note: a fresh hover, wherever the pointer was.
-  // Over the note's header row the empty properties' row unfolds, and folds
-  // 0.6 s after the pointer leaves (2026-11-20), moving the text: the line
-  // is measured once it has settled.
   await page.mouse.move(5, 500);
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const p = document.querySelector(".note-sheet .props.empty");
-        return !p || (!p.matches(".note-sheet:has(> .note-head:hover) .props") && p.getAnimations().length === 0);
-      }),
-    )
-    .toBe(true);
   const box = await line.boundingBox();
   await page.mouse.move(5, box.y + box.height / 2);
   await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 4 });

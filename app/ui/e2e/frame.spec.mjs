@@ -17,7 +17,7 @@ async function inCorner(page, frame) {
     const width = document.documentElement.clientWidth;
     const corner = frame === "mac" ? { left: 0, right: 78 } : { left: width - 138, right: width };
     const hits = [];
-    // A pane with one tab draws no tab bar: its header row is the top row (2026-11-20).
+    // A pane with one tab may draw no tab bar (a setting since 2026-12-10): its header row is the top row then.
     for (const bar of document.querySelectorAll(".ribbon, .side-head, .spaces, .tabs, .right-tabs, .leaf-head")) {
       for (const child of bar.querySelectorAll("button, input, .tab, .note-title")) {
         const r = child.getBoundingClientRect();
@@ -39,7 +39,7 @@ for (const frame of ["mac", "windows"]) {
     const clear = (step) => expect.poll(() => inCorner(page, frame), { message: step }).toEqual([]);
     await clear("one pane");
     await app.quickOpen("01 - Guia");
-    await clear("one tab: its header row on top");
+    await clear("one tab");
     await app.key("Mod+\\");
     await clear("two panes");
     await page.locator("#toggle-side").click();
@@ -64,6 +64,24 @@ for (const frame of ["mac", "windows"]) {
     // The bars drag the window; their buttons and tabs do not.
     await expect(page.locator(".tabs").first()).toHaveAttribute("data-tauri-drag-region", "deep");
     await expect(page.locator(".side-head")).toHaveAttribute("data-tauri-drag-region", "deep");
+  });
+}
+
+for (const frame of ["mac", "windows"]) {
+  test(`${frame}: nothing sits under the window's buttons with the bar of a single tab hidden`, async ({ app, page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("verso.settings")) localStorage.setItem("verso.settings", JSON.stringify({ hideOneTab: true }));
+    });
+    await app.open(`?frame=${frame}`);
+    const clear = (step) => expect.poll(() => inCorner(page, frame), { message: step }).toEqual([]);
+    await app.quickOpen("01 - Guia");
+    await expect(page.locator(".pane.one-tab")).toHaveCount(1);
+    await clear("one tab: its header row on top");
+    await app.key("Mod+\\");
+    await clear("two panes");
+    await page.locator("#toggle-side").click();
+    await clear("the side bar closed");
   });
 }
 

@@ -361,7 +361,10 @@ test.describe("a token's ring over its picture, and its square box when selected
             ([z, x, y, selected]) => {
               const a = window.__VERSO_TEST__.board;
               const s = a.getAppState();
-              a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: selected ? { ana: true } : {} } });
+              // The token in the middle, its cell on whole pixels: the points read
+              // are a pixel or two apart on a token of 16 px.
+              const whole = (room, off, v) => (Math.round(off + room / 2 - 16 * z) - off) / z - (v - 16);
+              a.updateScene({ appState: { zoom: { value: z }, scrollX: whole(s.width, s.offsetLeft, x), scrollY: whole(s.height, s.offsetTop, y), selectedElementIds: selected ? { ana: true } : {} } });
             },
             [z, grid * 12.5, grid * 9.5, selected],
           );
@@ -391,7 +394,10 @@ test.describe("a token's ring over its picture, and its square box when selected
           ([z, x, y]) => {
             const a = window.__VERSO_TEST__.board;
             const s = a.getAppState();
-            a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: {} } });
+            // The token in the middle, its cell on whole pixels: the points read
+            // are a pixel or two apart on a token of 16 px.
+            const whole = (room, off, v) => (Math.round(off + room / 2 - 16 * z) - off) / z - (v - 16);
+            a.updateScene({ appState: { zoom: { value: z }, scrollX: whole(s.width, s.offsetLeft, x), scrollY: whole(s.height, s.offsetTop, y), selectedElementIds: {} } });
           },
           [z, grid * 12.5, grid * 9.5],
         );

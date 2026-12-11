@@ -451,6 +451,8 @@ const harness = {
   commands: Object.keys(core.handlers),
   unusedArgs: UNUSED_ARGS,
   writeOutside: (path: string, text: string) => core.writeOutside(path, text),
+  /** The same for a file that is not text (base64). */
+  writeBytesOutside: (path: string, base64: string) => core.writeBytesOutside(path, base64),
   removeOutside: (path: string) => core.removeOutside(path),
   emit: (event: string, payload: unknown) => emit(event, payload),
   /** The server's room of a synced folder's notes (ADR 0082). */

@@ -207,7 +207,10 @@ point 13).
    starts and ends at the same place and the list has the same line height.
    Level: H; E: `notes.spec.mjs`. Caught: Editar's text 7.5 px further right,
    its lines 113 px longer in a wide window (`100ch` in the interface's
-   font), its list looser (2026-10-02).
+   font), its list looser (2026-10-02). With properties, the lines above
+   and under them end at the text's right edge, at every **Largura do
+   texto**; E: `chrome-polish.spec.mjs` (they stopped 40 px short,
+   2026-12-10).
 10. Note 05 in Editar (ADR 0061): the pointer over a paragraph shows `+`
     and ⋮⋮ in the margin, left of the text, and an outline round the whole
     paragraph; ⋮⋮ dragged below the lists moves the paragraph whole, and
@@ -436,7 +439,15 @@ point 13).
    note showed no backlinks until reopened (`bf12a4d`).
 2. The PDF: its bar as note 18 names it; select a line, "Citar seleção nas
    anotações": `assets/manual-verso — Anotações.md` holds the quote, linked
-   to its page. Level: A.
+   to its page. Then, in a longer PDF: leave it at some page with a zoom,
+   close the tab and open it again (as it was left); the side panel's four
+   tabs; follow a contents line and come back with the arrow; mark a passage
+   in a colour, recolour it and erase it from its menu; bookmark a page; the
+   note beside the PDF holds each, and the PDF's own file does not change.
+   Level: A; E: `pdf-reader.spec.mjs` — all of the above, the search's list,
+   the printed page numbers, scrolling modes and page colours, a password, a
+   long file read by pieces, two PDFs side by side, and the one-row bar of a
+   narrow pane and a phone.
 3. F2 renames the open note — right after a click on its row in the tree
    too — and the row of the tree that has the keyboard focus; in an editor or
    a field, F2 is theirs. Level: H; E: `tabs.spec.mjs`, the open note after
@@ -550,7 +561,9 @@ point 13).
     is marked while the drag is over it, the file is copied in by the app
     itself (up to *Settings › Files and links › Largest imported file*, a
     200 MB PDF with the limit raised) and the status line says it, a name
-    taken getting `(2)`; a file past the limit is named. A file dropped on a
+    taken getting `(2)`; a file past the limit is named there and in a
+    notice that stays until closed, whose **Mudar o limite** opens the
+    setting with its field focused. A file dropped on a
     note's text or on a board is taken in as before (32 MB). Level: A (the
     real drag on macOS and Windows: Tauri's drag-and-drop events replace
     the page's drop there); H for the window's side; E: `drop-host.spec.mjs`
@@ -1121,6 +1134,10 @@ hand, on a phone and an iPad, the server's window in the browser.
    again, both panes are back. A pane's tools are in its "⋯" at every width,
    which reaches "Ações da aba…". Level: H; E: `responsive.spec.mjs`, "a
    split layout on a phone" and "a pane under 520 px".
+   Two panes side by side, the divider dragged to make the left one narrow:
+   closing the right one gives the left one the whole room; maximized, or
+   alone in sight on a narrowed window, the narrow one fills it too, and
+   restored it is narrow again. Level: E: `pane-share.spec.mjs`.
 2a. The tree on a finger (ADR 0060, 2026-10-30): a tap on a folder's row —
    on its name, not only the arrow — opens or closes it; the row is 44 px
    tall; the small folder button at the row's end opens the folder's page
@@ -2359,6 +2376,7 @@ Lesson 28 (*Como Você Vai Usar o Verso* / *How Will You Use Verso*) opens block
 2. Open the Tour board: the *No celular* stop has three cards, note 28 first, and its text starts with *Não sabe por onde começar?* (EN: *Not sure where to start?*). Level: H.
 3. In note 28, the table *Qual é o seu caso* (EN *Which one is yours*): each link goes to its section; every section has **Para quem**, the numbered steps, **Sem internet** and **Mais** with links that open. Level: H; E: `check` (each `[[#…]]` names a heading).
 4. Each Mermaid diagram (nine) is drawn in Reading and in Edit off the block, in light and in dark, with its labels in the vault's language; a screen reader names each one by its `accTitle`. Open the same note in Obsidian: the diagrams draw there too. Level: H (A for the screen reader and Obsidian).
+4a. A diagram enlarged (2026-12-10): in Reading, the magnifier at a diagram's corner (**Ampliar**) or a click on the diagram opens it over the whole window, fitted; drag, the wheel and the arrows move it; `Ctrl`/`⌘` with the wheel, a pinch, **+** and **−** zoom it, its letters sharp; **0** fits it again; **Esc**, the × or a click beside it close it and the focus is back on the button. In Editar the magnifier does the same and a click on the diagram still shows its source. In lesson 18, a picture's magnifier shows while the pointer is over it. Level: U (`test/largeView.test.mjs`), E (`large-view.spec.mjs`); a trackpad's pinch in the Mac app: A.
 5. Every menu path the lesson names exists in the app as written: **Ajustes › Transformar em servidor** (*Na minha rede*, *Por um link na internet (Cloudflare, modo de teste)*, **Ligar o servidor**, **Parear um celular**), **Ajustes › Sincronizar › Sincronizar com…**, **Ajustes › Servidores › Conectar** and *Sincronizar ‘sua pasta’*, **Escolher onde e baixar…**, **Baixar e abrir**, **Abrir outra pasta…** (Android), **Servir deste computador**, **Tornar esta pasta uma mesa**, **Convidar jogadores › Gerar link**, **Compartilhar…**, **Ajustes › Sem rede**. Level: H (Android and iOS rows: A).
 6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in the `versomd-site` repository; the lesson's page draws its diagrams, and the pages of the lessons that moved keep their addresses (the site's slugs carry no number). Level: A.
 
@@ -3115,8 +3133,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the 
 
 ## The chrome gives the room back (lessons 03, 10, 20, 29 and 32, ADR 0076's amendment of 2026-11-20)
 
-1. A note at 1440 × 900 with one tab: no tab bar; at the end of the note's title row, after **Leitura · Editar · Fonte**, the pane's **+** and **⋯** (back and forward are the window's top row's, in the steps of the review of 2026-12-06 below). A second tab (**+**) brings the bar back with the two in it; closing it, they return to the row. **Ajustes › Editor › Barra de abas com uma aba só** keeps the bar. A right click on the row (not on a button) opens the tab's menu; **⋯** lists **Ações da aba…**. Level: E (`chrome-polish.spec.mjs`, `menus.spec.mjs`).
-2. The title row: the folder's path shows above the title only for a note in a subfolder. Scroll the text: the row stays at the top, the title smaller and on one line, the modes and the buttons in reach. A note with no properties shows no *Adicionar propriedade* row until the pointer is over the title row (or the keyboard is in it); **Adicionar propriedade** in the palette opens the new row anywhere. Level: E (`chrome-polish.spec.mjs`, `narrow-header.spec.mjs`).
+1. A note at 1440 × 900 with one tab: the tab bar shows, with its **+** and **⋯**. Open a second note and drag its tab to the right half: two panes, each with its bar; close one (**⋯ › Fechar painel**): the other keeps its bar (2026-12-10). Turn on **Ajustes › Editor › Esconder a barra de abas com uma aba só**: no tab bar; at the end of the note's title row, after **Leitura · Editar · Fonte**, the pane's **+** and **⋯** (back and forward are the window's top row's, in the steps of the review of 2026-12-06 below). A second tab (**+**) brings the bar back with the two in it; closing it, they return to the row. A right click on the row (not on a button) opens the tab's menu; **⋯** lists **Ações da aba…**. Level: E (`chrome-polish.spec.mjs`, `menus.spec.mjs`).
+2. The title row: the folder's path shows above the title only for a note in a subfolder. Scroll the text: the row stays at the top, the title smaller and on one line, the modes and the buttons in reach. A note with no properties has no row for them: **Adicionar propriedade** is a tag icon among the title's tools, beside the cover's, seen while the pointer is over the note. Move the pointer over the title row and out, at the top and in the middle of the text: the text does not move by a pixel. The icon, and **Adicionar propriedade** in the palette, open the new row, in sight from anywhere in the note. Level: E (`chrome-polish.spec.mjs`, `narrow-header.spec.mjs`).
 3. At 1920 px the note's column (title row, properties, text) is centred, at its usual width; with **Ajustes › Aparência › Largura do texto › Inteira** it takes the width. Level: E.
 4. At 1100, 900 and 768 px: no file tree and no ribbon beside the work; the top row's top-left button (or ⌘⌥←) opens the tree as a drawer, the ribbon's icons in a row at its top in the same order; a click beside it, Esc or opening a file closes it. At 1440 px both are back as columns. Level: E (`chrome-polish.spec.mjs`).
 4a. The file-list button is the first button of the window's top row, after the window's buttons (the maintainer, 2026-12-06; it was the ribbon's, above the gear, since 2026-11-24), on every computer's window and in the browser; the ribbon has no *Arquivos* button, and nothing under the Mac's lights at the column's top but the first verb (Buscar); a press hides the tree and a second brings it back, from the same spot, with ⌘⌥← the same; the right panel's button is the top row's top-right one (⌘⌥→ and the palette open it too). Level: E (`top-row.spec.mjs`, `ribbon.spec.mjs`); on the installed Mac app the title-bar area is a manual check.

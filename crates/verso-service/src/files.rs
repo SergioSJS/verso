@@ -99,6 +99,11 @@ pub struct Policy<'a> {
 /// An answer's headers, by name.
 pub type Headers = Vec<(&'static str, String)>;
 
+/// The header a page's script may read of a ranged answer besides the plain
+/// ones: which bytes came and the file's length. The PDF reader asks a large
+/// file a piece at a time and needs both.
+pub const EXPOSED_TO_SCRIPT: &str = "Content-Range";
+
 /// The headers every answer carries, whatever it is.
 fn base_headers(policy: &Policy<'_>) -> Headers {
     let mut headers = vec![
@@ -109,6 +114,10 @@ fn base_headers(policy: &Policy<'_>) -> Headers {
     if let Some(o) = policy.cors_origin {
         headers.push(("Access-Control-Allow-Origin", o.to_owned()));
         headers.push(("Vary", "Origin".to_owned()));
+        headers.push((
+            "Access-Control-Expose-Headers",
+            EXPOSED_TO_SCRIPT.to_owned(),
+        ));
     }
     headers
 }

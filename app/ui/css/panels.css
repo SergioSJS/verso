@@ -15,7 +15,9 @@
 .pane-tools .icon { width: 14px; height: 14px; }
 .pane-tools button { border-radius: 4px; padding: .25rem; color: var(--ink-2); }
 .pane-tools button:hover { background: var(--paper-3); color: var(--ink); }
-.panes.maximized > .pane { flex: 1; }
+/* Alone in the window, it fills it: its share beside the others is written on
+   the pane itself (layout.ts), and waits there for the way back. */
+.panes.maximized > .pane { flex-grow: 1 !important; }
 /* One tab in the pane (the maintainer, 2026-11-20): no tab bar; the pane's
    tools end the tab's own header row, in the bar's order (pane.ts,
    paintOneTab): the "+" and the "⋯" (2026-12-06). */
@@ -206,27 +208,6 @@ body.popout .ribbon, body.popout .side, body.popout #side-divider, body.popout .
 .folder-note-head { display: flex; align-items: center; gap: .5rem; font-family: var(--ui); font-size: .7rem; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
 .folder-note-body { font-family: var(--book); }
 .tree summary.has-note .folder-label::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--brass); margin-left: .4rem; vertical-align: middle; }
-/* PDF reader */
-.pdf { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.pdf-bar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .35rem clamp(1rem, 3vw, 2.4rem); border-bottom: 1px solid var(--hair); font-size: .82rem; color: var(--ink-2); }
-.pdf-bar > span { display: inline-flex; align-items: center; gap: .15rem; }
-.pdf-page { margin: 12px auto; position: relative; background: white; box-shadow: 0 1px 2px oklch(0% 0 0 / .12), 0 6px 20px -8px oklch(0% 0 0 / .3); }
-.pdf-page canvas { display: block; }
-.pdf-body { flex: 1; min-height: 0; position: relative; background: var(--paper-2); }
-.pdf-scroll { position: absolute; inset: 0; overflow: auto; }
-/* Focused, the pages show it inside their edge (a box around them clips outside). */
-.pdf-scroll:focus-visible { outline-offset: -2px; }
-.pdf-scroll .pdfViewer { padding: .6rem 0 3rem; }
-.pdf-scroll .pdfViewer .page { margin: 10px auto; box-shadow: 0 1px 2px oklch(0% 0 0 / .12), 0 6px 20px -8px oklch(0% 0 0 / .3); }
-::highlight(verso-quote-1), ::highlight(verso-quote-2), ::highlight(verso-quote-3), ::highlight(verso-quote-4), ::highlight(verso-quote-5), ::highlight(verso-quote-6), ::highlight(verso-quote-7), ::highlight(verso-quote-8), ::highlight(verso-quote-9), ::highlight(verso-quote-10) { background-color: oklch(85% 0.17 90 / .5); }
-input.pdf-page { width: 3.2rem; font: inherit; text-align: center; padding: .15rem .2rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); -moz-appearance: textfield; }
-input.pdf-page::-webkit-inner-spin-button { display: none; }
-input.pdf-search { font: inherit; padding: .2rem .5rem; border: 1px solid var(--control-line); border-radius: 999px; background: var(--paper); color: var(--ink); width: 14rem; }
-input.pdf-search:focus { outline: none; border-color: var(--brass-ink); }
-.pdf-find .icon { color: var(--ink-3); margin-right: .2rem; }
-.pdf-search-info { color: var(--ink-3); margin-left: .4rem; white-space: nowrap; }
-.pdf-acts { margin-left: auto; }
-
 .folder-items .rename { font: inherit; width: 100%; padding: .3rem .5rem; border: 1px solid var(--brass); border-radius: 5px; background: var(--paper); color: var(--ink); }
 .folder-items .item { display: flex; flex-direction: column; align-items: stretch; gap: .35rem; width: 100%; text-align: left; padding: .5rem; border-radius: 8px; color: var(--ink); }
 .folder-items .item:hover { background: var(--paper-2); }
@@ -446,6 +427,26 @@ pre { position: relative; }
   gap: .3rem;
   z-index: 2;
 }
+/* A diagram's or a picture's button that shows it large (src/largeView.ts).
+   On a diagram it is always seen, left of the copy or the source button:
+   it is how a wide one is read. */
+.large-btn { position: absolute; top: .5rem; right: .5rem; z-index: 2; display: inline-flex; align-items: center; justify-content: center; padding: .3rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink-2); line-height: 0; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.large-btn .icon { width: 14px; height: 14px; }
+.large-btn:hover { color: var(--ink); background: var(--paper-3); }
+:is(.mermaid-block, .cm-lp-mermaid) > .large-btn { right: 2.4rem; opacity: .75; }
+:is(.mermaid-block, .cm-lp-mermaid):hover > .large-btn, .cm-lp-image-box:hover > .large-btn, .large-btn:is(:hover, :focus-visible) { opacity: 1; }
+:is(.mermaid-block, .cm-lp-mermaid):has(.mermaid-error) > .large-btn { display: none; }
+.large-click { cursor: zoom-in; }
+.large-view { position: fixed; inset: 0; z-index: 45; background: var(--paper); }
+.large-stage { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.large-stage:active { cursor: grabbing; }
+.large-stage:focus { outline: none; }
+.large-content { position: absolute; left: 0; top: 0; max-width: none; max-height: none; }
+.large-bar { position: absolute; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: .15rem; padding: .25rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper-2); box-shadow: 0 8px 24px -12px oklch(0% 0 0 / .4); }
+.large-act { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 7px; color: var(--ink-2); cursor: pointer; }
+.large-act:hover { color: var(--ink); background: var(--paper-3); }
+.large-level { min-width: 3.6em; text-align: center; font-size: .82rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+@media (pointer: coarse) { .large-act { width: 44px; height: 44px; } }
 pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:focus-visible {
   opacity: 1;
 }
@@ -666,10 +667,14 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
    theme's `line-width`. "Theme" writes no data-measure. The rem ones grow
    with the note text size (--note-scale), so a bigger text keeps its
    characters per line. */
-:root[data-measure="narrow"] :is(.preview, .editor, .props, .links) { max-width: calc(40rem * var(--note-scale, 1)); }
-:root[data-measure="medium"] :is(.preview, .editor, .props, .links) { max-width: calc(48rem * var(--note-scale, 1)); }
-:root[data-measure="standard"] :is(.preview, .editor, .props, .links) { max-width: 100ch; }
-:root[data-measure="large"] :is(.preview, .editor, .props, .links) { max-width: calc(72rem * var(--note-scale, 1)); }
+:root[data-measure="narrow"] { --note-line: calc(40rem * var(--note-scale, 1)); }
+:root[data-measure="narrow"] :is(.preview, .editor, .links) { max-width: calc(40rem * var(--note-scale, 1)); }
+:root[data-measure="medium"] { --note-line: calc(48rem * var(--note-scale, 1)); }
+:root[data-measure="medium"] :is(.preview, .editor, .links) { max-width: calc(48rem * var(--note-scale, 1)); }
+:root[data-measure="standard"] { --note-line: 100ch; }
+:root[data-measure="standard"] :is(.preview, .editor, .links) { max-width: 100ch; }
+:root[data-measure="large"] { --note-line: calc(72rem * var(--note-scale, 1)); }
+:root[data-measure="large"] :is(.preview, .editor, .links) { max-width: calc(72rem * var(--note-scale, 1)); }
 
 /* Sidebar toggles in the status bar */
 .bar-toggle { color: var(--ink-3); padding: .15rem; }

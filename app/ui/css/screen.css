@@ -83,6 +83,8 @@
   .pane-fold { min-width: 44px; min-height: 36px; justify-content: center; align-items: center; }
   /* One pane at a time: the others kept, behind the switcher (item 2). */
   .panes.many .pane:not(.focused), .panes.many .divider, .panes.many .split:not(:has(.pane.focused)) { display: none; }
+  /* The one in sight takes the whole room, whatever its share beside the others. */
+  .panes.many .pane.focused, .panes.many .split:has(.pane.focused) { flex-grow: 1 !important; }
   .panes.many .pane-switch { display: inline-flex; align-self: center; flex: none; min-width: 44px; min-height: 36px; justify-content: center; font-variant-numeric: tabular-nums; }
   /* The drawers keep to the safe areas of a phone with a notch. */
   /* They reach the foot: the bar of verbs steps aside while one is out (css/pill.css). */

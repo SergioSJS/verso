@@ -813,7 +813,11 @@ export class PropertiesView {
     this.el.classList.remove("empty");
     this.el.classList.add("adding");
     before.before(row);
-    input.focus();
+    input.focus({ preventScroll: true });
+    // Asked for from the middle of the text: in sight under the header row
+    // that stays at the top, where WebKit's own scroll left it covered
+    // (its scroll margin, css/panes.css).
+    row.scrollIntoView({ block: "nearest" });
   }
 }
 

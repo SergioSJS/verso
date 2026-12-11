@@ -237,6 +237,8 @@ export function installSources(): void {
   installed = true;
   const s = notifyStrings();
   onAct("settings", (section) => settingsDialog.show(section));
+  // One setting: its section, a slash and its title.
+  onAct("setting", (arg = "") => settingsDialog.show(arg.slice(0, arg.indexOf("/")), arg.slice(arg.indexOf("/") + 1)));
   onAct("note", (path) => path && void openNote(path, false));
   onAct("table", () => showTable());
   onAct("update-settings", () => settingsDialog.show("general"));

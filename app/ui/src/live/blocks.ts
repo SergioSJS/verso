@@ -15,6 +15,7 @@ import { cells } from "../table";
 import { TableEditor } from "../tableEditor";
 import { icon } from "../icons";
 import { t } from "../strings";
+import { largeDiagram } from "../largeView";
 import { renderMermaid } from "../mermaid";
 import { hasCapability } from "../capabilities";
 import { planValueEdit, sameText, type Refusal, type Value, type ValuePath, type WriteOutcome } from "../statblock/edit";
@@ -256,7 +257,7 @@ export class BlockWidget extends WidgetType {
 
       const mount = document.createElement("div");
       mount.className = "mermaid-svg-container";
-      el.append(mount);
+      el.append(largeDiagram(mount, false), mount);
 
       el.addEventListener("click", (e) => {
         if ((e.target as HTMLElement).closest("button")) return;

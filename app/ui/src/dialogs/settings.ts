@@ -143,7 +143,9 @@ export class SettingsDialog {
   }
 
 
-  show(section?: string): void {
+  /** `title`: the setting the person was sent to, brought into view with its
+   *  control focused. */
+  show(section?: string, title?: string): void {
     this.phoneList = !section;
     if (section) this.section = section;
     this.frame.restoreSavedSize();
@@ -151,7 +153,13 @@ export class SettingsDialog {
     this.el.hidden = false;
     this.notice.hidden = this.notice.textContent === "";
     this.paint();
-    focusOnOpen(this.search);
+    const row = title ? [...this.el.querySelectorAll<HTMLElement>(".setting")].find((s) => s.querySelector(".setting-title")?.textContent === title) : undefined;
+    if (!row) {
+      focusOnOpen(this.search);
+      return;
+    }
+    row.scrollIntoView({ block: "center" });
+    row.querySelector<HTMLElement>("input, select, button")?.focus();
   }
   hide(): void {
     this.el.hidden = true;
@@ -843,9 +851,9 @@ export class SettingsDialog {
       saveSettings();
       if (!v) for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) l.keep();
     }));
-    // A pane with one tab: its bar goes, its tools in the tab's header row (2026-11-20).
-    add("editor", t.oneTabBar, t.oneTabBarDesc, () => this.toggle(settings.oneTabBar, (v) => {
-      settings.oneTabBar = v;
+    // A pane with one tab: its bar may go, its tools in the tab's header row (2026-11-20, 2026-12-10).
+    add("editor", t.hideOneTab, t.hideOneTabDesc, () => this.toggle(settings.hideOneTab, (v) => {
+      settings.hideOneTab = v;
       saveSettings();
       for (const sp of spaces) for (const p of sp.layout.panes()) p.paintOneTab();
     }));

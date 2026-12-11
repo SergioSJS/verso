@@ -553,9 +553,14 @@ of its proposal on 2026-11-20. What was built, item by item:
 3. **The ribbon is a row of the drawer** there, inside it, under the
    drawer's top row where its toggle sits (2026-12-06; its first row until
    then) — it wraps with the drawer's width —, the same icons in the same order. A phone keeps its bottom bar and the drawer's foot.
-4. **A pane with one tab draws no tab bar.** Its tools end the tab's own
+4. **A pane with one tab keeps its tab bar; hiding it is a choice.** With
+   *Settings › Editor › Hide the tab bar with a single tab* on
+   (`[PROPOSED]`, chosen in the code), its tools end the tab's own
    header row; a second tab in the pane brings the bar back with them
-   (each pane of a split decides for itself). A pane's tools are, at every
+   (each pane of a split decides for itself). Off by default (corrected
+   2026-12-10 on the maintainer's report: a tab dragged to the other side
+   left one tab in each pane, both bars went, and the window read as
+   broken until a second tab was opened). A pane's tools are, at every
    width, the new note's "+" and one ⋯ (the maintainer, 2026-12-06, "too
    many icons"; until then back, forward, the tabs' ⋯, vertical tabs, new
    note, maximize and close, folded into a ⋯ under 700 px): the ⋯'s menu
@@ -568,20 +573,23 @@ of its proposal on 2026-11-20. What was built, item by item:
    them, with the new note and its bottom bar, as before. A right click
    on the row, and the ⋯'s *Tab actions…*, open the tab's menu. Not on a phone (its top bar is the tabs' row), not with
    vertical tabs, not for a view with no header row (an image, a terminal).
-   *Settings › Editor › Tab bar with a single tab* keeps the bar
-   (`[PROPOSED]`, chosen in the code); *Hide the tab bar* is unchanged. In a window without the system's title bar
+   *Hide the tab bar* is unchanged. In a window without the system's title bar
    ([0072](0072-window-controls-in-the-app.md)) a header row of the top
    row is pushed clear of the window's buttons as the tab bar was, or
    starts below the top row where beside it the row would wrap again or a
    part of it would not fit.
    A drawing or a web page shown in a note's place keeps the row above it.
 5. **A note's header is one row** at the top of its sheet: the title and
-   its tools, the modes, and with one tab the pane's tools. The folder's
+   its tools, the modes, and, with the bar of a single tab hidden (item 4),
+   the pane's tools. The folder's
    path is shown above it only for a note in a subfolder. The row stays at
-   the top while the text scrolls under it, its title smaller then. The
-   empty *Add property* row is folded; it comes back while the pointer is
-   over the header row or the keyboard is in it, and the palette's *Add
-   property* (and a phone's ⋯) adds one anywhere.
+   the top while the text scrolls under it, its title smaller then. A
+   note with no properties has no row for them: *Add property* is one of
+   the title's tools, and the palette's *Add property* (and a phone's ⋯)
+   adds one anywhere. Nothing under the header moves for a pointer over it
+   (corrected 2026-12-10 on the maintainer's report: the empty row folded
+   back in under the pointer, and pushed the text down, also in the middle
+   of a scrolled note).
 6. **A phone shows the note's title once**, in its top bar; the title row's
    tools — sticker, rename, cover, bookmark, who sees it, *Add property* —
    are a *This note* section of the ⋯ sheet, in the row's order. The row

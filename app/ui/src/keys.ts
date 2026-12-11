@@ -187,8 +187,7 @@ export function openFindInActiveLeaf(): void {
   } else if (leaf instanceof DataLeaf) {
     leaf.diagram?.focusSearch();
   } else if (leaf instanceof PdfLeaf) {
-    leaf.view.searchInput.focus();
-    leaf.view.searchInput.select();
+    leaf.view.openFind();
   } else if (leaf instanceof BaseLeaf) {
     const input = leaf.el.querySelector<HTMLInputElement>("input[type='search'], .base-search");
     input?.focus();

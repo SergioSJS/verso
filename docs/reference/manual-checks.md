@@ -64,7 +64,7 @@ in the real app.
 
 - [ ] **The token maker on the real phone** (A, the maintainer's phone, 390 × 844 and sideways, the installed beta): *Criar imagem do token…* in the *Token* dialog; drag the picture inside the circle with a finger and zoom with the slider and the − and + buttons; the dialog's *Criar e usar no token* is reachable (not under the board's toolbar); the new picture appears beside the note and the token shows it.
 - [ ] **A large photo** (A, the Mac and the phone): a 12-megapixel photo as the source: the maker opens it without freezing the window, the preview follows the crop, the written file is at most 512 × 512 and small; on the Mac's WKWebView and the phone's browser say whether the file came out as WebP or PNG (a browser that cannot encode WebP writes PNG).
-- [ ] **A picture dropped from the computer** (A, the Mac app): the system's file chooser (*Do computador…*) works in the real window; a drop onto the dialog may not (the WKWebView's drag and drop), which the chooser covers.
+- [ ] **A picture dropped from the computer** (A, the Mac app): the system's file chooser (*Do computador…*) works in the real window; and so does a picture dropped from the Finder onto the dialog, which the host hands to the page (2026-12-10).
 
 ### Hiding from the players (ADR 0121 T5, V.55, feat/after-beta3, 2026-11-16)
 
@@ -413,7 +413,7 @@ Needs the installed desktop app on a Mac (and, for the last items, a UniVerso wi
 - [ ] **Credits' links** (A): *Settings › Application › Credits*: *Abrir* on a work and on the software opens the page in the system's browser, not in a window of the app; no link opens inside the app.
 - [ ] **The tabs' right edge back to normal** (A): with both side bars open and many tabs, the strip's right end shows the last tab whole and the new-tab button, as before the round's CSS changes (`panes.css`, `chrome.css`); a narrow window too.
 - [ ] **Selecting in Editar moves nothing** (A; ADR 0061 item 9, revised 2026-11-07): in the app on the Mac and on Windows, dark theme, a note with a quote, an H1, a paragraph with **bold** and a `[[link]]`, two H2 and a list, in Editar: ⌘A (Ctrl+A), then a drag from the top to the end — the Markdown shows on every line and the headings, paragraphs and list stay where they were; no box round the paragraph under the pointer. The caret clicked into a heading moves nothing. The selection is one even shade (no darker strips at the blank lines, between words or at line ends), in light and dark, and inside a code block it still shows; on an iPhone the selection's handles still appear.
-- [ ] **"Adicionar propriedade" on a note without frontmatter** (A): open a note that has no frontmatter in Leitura and Editar: the properties header shows *Adicionar propriedade*; click it: a `---` block with the property is written at the top, the rest of the note untouched; ⌘Z takes it back.
+- [ ] **"Adicionar propriedade" on a note without frontmatter** (A): open a note that has no frontmatter in Leitura and Editar: the tag icon beside the title is *Adicionar propriedade*; click it: a `---` block with the property is written at the top, the rest of the note untouched; ⌘Z takes it back.
 - [ ] **The wizard on a real folder** (A): *Novo projeto a partir de modelo…* with the *Campanha de RPG (Dados Críticos)* bundle on a folder in iCloud/OneDrive: the tree is shown before anything is written; a folder unticked is not on disk afterwards; an existing name is kept, not overwritten, and the report says so.
 
 ### UniVerso found on the network, and a bad DNS survived (ADR 0097, feat/universo-discovery, 2026-10-16)
@@ -607,6 +607,10 @@ cut, which says the page's top.
   uncovered. Scroll on and back: the page moves with the note, line for
   line, no jump, no flicker, and its first line comes back into view
   when the box does.
+- [ ] **Under the note's header** (2026-12-10): scroll a note with an
+  embedded page that refuses framing (olddragon.com.br) until the page
+  reaches the header at the top: the title and **Leitura · Editar ·
+  Fonte** stay uncovered and answer a click, with the page cut under them.
 - [ ] **Half below the pane**: the embed's bottom below the pane: the
   page's top shows, cut at the pane's bottom; the **status bar** (and
   the bell in it) is not covered.
@@ -816,6 +820,13 @@ in a note long enough to scroll.
   A file already synced and sent back to the cloud is not in the card: the quiet
   line "N arquivos estão só na nuvem; o servidor tem a cópia." says so, and the
   server still has it. `.Name.ext.icloud` stays listed with its reason.
+- [ ] **The PDF reader in the real app** (A), what the harness cannot
+  reach: a pinch on the trackpad zooms where the pointer is, smoothly; a PDF
+  over 100 MB shows its first page at once and scrolls to its end (the file
+  comes by pieces over `verso://`, ADR 0125 item 6); a web link in a PDF
+  opens in the browser. On an iPhone and an Android phone: a passage
+  selected by a long press brings the colours under it, clear of the
+  system's own menu.
 - [ ] **A PDF and a picture linked** (A): `[[file.pdf]]` and
   `[[picture.png]]` rested on show the PDF (pdf.js in the app's web view)
   and the picture in the card; the console stays clean as the card opens

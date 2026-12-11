@@ -53,8 +53,9 @@ way to V1, in daily use by the maintainer.
 - **Organizing.** A file tree with multiple selection, stickers, colors and
   covers, folder pages, manual order and focuses shared with make.md, daily
   notes with a calendar, and templates offered when a note is created.
-- **Media and the web.** A PDF reader with two-page spreads, pictures, web
-  pages kept as notes, and HTML files.
+- **Media and the web.** A PDF reader that remembers your place and keeps
+  your marks in a note beside the file, pictures, web pages kept as notes, and
+  HTML files.
 - **Finding.** Full-text search, open by name, a command palette, find and
   replace across notes, tabs (pinned and preview), split panes, workspaces,
   and one folder per window.

@@ -457,7 +457,7 @@ test("g. a board and a picture Ana has open drop their content when the game mas
     const cards = () => ana.page.evaluate(() => JSON.stringify((window.__VERSO_TEST__?.board?.getSceneElements() ?? []).map((e) => e.customData ?? null)));
     expect(await cards()).toContain("zqcartaoum");
     // A double click keeps the board's tab (a preview tab is replaced by the
-    // next file opened); one tab draws no tab bar (2026-11-20): its menu,
+    // next file opened); with the bar of a single tab hidden, its menu,
     // from the tab's header row, keeps it.
     const tab = ana.page.locator(".tab-list .tab").first();
     if (await tab.isVisible()) await tab.dblclick();

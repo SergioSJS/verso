@@ -138,7 +138,7 @@ test("a hidden tab bar always has a named way back: the pane's own button on a p
   await app.quickOpen("03 - Propriedades");
   const bar = page.locator(".pane .tabs");
   const phone = (page.viewportSize()?.width ?? 1500) <= 760;
-  // Off a phone a pane with one tab draws no bar (2026-11-20): two tabs.
+  // Off a phone, two tabs.
   if (!phone) {
     await app.tabMenu();
     await page.getByRole("menuitem", { name: "Duplicar aba" }).click();

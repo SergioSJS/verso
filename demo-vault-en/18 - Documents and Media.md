@@ -30,20 +30,35 @@ Include an image with a wikilink (`![[file]]`) or with Markdown, and give the wi
 - In Edit mode, the toolbar's **Insert image** button (the last one) opens a menu: **From this computer…** opens the system's file picker, and the chosen image is **copied** to the `assets` folder beside the note (the folder's name is set in Settings › Files and links, under Attachments folder) and the `![[name.png]]` embed is inserted where the cursor is. If an image with that name already exists, the new one is saved as `name (2).png`; nothing is overwritten, and the bytes are not changed. **From the folder…** keeps showing the files that are already in the folder. On the phone and the tablet, the menu offers **Photos and files…** and **Take a photo** (the camera; the photo comes in as `Photo 2026-10-15 142530.jpg`).
 - **Pasting** or **dragging** an image into a note (Edit mode) takes the same path: it is saved in `assets` beside the note, and the embed is inserted where the cursor is.
 - On a server, an image over **32 MB** is not uploaded, and someone who can only read the folder cannot insert images.
+- To see a picture of the note **over the whole window**, rest the mouse on it and click **Enlarge** (the magnifier at its corner). The gestures and the keys are the diagrams' ([[17 - Mermaid Diagrams]]).
 - In an image tab, a click toggles between fitting the screen and the real size.
 
 ---
 
 ## 📑 PDF Reader
 
-Open the [[assets/manual-verso.pdf|Verso Manual (PDF)]]. The reader's bar has, in order:
+Open the [[assets/manual-verso.pdf|Verso Manual (PDF)]]. Verso remembers, on this device, where you left each PDF: the page, the zoom, the pages side by side, the scrolling and the rotation come back as they were. The reader's bar has, in order:
 
-- **Previous page**, the page number and **Next page**.
-- **Zoom out**, **Zoom in**, **Fit width** and **Whole page**.
-- **Page display mode**: each click cycles through **Single page**, **Two pages (with cover)** and **Two pages (without cover)**, like a book.
-- **Search the PDF** (also `⌘F` with the PDF open).
-- **Copy a link to this page**: copies `[[file.pdf#page=N]]` — with the passage, if there is selected text.
-- **Quote the selection in the notes**: select a passage and click. Verso creates, beside the PDF, the note `PDF name — Notes.md`, and adds the passage to it as a quote with a link to the page.
+- **PDF side panel**, with four tabs: **Contents** (the chapters, when the PDF has them), **Pages** (in small), **Marks** and the search's **Results**.
+- A **back** arrow, which shows after you follow a link, the contents, a result or type a page: it takes you back to where you were reading (also `Alt+←`; `Alt+→` goes forward again).
+- **Previous page**, the page number and **Next page**. When the book numbers its pages its own way (i, ii, 1, 2…), that is the number shown and the one you type.
+- **Zoom out**, the current zoom and **Zoom in**. Click the zoom's number for **Fit width**, **Whole page** or an exact size. With the PDF focused, `+`, `−` and `0` do the same; a pinch on the trackpad, or `⌘` with the mouse wheel, zooms where the pointer is.
+- **View**: **Pages side by side** (with or without a cover), **Scrolling** vertical, horizontal or **Page by page**, **Page colours** (original, sepia or dark, for reading at night), rotating and **Focus mode**.
+- **Search the PDF** (also `⌘F` with the PDF open), with **Aa** to match case and **ab|** for the whole word. The arrows go from one result to the next, and the list beside them shows them all, each with the words around it.
+- **Bookmark this page**: puts a bookmark on it.
+- **Mark the selection**, **Copy a link to this page** (copies `[[file.pdf#page=N]]`, with the passage, if there is selected text) and **Quote the selection in the notes**.
+
+In a narrow pane or on a phone the bar is a single row: the search opens from the magnifying glass, and the zoom and the page's link are in **View**.
+
+### Marking and taking notes
+
+Select a passage: a small bar shows beside it with four colours, **Copy** and **Quote**. A colour marks the passage on the page and keeps it in a note beside the PDF, `PDF name — Notes.md`, as a quote that leads back to the page. **Quote** does the same and opens that note alongside.
+
+- The PDF is never changed: marks and bookmarks live only in that note, which is yours. Write whatever you like under each quote.
+- Click a mark to see it in the notes, change its colour, copy its link or erase it. If there are words of yours with it, Verso asks first.
+- The panel's **Marks** tab lists them all, in page order.
+
+A PDF with a password asks for it when it opens; the password is not kept.
 
 ### A PDF inside the note
 

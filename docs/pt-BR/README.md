@@ -57,8 +57,9 @@ caminho da V1, em uso diário pelo mantenedor.
   cores e capas, páginas de pasta, ordem manual e focos compartilhados com o
   make.md, notas diárias com calendário, e templates oferecidos ao criar uma
   nota.
-- **Mídia e web.** Um leitor de PDF com duas páginas lado a lado, imagens,
-  páginas da web guardadas como notas, e arquivos HTML.
+- **Mídia e web.** Um leitor de PDF que lembra onde você parou e guarda as
+  suas marcas numa nota ao lado do arquivo, imagens, páginas da web guardadas
+  como notas, e arquivos HTML.
 - **Encontrar.** Busca no texto, abrir pelo nome, paleta de comandos,
   localizar e substituir em todas as notas, abas (fixas e de
   pré-visualização), painéis lado a lado, espaços de trabalho e uma pasta por janela.

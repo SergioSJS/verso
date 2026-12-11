@@ -1490,6 +1490,7 @@ export class Core {
   writeOutside(path: string, text: string): void {
     this.put(path, encoder.encode(text));
   }
+  writeBytesOutside = (path: string, base64: string): void => void this.put(path, fromBase64(base64));
 
   /** Delete a file as another program would — or sync, for another
    *  device. */

@@ -219,7 +219,8 @@
 /* Mermaid diagrams (Reading view and Live preview) */
 .mermaid-block, .cm-lp-mermaid {
   margin: 1.2rem 0;
-  padding: 1.2rem;
+  /* Room above for its buttons, never over the drawing. */
+  padding: 2.4rem 1.2rem 1.2rem;
   background: var(--paper-2);
   border: 1px solid var(--hair);
   border-radius: 8px;

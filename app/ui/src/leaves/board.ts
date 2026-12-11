@@ -71,7 +71,7 @@ import { boardSection } from "./boardSheet";
 import { flashSaved } from "../quietStatus";
 import { tableKeymap } from "../table";
 import { ConflictBanner, fileMade, keepCopy } from "./conflict";
-import { pdfStrings, quoteIntoNotes } from "./pdf";
+import { pdfHost } from "./pdf";
 import { fromDisk, lineSeparator } from "./text";
 import { readOnlyText } from "./readOnlyText";
 import { TextLeaf } from "./textfile";
@@ -411,13 +411,7 @@ export class BoardLeaf extends TextLeaf {
       },
       renderPdf: (el, path) => {
         const rel = listed(path);
-        const view = new PdfView({
-          strings: pdfStrings(),
-          onCopyLink: (fragment) => void navigator.clipboard.writeText(`[[${name(rel)}#${fragment}]]`).then(() => (ui.status.textContent = t.pageLinkCopied)),
-          onQuote: (fragment, page, text) => void quoteIntoNotes(rel, fragment, page, text),
-          onStatus: (m) => (ui.status.textContent = m),
-          onPage: () => {},
-        });
+        const view = new PdfView(pdfHost(() => rel));
         view.container.setAttribute("aria-label", name(rel));
         el.replaceChildren(view.el);
         void fetchFirst(rel).then(() => view.load(convertFileSrc(rel, "verso")));

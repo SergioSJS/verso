@@ -117,9 +117,12 @@ export type Settings = {
   devtools: boolean;
   /** A single click in a list opens a preview tab (2026-09-30). */
   previewTabs: boolean;
-  /** A pane with a single tab keeps its tab bar (off by default: the bar
-   *  goes and its tools sit in the tab's header row; 2026-11-20). */
-  oneTabBar: boolean;
+  /** A pane with a single tab hides its tab bar, its tools in the tab's
+   *  header row. Off by default since 2026-12-10 (the maintainer: the bar
+   *  that went as a split left one tab in each pane read as broken). A new
+   *  name on purpose: `oneTabBar: false`, the default until then, is in
+   *  everyone's stored settings and was nobody's choice. */
+  hideOneTab: boolean;
   /** On a phone, the bar of verbs at the bottom is shown (the default);
    *  off, its verbs are in the top bar's sheet alone (2026-11-14). */
   phoneBottomBar: boolean;
@@ -225,7 +228,7 @@ export const DEFAULTS: Settings = {
   boardDoubleClick: "card",
   devtools: true,
   previewTabs: true,
-  oneTabBar: false,
+  hideOneTab: false,
   phoneBottomBar: true,
   phoneSwipe: true,
   stickers: true,

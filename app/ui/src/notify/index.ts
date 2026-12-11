@@ -138,8 +138,8 @@ export function withdraw(keys: readonly string[]): void {
  *  better seen than read in the status line (the demo vault imported), or
  *  a fact said once of a folder (a volume where outside changes show
  *  late). No kind, no line in the list, never to the system. */
-export function flash(level: Level, title: string, sentence: string): void {
-  showToast({ key: `flash:${title}`, level, title, sentence, actions: [] }, runAct);
+export function flash(level: Level, title: string, sentence: string, actions: ActionRef[] = []): void {
+  showToast({ key: `flash:${title}`, level, title, sentence, actions }, runAct);
 }
 
 let installed = false;

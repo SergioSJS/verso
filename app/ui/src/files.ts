@@ -23,7 +23,7 @@ import { Pane } from "./layout/pane";
 import { binWarning } from "./trashWarn";
 import { dropLimitMb } from "./attachName";
 import { settings } from "./settings";
-import { imp } from "./importStrings";
+import { sayImport } from "./importNotice";
 import { placeFile } from "./placeFile";
 import { layout, leavesUnder, openNote, paneToOpenIn, spaces } from "./layout/spaces";
 import { propVal } from "./leaves/folderView";
@@ -48,6 +48,7 @@ import { moveLine } from "./moveToastStrings";
 import { allFolders, openFolders, setTreeLandOn } from "./tree/tree";
 import { tableWidthsMoved } from "./tableWidths";
 import { foldsMoved } from "./foldMemory";
+import { placesMoved } from "./pdfread/place";
 import { currentFolder } from "./folder";
 import { selectionMoved } from "./tree/selection";
 import { offerTemplates } from "./templatePicker";
@@ -123,8 +124,7 @@ export async function copyFilesInto(folder: string, files: FileList): Promise<vo
     openFolders.add(folder);
     await afterFileChange();
   }
-  const said = imp.summary({ made, renamed, skipped, failed, limitMb });
-  if (said) ui.status.textContent = said;
+  sayImport({ made, renamed, skipped, failed, limitMb });
 }
 
 /** A rename or a move: what remembers paths — bookmarks, closed tabs,
@@ -132,6 +132,7 @@ export async function copyFilesInto(folder: string, files: FileList): Promise<vo
 export function pathsMoved(from: string, to: string): void {
   tableWidthsMoved(currentFolder, from, to);
   foldsMoved(currentFolder, from, to);
+  placesMoved(currentFolder, from, to);
   selectionMoved(from, to);
   const follow = (p: string) => (p === from ? to : p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
   changeBookmarks((list) => list.map(follow));

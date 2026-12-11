@@ -13,11 +13,10 @@ import { importLimitMb } from "./attachName";
 import { commands, type PickedFile, type PickedFiles } from "./bindings";
 import { host } from "./can";
 import { afterFileChange } from "./changes";
-import { ui } from "./dom";
 import { fail } from "./errors";
 import { readable } from "./files";
 import { allFiles, allNotes } from "./folder";
-import { imp } from "./importStrings";
+import { sayImport } from "./importNotice";
 import { placeFile } from "./placeFile";
 import { settings } from "./settings";
 import { allFolders, openFolders, revealInTree } from "./tree/tree";
@@ -79,7 +78,6 @@ export async function placePicked(folder: string, picked: PickedFiles, limitMb: 
     await afterFileChange();
     if (reveal) await revealInTree(made[0] ?? "");
   }
-  const said = imp.summary({ made: made.length, renamed, skipped, failed, limitMb });
-  if (said) ui.status.textContent = said;
+  sayImport({ made: made.length, renamed, skipped, failed, limitMb });
   return made;
 }

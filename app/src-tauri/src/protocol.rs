@@ -41,6 +41,22 @@ pub(crate) fn allow_app_origin(headers: &mut Vec<(&'static str, String)>, origin
     }
     headers.push(("Access-Control-Allow-Origin", o.to_owned()));
     headers.push(("Vary", "Origin".to_owned()));
+    headers.push((
+        "Access-Control-Expose-Headers",
+        files::EXPOSED_TO_SCRIPT.to_owned(),
+    ));
+}
+
+/// The headers that let the app's own origin ask a file by `Range`; none for
+/// any other origin.
+pub(crate) fn preflight(origin: Option<&str>) -> Vec<(&'static str, String)> {
+    let mut headers = Vec::new();
+    allow_app_origin(&mut headers, origin);
+    if !headers.is_empty() {
+        headers.push(("Access-Control-Allow-Methods", "GET".to_owned()));
+        headers.push(("Access-Control-Allow-Headers", "Range".to_owned()));
+    }
+    headers
 }
 
 /// What `verso://` answers to one request, apart from the transport
@@ -104,6 +120,20 @@ pub(crate) fn serve_file<R: tauri::Runtime>(
         .get("Origin")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
+    // An engine that asks leave before a script's `Range` (the PDF reader's
+    // pieces) is answered without a file being read.
+    if request.method() == tauri::http::Method::OPTIONS {
+        let mut response = tauri::http::Response::builder().status(204);
+        for (name, value) in preflight(origin.as_deref()) {
+            response = response.header(name, value);
+        }
+        responder.respond(
+            response
+                .body(Vec::new())
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+        );
+        return;
+    }
     // A media element asks its bytes a range at a time.
     let range = request
         .headers()
@@ -209,6 +239,17 @@ pub(crate) fn serve_file<R: tauri::Runtime>(
 mod tests {
     use super::*;
 
+    /// Leave to ask a file by `Range` from a script, and to read which bytes
+    /// came: the window's own origin has it, no other.
+    #[test]
+    fn only_the_apps_origin_may_ask_by_range() {
+        let leave = preflight(Some("tauri://localhost"));
+        assert!(leave.contains(&("Access-Control-Allow-Headers", "Range".to_owned())));
+        assert!(leave.contains(&("Access-Control-Expose-Headers", "Content-Range".to_owned())));
+        assert!(preflight(Some("https://evil.example")).is_empty());
+        assert!(preflight(None).is_empty());
+    }
+
     /// The real-app test of 2026-11-21, I3: the Mac app's game master saw a
     /// video map stop on its first frame. WebKit's media player loads a
     /// custom scheme's video by byte ranges; `verso://` answered each with
@@ -232,6 +273,8 @@ mod tests {
         assert!(has("Content-Range", "bytes 0-1/5000"), "{:?}", got.headers);
         assert!(has("Accept-Ranges", "bytes"));
         assert!(has("Content-Type", "video/mp4"));
+        // The PDF reader's script reads which bytes came.
+        assert!(has("Access-Control-Expose-Headers", "Content-Range"));
         // A web page's view is refused, ranged or not.
         let page = serve_ranged(
             Some(&mut ws),
