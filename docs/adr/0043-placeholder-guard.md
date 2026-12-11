@@ -197,6 +197,8 @@ with the disk at 99 %, and the window showing them as errors.
 - **A file the provider cannot serve is an error, never an empty file.** One
   item was observed that reads as zero bytes and stays dataless after the
   read: the fetch says it failed, and the read still refuses it.
+  (Since 2026-12-10 iCloud is asked for such a file by name before the fetch
+  gives up: see below.)
 
 **What opening covers, and the index across a version. Decided by the
 maintainer on 2026-10-01**, in session, on the critical review
@@ -245,6 +247,17 @@ a file receives should download it).
   move.
 - **The older `.Name.ext.icloud` form** still cannot be fetched by reading;
   an action on it stays refused.
+
+**A file that reading does not bring down is asked of iCloud by name. The
+maintainer on 2026-12-10**, in session, on a note whose tab said only "the file
+is in the cloud and was not downloaded yet": *"era pra baixar a porra do
+arquivo do icloud"*. The note read as zero bytes and stayed dataless, while the
+system's own download brought it down in three seconds. The fetch still reads
+first, which is enough for nearly every file; when the file is still dataless
+after it, the host asks iCloud for it (`NSFileManager`'s
+`startDownloadingUbiquitousItemAtURL`, what Finder's "Download Now" does) and
+waits half a minute, and a second more for each megabyte. Only then is it an
+error. What may be fetched, and when, does not change.
 
 **Syncing a folder with placeholders. Decided by the maintainer on
 2026-10-27**, in session ("claro, pode fazer"), after syncing an Obsidian

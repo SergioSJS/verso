@@ -789,6 +789,9 @@ in a note long enough to scroll.
   Editar, the pointer resting on a link: nothing; ⌘ pressed (Ctrl in
   WebView2 on Windows): the card; ⌘-click still follows the link and no
   card is left behind.
+- [ ] **A cloud file that reading does not bring down** (A, macOS, ADR 0043,
+  amended 2026-12-10): `VERSO_CLOUD_FILE=<an evicted file> cargo test -p
+  verso-fs -- --ignored icloud_brings` brings it down by name.
 - [ ] **A note only in iCloud** (A, ADR 0043, revised 2026-11-11): a link
   to a note made dataless by macOS (*Remove Download* in Finder): hovering
   brings it down and the card shows it (`ls -lO` no longer shows
