@@ -4,12 +4,14 @@
 
 // A note's header in one line (the maintainer's decisions of 2026-11-20 on
 // the space audit, items 5 and 10): the title, its tools, the modes and —
-// with one tab in the pane — the pane's tools share one row at the top of
-// the sheet (css/panes.css), the folder's path above it only for a note in
-// a subfolder. The row stays at the top while the text scrolls under it,
-// its title smaller then, so the modes and the tools are always a click
-// away. On a wide pane the column of the note — the row, the properties and
-// the text — is centred, at the width the text already had.
+// with one tab in the pane — the pane's tools share one row above the sheet
+// (css/panes.css), the folder's path above it only for a note in a
+// subfolder. The row is outside what scrolls, so the modes and the tools are
+// always a click away and no text can show around it (it was stuck inside
+// the sheet, and at some zooms a line of the text showed above it: the
+// maintainer, 2026-12-17). Its title is smaller once the text scrolls. On a
+// wide pane the column of the note — the row, the properties and the text —
+// is centred, at the width the text already had.
 
 import { h } from "../../dom";
 import { icon } from "../../icons";
@@ -18,30 +20,26 @@ import { t } from "../../strings";
 import { WeakList } from "./weakList";
 
 /** What the header needs of its note. */
-type Sheeted = { readonly sheet: HTMLElement; readonly preview: HTMLElement; readonly coverBox: HTMLElement };
+type Sheeted = { readonly el: HTMLElement; readonly sheet: HTMLElement; readonly preview: HTMLElement };
 
-/** The row follows the sheet's scroll and the column the sheet's width.
- *  Answers the gap that goes right after the row, for its lost height. */
-export function followHead(note: Sheeted, head: HTMLElement): HTMLElement {
+/** The row follows the sheet's scroll and the column the sheet's width. */
+export function followHead(note: Sheeted, head: HTMLElement): void {
   const { sheet } = note;
-  const gap = h("div", "note-head-gap");
-  // Stuck under the top of the sheet: the title smaller. Apart by more than
-  // the title's change of height, so the change does not undo itself.
+  // The text scrolled: the title smaller. Apart by more than the title's
+  // change of height, so the change does not undo itself.
   let stuck = false;
   const scrolled = (): void => {
-    const top = note.coverBox.hidden ? 0 : note.coverBox.offsetHeight;
-    const now = stuck ? sheet.scrollTop > top + 4 : sheet.scrollTop > top + 48;
+    const now = stuck ? sheet.scrollTop > 4 : sheet.scrollTop > 48;
     if (now === stuck) return;
     stuck = now;
-    // The row is in the sheet's flow: its change of height would move the
-    // text under it (a line put at the top by a change of mode went under
-    // the row). Stuck, the gap under it takes the height it had, painting
-    // nothing; the scroll is left alone, a smooth one too. A box, never a
-    // margin: that one merged with the margin of what follows, and the text
-    // jumped by it as the row got smaller (2026-12-10).
+    // The row gets lower and the sheet begins higher by as much: its first
+    // padding takes that height, and the text stays where it was on the
+    // screen. The padding of the scroller itself, as a change of it is one
+    // the browser's own scroll anchoring leaves alone; the scroll is not
+    // written, a smooth one goes on.
     const was = head.offsetHeight;
     head.classList.toggle("stuck", now);
-    gap.style.height = now ? `${Math.max(0, was - head.offsetHeight)}px` : "";
+    sheet.style.setProperty("--head-gave", now ? `${Math.max(0, was - head.offsetHeight)}px` : "0px");
   };
   sheet.addEventListener("scroll", scrolled, { passive: true });
   // On the next frame: a change of the sheet's sides inside the observer's
@@ -59,7 +57,6 @@ export function followHead(note: Sheeted, head: HTMLElement): HTMLElement {
   }).observe(sheet);
   shown.add(note);
   settingsWatch ??= watchSettings();
-  return gap;
 }
 
 /** The notes whose column follows the settings: never kept alive by it
@@ -86,12 +83,15 @@ function watchSettings(): MutationObserver {
   return watch;
 }
 
-/** The column centred in the sheet: half of the room the text's own
- *  width leaves, on each side. None when the text takes every width (the
- *  "full" measure) or an infobox stands at its right. */
+/** The column centred in the sheet: half of the room the text's own width
+ *  leaves, on each side, and the same for the row above it, which leaves the
+ *  width of the sheet's scrollbar too. None when the text takes every width
+ *  (the "full" measure) or an infobox stands at its right. */
 export function centre(note: Sheeted): void {
-  const { sheet, preview } = note;
+  const { el, sheet, preview } = note;
   if (!sheet.isConnected || sheet.clientWidth === 0) return;
+  const bar = `${sheet.offsetWidth - sheet.clientWidth}px`;
+  if (el.style.getPropertyValue("--sheet-bar") !== bar) el.style.setProperty("--sheet-bar", bar);
   const col = parseFloat(getComputedStyle(preview).maxWidth);
   const style = getComputedStyle(sheet);
   const was = parseFloat(style.getPropertyValue("--note-centre")) || 0;
@@ -100,7 +100,7 @@ export function centre(note: Sheeted): void {
   const room = sheet.clientWidth - pad - col;
   const extra = Number.isFinite(col) && !sheet.classList.contains("with-infobox") ? Math.max(0, Math.floor(room / 2)) : 0;
   if (Math.abs(extra - was) < 1) return;
-  sheet.style.setProperty("--note-centre", `${extra}px`);
+  el.style.setProperty("--note-centre", `${extra}px`);
 }
 
 /** *Add property* among the title's tools, for a note that has none: its
@@ -160,16 +160,6 @@ export function sheetSection(this: Tooled, done: () => void): HTMLElement | null
   if (grid.childElementCount === 0) return null;
   box.append(h("h2", "phone-sheet-heading", st.sheetNote), grid);
   return box;
-}
-
-/** The header row stays on screen when the sheet does not: a drawing or a
- *  web page shown in the sheet's place takes the row above it, the modes
- *  and the pane's tools still in reach; back in the sheet with the text. */
-export function headFollowsSheet(note: { readonly el: HTMLElement; readonly sheet: HTMLElement; readonly coverBox: HTMLElement }): void {
-  const head = note.sheet.querySelector<HTMLElement>(":scope > .note-head") ?? note.el.querySelector<HTMLElement>(":scope > .note-head");
-  if (!head) return;
-  if (note.sheet.hidden && head.parentElement !== note.el) note.el.prepend(head);
-  else if (!note.sheet.hidden && head.parentElement !== note.sheet) note.coverBox.after(head);
 }
 
 /** `change` to the header row — its Save button coming or going — with the

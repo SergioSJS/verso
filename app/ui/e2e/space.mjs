@@ -20,7 +20,7 @@ const CHROME = [
   ["scene-bar", ".board-play-bar"],
   ["status", "footer.status-bar"],
   ["phone-bar", "nav.bottom-bar"],
-  ["title-props", ".note-sheet .title-row, .note-sheet .props"],
+  ["title-props", ".note-head .title-row, .note-sheet .props"],
   ["ex-top", ".Island.App-toolbar, .board-ex-tools, .main-menu-trigger, .App-toolbar"],
   ["ex-foot", ".zoom-actions, .undo-redo-buttons, .help-icon, .disable-zen-mode"],
   ["rail", ".board-rail, .board-sub"],

@@ -36,7 +36,7 @@ async function inColumn(page) {
   }
   const boxes = await page.evaluate(() => {
     const out = [];
-    for (const head of document.querySelectorAll(".leaf-head, .note-sheet .title-row")) {
+    for (const head of document.querySelectorAll(".leaf-head, .note-head .title-row")) {
       if (!head.closest(".leaf")?.offsetParent) continue;
       for (const el of head.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();

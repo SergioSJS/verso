@@ -198,11 +198,11 @@
    the same place in Reading and in Edit. */
 /* A wide pane centres the note's column (2026-11-20, note/head.ts): the
    sheet's sides grow by --note-centre each, the column keeps its width. */
-.note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) + var(--note-centre, 0px)); padding-right: calc(clamp(.7rem, 1.5vw, 1.2rem) + var(--note-centre, 0px)); }
-html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) + 1.9rem + var(--note-centre, 0px)); }
+:is(.note-sheet, .note-head) { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) + var(--note-centre, 0px)); padding-right: calc(clamp(.7rem, 1.5vw, 1.2rem) + var(--note-centre, 0px) + var(--row-bar, 0px)); }
+html.block-handles :is(.note-sheet, .note-head) { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) + 1.9rem + var(--note-centre, 0px)); }
 /* A touch screen has no hover to show them: no handles, no margin for them
    (ADR 0076 item 7, decided 2026-10-16); the keys' bar moves the blocks. */
-@media (pointer: coarse) { html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) + var(--note-centre, 0px)); } }
+@media (pointer: coarse) { html.block-handles :is(.note-sheet, .note-head) { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) + var(--note-centre, 0px)); } }
 .cm-block-handle { position: absolute; z-index: 5; display: flex; align-items: center; gap: 1px; height: 22px; }
 .cm-block-handle[hidden], .cm-block-outline[hidden], .cm-block-drop[hidden] { display: none; }
 .cm-block-plus, .cm-block-grip { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink-3); cursor: pointer; }
@@ -239,12 +239,18 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .cm-table-add-row { height: 1.3rem; margin: 4px calc(1.3rem + 4px) 0 0; }
 .cm-table-editor:hover .cm-table-add, .cm-table-editor.has-focus .cm-table-add, .cm-table-add:focus-visible { opacity: 1; border-color: var(--hair); }
 .cm-table-add:hover { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
-/* A note's header in one row at the top of its sheet (the maintainer,
+/* A note's header in one row above its sheet (the maintainer,
    2026-11-20; note/head.ts): its folder's path above it only in a
    subfolder, then the title and its tools, the modes and, with one tab in
-   the pane, the pane's tools. It stays while the text scrolls under it,
-   the title smaller then. */
-.note-sheet > .note-head { position: sticky; top: 0; z-index: 6; align-items: center; gap: .1rem .6rem; padding: .35rem 0 .15rem; margin: 0; background: var(--paper); }
+   the pane, the pane's tools. It is outside what scrolls and over its edge,
+   so no text shows around it at any zoom (2026-12-17); the title smaller
+   once the text scrolls, the sheet's first padding taking the height it
+   gave. */
+.note-head { --row-bar: var(--sheet-bar, 0px); position: relative; z-index: 6; flex: none; align-items: center; gap: .1rem .6rem; padding-top: .55rem; padding-bottom: .15rem; margin: 0; background: var(--paper); }
+.note-head.stuck { padding-top: .35rem; }
+.note-sheet { padding-top: var(--head-gave, 0px); }
+/* The search in the note, in every mode: under the header, above the text. */
+.note-search { position: relative; z-index: 7; flex: none; }
 .note-head > .crumbs { order: -1; flex: 1 0 100%; padding-left: 0; margin-left: 0; mask-image: none; justify-content: flex-start; }
 .note-head > .crumbs:not(:has(.crumb-sep)) { display: none; }
 /* The title row asks only the room its tools need (the real-Mac review of
@@ -253,7 +259,7 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
    wraps its own words with the tools under it. */
 .note-head > .title-row { flex: 1 1 0; min-width: min-content; }
 /* A note narrower than its title and tools: the tools wrap under the title. */
-.note-sheet > .note-head { container: notehead / inline-size; }
+.note-head { container: notehead / inline-size; }
 @container notehead (max-width: 320px) { .note-head .title-row, .note-head .title-tools { flex-wrap: wrap; } .note-head .title-row > .note-title { min-width: 0; } }
 /* The modes and the pane's tools at the right of the same row, together
    (the real-Mac review of 2026-11-23: the tools fell under the title, the
@@ -365,8 +371,8 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
    let it up again, also with the row out of sight above a scrolled text. */
 .props.empty { display: none; }
 .title-tools > .note-add-prop-btn { display: none; align-items: center; padding: .15rem; color: var(--ink-3); border-radius: 4px; cursor: pointer; opacity: 0; transition: opacity .15s; }
-.note-sheet:has(> .props.empty > .prop-new:not([hidden])) .note-add-prop-btn { display: inline-flex; }
-.sheet:hover .note-add-prop-btn, .note-add-prop-btn:focus-visible { opacity: 1; }
+.leaf:has(> .note-sheet > .props.empty > .prop-new:not([hidden])) .note-add-prop-btn { display: inline-flex; }
+.leaf:hover .note-add-prop-btn, .note-add-prop-btn:focus-visible { opacity: 1; }
 .note-add-prop-btn:hover { color: var(--ink); }
 .props.adding { position: relative; height: auto; margin: .5rem 0 .9rem; padding: .1rem 0; border-bottom: 1px solid var(--hair); }
 .props.adding .prop-new { display: none; }

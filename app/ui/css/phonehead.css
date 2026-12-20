@@ -47,6 +47,7 @@
      Save button of an unsaved note, or the name being renamed. */
   .note-head:not(:has(.save:not(.idle), .title-input)) { display: none; }
   .note-head > :not(.title-row), .note-head .title-row > :not(.save, .title-input) { display: none; }
+  .note-sheet { padding-top: calc(.2rem + var(--head-gave, 0px)); }
   .note-head .title-input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
 
   /* The bar of verbs at the bottom unless the person hid it; without it

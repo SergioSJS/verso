@@ -156,6 +156,8 @@ export class NoteLeaf extends Leaf {
   readonly toolbar = h("div", "toolbar");
   readonly editorHost = h("div", "editor");
   readonly sheet = h("div", "sheet note-sheet");
+  /** Where the search in the note opens, in every mode: above the sheet. */
+  readonly searchBox = h("div", "note-search");
   /* A note with a `url` property is a web page: the page lives in a child
    * web view of the window, laid over this host and kept in step with it. */
   readonly webBar = h("div", "web-bar");
@@ -343,17 +345,18 @@ export class NoteLeaf extends Leaf {
     const tools = h("span", "title-tools");
     tools.append(this.addCoverBtn, addPropertyTool(() => this.addProperty()), this.star, this.access.el, this.liveMark, liveOffNotice(() => openSettingsSection("sync")));
     titleRow.append(this.stickerBtn, this.title, this.dirtyMark, this.saveButton, tools);
-    head.append(this.crumbs, titleRow, this.modes); // one row atop the sheet (note/head.ts)
+    head.append(this.crumbs, titleRow, this.modes); // one row above the sheet (note/head.ts)
     this.access.watchRow(titleRow);
     this.buildToolbar();
     const sheet = this.sheet;
-    sheet.append(this.coverBox, head, followHead(this, head), this.flags, this.props.el, this.conflict.el, this.goneBanner.el, this.readerView.banner, this.preview, this.editorHost);
-    this.readingSearch = new ReadingSearch(this.sheet, this.preview, searchStrings());
+    followHead(this, head);
+    sheet.append(this.coverBox, this.flags, this.props.el, this.conflict.el, this.goneBanner.el, this.readerView.banner, this.preview, this.editorHost);
+    this.readingSearch = new ReadingSearch(this.searchBox, this.preview, searchStrings());
     this.buildWebBar();
     this.webBar.hidden = true;
     this.webHost.hidden = true;
     this.buildDrawingBar();
-    this.el.append(this.toolbar, this.webBar, this.drawingBar, sheet, this.webHost, this.drawingHost);
+    this.el.append(this.toolbar, head, this.searchBox, this.webBar, this.drawingBar, sheet, this.webHost, this.drawingHost);
     this.live = livePreview({
       imageUrl: (target) => imageUrl(this.path, target, () => this.editor.dispatch({ effects: redraw.of(null) })),
       navigate: (target) => this.follow(target),

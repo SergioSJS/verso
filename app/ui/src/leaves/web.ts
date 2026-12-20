@@ -173,10 +173,6 @@ export function tickEmbedViews(): void {
     const avoid = Array.from(document.querySelectorAll<HTMLElement>(".status-bar, .tabs"))
       .filter((c) => c.offsetParent !== null || getComputedStyle(c).position === "fixed")
       .map((c) => c.getBoundingClientRect());
-    // The note's own header stays over its text as it scrolls, and the page
-    // would be drawn over it: its modes were out of reach (2026-12-10).
-    const head = el.closest(".note-sheet")?.querySelector(":scope > .note-head");
-    if (head) avoid.push(head.getBoundingClientRect());
     const slot = el.getBoundingClientRect();
     const place = embedPlace(slot, clips, avoid, { width: window.innerWidth, height: window.innerHeight });
     const where = webPlace(slot, place);

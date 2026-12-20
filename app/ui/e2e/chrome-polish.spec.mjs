@@ -144,7 +144,7 @@ test("a note's header is one row: the path only in a subfolder, Add property amo
   await sheet.evaluate((e) => e.scrollTo(0, 600));
   await expect(head).toHaveClass(/stuck/);
   const top = await head.evaluate((e) => e.getBoundingClientRect().top - e.parentElement.getBoundingClientRect().top);
-  expect(Math.abs(top)).toBeLessThan(5);
+  expect(Math.abs(top)).toBeLessThan(.5);
   expect(await head.locator(".note-title").evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(big);
   await expect(head.locator(".modes")).toBeVisible();
   // A note in a subfolder shows its path above the title.
@@ -220,7 +220,7 @@ test("a wide pane centres the note's column: the row, the properties and the tex
     });
     return Math.abs(m.left - m.right);
   }).toBeLessThan(60);
-  const head = await page.locator(".pane.focused .leaf:not([hidden]) .note-head").boundingBox();
+  const head = await page.locator(".pane.focused .leaf:not([hidden]) .note-head .title-row").boundingBox();
   const text = await page.locator(".pane.focused .leaf:not([hidden]) .preview").boundingBox();
   expect(Math.abs(head.x - text.x)).toBeLessThan(24);
 });
@@ -249,6 +249,47 @@ test("the properties' lines end where the text does, at every text width, in Rea
     await page.evaluate(() => (document.documentElement.dataset.lineWidth = "narrow"));
     await expect.poll(() => apart(text), `${mode}, a theme's narrow`).toBeLessThan(1.5);
     await page.evaluate(() => delete document.documentElement.dataset.lineWidth);
+  }
+});
+
+// The maintainer, 2026-12-16 and 17: a line of the text showed between the
+// tabs, or the toolbar, and the header, at some zooms of the window. The
+// header and the search in the note are outside what scrolls: the text's box
+// begins where they end, whatever the size of a pixel.
+test("a note's header and its search stand above what scrolls, under the tabs in Reading and under the toolbar in Edit", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await app.open();
+  await longNote(app, "Lugares/Sub/Fundo.md");
+  await app.quickOpen("Fundo");
+  const leaf = page.locator(".pane.focused .leaf:not([hidden])");
+  const look = () => leaf.evaluate((el) => {
+    const box = (sel) => el.querySelector(sel).getBoundingClientRect();
+    const head = el.querySelector(".note-head");
+    const sheet = el.querySelector(".note-sheet");
+    const over = el.querySelector(".toolbar").offsetHeight > 0 ? box(".toolbar").bottom : el.getBoundingClientRect().top;
+    return { inside: sheet.contains(head), above: box(".note-head").top - over, search: box(".note-search").top - box(".note-head").bottom, below: box(".note-sheet").top - box(".note-search").bottom, searchHeight: box(".note-search").height };
+  });
+  for (const [mode, bar] of [["Leitura", ".verso-reading-search"], ["Editar", ".verso-search-bar"]]) {
+    await leaf.locator(".modes button", { hasText: mode }).click();
+    await expect(leaf.locator(mode === "Leitura" ? ".preview" : ".editor").first()).toBeVisible();
+    await leaf.locator(".note-sheet").evaluate((e) => e.scrollTo(0, 600));
+    await expect(leaf.locator(".note-head")).toHaveClass(/stuck/);
+    for (const open of [false, true]) {
+      if (open) {
+        if (mode === "Editar") await leaf.locator(".cm-content").first().focus();
+        await app.key("Mod+f");
+        await expect(leaf.locator(bar)).toBeVisible();
+      }
+      const at = await look();
+      expect(at.inside, mode).toBe(false);
+      expect(Math.abs(at.search), mode).toBeLessThan(0.1);
+      expect(Math.abs(at.below), mode).toBeLessThan(0.1);
+      if (mode === "Leitura") expect(Math.abs(at.above), mode).toBeLessThan(0.1);
+      if (open) expect(at.searchHeight, mode).toBeGreaterThan(20);
+      await info.attach(`head-${mode}${open ? "-search" : ""}`, { body: await page.screenshot(), contentType: "image/png" });
+    }
+    await page.keyboard.press("Escape");
+    await expect(leaf.locator(bar)).toHaveCount(0);
   }
 });
 

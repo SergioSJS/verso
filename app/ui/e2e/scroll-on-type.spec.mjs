@@ -69,7 +69,8 @@ const VIEW = `(() => {
 })()`;
 
 /** Where things stand in the visible tab: the scroller's scroll, the
- *  caret's place in the text and on the screen (under the scroller's top),
+ *  caret's place in the text and on the screen (from the window's top: the
+ *  scroller's own top moves when the row above it comes or goes),
  *  whether it is in view, and whether the editor has the focus. */
 function probe(page) {
   return page.evaluate((src) => {
@@ -82,7 +83,7 @@ function probe(page) {
       top: Math.round(scroller.scrollTop),
       head,
       line: view.state.doc.lineAt(head).text,
-      caret: at ? Math.round(at.top - sr.top) : null,
+      caret: at ? Math.round(at.top) : null,
       inView: !!at && at.top >= sr.top && at.bottom <= sr.bottom,
       focused: view.hasFocus,
     };
@@ -157,7 +158,7 @@ async function stillThere(page, before, marker, when) {
   if (!phone) expect(Math.abs(now.top - before.top), `${when}: the scroll went from ${before.top} to ${now.top}`).toBeLessThanOrEqual(2);
   expect(now.line, `${when}: the caret is on the line typed`).toContain(marker);
   expect(now.head, `${when}: the caret stayed where it was`).toBe(before.head);
-  expect(Math.abs(now.caret - before.caret), `${when}: the caret went from ${before.caret} to ${now.caret} under the top`).toBeLessThanOrEqual(2);
+  expect(Math.abs(now.caret - before.caret), `${when}: the caret went from ${before.caret} to ${now.caret} on the screen`).toBeLessThanOrEqual(2);
   expect(now.inView, `${when}: the caret is in view`).toBe(true);
   expect(now.focused, `${when}: the editor keeps the focus`).toBe(true);
 }

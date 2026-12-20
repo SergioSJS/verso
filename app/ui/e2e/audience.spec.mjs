@@ -342,7 +342,7 @@ test("an edit grant shows as 'edita', and the indicator is absent where it means
   await app.writeOutside("Fora.md", "# Fora\n");
   await app.folderChanged(["Fora.md"], true);
   await row(app, "Fora.md").click();
-  await expect(app.page.locator(".note-sheet .note-title").first()).toBeVisible();
+  await expect(app.page.locator(".note-head .note-title").first()).toBeVisible();
   await expect(app.page.locator(".note-access:not([hidden])")).toHaveCount(0);
 });
 
@@ -351,7 +351,7 @@ test("on a folder of this computer alone, no indicator", async ({ app }) => {
   await app.writeOutside("Nota.md", "# Nota\n");
   await app.folderChanged(["Nota.md"], true);
   await row(app, "Nota.md").click();
-  await expect(app.page.locator(".note-sheet .note-title").first()).toBeVisible();
+  await expect(app.page.locator(".note-head .note-title").first()).toBeVisible();
   await expect(app.page.locator(".note-access:not([hidden])")).toHaveCount(0);
 });
 
@@ -513,7 +513,7 @@ test("in a narrow pane the count gives way and the icon and its name stay; a lon
   await expect(b.locator(".note-access-count")).toBeVisible();
   // A pane 300 px wide, and a title that cannot fit.
   await app.page.evaluate(() => {
-    const sheet = document.querySelector(".note-sheet");
+    const sheet = document.querySelector(".note-head");
     sheet.style.width = "300px";
     sheet.style.maxWidth = "300px";
     sheet.querySelector(".note-title").textContent = "Uma cripta com um nome muito comprido que nunca cabe numa linha só ".repeat(2);
@@ -521,10 +521,10 @@ test("in a narrow pane the count gives way and the icon and its name stay; a lon
   await expect(b.locator(".note-access-count")).toBeHidden();
   await expect(b).toBeVisible();
   await expect(b).toHaveAccessibleName("Quem vê esta nota: 2 de 3 jogadores");
-  const row = await app.page.locator(".note-sheet .title-row").first().boundingBox();
+  const row = await app.page.locator(".note-head .title-row").first().boundingBox();
   const at = await b.boundingBox();
   expect(at.x + at.width).toBeLessThanOrEqual(row.x + row.width + 1);
-  const star = await app.page.locator(".note-sheet .star").first().boundingBox();
+  const star = await app.page.locator(".note-head .star").first().boundingBox();
   expect(star.x + star.width).toBeLessThanOrEqual(row.x + row.width + 1);
   await shot(app.page, info, "98-depois-nota-mestre-painel-estreito-claro");
   await b.hover();
@@ -541,7 +541,7 @@ test("in a narrow pane a player's popover stays whole", async ({ app }, info) =>
   await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana", "acc-bia") });
   await open(app);
   await app.page.evaluate(() => {
-    const sheet = document.querySelector(".note-sheet");
+    const sheet = document.querySelector(".note-head");
     sheet.style.width = "300px";
     sheet.style.maxWidth = "300px";
   });

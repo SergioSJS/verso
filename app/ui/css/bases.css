@@ -219,12 +219,6 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
   margin: 0 !important;
 }
 
-.verso-reading-search {
-  position: sticky !important;
-  top: 0 !important;
-  width: 100% !important;
-}
-
 .verso-search-row,
 .verso-replace-row {
   display: flex;
