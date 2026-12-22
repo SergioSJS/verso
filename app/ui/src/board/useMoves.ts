@@ -44,11 +44,13 @@ import { type Asked, releases } from "./moveAsked";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { lessMaps } from "./pressHit";
 import { moveFree } from "./moveFree";
-import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./moveJudge";
+import { type Rect, judgeMove, sceneAt } from "./moveJudge";
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
-import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
+import { moveFar, tokenCells } from "./teleports";
+import { scenesOf } from "./playedScenes";
+import { wentFar } from "./stairsTaken";
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
 import { takenBy } from "./landing";
@@ -125,34 +127,8 @@ const LANDS_MS = 5000;
 /** How long an undo the room refused plainly waits to be asked again. */
 const RETRY_MS = 1200;
 
-type Played = JudgeScene & TpScene;
-
 /** How long a move stays this window's own, for the view that follows it. */
 const LAST_MS = 5000;
-
-/** Each scene read once per record and box (its walls and points). */
-const read = new WeakMap<object, { at: string; scene: Played }>();
-
-/** The board's scenes as the judge and the teleports read them. */
-function scenesOf(all: readonly El[]): Played[] {
-  const out: Played[] = [];
-  for (const e of all) {
-    if (e.isDeleted) continue;
-    const verso = (nodeData(e) as { verso?: unknown } | null)?.verso;
-    const sc = verso && typeof verso === "object" ? (verso as Record<string, unknown>)["scene"] : undefined;
-    if (!sc || typeof sc !== "object") continue;
-    const at = `${e.id} ${e.x} ${e.y} ${e.width} ${e.height}`;
-    const kept = read.get(sc);
-    if (kept?.at === at) {
-      out.push(kept.scene);
-      continue;
-    }
-    const scene = { ...judgeScene(e.id, e.x, e.y, e.width, e.height, sc), points: pointsOf(sc, e.x, e.y), cell: cellOf(sc, e.x, e.y) };
-    read.set(sc, { at, scene });
-    out.push(scene);
-  }
-  return out;
-}
 
 const versionOf = (e: El): number => (typeof e["version"] === "number" ? e["version"] : 0);
 
@@ -372,7 +348,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     const land = a && cur ? await giveFar(cur, far, cells, host.where?.board() ?? null) : null;
     if (!a || !cur || !land || land === "full") return far.shown ? (land === "full" ? "full" : "blocked") : ((await send(id, () => asked, false)) ?? "ok");
     last.current = { id, at: performance.now() };
-    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+    // Gone from the point, as the room leaves a player's: who else runs the
+    // table reads there where it went (tokenGone.tsx).
+    wentFar(id, far.board);
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { ...asked, isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
     if (touched) touched.current = true;
     const note = (nodeData(cur) as { file?: unknown } | null)?.file;
     followFar(far.board, land, typeof note === "string" ? (host.where?.editors(note) ?? null) : null);
