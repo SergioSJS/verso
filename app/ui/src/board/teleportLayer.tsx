@@ -16,7 +16,7 @@
 // Everything the pointer does the keyboard does (a crosshair moved by the
 // arrows, Enter to act), and every action has a labelled button.
 
-import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EditBar, EditToggle, balloonRoom } from "./editBar";
@@ -61,11 +61,14 @@ type Props = {
   here?: string | null;
   /** The points leading to a board or a point no longer there. */
   orphans?: ReadonlySet<string>;
+  /** The players at the table who do not see a board, by name: a point to
+   *  it does not take their tokens. */
+  blind?: (board: string) => readonly string[];
 };
 
 const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
-export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch, here = null, orphans = new Set() }: Props): JSX.Element {
+export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch, here = null, orphans = new Set(), blind = () => [] }: Props): JSX.Element {
   const [farOpen, setFarOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const balloon = useRef<HTMLDivElement>(null);
@@ -177,7 +180,23 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     setFarOpen(false);
     if (!p) return;
     edit((now) => setFar(now, p.id, far));
-    say(far ? ts.linkedFar(boardName(far.board)) : ts.unlinkedFar);
+    say(far ? [ts.linkedFar(boardName(far.board)), ts.farBlind(blind(far.board), boardName(far.board))].filter((t) => t !== "").join(" ") : ts.unlinkedFar);
+    root.current?.focus({ preventScroll: true });
+  };
+  /** The view to the next point whose far end is gone, picked: its balloon
+   *  links it again or removes it. */
+  const seenOrphan = useRef<string | null>(null);
+  const toOrphan = (): void => {
+    const a = api.current;
+    const lost = pointsRef.current.filter((p) => orphans.has(p.id));
+    const p = lost[(lost.findIndex((x) => x.id === seenOrphan.current) + 1) % lost.length];
+    if (!a || !p) return;
+    seenOrphan.current = p.id;
+    const st = a.getAppState();
+    const z = st.zoom.value;
+    a.updateScene({ appState: { scrollX: st.width / (2 * z) - p.x, scrollY: st.height / (2 * z) - p.y }, captureUpdate: CaptureUpdateAction.NEVER });
+    setUi({ picked: p.id });
+    say(`${ts.point}: ${describe(p)}`);
     root.current?.focus({ preventScroll: true });
   };
   const relink = (): void => {
@@ -300,6 +319,18 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
   const sel = ui.picked ? (points.find((p) => p.id === ui.picked) ?? null) : null;
   const way = sel ? wayOf(points, sel.id) : "none";
   const chips: Chip[] = ui.pending ? [{ label: ts.cancel, run: cancel, testId: "board-tp-cancel", icon: "close" }] : [];
+  // The points whose far end is gone, said until he picks one or begins a
+  // link (bare words over the map, 2026-12-22: unread on a dark one).
+  const lost =
+    orphans.size > 0 && !sel && !ui.pending ? (
+      <div className="board-edit-hint board-edit-ask" role="status" aria-live="polite" data-testid="board-tp-orphans">
+        <span className="board-edit-hint-text">{ts.orphans(orphans.size)}</span>
+        <button type="button" className="board-edit-chip" onClick={toOrphan} data-testid="board-tp-to-orphan">
+          {ts.toOrphan(orphans.size)}
+        </button>
+      </div>
+    ) : null;
+  const unseen = sel?.board !== undefined && !orphans.has(sel.id) ? ts.farBlind(blind(sel.board), boardName(sel.board)) : "";
   const hint = ts.hint(ui.pending ? "second" : sel ? "picked" : "first", coarse());
 
   return (
@@ -326,7 +357,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-tp-said">
         {said}
       </span>
-      <EditBar icon={ICO.teleport} title={ts.tool} count={ts.count(points.length)} countTestId="board-tp-count" more={null} doneLabel={ts.done} doneTestId="board-tp-done" onDone={onDone} hint={hint} chips={chips}>
+      <EditBar icon={ICO.teleport} title={ts.tool} count={ts.count(points.length)} countTestId="board-tp-count" more={null} doneLabel={ts.done} doneTestId="board-tp-done" onDone={onDone} hint={hint} chips={chips} ask={lost}>
         <EditToggle label={ts.oneWay} title={ts.oneWayTitle} d={oneWay.on ? ICO.arrow : ICO.swap} pressed={oneWay.on} onClick={oneWay.toggle} testId="board-tp-oneway" className="board-tp-switch" />
         <EditToggle label={ts.shown} title={ts.shownTitle} icon={shown.on ? "eye" : "eyeOff"} pressed={shown.on} onClick={shown.toggle} testId="board-tp-shown" className="board-tp-switch" />
       </EditBar>
@@ -380,12 +411,12 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
             <Ico name="trash" />
             {ts.remove}
           </button>
+          {unseen !== "" && (
+            <span className="board-edit-balloon-note" data-testid="board-tp-far-blind">
+              {unseen}
+            </span>
+          )}
         </div>
-      )}
-      {orphans.size > 0 && (
-        <p className="board-tp-orphans" role="status" aria-live="polite" data-testid="board-tp-orphans">
-          {ts.orphans(orphans.size)}
-        </p>
       )}
       {farOpen && sel && <TeleportFarPicker ts={ts} here={here} onPick={linkFar} onClose={() => setFarOpen(false)} />}
     </div>

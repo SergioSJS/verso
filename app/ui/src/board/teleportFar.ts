@@ -82,13 +82,6 @@ export function boardName(path: string): string {
   return (path.split("/").pop() ?? path).replace(/\.canvas$/, "");
 }
 
-/** The points of a board's file a picker offers, scene by scene: each
- *  point's id, its scene and its place (for a name: its scene's and its
- *  order there). */
-export function pointsToPick(doc: unknown): { scene: string; sceneName: string; points: string[] }[] {
-  return scenesOfCanvas(doc).map((s) => ({ scene: s.id, sceneName: s.name, points: s.points.map((p) => p.id) }));
-}
-
 /** The ids of `points` whose far end is gone: their board cannot be read
  *  (`read` gives null: renamed, moved, deleted) or holds no point of their
  *  `to`. One read per board named. */

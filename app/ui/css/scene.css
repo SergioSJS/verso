@@ -138,6 +138,8 @@ button.board-scene-needs::before { content: "⚠ "; }
 /* The picked wall's or door's own controls, beside it (placed by the layer). */
 .board-edit-balloon { position: absolute; left: 0; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: max-content; max-width: min(42rem, calc(100% - 1rem)); padding: .3rem .35rem .3rem .6rem; border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .45); font: .8rem var(--ui); cursor: default; touch-action: manipulation; will-change: transform; }
 .board-edit-balloon-name { color: var(--ink-3); padding-right: .15rem; }
+/* A line of words under the balloon's buttons, its whole width. */
+.board-edit-balloon-note { flex: 1 0 100%; width: 0; padding: .1rem .15rem .15rem 0; color: var(--ink-2); }
 /* A wall's or a door's card: name and Apagar on top, its state, then what turns it into another. */
 .board-edit-balloon.board-wall-balloon { display: flex; flex-direction: column; align-items: stretch; gap: .45rem; padding: .5rem .6rem .6rem; }
 .board-wall-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
