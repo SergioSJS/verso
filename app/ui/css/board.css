@@ -14,8 +14,8 @@
 /* The board while its room is out of reach (leaves/boardDown.ts): one line
    over it, on a phone too, read and not changed until the link is back; an
    edit tried meanwhile makes it pulse. */
-.board-down { flex: none; padding: .45rem .75rem; font-size: .85rem; line-height: 1.35; color: var(--ink); background: var(--seal-wash); border-bottom: 1px solid var(--seal); }
-.board-down[hidden] { display: none; }
+.board-down, .board-relayout { flex: none; padding: .45rem .75rem; font-size: .85rem; line-height: 1.35; color: var(--ink); background: var(--seal-wash); border-bottom: 1px solid var(--seal); }
+.board-down[hidden], .board-relayout[hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .board-down.pulse { animation: board-down-pulse .3s ease-in-out 3; }
 }
@@ -366,7 +366,9 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 
 /* A player's tab whose file left their list: nothing of it shows while the
    window waits to know whether it was renamed (leaf.ts, `goneForThem`). */
-.leaf.veiling > * { visibility: hidden !important; }
+/* Not 'visibility': it takes the caret out of the sheet being written, and
+   the words typed in that moment went nowhere. */
+.leaf.veiling > * { opacity: 0 !important; pointer-events: none !important; }
 /* A tab whose file could not be read: the reason and a way to try again,
    in place of an editor nothing could be saved from (review board.md,
    reading 3, finding 4). */

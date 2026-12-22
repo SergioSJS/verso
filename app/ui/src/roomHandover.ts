@@ -24,31 +24,56 @@ export function edited(base: string, typed: string): Edit | null {
   return { from, to: base.length - end, insert: typed.slice(from, typed.length - end) };
 }
 
+/** Whether `b` is `a` typed on: the same place, `a`'s words at its start. */
+const goesOn = (a: Edit | null, b: Edit | null): boolean => a !== null && b !== null && a.from === b.from && a.to === b.to && b.insert.startsWith(a.insert);
+
+/** The text `typed` was typed over, for a note read again as `now` under the
+ *  person writing it: `now` itself where the tab had seen it (`seen`, the
+ *  last first), where it holds all that was typed, or where it stopped in
+ *  the middle of the words being typed — a room that closed took their
+ *  start, or its file was written just before them. Else the last text seen:
+ *  others changed the note, and the edit goes over theirs. */
+export function baseOf(now: string, typed: string, seen: readonly string[]): string {
+  const last = seen[0];
+  if (last === undefined || now === typed || seen.includes(now)) return now;
+  if (seen.includes(typed)) return typed;
+  if (goesOn(edited(last, now), edited(last, typed)) || goesOn(edited(now, last), edited(now, typed))) return now;
+  return last;
+}
+
 /** Put `edit` (over `base`) into the room's `text`. Where the room holds
  *  the base text as it was, the edit lands as made. Where others changed it
  *  meanwhile, the deleted part is looked for in the room's text, near where
  *  it was; if it is not there, only the insertion goes (typing is never
  *  dropped). */
 export function applyToRoom(text: Y.Text, base: string, edit: Edit): void {
-  const room = text.toString();
+  const { from, to, insert } = placed(text.toString(), base, edit);
+  const apply = (): void => {
+    if (to > from) text.delete(from, to - from);
+    if (insert) text.insert(from, insert);
+  };
+  if (text.doc) text.doc.transact(apply);
+  else apply();
+}
+
+/** `edit` (over `base`) as it lands in the text `room`. */
+export function placed(room: string, base: string, edit: Edit): Edit {
   const gone = base.slice(edit.from, edit.to);
   let at = edit.from;
   let del = gone.length;
-  if (room !== base) {
+  const theirs = edited(base, room);
+  if (theirs) {
+    // Past what they changed, the place moved by as much; inside it, at its
+    // start.
+    if (at >= theirs.to && at > theirs.from) at += theirs.insert.length - (theirs.to - theirs.from);
+    else if (at > theirs.from) at = theirs.from;
     if (gone && room.slice(at, at + gone.length) !== gone) {
       const found = nearest(room, gone, at);
       if (found < 0) del = 0;
       else at = found;
-    } else if (!gone) {
-      at = Math.min(at, room.length);
     }
   }
-  const apply = (): void => {
-    if (del > 0) text.delete(at, del);
-    if (edit.insert) text.insert(at, edit.insert);
-  };
-  if (text.doc) text.doc.transact(apply);
-  else apply();
+  return { from: at, to: at + del, insert: edit.insert };
 }
 
 /** The place of `part` in `room` nearest to `near`, or -1. */

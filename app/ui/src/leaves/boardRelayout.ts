@@ -26,7 +26,7 @@ export type RelayoutTab = {
 };
 
 export class RelayoutBar {
-  readonly el = h("div", "board-down board-relayout");
+  readonly el = h("div", "board-relayout");
   private readonly go = h("button", "board-relayout-go");
   constructor(private readonly tab: RelayoutTab) {
     this.el.setAttribute("role", "status");

@@ -14,7 +14,7 @@ await esbuild.build({
   outfile: "test/.bundles/roomHandover.test-bundle.mjs",
   logLevel: "error",
 });
-const { edited, applyToRoom, Stopwatch } = await import("./.bundles/roomHandover.test-bundle.mjs");
+const { edited, applyToRoom, baseOf, placed, Stopwatch } = await import("./.bundles/roomHandover.test-bundle.mjs");
 
 function room(text) {
   const doc = new Y.Doc();
@@ -56,4 +56,25 @@ describe("the slow-operation line", () => {
     const line = w.line("open a.md", 10);
     assert.match(line, /^slow open a\.md: \d+ ms \(read \d+ ms, room join \d+ ms\)$/);
   });
+});
+
+// A note read again under the person writing it: renamed by another, its
+// room closed (the play test of 2026-12-22).
+describe("what was typed over a note read again", () => {
+  const over = (now, typed, seen) => {
+    const base = baseOf(now, typed, seen);
+    const e = edited(base, typed);
+    if (!e) return now;
+    const at = placed(now, base, e);
+    return now.slice(0, at.from) + at.insert + now.slice(at.to);
+  };
+  const was = "um\nsegunda\nfim\n";
+  test("the note as the room had it: the words typed since go in", () => assert.equal(over(was, "um\nsegunda linha\nfim\n", [was]), "um\nsegunda linha\nfim\n"));
+  test("the room had taken all of it, its word not here yet: not twice", () => assert.equal(over("um\nsegunda linha\nfim\n", "um\nsegunda linha\nfim\n", [was]), "um\nsegunda linha\nfim\n"));
+  test("the room had taken the start of it: the rest only", () => assert.equal(over("um\nsegunda li\nfim\n", "um\nsegunda linha\nfim\n", [was]), "um\nsegunda linha\nfim\n"));
+  test("the file was written before the last words the room took", () => assert.equal(over(was, "um\nsegunda linha\nfim\n", ["um\nsegunda li\nfim\n", "nada"]), "um\nsegunda linha\nfim\n"));
+  test("the file as the room last wrote it", () => assert.equal(over("um\n", "um\ndois\ntres\n", ["um\ndois\n", "um\n"]), "um\ndois\ntres\n"));
+  test("another wrote above meanwhile: the words stay in their line", () => assert.equal(over("ZERO\num\nsegunda\nfim\n", "um\nsegunda linha\nfim\n", [was]), "ZERO\num\nsegunda linha\nfim\n"));
+  test("another wrote below meanwhile", () => assert.equal(over("um\nsegunda\nfim\nmais\n", "um\nsegunda linha\nfim\n", [was]), "um\nsegunda linha\nfim\nmais\n"));
+  test("nothing typed: the note as it is now", () => assert.equal(over("outra coisa\n", was, [was]), "outra coisa\n"));
 });

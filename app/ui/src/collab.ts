@@ -933,6 +933,11 @@ export class CollabSession extends RoomSession {
     super.applyRemote(update);
     if (all) this.taken_ = this.text.toString();
   }
+  /** The texts of the room this window last knew it had, the last first:
+   *  what is typed since is over one of them (roomHandover.ts `baseOf`). */
+  hadTexts(): readonly string[] {
+    return [this.taken_, this.wrote];
+  }
   /** The room wrote its file. */
   written(): void {
     this.wrote = this.taken_;

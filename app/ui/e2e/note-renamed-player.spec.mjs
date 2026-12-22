@@ -41,7 +41,7 @@ test("a sheet renamed by another while a player has it open: her tab goes with i
   await page.evaluate((index) => window.__harness.emit("folder-changed", { key: "harness", changed: [], removed: [], moved: [], listing: true, index }), index);
   // Nothing of the file shows while it waits.
   await expect(page.locator(".leaf.veiling")).toHaveCount(1);
-  await expect(page.getByText("zqmarca").first()).toBeHidden();
+  await expect(page.locator(".leaf.veiling > *").first()).toHaveCSS("opacity", "0");
   await page.evaluate(([from, to, index]) => window.__harness.emit("folder-changed", { key: "harness", changed: [to], removed: [from], moved: [{ from, to }], listing: true, index }), [OLD, NEW, index]);
   await expect.poll(() => tabs(page)).toEqual([expect.stringContaining("Beatriz")]);
   await expect(page.locator(".leaf:not([hidden])")).toContainText("zqmarca");
@@ -66,4 +66,80 @@ test("a file withdrawn from a player still leaves its tab, also right after a re
   await expect(page.locator(".leaf.unshared")).toHaveCount(1, { timeout: 5000 });
   await expect(page.getByText("zqmarca")).toHaveCount(0);
   expect((await tabs(page)).join()).toContain("Sem acesso");
+});
+
+// The same play test, the words: what she typed as the name changed was
+// dropped, and the next words went to the top of the sheet, where the caret
+// had been put.
+const renamedWhileWriting = async (app, page, { veil }) => {
+  await app.open("?vault=empty");
+  await page.evaluate(() => Object.assign(window.__harness.rooms, { up: true, asServer: true }));
+  await app.writeOutside(OLD, "# Bia\n\nprimeira linha\n\nultima linha\n");
+  await app.folderChanged([OLD], true);
+  await app.quickOpen("Bia");
+  await app.mode("Editar");
+  const text = page.locator(".leaf:not([hidden]) .cm-content");
+  await expect(text).toContainText("primeira linha");
+  await page.evaluate(() => (window.__harness.rooms.joinDelay = 400));
+  await text.getByText("primeira linha").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" e mais");
+  await expect.poll(() => page.evaluate((p) => window.__harness.rooms.text(p), OLD)).toContain("primeira linha e mais");
+  // The server writes the room, renames the file and closes the room.
+  await page.evaluate(([from, to]) => {
+    window.__harness.rooms.save(from);
+    window.__harness.writeOutside(to, window.__harness.rooms.text(from));
+    window.__harness.removeOutside(from);
+    window.__harness.rooms.forget(from);
+  }, [OLD, NEW]);
+  await page.keyboard.type(" durante");
+  await page.evaluate((p) => window.__harness.emit("collab-closed", { path: p }), OLD);
+  await page.keyboard.type(" a troca");
+  if (veil) {
+    await page.evaluate((index) => window.__harness.emit("folder-changed", { key: "harness", changed: [], removed: [], moved: [], listing: true, index }), index);
+    await page.keyboard.type(" do nome");
+  }
+  await page.evaluate(([from, to, index]) => void window.__harness.emit("folder-changed", { key: "harness", changed: [to], removed: [from], moved: [{ from, to }], listing: true, index }), [OLD, NEW, index]);
+  await page.keyboard.type(" e depois");
+  await expect.poll(() => tabs(page)).toEqual([expect.stringContaining("Beatriz")]);
+  await expect(text).toContainText("e depois");
+  await page.waitForTimeout(900);
+  await page.keyboard.type(" dela.");
+  const all = `# Bia\n\nprimeira linha e mais durante a troca${veil ? " do nome" : ""} e depois dela.\n\nultima linha\n`;
+  await expect.poll(() => page.evaluate((p) => window.__harness.rooms.text(p), NEW)).toBe(all);
+};
+
+test("a note renamed by another while it is written keeps every word, the caret where it was", async ({ app, page }, info) => {
+  test.skip(/phone|tablet/.test(info.project.name), "a keyboard's typing");
+  await renamedWhileWriting(app, page, { veil: false });
+});
+
+test("the words typed while a player's tab waits for the word of the rename are kept too", async ({ app, page }, info) => {
+  test.skip(/phone|tablet/.test(info.project.name), "a keyboard's typing");
+  await renamedWhileWriting(app, page, { veil: true });
+});
+
+test("a room closed under the person writing, its note still there, keeps the words and the caret", async ({ app, page }, info) => {
+  test.skip(/phone|tablet/.test(info.project.name), "a keyboard's typing");
+  await app.open("?vault=empty");
+  await page.evaluate(() => Object.assign(window.__harness.rooms, { up: true, asServer: true }));
+  await app.writeOutside(OLD, "# Bia\n\nprimeira linha\n\nultima linha\n");
+  await app.folderChanged([OLD], true);
+  await app.quickOpen("Bia");
+  await app.mode("Editar");
+  const text = page.locator(".leaf:not([hidden]) .cm-content");
+  await text.getByText("primeira linha").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" e mais");
+  await expect.poll(() => page.evaluate((p) => window.__harness.rooms.text(p), OLD)).toContain("primeira linha e mais");
+  await page.evaluate((p) => {
+    window.__harness.rooms.save(p);
+    window.__harness.rooms.forget(p);
+    window.__harness.rooms.joinDelay = 400;
+    void window.__harness.emit("collab-closed", { path: p });
+  }, OLD);
+  await page.keyboard.type(" durante");
+  await page.waitForTimeout(900);
+  await page.keyboard.type(" e depois.");
+  await expect.poll(() => page.evaluate((p) => window.__harness.rooms.text(p), OLD)).toBe("# Bia\n\nprimeira linha e mais durante e depois.\n\nultima linha\n");
 });

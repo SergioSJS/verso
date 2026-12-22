@@ -20,6 +20,7 @@ import { h, ui } from "../../dom";
 import { paintMark, paintWho } from "../liveWho";
 import { presenceHeard } from "../../notify/sources";
 import { layout, spaces } from "../../layout/spaces";
+import { baseOf, edited, placed } from "../../roomHandover";
 import type { LiveHolder } from "../../roomWrites";
 import type { NoteLeaf } from "../note";
 import { fileMade, typedCopy } from "../conflict";
@@ -215,8 +216,38 @@ export async function roomClosed(this: NoteLeaf, why?: ClosedWhy, base = ""): Pr
     if (await this.typedAgain(path, base)) return;
     return moved() ? undefined : this.keptOut(false);
   }
-  await this.load(path, true);
+  await this.load(path, true, false, why === undefined ? this.textsSeen() : null);
   ui.status.textContent = copy !== "same" ? t.lostKept(name(copy)) : (closedLine(why) ?? ui.status.textContent);
+}
+
+/** What the text on screen was typed over, for a note read again under the
+ *  person writing it — renamed by another, its room closed: the texts its
+ *  room last had, or the text itself where nothing waits to be saved. Null:
+ *  nothing to keep, or text typed out of any room, which the file has yet
+ *  to take. */
+export function textsSeen(this: NoteLeaf): readonly string[] | null {
+  if (!this.note || this.failed !== null || this.conflict.up) return null;
+  const room = this.collab?.live ? this.collab.hadTexts() : this.roomSeen;
+  return room ?? (this.dirty ? null : [this.editor.state.doc.toString()]);
+}
+
+/** Before the note read again takes the editor: what puts back, over it,
+ *  what was typed since the texts `seen`, and the caret (the review of
+ *  2026-12-22: the game master renamed a sheet being written, the words of
+ *  those moments were dropped and the next ones went to the note's top).
+ *  Into the room or the file as typing goes; ⌘Z undoes it. */
+export function typedKept(this: NoteLeaf, seen: readonly string[]): () => void {
+  const { doc, selection } = this.editor.state;
+  const typed = doc.toString();
+  const { anchor, head } = selection.main;
+  return () => {
+    const now = this.editor.state.doc.toString();
+    const base = baseOf(now, typed, seen);
+    const edit = this.readOnly ? null : edited(base, typed);
+    if (edit) this.editor.dispatch({ changes: placed(now, base, edit), annotations: Transaction.userEvent.of("input") });
+    const end = this.editor.state.doc.length;
+    this.editor.dispatch({ selection: { anchor: Math.min(anchor, end), head: Math.min(head, end) } });
+  };
 }
 
 /** Into the room there is now with the tab's text as it is: what differs
@@ -251,7 +282,10 @@ export async function typedAgain(this: NoteLeaf, path: string, base: string): Pr
  *  text, out of the room, and says so in words; unsaved text then goes
  *  over the revision read, or shows both (invariant 11). */
 export function keptOut(this: NoteLeaf, gone: boolean): void {
-  this.editor.setState(this.editorState(this.editor.state.doc.toString()));
+  // The caret stays where it is: the next word typed went to the note's top.
+  const { doc, selection } = this.editor.state;
+  this.editor.setState(this.editorState(doc.toString()));
+  this.editor.dispatch({ selection: { anchor: selection.main.anchor, head: selection.main.head } });
   this.applyMode();
   if (!gone) {
     this.setDirty(true);

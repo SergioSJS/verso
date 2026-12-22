@@ -823,11 +823,18 @@ export class NoteLeaf extends Leaf {
   addProperty(): void {
     this.props.addProperty();
   }
-  load(path: string, force = false, retry = false): Promise<void> {
+  /** `seen`: read again under the person writing it (`textsSeen`): what is
+   *  on screen stays until the note is read, and what was typed over the
+   *  texts seen goes into it, the caret where it was. */
+  load(path: string, force = false, retry = false, seen: readonly string[] | null = null): Promise<void> {
     this.loadsRunning++;
-    const run = this.doLoad(path, force, retry);
+    if (seen) this.joiningRoom = true;
+    const run = this.doLoad(path, force, retry, seen);
     this.loading = run;
-    const done = (): void => void this.loadsRunning--;
+    const done = (): void => {
+      this.loadsRunning--;
+      if (seen) this.joiningRoom = false;
+    };
     run.then(done, done);
     return run;
   }
@@ -919,7 +926,7 @@ export class NoteLeaf extends Leaf {
   }
   /** Read `path` into the editor. Over unsaved text only when forced (the
    *  user chose to discard it) or on a yes. */
-  private async doLoad(path: string, force: boolean, retry = false): Promise<void> {
+  private async doLoad(path: string, force: boolean, retry: boolean, seen: readonly string[] | null): Promise<void> {
     this.retryBailed = false;
     this.cancelReposition?.();
     if (this.dirty && !force && !(await askDiscard())) return;
@@ -994,7 +1001,7 @@ export class NoteLeaf extends Leaf {
         this.collab = null;
       }
     }
-    if (joining && !joined) {
+    if (joining && !joined && !seen) {
       // The room is not in yet: the text shows now, the room takes over
       // when it joins, with what was typed meanwhile (`takeRoom`).
       this.joiningRoom = true;
@@ -1024,7 +1031,9 @@ export class NoteLeaf extends Leaf {
     this.collab = shared;
     this.liveOthers = shared?.others() ?? [];
     if (shared) presenceOpened(path, this.liveOthers);
+    const back = seen ? this.typedKept(seen) : null;
     this.show(note.data);
+    back?.();
     watch.step("render");
     this.paintLive();
     watch.report(`open ${path}`);
@@ -1046,6 +1055,7 @@ export class NoteLeaf extends Leaf {
     const typed = this.editor.state.doc.toString();
     const sel = this.editor.state.selection.main;
     this.collab = room;
+    this.roomSeen = null;
     this.liveOthers = room.others();
     presenceOpened(note.path, this.liveOthers);
     this.eol = room.crlf ? "\r\n" : "\n";
@@ -1084,6 +1094,7 @@ export class NoteLeaf extends Leaf {
       },
       conflict: () => void this.collabConflict(),
       closed: (why, base) => {
+        this.roomSeen = why === undefined || why === "typed" ? (this.collab?.hadTexts() ?? null) : null;
         this.collab = null;
         void this.roomClosed(why, base);
       },
@@ -1110,6 +1121,10 @@ export class NoteLeaf extends Leaf {
   declare keptOut: typeof live.keptOut;
   declare roomClosed: typeof live.roomClosed;
   declare typedAgain: typeof live.typedAgain;
+  declare textsSeen: typeof live.textsSeen;
+  declare typedKept: typeof live.typedKept;
+  /** What the room that closed under the tab last had (`textsSeen`). */
+  roomSeen: readonly string[] | null = null;
   private async collabConflict(): Promise<void> {
     const fresh = await opening.readNote(this.path);
     if (fresh.status !== "ok") return fail(fresh.error);
@@ -1127,6 +1142,7 @@ export class NoteLeaf extends Leaf {
   /** `note` in the editor from scratch: a new state, a new history. */
   private show(note: NoteText): void {
     window.clearTimeout(this.saveTimer);
+    this.roomSeen = null;
     this.path = note.path;
     this.setTitle(name(this.path));
     this.title.textContent = name(this.path);
@@ -1181,10 +1197,11 @@ export class NoteLeaf extends Leaf {
     persistSoon();
     return edit !== null;
   }
-  /** Renamed: read at the new place, unless text was typed meanwhile —
-   *  then it stays, and its next save goes to the new place. */
+  /** Renamed: read at the new place under the person writing it. Text typed
+   *  out of any room stays, and its next save goes to the new place. */
   override moved(path: string): void {
-    if (!this.dirty) return void this.load(path, true);
+    const seen = this.textsSeen();
+    if (seen || !this.dirty) return void this.load(path, true, false, seen);
     this.path = path;
     this.setTitle(name(path));
     this.title.textContent = name(path);
