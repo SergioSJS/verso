@@ -48,6 +48,7 @@ import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, firstCell, sceneOf, withScene } from "./scene";
 import { CellTrail, outlineOf } from "./fogCells";
 import type { ViewNow } from "./sceneDraw";
+import { keepInView } from "./viewPan";
 import { ICO, ToolButton } from "./tools";
 import { isToken } from "./token";
 import { type BoardHost } from "./types";
@@ -543,19 +544,11 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
 
   /** The view moved just enough to show the cell the arrows are on. */
   const intoView = (s: FogSource, g: Grid, c: Pt): void => {
-    const a = api.current;
-    if (!a) return;
-    const st = a.getAppState();
     const pts = cornersOf(g, c);
-    const w = st.width / st.zoom.value;
-    const h = st.height / st.zoom.value;
-    const room = Math.min(w, h) * 0.15;
-    const x = [Math.min(...pts.map((p) => p[0])) + s.box.x - room, Math.max(...pts.map((p) => p[0])) + s.box.x + room] as const;
-    const y = [Math.min(...pts.map((p) => p[1])) + s.box.y - room, Math.max(...pts.map((p) => p[1])) + s.box.y + room] as const;
-    const fit = (scroll: number, [lo, hi]: readonly [number, number], size: number): number => (lo + scroll < 0 ? -lo : hi + scroll > size ? size - hi : scroll);
-    const scrollX = fit(st.scrollX, x, w);
-    const scrollY = fit(st.scrollY, y, h);
-    if (scrollX !== st.scrollX || scrollY !== st.scrollY) a.updateScene({ appState: { scrollX, scrollY } as never });
+    const [x, y] = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1]))];
+    const st = api.current?.getAppState();
+    if (!st) return;
+    keepInView(api.current, { x: x + s.box.x, y: y + s.box.y, width: Math.max(...pts.map((p) => p[0])) - x, height: Math.max(...pts.map((p) => p[1])) - y }, Math.min(st.width, st.height) * 0.15);
   };
   /** The arrows' cell when *Células* is picked: the one in the middle of
    *  what is seen, inside the scene (it began at A1, often out of sight). */

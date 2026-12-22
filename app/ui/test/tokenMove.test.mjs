@@ -314,6 +314,40 @@ test("a key held at a remote table stops where it is let go; a local one moves o
   assert.equal(moved, 20);
 });
 
+test("a step refused is the last its key asks until it is let go", async () => {
+  // 2026-12-22, live on a phone: an arrow held against a wall asked the
+  // same refused move ten times a second, and each refusal had the window
+  // join its room anew.
+  const settle = async (q) => {
+    while (q.pending) await new Promise((r) => setTimeout(r, 1));
+  };
+  const told = [];
+  const q = new m.MoveQueue((a) => told.push(a));
+  let sent = 0;
+  const wall = () => (sent++, Promise.resolve("blocked"));
+  for (let i = 0; i < 20; i++) {
+    q.push(wall, { held: ["pad-e"] });
+    await settle(q);
+  }
+  assert.equal(sent, 1);
+  assert.deepEqual(told, ["blocked"]);
+  // Another way, and a press of its own, are asked.
+  let ok = 0;
+  q.push(() => (ok++, Promise.resolve("ok")), { held: ["pad-n"] });
+  q.push(() => (ok++, Promise.resolve("ok")));
+  await settle(q);
+  assert.equal(ok, 2);
+  // Let go and held again: asked once more; so with the focus gone.
+  q.letGo("pad-e");
+  q.push(wall, { held: ["pad-e"] });
+  await settle(q);
+  assert.equal(sent, 2);
+  q.letGo();
+  q.push(wall, { held: ["pad-e"] });
+  await settle(q);
+  assert.equal(sent, 3);
+});
+
 test("the words, in both languages, never say where", () => {
   const pt = moveStrings("pt-BR");
   const en = moveStrings("en");
@@ -364,7 +398,9 @@ describe("a drag let go before its last move was drawn", () => {
     assert.doesNotMatch(src, /dragRef/, "no drag read from the last render");
   });
   test("the move keeps the drag in a ref as it sets it", () => {
-    assert.match(src, /const putDrag = \(d: Drag \| null\): void => \{\n    dragNow\.current = d;\n    setDrag\(d\);/);
+    const put = src.slice(src.indexOf("const putDrag = "), src.indexOf("  };", src.indexOf("const putDrag = ")));
+    assert.match(put, /dragNow\.current = d;/);
+    assert.ok(put.indexOf("dragNow.current = d;") < put.indexOf("setDrag(d);"), "the ref first");
     assert.doesNotMatch(src.replace(/const putDrag[\s\S]*?\n  \};/, ""), /\bsetDrag\(/, "every change goes through putDrag");
   });
 });

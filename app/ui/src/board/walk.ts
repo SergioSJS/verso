@@ -47,6 +47,14 @@ export function padSteps(grid: Grid | null): PadStep[] {
   });
 }
 
+/** An arrow's side, in px: a finger's. */
+export const PAD_BTN = 44;
+/** How far from the token's middle the arrows stand, in px: clear of the
+ *  token (`side` px on screen) and of one another. */
+export function padRing(side: number, steps: number): number {
+  return Math.max(side / 2 + PAD_BTN / 2 + 6, (steps * (PAD_BTN + 4)) / (2 * Math.PI));
+}
+
 /** The cells of a way of single steps, `points` the middles the token
  *  stands on from its own place (relative to the scene's corner): the
  *  grid's own count, where `5-10-5` alternates over the whole way (the

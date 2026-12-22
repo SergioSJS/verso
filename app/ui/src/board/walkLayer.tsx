@@ -13,10 +13,9 @@ import { type El } from "./model";
 import { type MoveStrings } from "./moveStrings";
 import { type Grid } from "./scene";
 import { type Walk, type Way } from "./useWalk";
-import { padSteps, type Wind } from "./walk";
+import { PAD_BTN, padRing, padSteps, type Wind } from "./walk";
 
-/** An arrow's side, in px: a finger's. */
-const BTN = 44;
+const BTN = PAD_BTN;
 /** How long an arrow is held before it repeats, and how often then. */
 const HOLD_MS = 350;
 const REPEAT_MS = 130;
@@ -39,13 +38,36 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
     if (!shown) return;
     return api.current?.onScrollChange(() => moved());
   }, [api, shown]);
-  const held = useRef<{ wind: Wind; timer: number } | null>(null);
+  const held = useRef<{ wind: Wind; timer: number; off: () => void } | null>(null);
   const release = (): void => {
     const h = held.current;
     if (!h) return;
     held.current = null;
     window.clearTimeout(h.timer);
+    h.off();
     letGo(h.wind);
+  };
+  /** The finger's lift heard on the whole window, whatever became of the
+   *  button under it (2026-12-22: the arrow gone at the screen's edge took
+   *  the lift with it, and the token walked into the wall for ever). */
+  const heardUp = (pointer: number): (() => void) => {
+    const up = (e: PointerEvent): void => {
+      if (e.pointerId === pointer) stopHold.current();
+    };
+    const gone = (): void => stopHold.current();
+    const hidden = (): void => {
+      if (document.visibilityState === "hidden") gone();
+    };
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("blur", gone);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("blur", gone);
+      document.removeEventListener("visibilitychange", hidden);
+    };
   };
   const stopHold = useRef(release);
   stopHold.current = release;
@@ -67,13 +89,14 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
     const [cx, cy] = on(box.x + box.width / 2, box.y + box.height / 2);
     const steps = padSteps(grid);
     // Clear of the token, and of one another.
-    const ring = Math.max((Math.max(box.width, box.height) * z) / 2 + BTN / 2 + 6, (steps.length * (BTN + 4)) / (2 * Math.PI));
+    const ring = padRing(Math.max(box.width, box.height) * z, steps.length);
     const fits = (x: number, y: number): boolean => x >= BTN / 2 && y >= BTN / 2 && x <= st.width - BTN / 2 && y <= st.height - BTN / 2;
     pad = (
       <div className="board-walk-pad" role="group" aria-label={ms.pad(token.name)} data-testid="board-walk-pad">
         {steps.map(({ wind, d, turn }) => {
           const [x, y] = [cx + ring * Math.cos(turn), cy + ring * Math.sin(turn)];
-          if (!fits(x, y)) return null;
+          // The one held stays under the finger, on screen or not.
+          if (!fits(x, y) && held.current?.wind !== wind) return null;
           return (
             <button
               key={wind}
@@ -94,7 +117,7 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
                   step(id, d, wind, true);
                   if (held.current) held.current.timer = window.setTimeout(again, REPEAT_MS);
                 };
-                held.current = { wind, timer: window.setTimeout(again, HOLD_MS) };
+                held.current = { wind, timer: window.setTimeout(again, HOLD_MS), off: heardUp(e.pointerId) };
               }}
               onPointerUp={release}
               onPointerCancel={release}

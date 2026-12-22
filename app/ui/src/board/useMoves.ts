@@ -48,6 +48,8 @@ import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./mo
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
+import { coveredBy, keepInView } from "./viewPan";
+import { PAD_BTN, padRing, padSteps } from "./walk";
 import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
@@ -520,13 +522,30 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
 
   /** Whether the game master's moves in Jogar are judged by the walls now. */
   const judging = (free: boolean): boolean => master && !free && !moveFree.on();
+  /** A token stepped by an arrow or walked stays on screen, with room for
+   *  the arrows round it (2026-12-22: on a phone it walked off the edge,
+   *  and its arrows were gone with it). Only a move taken moves the view. */
+  const followed = (id: string, p: Promise<MoveAnswer> | null): Promise<MoveAnswer> | null => {
+    void p?.then(
+      (r) => {
+        const a = api.current;
+        const e = r === "ok" ? (a?.getSceneElements().find((x) => x.id === id) as unknown as El | undefined) : undefined;
+        if (!a || !e) return;
+        const side = Math.max(e.width, e.height) * a.getAppState().zoom.value;
+        const steps = padSteps(sceneOfEl(e)?.grid ?? null).length;
+        keepInView(a, { x: e.x, y: e.y, width: e.width, height: e.height }, padRing(side, steps) - side / 2 + PAD_BTN / 2 + 4, coveredBy(container?.current));
+      },
+      () => {},
+    );
+    return p;
+  };
   const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
   const hop = (id: string, x: number, y: number): Promise<MoveAnswer | null> =>
     new Promise((done) => {
       if (!queue.current) return done(null);
       queue.current.push(
         () => {
-          const p = send(id, () => ({ x, y }), judging(false));
+          const p = followed(id, send(id, () => ({ x, y }), judging(false)));
           if (!p) {
             done(null);
             return null;
@@ -538,7 +557,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       );
     });
   const nudge = (id: string, d: readonly [number, number], key: string, held: boolean): void =>
-    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), judging(false)), held ? { held: [key] } : {});
+    queue.current?.push(() => followed(id, send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), judging(false))), held ? { held: [key] } : {});
   /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free.
    *  `held`: the keys, when the press is a key's repeat (MoveQueue.push). */
   const stepWith = (id: string, keys: string | readonly string[], play: boolean, held?: readonly string[]): boolean => {
@@ -547,7 +566,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (!cur) return false;
     const d = stepOf(sceneOfEl(cur)?.grid ?? null, keys);
     if (!d) return false;
-    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false)), held ? { held } : {});
+    queue.current?.push(() => followed(id, send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false))), held ? { held } : {});
     return true;
   };
   const step = (id: string, keys: string | readonly string[]): boolean => stepWith(id, keys, true);

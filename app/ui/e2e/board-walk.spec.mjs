@@ -4,7 +4,7 @@
 // moves without *Sim*; the buttons and the arrows never stand together.
 
 import { test, expect } from "./fixtures.mjs";
-import { furnish, shoot } from "./board-rail-kit.mjs";
+import { furnish, inside, shoot } from "./board-rail-kit.mjs";
 
 const PATH = "Mundo/Cena.canvas";
 const tok = async (app) => {
@@ -78,6 +78,42 @@ test.describe("a token walked by a finger", () => {
     await expect(page.getByTestId("board-walk-going")).toHaveCount(0);
     // Still the one selected, its arrows back.
     await expect(page.getByTestId("board-walk-pad")).toBeVisible();
+  });
+
+  test("@layout an arrow held at the screen's edge: the view goes with the token, the wall stops it, and the finger's lift ends it", async ({ app, page }, info) => {
+    test.skip(info.project.name !== "phone-chromium", "a finger held is sent by Chromium's own protocol");
+    await furnish(app, { solo: true });
+    // Her arrows just fit: a cell east and the east one would be off screen.
+    await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      const s = a.getAppState();
+      a.updateScene({ appState: { zoom: { value: 0.75 }, scrollX: (s.width - 90) / 0.75 - 315, scrollY: s.height / 1.5 - 315 } });
+    });
+    await tapBy(page, 0, 0);
+    const east = page.getByTestId("board-walk-e");
+    await expect(east).toBeVisible();
+    const said = page.getByTestId("board-move-said");
+    const before = Number(await said.getAttribute("data-n"));
+    const b = await east.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+    // Two cells to the wall, then held against it for a good while.
+    await expect.poll(() => tok(app)).toEqual([420, 280]);
+    await expect(said).toContainText("parede");
+    await page.waitForTimeout(1200);
+    expect(Number(await said.getAttribute("data-n")) - before, "the wall is said once, never once a repeat").toBe(1);
+    // Wholly on screen, its arrows with it.
+    const view = await page.locator(".excalidraw").first().boundingBox();
+    expect(inside(await token(page).boundingBox(), view)).toBe(true);
+    await expect(east).toBeVisible();
+    expect(inside(await east.boundingBox(), view)).toBe(true);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await shoot(page, info, "walk-edge");
+    // Let go: nothing walks by itself, and the next press is a step again.
+    await page.getByTestId("board-walk-w").tap();
+    await expect.poll(() => tok(app)).toEqual([350, 280]);
+    await page.waitForTimeout(700);
+    expect(await tok(app)).toEqual([350, 280]);
   });
 
   test("a mouse has no arrows, and its click on the map lets the token go", async ({ app, page }) => {
