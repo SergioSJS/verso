@@ -16,7 +16,7 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, bareRuns, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, bareRuns, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, lessHoles, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { FOG } from "./fogDraw";
@@ -369,16 +369,43 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
           const y0 = Math.round((b.y + v.scrollY) * k);
           return [x0, y0, Math.round((b.x + b.w + v.scrollX) * k) - x0, Math.round((b.y + b.h + v.scrollY) * k) - y0];
         };
+        const now: { t: TileOnBoard; url: string | undefined; img: HTMLImageElement | null; r: [number, number, number, number] }[] = [];
         for (const { t, key } of wanted) {
-          const [x, y, w, h] = px(t.box);
-          if (x + w <= 0 || y + h <= 0 || x >= v.width * dpr || y >= v.height * dpr) continue;
-          const at = `${t.level}/${t.x}/${t.y}`;
+          const r = px(t.box);
+          if (r[0] + r[2] <= 0 || r[1] + r[3] <= 0 || r[0] >= v.width * dpr || r[1] >= v.height * dpr) continue;
           const url = heldTile(key);
+          now.push({ t, url, r, img: url ? tileImg(url, () => canvas.paint()) : null });
+        }
+        // The coarse level only where the zoom's own tile is not here: a
+        // tile is transparent where nothing is drawn, and the coarse one
+        // stretched beneath showed through it, a smudge along every line
+        // (2026-12-22). With all of the view's here it is not drawn at all.
+        const over = level < top ? now.filter((n) => n.t.level !== top) : [];
+        const done = over.filter((n) => n.url === "" || n.img !== null);
+        const seen = [-v.scrollX, -v.scrollY, -v.scrollX + v.width / v.zoom, -v.scrollY + v.height / v.zoom] as const;
+        const none = over.length > 0 && done.length === over.length && spanHolds(map, level, view, seen, 1);
+        const holed = !none && done.length > 0;
+        if (holed) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, v.width * dpr, v.height * dpr);
+          for (const n of done) ctx.rect(...n.r);
+          ctx.clip("evenodd");
+        }
+        let under = holed;
+        for (const { t, url, r, img: held } of now) {
+          // The coarse level comes first: past it, nothing is left out.
+          if (under && t.level !== top) {
+            ctx.restore();
+            under = false;
+          }
+          const at = `${t.level}/${t.x}/${t.y}`;
           // Not served: wholly under her fog.
           if (url === "") continue;
-          let img = url ? tileImg(url, () => canvas.paint()) : null;
+          let img = held;
           if (url && img) painted.current.set(at, { base, url, squares: scene.squares });
-          else {
+          if (none && t.level === top) continue;
+          if (!img) {
             const last = painted.current.get(at);
             const was = last?.base === base ? last : undefined;
             img = was ? tileImg(was.url, () => canvas.paint()) : null;
@@ -387,11 +414,12 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
               let runs = bare.get(id);
               if (!runs) bare.set(id, (runs = bareRuns(was && img ? was.squares : null, scene.squares, t.box)));
               ctx.fillStyle = FOG;
-              for (const r of runs) ctx.fillRect(...px(r));
+              for (const b of runs) ctx.fillRect(...px(b));
             }
           }
-          if (img) ctx.drawImage(img, x, y, w, h);
+          if (img) ctx.drawImage(img, ...r);
         }
+        if (under) ctx.restore();
       }
     : null;
   if (onCanvas) {
@@ -408,6 +436,12 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
       </div>
     );
   }
+  // As on the canvas: the coarse level only where the zoom's own is not here.
+  const here = (key: string): boolean => {
+    const url = heldTile(key);
+    return url === "" || (url !== undefined && tileImg(url, () => mounted.current && setTick((n) => n + 1)) !== null);
+  };
+  const over = level < top ? wanted.filter((w) => w.t.level !== top && here(w.key)).map((w) => w.t.box) : [];
   return (
     <div className={themed ? "board-fog-map is-drawn-dark" : "board-fog-map"} role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined}>
       {loadingNow && (
@@ -427,7 +461,7 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
             alt=""
             draggable={false}
             decoding="async"
-            style={{ left: pct(t.box.x - map.x, map.w), top: pct(t.box.y - map.y, map.h), width: pct(t.box.w, map.w), height: pct(t.box.h, map.h) }}
+            style={{ left: pct(t.box.x - map.x, map.w), top: pct(t.box.y - map.y, map.h), width: pct(t.box.w, map.w), height: pct(t.box.h, map.h), ...(t.level === top && over.length > 0 ? { clipPath: lessHoles(t.box, over) } : {}) }}
           />
         );
       })}
