@@ -6,8 +6,9 @@
 //! 2026-11-22, "É PRA PORTA APARECER PARA JOGADOR ABRIR SIM!"; it replaces
 //! ADR 0121 item 7's "only the game master opens a door"). A player is told
 //! of a door — where its icon goes (its wall's middle), open or shut,
-//! locked or not — only while she sees it: in a scene with vision, when a
-//! square by its middle is in her sight now; in a scene without vision,
+//! locked or not — only while she sees it: in a scene with vision, when the
+//! floor before it, on either side, is in her sight now
+//! (`verso_core::board_vision::faces`); in a scene without vision,
 //! when the scene has no painted fog (fails closed: a fogged scene without
 //! vision tells her of none). A secret door is never told, and no wall ever
 //! is (`board_sight`'s allowlist stands).
@@ -26,7 +27,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use verso_contract::{ContractError, DoorSeen, DoorsChange, TableDoorsChanged, TableDoorsSeen};
-use verso_core::board_fog::{Bits, Raster};
+use verso_core::board_fog::Raster;
+use verso_core::board_vision::faces;
 use verso_service::lock;
 
 use crate::auth::Who;
@@ -50,26 +52,6 @@ const UNSEEN: &str = "no door you see there";
 
 fn num(v: &Value) -> Option<f64> {
     v.as_f64().filter(|x| x.is_finite())
-}
-
-/// How many squares round a door's middle are looked at: the squares
-/// wholly in sight stop short of the wall the door lies in (measured: none
-/// of the eight neighbours of a door seen from 300 units off).
-const NEAR: u32 = 3;
-
-/// Whether a square near `(x, y)` (on the board) is set in `bits`: within
-/// [`NEAR`] squares of the one holding the point (a door lies on a wall,
-/// which the squares in sight stop short of).
-fn near_in(ra: &Raster, bits: &Bits, (x, y): (f64, f64)) -> bool {
-    let Some((c, r)) = verso_core::board_vision::square_at(ra, [x, y]) else {
-        return false;
-    };
-    let (c0, r0) = (c.saturating_sub(NEAR), r.saturating_sub(NEAR));
-    let (c1, r1) = (
-        (c + NEAR).min(ra.cols.saturating_sub(1)),
-        (r + NEAR).min(ra.rows.saturating_sub(1)),
-    );
-    (r0..=r1).any(|rr| (c0..=c1).any(|cc| bits.get(cc, rr)))
 }
 
 /// The doors of `board` the asker sees now.
@@ -101,23 +83,26 @@ pub(crate) fn seen(
         else {
             continue;
         };
-        if el.get("isDeleted") == Some(&Value::Bool(true)) {
-            continue;
-        }
         // A scene hidden from the players is none of hers.
         if !all && verso_core::board_sight::secret_as_the_file_reads_it(json) {
             continue;
         }
-        let (Some(x), Some(y), Some(w), Some(h)) = (
-            el.get("x").and_then(num),
-            el.get("y").and_then(num),
-            el.get("width").and_then(num),
-            el.get("height").and_then(num),
+        // The scene's place, its file's while only players are in the room
+        // (`place_of`): read of the element alone, a board they opened
+        // before the game master had no door at all (2026-12-22).
+        let (Some([x, y, _, _]), Some(played)) = (
+            verso_core::board_fog::place_of(el),
+            verso_core::scene_cache::scene_of_entry(json),
         ) else {
             continue;
         };
         let view = eyes.as_ref().and_then(|e| e.scenes.get(id.as_str()));
-        let raster = Raster::of(&[x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)]);
+        let raster = Raster::of(&played.rect);
+        // Another door of the scene stops her eyes while it is shut.
+        let open = |w: &str, start: bool| {
+            kept.get(&(id.clone(), w.to_owned()))
+                .map_or(start, |(open, _)| *open)
+        };
         let fogged = scene.get("fog").is_some() || scene.get("fogged").is_some();
         let segs = scene
             .pointer("/walls/segments")
@@ -142,10 +127,11 @@ pub(crate) fn seen(
             if line.len() != 4 {
                 continue;
             }
-            let at = (x + (line[0] + line[2]) / 2.0, y + (line[1] + line[3]) / 2.0);
+            let line = [x + line[0], y + line[1], x + line[2], y + line[3]];
+            let at = ((line[0] + line[2]) / 2.0, (line[1] + line[3]) / 2.0);
             let sees = all
                 || match (view, &raster) {
-                    (Some(v), Some(ra)) => near_in(ra, &v.insight, at),
+                    (Some(v), Some(ra)) => faces(&played, &line, (ra, &v.insight), &open),
                     // No vision in the scene: all of it is hers, but under
                     // its painted fog (fails closed).
                     _ => !fogged && eyes.is_some(),

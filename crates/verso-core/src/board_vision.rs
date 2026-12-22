@@ -507,6 +507,58 @@ impl VisionScene {
     }
 }
 
+/// How many squares before a door are looked at: the squares wholly in sight
+/// stop short of the wall the door lies in (measured: none of the eight
+/// neighbours of a door seen from 300 units off).
+const BEFORE: u32 = 3;
+
+/// Whether one whose sight of `scene` is `insight` (on the squares `ra`) sees
+/// the door or the wall `line` of it: a square straight before its middle, on
+/// one side or the other, is in her sight, and nothing that stops sight
+/// stands between the two (a door shut as `open` says, given how its file
+/// starts it). Never a square beside it or past another wall: with small
+/// cells the squares round a door reach into the next room, and a player
+/// there was told of the door and opened it (the play test of 2026-12-22).
+#[must_use]
+pub fn faces(
+    scene: &Scene,
+    line: &[f64; 4],
+    (ra, insight): (&Raster, &Bits),
+    open: &dyn Fn(&str, bool) -> bool,
+) -> bool {
+    let (dx, dy) = (line[2] - line[0], line[3] - line[1]);
+    let long = dx.hypot(dy);
+    if !long.is_finite() || long <= 0.0 {
+        return false;
+    }
+    let mid = [(line[0] + line[2]) / 2.0, (line[1] + line[3]) / 2.0];
+    let far = ra.step * f64::from(BEFORE);
+    let near: Vec<&crate::board_move::Wall> = scene
+        .walls
+        .iter()
+        .filter(|w| w.sight && !w.door.is_some_and(|start| open(&w.id, start)))
+        .filter(|w| {
+            let (x, y) = (w.line[0].min(w.line[2]), w.line[1].min(w.line[3]));
+            let (x2, y2) = (w.line[0].max(w.line[2]), w.line[1].max(w.line[3]));
+            x <= mid[0] + far && x2 >= mid[0] - far && y <= mid[1] + far && y2 >= mid[1] - far
+        })
+        .collect();
+    [1.0, -1.0].into_iter().any(|side| {
+        (1..=BEFORE)
+            .map(|k| {
+                let d = side * ra.step * f64::from(k) / long;
+                [mid[0] - dy * d, mid[1] + dx * d]
+            })
+            // The door's own line does not count: the way starts on it.
+            .take_while(|p| {
+                !near
+                    .iter()
+                    .any(|w| crate::board_move::crosses(mid, *p, &w.line))
+            })
+            .any(|p| square_at(ra, p).is_some_and(|(c, r)| insight.get(c, r)))
+    })
+}
+
 /// The square of `ra` a board point lies in.
 #[must_use]
 pub fn square_at(ra: &Raster, p: [f64; 2]) -> Option<(u32, u32)> {

@@ -168,3 +168,47 @@ fn the_game_masters_lock_unlock_and_reset_are_told_to_who_sees_the_door_alone() 
         assert!(events(&heard, "table-doors-seen").is_empty(), "{heard:?}");
     });
 }
+
+async fn turn(c: &mut crate::tests_campaign::Win, wall: &str) -> Value {
+    c.call(
+        "table_door_turn",
+        json!({ "board": PATH, "scene": "s", "wall": wall }),
+    )
+    .await
+}
+
+/// A door on the other side of a wall is neither told her nor hers to open,
+/// however small the map's cells (the play test of 2026-12-22: with cells of
+/// 40 or less it lay three squares off, and "near" was all that was asked).
+#[test]
+fn a_door_past_a_wall_is_never_told_nor_turned_at_any_cell() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_vision::staged(json!({})).await;
+        for (i, cell) in [16, 24, 30, 35, 40, 48, 64].into_iter().enumerate() {
+            // The wall whole; on its other side one that meets it, with a
+            // door in its first cell; a door of her own side for measure.
+            let mut sc = crate::tests_board_vision::nodes(&json!({})).remove(0);
+            sc["verso"]["scene"]["grid"]["size"] = json!(cell);
+            sc["verso"]["scene"]["walls"]["segments"] = json!([
+                { "id": "zqwall1", "line": [400, 0, 400, 400] },
+                { "id": "zqfar", "line": [400, 200, 400 + cell, 200], "door": {} },
+                { "id": "zqwall2", "line": [400 + cell, 200, 800, 200] },
+                { "id": "hers", "line": [300, 100, 300 + cell, 100], "door": {} },
+            ]);
+            let u = put(&gm, "s", 2 + i as i64, 9, &element(&sc, "a0"));
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            for win in [&mut m.ana, &mut m.bia] {
+                let doors = seen(win).await;
+                assert_eq!(doors.as_array().map(Vec::len), Some(1), "{cell}: {doors}");
+                assert_eq!(doors[0]["wall"], "hers", "cells of {cell}");
+                let r = turn(win, "zqfar").await;
+                assert!(r.get("err").is_some(), "cells of {cell}: {r}");
+                assert!(!r.to_string().contains("zqfar"), "{r}");
+                hear(win, 50, &["zqfar"]).await;
+            }
+            let kept = m.owner.call("table_doors", json!({ "board": PATH })).await;
+            assert!(!kept.to_string().contains("zqfar"), "opened: {kept}");
+        }
+    });
+}
