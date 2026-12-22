@@ -18,8 +18,9 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditBar, Segmented } from "./editBar";
-import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setLevel, setLight } from "./lights";
+import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setHues, setLevel, setLight } from "./lights";
 import { type LightLook, FLAME, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
+import { huesOf } from "./lightLook";
 import { type LightStrings } from "./lightStrings";
 import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
@@ -137,6 +138,7 @@ export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint
     return ls.describe(`${numberText(l.bright, lang)} ${u}`.trim(), `${numberText(l.dim, lang)} ${u}`.trim());
   };
   const sel = picked ? (lights.find((l) => l.id === picked) ?? null) : null;
+  const selScene = sel ? scenes.find((s) => s.id === sel.scene) : undefined;
   const remove = (): void => {
     if (!sel) return;
     const id = sel.id;
@@ -327,6 +329,8 @@ export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint
             <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
           </PickedField>
           {sel.color && <PickedButton icon="close" label={ls.noColor} onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} testId="board-light-nocolor" />}
+          {/* A colour set and not seen by the players looked like a fault (2026-12-22): the scene's switch stands by it. */}
+          {sel.color && selScene && <PickedCheck icon="eye" label={ls.huesHere} title={ls.huesHint} checked={huesOf(selScene.scene.rest)} onChange={(on) => (edit((now) => setHues(now, sel.scene, on)), say(ls.huesSaid(on, selScene.name)))} testId="board-light-hues" />}
           <PickedCheck d={FLAME} label={ls.flicker} title={ls.flickerTitle} checked={sel.flicker} onChange={(on) => edit((now) => setLight(now, sel.id, { flicker: on }))} testId="board-light-flicker" />
           <PickedSep />
           <PickedButton icon="trash" danger label={ls.remove} title={ls.removeTitle} onClick={remove} testId="board-light-remove" />

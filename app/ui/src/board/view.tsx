@@ -955,7 +955,8 @@ function Board({
     writable: !readOnly && asReader === null,
     open: (id, aside) => {
       const e = byId(id) ?? revealed.find((r) => r.id === id);
-      if (e) openNode(e, aside);
+      // In Notes mode the board stays in sight, for what is done with the pin picked (Esconder, Revelar…).
+      if (e) openNode(e, aside || rail.mode === "notes");
       if (e && rail.mode === "notes") api.current?.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.NEVER });
     },
     move: mapAct.movePin,

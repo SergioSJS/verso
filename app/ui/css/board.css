@@ -86,8 +86,8 @@
 .board-canvas .excalidraw .board-insert-menu .dropdown-menu-item-separator { height: 1px; margin: .3rem 0; background: var(--default-border-color); }
 .board-canvas .excalidraw .board-ex-search { display: inline-flex; align-items: center; gap: .25rem; }
 .board-canvas .excalidraw .board-ex-search svg { flex: none; width: var(--default-icon-size); height: var(--default-icon-size); color: var(--icon-fill-color); opacity: .7; }
-.board-canvas .excalidraw .board-ex-search input { width: 12ch; padding: .2rem .45rem; font: inherit; font-size: .82rem; color: var(--color-on-surface); background: var(--color-surface-high); border: 1px solid var(--color-surface-high); border-radius: var(--border-radius-md); }
-.board-canvas .excalidraw .board-ex-search input:focus { width: 18ch; outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.board-canvas .excalidraw .board-ex-search input { width: 16ch; padding: .2rem .45rem; font: inherit; font-size: .82rem; color: var(--color-on-surface); background: var(--color-surface-high); border: 1px solid var(--color-surface-high); border-radius: var(--border-radius-md); }
+.board-canvas .excalidraw .board-ex-search input:focus { width: 20ch; outline: 2px solid var(--color-primary); outline-offset: -1px; }
 .board-canvas .excalidraw .board-ex-search-icon { display: inline-flex; cursor: pointer; }
 /* A board too narrow for them on the top row puts Verso's tools in the
    middle of Excalidraw's footer (useToolsBelow), whose box lets the

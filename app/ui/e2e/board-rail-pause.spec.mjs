@@ -132,6 +132,10 @@ test("@layout the pause's note at this size: inside the board, over nothing of t
 // rail's parts, at every size.
 test("@layout a player's pause note, from the game master, over nothing of the rail's", async ({ app, page }, info) => {
   await furnish(app, { seat: "player" });
+  // A finger's window shows the foot's line once the first help is closed.
+  const help = page.locator(".board-rail-help");
+  await expect.poll(async () => (await help.isVisible()) || (await page.locator(".board-edit-foot").first().isVisible())).toBe(true);
+  if (await help.isVisible()) await help.getByRole("button").click();
   await expect(page.locator(".board-edit-foot").first()).toBeVisible();
   await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"]));
   const note = page.getByTestId("board-pause-note");

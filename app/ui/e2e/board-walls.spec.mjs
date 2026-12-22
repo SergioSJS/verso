@@ -152,6 +152,63 @@ for (const size of [null, { width: 390, height: 844 }]) {
   });
 }
 
+// As in Foundry, a press dragged from end to end is one wall or one door
+// (2026-12-22: only two clicks were heard, and a drag put a lone point).
+test("a wall and a door drawn by a drag, each one of its own; two clicks still go on from the last point", async ({ app, page }) => {
+  await app.open("");
+  await openBoard(app, "Cena.canvas", null);
+  await openEditor(page);
+  await expect(page.locator(".board-edit-hint-text")).toContainText("arraste de um canto a outro");
+  const drag = async (from, to) => {
+    const a = await onPage(page, ...from);
+    const b = await onPage(page, ...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 3 });
+    await page.mouse.move(b.x, b.y, { steps: 3 });
+    await page.mouse.up();
+  };
+  const lines = async () => ((await wallsOf(app, "Cena.canvas"))?.segments ?? []).map((w) => [...w.line, w.door ? 1 : 0]);
+  await drag([200, 400], [400, 400]);
+  await drag([400, 400], [400, 600]);
+  await expect.poll(lines, { timeout: 8000 }).toEqual([[200, 400, 400, 400, 0], [400, 400, 400, 600, 0]]);
+  // A drag leaves no line running: the next click begins one, and the one after goes on from it.
+  await press(page, false, 200, 700);
+  await expect(said(page)).toHaveText("Ponto 1 posto.");
+  await press(page, false, 300, 700);
+  await press(page, false, 300, 800);
+  await expect.poll(lines, { timeout: 8000 }).toHaveLength(4);
+  await page.keyboard.press("Escape");
+  await mode(page, "door");
+  await expect(page.locator(".board-edit-hint-text")).toContainText("arraste de uma ponta à outra");
+  await drag([250, 400], [300, 400]);
+  await expect.poll(async () => (await lines()).filter((l) => l[4] === 1), { timeout: 8000 }).toEqual([[250, 400, 300, 400, 1]]);
+});
+
+test("on a phone, a finger's drag draws a wall and a pinch puts no point", async ({ app, page, browserName }) => {
+  test.skip(browserName !== "chromium", "fingers sent over CDP");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.open("");
+  await openBoard(app, "Cena.canvas", null);
+  await openEditor(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((p, id) => ({ x: p.x, y: p.y, id })) });
+  const a = await onPage(page, 200, 1300);
+  const b = await onPage(page, 400, 1300);
+  await touch("touchStart", a);
+  await touch("touchStart", a, b);
+  for (let i = 1; i <= 4; i++) await touch("touchMove", { x: a.x - 4 * i, y: a.y }, { x: b.x + 4 * i, y: b.y });
+  await touch("touchEnd");
+  await expect(said(page)).not.toHaveText("Ponto 1 posto.");
+  expect((await wallsOf(app, "Cena.canvas"))?.segments ?? []).toEqual([]);
+  const from = await onPage(page, 200, 1300);
+  const to = await onPage(page, 400, 1300);
+  await touch("touchStart", from);
+  for (let i = 1; i <= 6; i++) await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 6, y: from.y });
+  await touch("touchEnd");
+  await expect.poll(async () => (await wallsOf(app, "Cena.canvas"))?.segments?.map((w) => w.line), { timeout: 8000 }).toEqual([[200, 1300, 400, 1300]]);
+});
+
 test("the keyboard alone draws, places a door and opens it", async ({ app, page }) => {
   await app.open("");
   await openBoard(app, "Cena.canvas", null);

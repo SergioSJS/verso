@@ -85,6 +85,10 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   /** A box being dragged from empty ground (Selecionar): where it began
    *  (board coordinates), and whether it adds to the picked (Shift). */
   const band = useRef<{ id: number; x: number; y: number; from: Pt; add: boolean; moved: boolean } | null>(null);
+  /** A wall or a door being drawn by a press: `from`, where it began in its
+   *  scene; `waits`, a finger that has put nothing yet (a second one makes
+   *  it a pinch, and a pinch puts no point). */
+  const stroke = useRef<{ id: number; x: number; y: number; scene: string; from: Pt; waits: boolean; moved: boolean } | null>(null);
   const touches = useRef(new Set<number>());
 
   const setUi = (to: Partial<Ui>): void => {
@@ -239,6 +243,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
         // A second finger: the board's pinch, no drag and no box.
         drag.current = null;
         band.current = null;
+        stroke.current = null;
         if (uiRef.current.band) setUi({ band: null });
         return;
       }
@@ -283,7 +288,31 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       // Empty ground: a box, or (no drag) a press that lets go of what is picked.
       return boxFrom(false);
     }
-    act(s, rel, false);
+    if (u.mode !== "draw" && u.mode !== "half" && u.mode !== "door") return act(s, rel, false);
+    const waits = e.pointerType === "touch";
+    root.current?.setPointerCapture?.(e.pointerId);
+    stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, scene: s.id, from: rel, waits, moved: false };
+    if (!waits) act(s, rel, false);
+  };
+  /** The press that draws is let go: where it began if it did not move, else
+   *  the other end — a wall or a door of its own, as in Foundry; a click
+   *  goes on from the last point, a drag does not. */
+  const strokeUp = (e: ReactPointer<HTMLDivElement>): void => {
+    const k = stroke.current;
+    stroke.current = null;
+    const s = k ? sceneOf(k.scene) : undefined;
+    const p = board(e);
+    if (!k || !s) return;
+    if (k.waits) act(s, k.from, false);
+    if (!k.moved || !p) return;
+    const a = snapWall(s.grid, k.from);
+    const to = relIn(s, p);
+    const b = snapWall(s.grid, to);
+    if (a[0] === b[0] && a[1] === b[1]) return;
+    // A press on the last point ended the line there: the drag begins one.
+    if (uiRef.current.preview.length === 0) setUi({ scene: s.id, preview: [a], chain: [] });
+    act(s, to, false);
+    setUi({ preview: [] });
   };
   /** The scene a box picks in: the one it began in, else the one it covers most. */
   const sceneOfBand = (r: Line): WallScene | undefined => {
@@ -354,7 +383,17 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       if (w) setUi({ scene: s.id, picked: w.id, ghost: { ...w, line: moved(d, s, relIn(s, p)) } });
       return;
     }
-    if (e.pointerType === "mouse") {
+    const k = stroke.current;
+    if (k && k.id === e.pointerId && !k.moved && Math.hypot(e.clientX - k.x, e.clientY - k.y) > TAP_PX) {
+      k.moved = true;
+      const s = sceneOf(k.scene);
+      // The finger's first end, now that it is no tap and no pinch.
+      if (k.waits && s) {
+        k.waits = false;
+        act(s, k.from, false);
+      }
+    }
+    if (e.pointerType === "mouse" || k?.moved) {
       const s = sceneAt(p);
       if (s && (uiRef.current.preview.length > 0 || uiRef.current.mode === "draw" || uiRef.current.mode === "half" || uiRef.current.mode === "door")) {
         const c = snapWall(s.grid, relIn(s, p));
@@ -366,6 +405,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   const onUp = (e: ReactPointer<HTMLDivElement>): void => {
     touches.current.delete(e.pointerId);
     if (band.current?.id === e.pointerId) return bandUp(e);
+    if (stroke.current?.id === e.pointerId) return strokeUp(e);
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
@@ -589,6 +629,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
         touches.current.delete(e.pointerId);
         drag.current = null;
         band.current = null;
+        stroke.current = null;
         setUi({ ghost: null, band: null });
       }}
       onKeyDown={onKey}

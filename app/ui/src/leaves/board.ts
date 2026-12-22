@@ -53,7 +53,7 @@ import { Pane } from "../layout/pane";
 import { wireDice } from "../dice/card";
 import { wireRollBlocks } from "../rollblock/wire";
 import { drawStatblocks } from "../statblock/onCard";
-import { openNote } from "../layout/spaces";
+import { openBeside, openNote } from "../layout/spaces";
 import { listKeymap } from "../listKeymap";
 import { livePreview, redraw, sizeOf } from "../live";
 import { plan, quick } from "../main";
@@ -373,7 +373,8 @@ export class BoardLeaf extends TextLeaf {
       },
       openFile: (path, aside, view) => {
         openData(listed(path), view);
-        void openNote(listed(path), aside);
+        if (aside) openBeside(this, listed(path));
+        else void openNote(listed(path), false);
       },
       fileText: (path) => fileText(listed(path)),
       renderCode: (el, text, path) => renderCode(el, text, listed(path)),

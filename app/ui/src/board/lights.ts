@@ -12,6 +12,7 @@
 // serves a player a light, its radius, its colour nor the level — only
 // what her token sees lit (the core narrows her sight).
 
+import { huesOf, withHues } from "./lightLook";
 import { nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene } from "./scene";
 import { isToken, type Token } from "./token";
@@ -231,6 +232,12 @@ export function setLevel(scenes: readonly TpSource[], id: string, level: LightLe
   const s = scenes.find((x) => x.id === id);
   if (!s || levelOf(s.scene) === level) return new Map();
   return new Map([[id, withLevel(s.scene, level)]]);
+}
+
+/** Whether the players see the scene's lights in their own colours (lightLook.ts). */
+export function setHues(scenes: readonly TpSource[], id: string, on: boolean): Changed {
+  const s = scenes.find((x) => x.id === id);
+  return s && huesOf(s.scene.rest) !== on ? new Map([[id, withHues(s.scene, on)]]) : new Map();
 }
 
 /** A token's light (`verso.token.light`): its radii in the grid's units,

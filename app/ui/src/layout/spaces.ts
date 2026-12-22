@@ -224,6 +224,19 @@ export function openNote(path: string, aside: boolean, fresh = false, preview = 
   if (aside && pane.leaves.length > 0) pane = layout().panes().find((p) => p.leaves.length === 0) ?? layout().split(pane, "row");
   return pane.open(path, false, fresh, preview && !aside && !fresh);
 }
+const besides = new WeakMap<Leaf, Pane>();
+/** A file opened beside the tab that asks for it (a board's pin, card or
+ *  token): where it already shows, or in the pane the last one went to, as
+ *  a preview. A click on each clue of a map made one split more each time
+ *  (2026-12-22). */
+export function openBeside(from: Leaf, path: string): void {
+  if (afterRestore(() => openBeside(from, path))) return;
+  document.body.classList.remove("side-open");
+  const others = layout().panes().filter((p) => p !== from.pane);
+  const pane = others.find((p) => p.leaves.some((l) => l.path === path)) ?? others.find((p) => p === besides.get(from) || p.leaves.length === 0) ?? layout().split(from.pane, "row");
+  besides.set(from, pane);
+  pane.open(path, false, false, true);
+}
 export function openFolder(path: string, preview = false): void {
   if (afterRestore(() => openFolder(path, preview))) return;
   // The phone's drawer goes, as for a note (it covered the page it opened).

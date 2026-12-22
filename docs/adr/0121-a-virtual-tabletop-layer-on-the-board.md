@@ -7013,6 +7013,17 @@ waits for his word is at the end.
   stands and steps aside, no longer a strip under the scene's bar (item 2): the
   strip hid the map being aligned. The order and a phone's sheet are as they were;
   the map's middle is brought out from under the panel when it would stand there.
+- **A wall, a half wall and a door are also drawn by a drag**, from end to end,
+  each one of its own; clicks go on from the last point as before. A finger puts
+  its first point when it lifts or moves, so a pinch puts none.
+- **The colour of a light, and who sees it**: the scene's switch *Cada luz na sua
+  cor* (item 11) is also in the menu of a light that has a colour (*Jogadores
+  veem cores*), for all of the scene's lights; it is still off by default.
+- **Notes mode opens a pin's note beside**, as it does a card's, so that what is
+  done with the pin picked (*Esconder*, *Revelar…*, *Liberar*) can be pressed; the
+  note took the board's own tab. What a board opens beside goes to one pane kept
+  for it, not to one more split each time. What is picked and in sight stays in
+  sight when the board's pane gets narrower.
 - **Exportar imagem** draws the map, the tokens round and a video's still; a
   player's has only what she is served.
 
