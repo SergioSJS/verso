@@ -106,7 +106,7 @@ pub fn cursor_shown(scene: &Value) -> bool {
 /// The boxes of the live scenes among `els` (a room's elements or a file's
 /// nodes) whose game master's cursor is not told the players.
 fn quiet_of<'a>(els: impl Iterator<Item = &'a Value>) -> Vec<crate::board_fog::Rect> {
-    els.filter(|v| v.get("isDeleted").and_then(Value::as_bool) != Some(true))
+    els.filter(|v| !is_deleted(v))
         .filter_map(|v| {
             let scene = node(v)?.get("verso")?.get("scene")?;
             if cursor_shown(scene) {
@@ -277,13 +277,22 @@ pub fn element_brings(was: Option<&Value>, now: &Value) -> bool {
     }
 }
 
-/// The latest entry the room holds for `id`, read.
+/// Whether an element of a room is off the board: its tombstone (the room
+/// keeps the last version of what was removed, whole).
+#[must_use]
+pub fn is_deleted(v: &Value) -> bool {
+    v.get("isDeleted").and_then(Value::as_bool) == Some(true)
+}
+
+/// The latest entry the room holds for `id`, read (of two of one version the
+/// lower nonce, as every window settles them): its tombstone too, when it
+/// was removed ([`is_deleted`]).
 pub fn latest_of(room: &Entries, id: &str) -> Option<Value> {
     room.iter()
         .filter_map(|(k, e)| {
             key_of(k)
                 .filter(|(i, _, _)| *i == id)
-                .map(|(_, v, n)| ((v, n), e))
+                .map(|(_, v, n)| ((v, std::cmp::Reverse(n)), e))
         })
         .max_by_key(|(at, _)| *at)
         .and_then(|(_, e)| serde_json::from_str(e).ok())
@@ -612,11 +621,17 @@ fn see_as(
         fogged = gone.difference(&before).cloned().collect();
     }
     // An area is served only with its scene: one whose scene is not shown
-    // (a secret scene, one gone, one the room does not hold) is Gone
-    // (fails closed).
+    // (a secret scene, one gone, one removed, one the room does not hold) is
+    // Gone (fails closed).
+    let removed: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(_, _, v)| is_deleted(v))
+        .map(|(_, id, _)| *id)
+        .collect();
     for (_, id, v) in &parsed {
         if crate::board_area::is_area(v)
-            && crate::board_area::scene_of(v).is_none_or(|s| !ids.contains(s) || gone.contains(s))
+            && crate::board_area::scene_of(v)
+                .is_none_or(|s| !ids.contains(s) || gone.contains(s) || removed.contains(s))
         {
             gone.insert((*id).to_owned());
         }

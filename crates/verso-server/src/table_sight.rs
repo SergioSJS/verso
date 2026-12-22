@@ -129,7 +129,12 @@ fn guard<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The latest entry of each id of a room, read.
+/// The latest entry of each id of a room, read, of what stands on the board:
+/// an element whose latest entry is its tombstone is off it, and is left out
+/// (**after** the latest is chosen, or the older entry comes back). A token
+/// taken off the board, or gone by a teleport to another, went on seeing,
+/// lighting and being served to its player until the room was made again
+/// (the play test of 2026-12-22).
 pub(crate) fn latest(entries: &Entries) -> Vec<(String, Arc<Value>, String)> {
     // The room's rule: the higher version, on a tie the lower nonce, then
     // the lesser text (`collab_board::elements`).
@@ -149,7 +154,7 @@ pub(crate) fn latest(entries: &Entries) -> Vec<(String, Arc<Value>, String)> {
     best.into_iter()
         .filter_map(|(id, (_, json))| {
             let v = verso_core::scene_cache::parsed(json)?;
-            Some((id.to_owned(), v, json.to_owned()))
+            (!verso_core::board_sight::is_deleted(&v)).then(|| (id.to_owned(), v, json.to_owned()))
         })
         .collect()
 }

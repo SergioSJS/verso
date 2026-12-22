@@ -323,7 +323,8 @@ fn drag(
 /// move it: its box now and its size in cells; `None` when it is no token,
 /// has no note or place, or is not this window's to move.
 fn mover(server: &Server, client: &str, entries: &Entries, token: &str) -> Option<(Rect, f64)> {
-    let el = crate::board_sight::latest_of(entries, token)?;
+    let el = crate::board_sight::latest_of(entries, token)
+        .filter(|v| !crate::board_sight::is_deleted(v))?;
     let note = crate::board_sight::file_of(&el)?;
     let node = crate::board_sight::node(&el)?;
     if !verso_core::canvas_token::is_token_value(node)

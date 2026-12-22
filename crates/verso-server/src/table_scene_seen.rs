@@ -171,9 +171,7 @@ fn read(server: &Server, key: &str, account: &str, board: &str) -> Served {
 }
 
 /// Whether an element of a room is a tombstone.
-pub(crate) fn deleted(v: &Value) -> bool {
-    v.get("isDeleted").and_then(Value::as_bool) == Some(true)
-}
+pub(crate) use verso_core::board_sight::is_deleted as deleted;
 
 /// The map card the scene `scene` names, as the latest of its entries says.
 fn map_card(entries: &crate::board_sight::Entries, scene: &str) -> Option<String> {
@@ -196,7 +194,8 @@ pub(crate) fn is_served(
     served(server, key, account, board).contains(scene)
 }
 
-/// The ids of the scenes among `entries` (any version of them).
+/// The ids of the scenes among `entries`: any version of one says it is, but
+/// for one taken off the board.
 fn scene_ids(entries: &crate::board_sight::Entries) -> BTreeSet<String> {
     entries
         .iter()
@@ -206,5 +205,8 @@ fn scene_ids(entries: &crate::board_sight::Entries) -> BTreeSet<String> {
             let v: Value = serde_json::from_str(json).ok()?;
             crate::table_fog_tiles::scene_value(&v).map(|_| id.to_owned())
         })
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .filter(|id| !crate::board_sight::latest_of(entries, id).is_some_and(|v| deleted(&v)))
         .collect()
 }

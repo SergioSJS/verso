@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use verso_core::board_move::{Play, Rect, Scene, judge_move, rect_of};
 
-use crate::board_sight::{Entries, key_of, latest_of, node};
+use crate::board_sight::{Entries, is_deleted, key_of, latest_of, node};
 
 /// What a move may change of a token's element beside its place (its box's
 /// size only as [`token_move`] judges it).
@@ -142,7 +142,9 @@ fn note_of(token: &Value) -> Option<&str> {
 #[must_use]
 pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect, Rect)> {
     let (id, _, _) = key_of(key)?;
-    let was = latest_of(room, id)?;
+    // A token off the board is moved by nobody: nor taken to another by a
+    // teleport, which would bring it back.
+    let was = latest_of(room, id).filter(|v| !is_deleted(v))?;
     let token = node(&was).filter(|n| verso_core::canvas_token::is_token_value(n))?;
     let note = note_of(token)?.to_owned();
     let now: Value =
@@ -185,7 +187,8 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
 }
 
 /// The scenes of a room as the judge needs them: each scene node's latest
-/// entry, its box as its element stands now, its walls relative to it —
+/// entry (none of a scene taken off the board: its walls and points went
+/// with it), its box as its element stands now, its walls relative to it —
 /// read once per text of the scene (`verso_core::scene_cache`, ADR 0121
 /// T11a: the 0.28 MB of a scene at 4,000 walls is no longer parsed per
 /// move).
@@ -194,13 +197,19 @@ pub fn scenes_of_room(room: &Entries) -> Vec<std::sync::Arc<Scene>> {
     let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
     for (k, e) in room {
         if let Some((id, v, n)) = key_of(k)
-            && latest.get(id).is_none_or(|(lv, ln, _)| (v, n) > (*lv, *ln))
+            && latest
+                .get(id)
+                .is_none_or(|(lv, ln, _)| (v, -n) > (*lv, -*ln))
         {
             latest.insert(id, (v, n, e));
         }
     }
     latest
         .into_values()
+        .filter(|(_, _, json)| {
+            !json.contains("\"scene\"")
+                || !verso_core::scene_cache::parsed(json).is_some_and(|v| is_deleted(&v))
+        })
         .filter_map(|(_, _, json)| verso_core::scene_cache::scene_of_entry(json))
         .collect()
 }

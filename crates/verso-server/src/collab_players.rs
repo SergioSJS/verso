@@ -146,30 +146,6 @@ pub struct Shadow {
     rev: String,
 }
 
-impl Shadow {
-    /// The file a window that joins this shadow draws first, made again as
-    /// the room is to the account now (`follow::base_now`): the update that
-    /// says so, for the windows already in it, when it changed.
-    fn base_again(&mut self) -> Option<Vec<u8>> {
-        if !self.told.1.contains_key("seeded") {
-            return None;
-        }
-        let Some(Any::String(was)) = self.told.1.get("base") else {
-            return None;
-        };
-        let mut base: Value = serde_json::from_str(was).ok()?;
-        let old = base.clone();
-        follow::base_now(&mut base, &self.sight);
-        if base == old {
-            return None;
-        }
-        let fact = ("base".to_owned(), Any::String(base.to_string().into()));
-        self.told.1.insert(fact.0.clone(), fact.1.clone());
-        self.now.1.insert(fact.0.clone(), fact.1.clone());
-        apply_ops(&self.doc, (&[], &[]), &[fact])
-    }
-}
-
 /// A shadow as a room's change judges it, taken out of the room first.
 struct Seen {
     at: String,
@@ -622,6 +598,7 @@ fn make(
             (board_sight::revision_of(&shown), shaped.to_string())
         }
     };
+    follow::no_untold_tombstones(&Entries::new(), &[&told_base], &mut sight);
     let mut told = told_facts(&facts);
     told.insert("saved".to_owned(), Any::String(String::new().into()));
     told.insert("base".to_owned(), Any::String(told_base.into()));
@@ -924,6 +901,8 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         let Some(sh) = r.readers.players.by.get_mut(&account) else {
             continue;
         };
+        let new_base = told_base.as_deref().unwrap_or_default();
+        follow::no_untold_tombstones(&sh.told.0, &[sh.base(), new_base], &mut sight);
         if sh.read_only {
             renumber(&mut sh.versions, &mut sight);
         } else {

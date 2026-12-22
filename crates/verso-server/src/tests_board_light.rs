@@ -74,7 +74,7 @@ fn lamp(x: i64, y: i64) -> Value {
 }
 
 /// How many squares she is served in sight now.
-fn in_sight(c: &Copy) -> usize {
+pub(crate) fn in_sight(c: &Copy) -> usize {
     let fog = served_fog(c);
     let Some(bits) = fog["sight"].as_str() else {
         return 0;

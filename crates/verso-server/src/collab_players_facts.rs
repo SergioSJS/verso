@@ -76,7 +76,7 @@ fn mine_of(room: &Entries, sight: &Sight, account: &str) -> Any {
                 .take_while(|(k, _)| k.starts_with(&from))
                 .filter_map(|(k, json)| {
                     let (i, v, n) = crate::board_sight::key_of(k)?;
-                    (i == *id).then_some(((v, n), json))
+                    (i == *id).then_some(((v, -n), json))
                 })
                 .max_by_key(|(at, _)| *at);
             newest.is_some_and(|(_, json)| {

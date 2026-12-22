@@ -78,11 +78,15 @@ fn node_of(v: &Value) -> Option<&Value> {
     v.pointer("/customData/canvas").filter(|n| n.is_object())
 }
 
-/// The scenes of a room: each scene node's id and box, as its frame is now.
+/// The scenes of a room: each scene node's id and box, as its frame is now,
+/// every entry of one read; one whose last entry says it was taken off the
+/// board is none (a player could draw nothing where it had been until the
+/// room was made again).
 #[must_use]
 pub fn scenes_of_room(room: &Entries) -> Vec<(String, Box4)> {
     let mut out = Vec::new();
-    for json in room.values() {
+    let mut last: BTreeMap<String, ((i64, i64), bool)> = BTreeMap::new();
+    for (key, json) in room {
         // A scene's node says `"scene"`: the rest is never parsed (ADR 0121
         // T10c, measured: the board's every entry read was 2 ms at 4,000
         // walls and 800 other elements).
@@ -96,8 +100,14 @@ pub fn scenes_of_room(room: &Entries) -> Vec<(String, Box4)> {
             && let (Some(id), Some(b)) = (v.get("id").and_then(Value::as_str), box_of(&v))
         {
             out.push((id.to_owned(), b));
+            if let Some((_, version, nonce)) = crate::board_sight::key_of(key) {
+                let now = ((version, -nonce), crate::board_sight::is_deleted(&v));
+                let top = last.entry(id.to_owned()).or_insert(now);
+                *top = (*top).max(now);
+            }
         }
     }
+    out.retain(|(id, _)| !last.get(id).is_some_and(|(_, deleted)| *deleted));
     out
 }
 
