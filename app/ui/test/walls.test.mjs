@@ -270,7 +270,7 @@ describe("The words and the drawing", () => {
     for (const k of ["draw", "drawMore", "half", "halfMore", "door", "doorMore", "select", "picked", "many", "toggle"]) {
       assert.ok(pt.hint(k, true).length > 0 && en.hint(k, false).length > 0, k);
     }
-    assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto\. Esc termina a linha\.$/);
+    assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto, ou arraste de um canto a outro\. Esc termina a linha\.$/);
     assert.match(en.hint("draw", true), /^Tap /);
     assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (n) => `${n / 50} cells`), "door, shut, locked, 2 cells", "no coordinates: the kind, the state and the length");
   });
