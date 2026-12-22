@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::key_id;
 use crate::board_sight::{Class, Entries, Sight};
@@ -308,25 +308,25 @@ fn file_texts(text: &str) -> Vec<String> {
 /// serves her instead (`reader_file`), cut with no eyes, a dark scene with
 /// vision was all covered and lit by nothing: her board all black (the
 /// real-phone test of 2026-11-22).
-pub(super) fn reader_base(shaped: &Value, text: &mut dyn FnMut(&str) -> String) -> String {
+/// `sight` says which cards are locked, never their `verso.locked`: that is
+/// also the mark of a text card the game master locked in its place, whose
+/// secret block went out whole (2026-12-22).
+pub(super) fn reader_base(
+    shaped: &Value,
+    sight: &Sight,
+    text: &mut dyn FnMut(&str) -> String,
+) -> String {
     let mut v = shaped.clone();
     for n in v["nodes"].as_array_mut().into_iter().flatten() {
-        let locked = n.pointer("/verso/locked") == Some(&Value::Bool(true));
-        if locked {
-            // A locked card as `read_text` serves her one: its words alone;
-            // a token's public face with them (`canvas_token::face_node`),
-            // or a creature she sees was a plain card until the game
-            // master's window came, and after (the review of 2026-12-22).
-            let face = n.pointer("/verso/token").cloned();
-            if let Some(o) = n.as_object_mut() {
-                match face {
-                    Some(t) => {
-                        o.insert("verso".to_owned(), json!({ "locked": true, "token": t }));
-                    }
-                    None => {
-                        o.remove("verso");
-                    }
-                }
+        let id = n["id"].as_str().unwrap_or_default();
+        if sight.class.get(id) == Some(&Class::Locked) {
+            // A locked card as `read_text` serves her one: its words, a pin
+            // still a pin (`board_sight::locked_node`), and a token's public
+            // face (`canvas_token::face_node`), or a creature she sees was a
+            // plain card until the game master's window came, and after (the
+            // review of 2026-12-22).
+            if let Some(o) = n.get_mut("verso").and_then(Value::as_object_mut) {
+                o.retain(|k, _| ["locked", "pin", "token"].contains(&k.as_str()));
             }
             continue;
         }
@@ -508,6 +508,7 @@ mod renumber_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// The board a reader's window draws before the game master's comes: a
     /// creature's public face stays a token's, a locked card keeps its
@@ -520,14 +521,27 @@ mod tests {
             { "id": "c", "type": "text", "text": "Nota oculta", "x": 0, "y": 0, "width": 50, "height": 50,
               "verso": { "locked": true, "zqmore": 1 } },
             { "id": "o", "type": "text", "text": "aberta", "x": 0, "y": 0, "width": 50, "height": 50 },
+            { "id": "p", "type": "text", "text": "presa", "x": 0, "y": 0, "width": 50, "height": 50, "verso": { "locked": true } },
         ], "edges": [] });
-        let base = reader_base(&shaped, &mut |t| t.to_uppercase());
+        let mut sight = Sight::default();
+        for (id, class) in [
+            ("t", Class::Locked),
+            ("c", Class::Locked),
+            ("o", Class::Open),
+            ("p", Class::Open),
+        ] {
+            sight.class.insert(id.to_owned(), class);
+        }
+        let base = reader_base(&shaped, &sight, &mut |t| t.to_uppercase());
         let v: Value = serde_json::from_str(&base).unwrap();
         assert_eq!(
             v["nodes"][0]["verso"],
             json!({ "locked": true, "token": { "size": 1, "name": "Ogro" } })
         );
-        assert!(v["nodes"][1].get("verso").is_none());
+        assert_eq!(v["nodes"][1]["verso"], json!({ "locked": true }));
+        assert_eq!(v["nodes"][1]["text"], "Nota oculta");
         assert_eq!(v["nodes"][2]["text"], "ABERTA");
+        // An open text card locked in its place is cut as any other.
+        assert_eq!(v["nodes"][3]["text"], "PRESA");
     }
 }
