@@ -527,6 +527,13 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           else status(said);
         } catch (e) {
           if (r.gone) return;
+          // The board itself went from its name — renamed or deleted, here
+          // or in another window: nothing to prepare, and nothing went wrong.
+          if (!ft.there()) {
+            r.again = true;
+            return;
+          }
+          if ((e as { kind?: unknown } | null)?.kind === "not_found") return;
           // The drawing changed while it was cut: its newer signature asks
           // again, so nothing went wrong to say.
           if (s.drawing && /drawing changed/.test(String((e as { message?: unknown } | null)?.message ?? e))) continue;

@@ -1374,8 +1374,10 @@ pub(crate) async fn folder_run(
     // `_moving`: a window's move kept until its reconciliation, below.
     let (answer, _moving) = blocking(move || {
         // Nothing typed is left behind a rename or a bin.
+        let mut before = crate::window_moves::Before::default();
         if moves {
             crate::collab::write_all(&s, &key)?;
+            before = crate::window_moves::before(&s, &key, &n, &args);
             // The players who see what goes, remembered while it is there.
             crate::campaign_cmds::before_write(&s, &folder_id, &key, &n, &args);
         }
@@ -1422,6 +1424,9 @@ pub(crate) async fn folder_run(
             }
         };
         if moves {
+            if let Ok(a) = &answer {
+                crate::window_moves::told(&s, (&key, &c), (&n, &moved_args), a, &before);
+            }
             crate::collab::close_missing(&s, &key, &c);
         }
         if moves && answer.is_err() {

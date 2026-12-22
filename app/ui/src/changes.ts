@@ -84,6 +84,8 @@ export async function changedOutside(change: FolderChanged): Promise<void> {
     ui.status.textContent = t.movedElsewhere(moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", "));
   }
   const changed = new Set([...change.changed, ...change.removed]);
+  // A folder gone or renamed takes what was under it.
+  const touched = (path: string): boolean => changed.has(path) || change.removed.some((r) => path.startsWith(`${r}/`));
   // A picture of the table waiting for its file (it comes by sync after the entry) asks again.
   filesArrived(change.changed);
   // A picture a board keeps read (a map, a token's art, a card's copy) is read again.
@@ -105,7 +107,7 @@ export async function changedOutside(change: FolderChanged): Promise<void> {
   if (change.key !== currentFolder) return;
   if (changed.size > 0 && schemaTouched(changed)) retypeOpen();
   for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) {
-    if ((l instanceof BoardLeaf || l instanceof DataLeaf) && changed.has(l.path)) void l.recheck();
+    if ((l instanceof BoardLeaf || l instanceof DataLeaf) && touched(l.path)) void l.recheck();
     else if (l instanceof PdfLeaf) l.folderChanged(changed);
   }
   tellOutcomes(outcomes);

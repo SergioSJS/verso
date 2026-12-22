@@ -116,6 +116,7 @@ pub mod twins;
 pub mod ui_files;
 pub mod update;
 pub mod visit;
+mod window_moves;
 pub mod writers;
 pub mod wrong_host;
 mod yjs_bounds;
@@ -721,6 +722,8 @@ mod tests_threats;
 mod tests_token_numbers;
 #[cfg(test)]
 mod tests_trash;
+#[cfg(test)]
+mod tests_window_moves;
 // A stand-in `cloudflared` is a shell script: Unix only (`#![cfg(unix)]`).
 #[cfg(test)]
 mod tests_tunnel;

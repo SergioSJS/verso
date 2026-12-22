@@ -1084,13 +1084,15 @@ pub(crate) async fn command_in(
             "sync_delete" => {
                 let named: String = arg(&args, "path")?;
                 let base: String = arg(&args, "base")?;
-                let (head, path, unshared) = {
+                let (head, path, unshared, before) = {
                     let one = one_at_a_time(&s, &folder);
                     let _only = lock(&one);
                     let path = as_kept_file(&s, (&folder, &key), &named, &*inside)?;
                     let p = path.clone();
                     // The players who see it, remembered while it is there.
                     cc::device_will(&s, (&folder, &key), "sync_delete", "path", &path);
+                    let before =
+                        crate::window_moves::before_of(&s, &key, std::slice::from_ref(&path));
                     let (sd, fd) = (Arc::clone(&s), folder.clone());
                     let gone = s.service.with_key(&key, move |ws| {
                         is_now(ws, &p, Some(&base))?;
@@ -1124,10 +1126,10 @@ pub(crate) async fn command_in(
                         },
                         &[(path.clone(), Now::Gone)],
                     )?;
-                    (head, path, unshared)
+                    (head, path, unshared, before)
                 };
                 // Outside the folder's lock: a room takes its own lock first.
-                told(&s, &key, &[], std::slice::from_ref(&path), &[]);
+                crate::window_moves::told_of_device(&s, &key, (&path, None), &before);
                 if unshared {
                     crate::shares::refresh(&s, &folder, "deleted");
                 }
@@ -1145,8 +1147,10 @@ pub(crate) async fn command_in(
                 let same =
                     verso_core::sync::folded_form(&from) == verso_core::sync::folded_form(&to);
                 let (to, other) = as_kept(&s, &folder, &to, &*inside)?;
+                let mut before = crate::window_moves::Before::default();
                 if !same {
                     cc::device_will(&s, (&folder, &key), "sync_rename", "from", &from);
+                    before = crate::window_moves::before_of(&s, &key, std::slice::from_ref(&from));
                 }
                 let (f, t) = (from.clone(), to.clone());
                 let (sd, fd) = (Arc::clone(&s), folder.clone());
@@ -1226,16 +1230,7 @@ pub(crate) async fn command_in(
                     &[(from.clone(), Now::Gone), (to.clone(), Now::Read)],
                 )?;
                 drop(only);
-                told(
-                    &s,
-                    &key,
-                    std::slice::from_ref(&landed),
-                    std::slice::from_ref(&from),
-                    &[Moved {
-                        from: from.clone(),
-                        to: landed.clone(),
-                    }],
-                );
+                crate::window_moves::told_of_device(&s, &key, (&from, Some(&landed)), &before);
                 if !outside.is_empty() {
                     crate::share_links::apply(&s, &key, (&actor, &said_by), &share, outside);
                 }

@@ -318,6 +318,11 @@ export function hearCampaign(): void {
   // What the person may do changed (ADR 0113): what was said of the files is
   // stale, the tree is read again with the new answers, and the open files
   // follow (access.ts).
+  // Files renamed or moved, here or in another window: who sees them went
+  // with them, and what is kept of it here names the old paths.
+  addEventListener("verso:files-moved", () => {
+    if (status.tables.length > 0) void loadCampaign();
+  });
   void listen("access-changed", () => {
     forgetAccess();
     void listAll();

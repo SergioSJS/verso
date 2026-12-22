@@ -16,7 +16,7 @@ import { openSettingsSection } from "../dialogs/sync";
 import { type What } from "../coeditWords";
 import { methods } from "../methods";
 import { h, ui } from "../dom";
-import { fail } from "../errors";
+import { fail, failSaid } from "../errors";
 import { editorChrome } from "../keys";
 import { Pane } from "../layout/pane";
 import { crumbsFor, crumbsNav, persistSoon } from "../layout/spaces";
@@ -222,7 +222,9 @@ export class TextLeaf extends Leaf {
     }
     if (r.status !== "ok") {
       if (this.veiled(r.error)) return this.veil(path);
-      if (r.error.kind !== "unavailable" || this.pane.active === this) fail(r.error);
+      // Gone (deleted in another window): said in the tab's own words, never the system's.
+      if (r.error.kind === "not_found") failSaid(this.failureLine(path, r.error), r.error);
+      else if (r.error.kind !== "unavailable" || this.pane.active === this) fail(r.error);
       return this.showFailure(path, r.error, () => void this.load(path, true));
     }
     this.clearFailure();
