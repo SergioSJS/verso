@@ -35,7 +35,7 @@ import { doorsOf } from "./doorButtons";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
 import { importVerb } from "./importPlace";
-import { pasteAt } from "./pasteAt";
+import { pasteAt, pasteThrough } from "./pasteAt";
 import { prettyKeys } from "../keyNames";
 import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
@@ -516,17 +516,23 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     return true;
   };
   useEffect(() => {
-    if (!active || mode !== "tokens") return;
+    if (!active) return;
     const root = d.container?.current;
     const onPaste = (e: ClipboardEvent): void => {
       if (!root || typing(e.target) || !(e.target === document.body || (e.target instanceof Node && root.contains(e.target)))) return;
-      if (root.offsetParent === null || !pasteRef.current(e.clipboardData?.getData("text/plain") ?? "")) return;
+      if (root.offsetParent === null) return;
+      if (mode !== "tokens" || !pasteRef.current(e.clipboardData?.getData("text/plain") ?? "")) {
+        // Anything else is Excalidraw's own paste, in every mode (another
+        // board in sight beside this one: the pointer's).
+        if (d.writable && (e.target !== document.body || client.current)) pasteThrough(root, client.current, api.current, mode === "draw");
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
     };
     document.addEventListener("paste", onPaste, true);
     return () => document.removeEventListener("paste", onPaste, true);
-  }, [active, mode, d.container]);
+  }, [active, mode, d.container, d.writable]);
 
   // Space tapped: the game master pauses the scene in view, or it goes on
   // (ADR 0124 item 8; solo play too, answer B2).

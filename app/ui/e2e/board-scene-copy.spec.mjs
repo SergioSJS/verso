@@ -453,3 +453,41 @@ test("a map moved outside Verso: Seguir o mapa takes the walls, the stairs and t
   await bySave(async () => (await fileOf(app, "Alfa.canvas")).nodes.find((n) => n.id === "wb-scene").label).toBe("Cripta de baixo");
   await expect(page.getByTestId("board-scene-bar")).toContainText("Cripta de baixo");
 });
+
+// The play test of 2026-12-22: ⌘V of a scene in Tokens mode did nothing and
+// said nothing — the mode's layer lies over the canvas, and Excalidraw takes
+// a paste only with its canvas under the pointer. The same with the pointer
+// on the rail, in any mode.
+test("a scene pastes in Tokens mode and in Névoa, and with the pointer on the rail", async ({ app, page }, info) => {
+  test.skip(/phone/.test(info.project.name), "a keyboard's");
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  const clip = await copy(app, page, "wb-scene");
+  await open(app, page, "Beta", "Torre");
+  const count = async () => scenesOf(await fileOf(app, "Beta.canvas")).length;
+  /** ⌘V as the browser sends it, the focus left where the mode has it. */
+  const keyPaste = () =>
+    page.evaluate((c) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", c);
+      const root = document.querySelector(".board-canvas .excalidraw");
+      const at = root.contains(document.activeElement) ? document.activeElement : document.body;
+      at.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+    }, clip);
+  let n = 1;
+  for (const mode of ["tokens", "fog"]) {
+    await railMode(page, mode);
+    const p = await onPage(page, 1350 + 800 * (n - 1), 350);
+    await page.mouse.move(p.x - 8, p.y - 8);
+    await page.mouse.move(p.x, p.y, { steps: 3 });
+    await keyPaste();
+    await bySave(count).toBe(++n);
+    // What lies over the canvas takes the pointer again.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".board-canvas .excalidraw *")].filter((e) => e.style?.pointerEvents === "none" && /board-(tokens-mode|fog)/.test(String(e.className))).length)).toBe(0);
+  }
+  await railMode(page, "draw");
+  const rail = await page.getByTestId("board-rail").boundingBox();
+  await page.mouse.move(rail.x + rail.width / 2, rail.y + 10, { steps: 3 });
+  await keyPaste();
+  await bySave(count).toBe(++n);
+});

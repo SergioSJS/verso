@@ -25,10 +25,49 @@ export type Pasted = "pasted" | "empty" | "refused";
 /** The longest a paste is waited for before its selection is left alone. */
 const PASTE_WAIT_MS = 2000;
 
-export async function pasteAt(container: HTMLElement | null, client: { x: number; y: number }, api?: ExcalidrawImperativeAPI | null, tokens?: { at: { x: number; y: number }; lang: string }): Promise<Pasted> {
-  const canvas = container?.querySelector<HTMLCanvasElement>(".excalidraw canvas.interactive") ?? container?.querySelector<HTMLCanvasElement>(".excalidraw canvas");
-  if (!canvas || typeof DataTransfer !== "function" || typeof ClipboardEvent !== "function") return "refused";
+const canvasOf = (container: HTMLElement | null): HTMLCanvasElement | null => container?.querySelector<HTMLCanvasElement>(".excalidraw canvas.interactive") ?? container?.querySelector<HTMLCanvasElement>(".excalidraw canvas") ?? null;
+
+/** Excalidraw takes a paste only with the focus inside it and its canvas
+ *  under the pointer, both judged at once, before it reads anything: in
+ *  Tokens mode the focus is on the mode's layer, which also lies over the
+ *  canvas, so the paste was dropped (seen in the e2e of 2026-11-22). For
+ *  the moment of the event the focus is in Excalidraw and what lies over
+ *  the canvas there lets the pointer through; the answer puts both back. */
+function openTheWay(container: HTMLElement, canvas: HTMLCanvasElement, client: { x: number; y: number }): () => void {
   canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: client.x, clientY: client.y, bubbles: true, pointerType: "mouse", isPrimary: true }));
+  const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const lifted: { el: HTMLElement | SVGElement; was: string }[] = [];
+  for (let i = 0; i < 12; i++) {
+    const at = document.elementFromPoint(client.x, client.y);
+    if (!(at instanceof HTMLElement || at instanceof SVGElement) || at instanceof HTMLCanvasElement || !container.contains(at)) break;
+    lifted.push({ el: at, was: at.style.pointerEvents });
+    at.style.pointerEvents = "none";
+  }
+  canvas.closest<HTMLElement>(".excalidraw")?.focus({ preventScroll: true });
+  return () => {
+    for (const { el, was } of lifted) el.style.pointerEvents = was;
+    back?.focus({ preventScroll: true });
+  };
+}
+
+/** ⌘V on a board whose canvas the pointer is not on — a mode's layer lies
+ *  over it, or the pointer is on the rail: Excalidraw dropped the paste,
+ *  and nothing was said (the play test of 2026-12-22: a scene pasted in
+ *  Tokens mode). Called as the event comes, before Excalidraw hears it. */
+export function pasteThrough(container: HTMLElement, pointer: { x: number; y: number } | null, api: ExcalidrawImperativeAPI | null, drawing: boolean): void {
+  const canvas = canvasOf(container);
+  if (!canvas) return;
+  const inside = container.contains(document.activeElement);
+  if (pointer && inside && document.elementFromPoint(pointer.x, pointer.y) instanceof HTMLCanvasElement) return;
+  const r = canvas.getBoundingClientRect();
+  if (api && !drawing) tokensOnlyAfterPaste(api);
+  // Put back once every listener of the event has run.
+  window.setTimeout(openTheWay(container, canvas, pointer ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }), 0);
+}
+
+export async function pasteAt(container: HTMLElement | null, client: { x: number; y: number }, api?: ExcalidrawImperativeAPI | null, tokens?: { at: { x: number; y: number }; lang: string }): Promise<Pasted> {
+  const canvas = canvasOf(container);
+  if (!container || !canvas || typeof DataTransfer !== "function" || typeof ClipboardEvent !== "function") return "refused";
   let text = "";
   try {
     text = await navigator.clipboard.readText();
@@ -45,27 +84,11 @@ export async function pasteAt(container: HTMLElement | null, client: { x: number
   if (api) tokensOnlyAfterPaste(api);
   const data = new DataTransfer();
   data.setData("text/plain", text);
-  // Excalidraw takes a paste only with the focus inside it and its canvas
-  // under the pointer, both judged at once, before it reads anything: in
-  // Tokens mode the focus is on the mode's layer, which also lies over the
-  // canvas, so the paste was dropped (seen in the e2e of 2026-11-22). For
-  // the moment of the event the focus is in Excalidraw and what lies over
-  // the canvas there lets the pointer through; both are put back after.
-  const ex = canvas.closest<HTMLElement>(".excalidraw");
-  const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const lifted: { el: HTMLElement; was: string }[] = [];
-  for (let i = 0; i < 12; i++) {
-    const at = document.elementFromPoint(client.x, client.y);
-    if (!(at instanceof HTMLElement) || at === canvas || at instanceof HTMLCanvasElement || !container?.contains(at)) break;
-    lifted.push({ el: at, was: at.style.pointerEvents });
-    at.style.pointerEvents = "none";
-  }
+  const restore = openTheWay(container, canvas, client);
   try {
-    ex?.focus({ preventScroll: true });
     document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   } finally {
-    for (const { el, was } of lifted) el.style.pointerEvents = was;
-    back?.focus({ preventScroll: true });
+    restore();
   }
   return "pasted";
 }
