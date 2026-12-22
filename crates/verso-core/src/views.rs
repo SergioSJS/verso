@@ -281,6 +281,9 @@ impl Workspace {
             .map_err(CoreError::Write)?;
         let stamp = self.stamp_of_written(handle, report.stamp, text.as_bytes());
         let mut warnings = self.write_warnings(&report);
+        if is_canvas(&key) {
+            self.own_writes.insert(key.clone());
+        }
         if is_canvas(&key)
             && let Err(e) = self.index_canvas(&key, text.as_bytes(), note_stamp(&stamp))
         {

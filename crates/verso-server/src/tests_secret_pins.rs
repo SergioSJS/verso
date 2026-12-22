@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::tests::{Socket, block_on, call};
-use crate::tests_secret::{every_command, folder_with_a_reader, heard, reaching};
+use crate::tests_secret::{every_command, folder_with_a_reader, heard, reaching, tells_of};
 
 /// Words only the secret pins of [`BOARD`] hold.
 const SECRET: &[&str] = &[
@@ -363,9 +363,7 @@ fn a_change_only_inside_a_secret_pin_is_none_for_a_reader() {
         assert!(written.get("ok").is_some(), "{written}");
         let events = listen(&mut reader, 600).await;
         assert!(
-            !events
-                .iter()
-                .any(|e| e["event"] == "sync-changed" || e["event"] == "folder-changed"),
+            !events.iter().any(|e| tells_of(e, "Mapa.canvas")),
             "{events:?}"
         );
         let after = ask(&mut reader, 4, "sync_changes", json!({ "since": head })).await;

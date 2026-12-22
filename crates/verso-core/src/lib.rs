@@ -493,9 +493,11 @@ pub struct IndexReport {
     /// outside it (`docs/reference/watcher-decision.md`).
     pub changed: Vec<String>,
     pub gone: Vec<String>,
-    /// The batch's notes and boards the index already held as they are: the
-    /// app's own writes, which the watch hears too. Said by a narrowed run
-    /// alone (a walk meets every note of the folder).
+    /// The batch's notes and boards this workspace wrote itself since the
+    /// last batch that named them: the index held them already, and the
+    /// watch hears them too. Only what it wrote: a watch may name a file
+    /// nobody touched since it was opened (macOS tells what came just
+    /// before). Said by a narrowed run alone.
     pub current: Vec<String>,
     /// The listing's shape — which entries, of which kinds — is not what it
     /// was before the run: a tree or a folder view draws it again. Lengths
@@ -775,6 +777,9 @@ pub struct Workspace {
     stamped_focuses: HashMap<String, Vec<Focus>>,
     /// The last read focuses from .space/waypoints.json, for concurrent reapply (ADR 0062 D7).
     last_focuses: Option<Vec<Focus>>,
+    /// The notes and boards this workspace wrote and no batch of the watch
+    /// has named since ([`IndexReport::current`]).
+    own_writes: HashSet<String>,
     /// Whether focuses are synced to .space/waypoints.json for this workspace (ADR 0062 D5, D9).
     sync_focuses: bool,
     /// The computer's history of the folder's files, when kept (ADR 0091
@@ -978,6 +983,7 @@ impl Workspace {
             layer: folder_settings::Layer::default(),
             stamped_focuses: HashMap::new(),
             last_focuses: None,
+            own_writes: HashSet::new(),
             sync_focuses: false,
             history: None,
         };
