@@ -7,7 +7,16 @@
 
 import type { Scope } from "./vision";
 
-const list = (names: readonly string[], and: string): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}`);
+const NAMELESS = { e: ["um token sem nome", "tokens sem nome"], and: ["a token with no name", "tokens with no name"] } as const;
+/** Those with no name are counted, last: never "a token with no name" three times over. */
+const counted = (names: readonly string[], and: keyof typeof NAMELESS): readonly string[] => {
+  const [one, many] = NAMELESS[and];
+  const named = names.filter((n) => n !== one);
+  const rest = names.length - named.length;
+  return rest === 0 ? names : [...named, rest === 1 ? one : `${rest} ${many}`];
+};
+const list = (all: readonly string[], and: keyof typeof NAMELESS): string => joined(counted(all, and), and);
+const joined = (names: readonly string[], and: string): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}`);
 
 const pt = {
   // The scene's settings.
@@ -94,7 +103,7 @@ const pt = {
   quickDone: (names: readonly string[], range: string) => (names.length && range ? `Visão dos tokens ligada: no escuro, ${list(names, "e")} ${names.length === 1 ? "enxerga" : "enxergam"} ${range}.` : "Visão dos tokens ligada."),
   party: "Do grupo: revela a névoa ao explorar",
   partyHint: "Numa pasta sem servidor, só os tokens do grupo abrem a névoa no modo névoa. Sem nenhum marcado, contam os tokens sem nome público.",
-  noName: "um token sem nome",
+  noName: NAMELESS.e[0] as string,
   // What a player is shown.
   lastSeenOf: (name: string) => `Visto por último: ${name}`,
   inSight: (scene: string, names: readonly string[], ghosts: readonly string[]) =>
@@ -177,7 +186,7 @@ const en: typeof pt = {
   quickDone: (names, range) => (names.length && range ? `Token vision on: in the dark, ${list(names, "and")} ${names.length === 1 ? "sees" : "see"} ${range}.` : "Token vision on."),
   party: "Party: reveals the fog when exploring",
   partyHint: "In a folder with no server, only the party's tokens open the fog in fog mode. With none marked, the tokens with no public name count.",
-  noName: "a token with no name",
+  noName: NAMELESS.and[0],
   lastSeenOf: (name) => `Last seen: ${name}`,
   inSight: (scene, names, ghosts) => `${scene}: ${names.length ? `in sight ${list(names, "and")}` : "nothing in sight"}${ghosts.length ? `. Last seen: ${list(ghosts, "and")}` : ""}.`,
   playersFogSaid: (scene) => `${scene}: the players' fog is shown.`,

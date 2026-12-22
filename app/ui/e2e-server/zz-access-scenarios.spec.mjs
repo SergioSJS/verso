@@ -202,9 +202,10 @@ test("c. a folder set, then an exception on one file, then back to the folder: w
         return treeOf(p);
       }, { timeout: 30_000 }).toEqual([true, true]);
     }
+    // The status line said there was no note: it follows what she was given.
+    await expect(ana.page.locator("#status")).toHaveText("2 notas em dia");
     await openNoteBy(ana.page, "Zqtaverna");
     await expect(ana.page.locator(".leaf:not([hidden])")).toContainText("zqmarcatav", { timeout: 30_000 });
-    await expect(ana.page.locator("#live-state")).toBeVisible({ timeout: 30_000 });
 
     // An exception on one file, from the file's own dialog: Ana does not see it, Bruno does.
     const file = await accessDialog(gm, "Cenas/Zqtaverna.md");
@@ -229,8 +230,6 @@ test("c. a folder set, then an exception on one file, then back to the folder: w
     await expect(dead).toContainText("Este arquivo não é mais compartilhado com você");
     await expect(ana.page.locator(".tab-list .tab", { hasText: "Sem acesso" })).toHaveCount(1);
     await expect(ana.page.locator("#status")).not.toContainText("Zqtaverna");
-    // Nor does the bar go on saying the note is live (2026-12-22).
-    await expect(ana.page.locator("#live-state")).toBeHidden();
     expect(await traces(ana.page, ["Zqtaverna", "zqmarcatav"]), await where(ana.page, "Zqtaverna")).toEqual([]);
     expect((await switcher(ana.page, "")).join("|")).not.toContain("Zqtaverna");
     expect((await switcher(ana.page, "Zqtaverna")).join("|")).not.toContain("Zqtaverna");
@@ -459,6 +458,8 @@ test("g. a board and a picture Ana has open drop their content when the game mas
     await expect.poll(async () => (await scene(ana.page)).length).toBeGreaterThanOrEqual(2);
     const cards = () => ana.page.evaluate(() => JSON.stringify((window.__VERSO_TEST__?.board?.getSceneElements() ?? []).map((e) => e.customData ?? null)));
     expect(await cards()).toContain("zqcartaoum");
+    const live = ana.page.locator("#live-state");
+    await expect(live).toBeVisible({ timeout: 30_000 });
     // A double click keeps the board's tab (a preview tab is replaced by the
     // next file opened); with the bar of a single tab hidden, its menu,
     // from the tab's header row, keeps it.
@@ -473,10 +474,16 @@ test("g. a board and a picture Ana has open drop their content when the game mas
     await ana.page.locator('#notes li[data-path="Zqfigura.png"] > button').click();
     await expect(ana.page.locator(".leaf:not([hidden]) img").first()).toBeVisible({ timeout: 30_000 });
 
+    // The board in front again: what is taken away is what she looks at.
+    await openNoteBy(ana.page, "Zqquadro");
+    await expect(live).toBeVisible({ timeout: 30_000 });
+
     // The game master takes both away: no closing, no reload.
     await set(["Zqquadro.canvas", "Zqfigura.png"], "none");
     await expect(ana.page.locator(".leaf.unshared")).toHaveCount(2, { timeout: 30_000 });
     await expect(ana.page.locator(".tab-list .tab", { hasText: "Sem acesso" })).toHaveCount(2);
+    // Nor does the bar go on saying the board is live (2026-12-22).
+    await expect(live).toBeHidden();
     expect(await traces(ana.page, ["Zqquadro", "Zqfigura", "zqcartaoum", "zqcartaodois"]), await where(ana.page, "Zqquadro")).toEqual([]);
     await expect(ana.page.locator("#status")).not.toContainText(/Zqquadro|Zqfigura/);
     expect(await ana.page.locator(".leaf img[src*='Zqfigura']").count()).toBe(0);

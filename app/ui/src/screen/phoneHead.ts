@@ -166,7 +166,12 @@ export class PhoneHead {
   private paintBack(): void {
     const to = this.pane.boardBehind();
     this.back.hidden = to === null;
-    if (!to) return;
+    if (!to) {
+      // Nor in the page: the board behind may be one its reader lost.
+      this.back.removeAttribute("title");
+      this.back.removeAttribute("aria-label");
+      return;
+    }
     const word = tableFor(to.path) ? st.backMap : st.backBoard;
     if (this.backWord.textContent !== word) this.backWord.textContent = word;
     const label = st.backTo(word, nameOf(to.path));
