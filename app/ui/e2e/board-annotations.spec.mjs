@@ -260,6 +260,9 @@ for (const size of [null, { width: 390, height: 844 }]) {
       }
       if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/reader-draw-${info.project.name}${size ? "-phone" : ""}.png` });
       await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("freedraw");
+      // Nor any button of its shape panel (a pen's "Pressure" stood alone at the left, 2026-12-22).
+      const stray = await page.evaluate(() => [...document.querySelectorAll(".excalidraw :is(.App-menu__left, .selected-shape-actions, .selected-shape-actions-container, .compact-shape-actions) button")].filter((b) => getComputedStyle(b).visibility === "visible" && b.getClientRects().length > 0).map((b) => b.getAttribute("aria-label") ?? b.className));
+      expect(stray, "Excalidraw's own buttons").toEqual([]);
       // Any other of Excalidraw's tools is taken back to hers; the eraser is chosen from her column.
       await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "rectangle" }));
       await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("freedraw");

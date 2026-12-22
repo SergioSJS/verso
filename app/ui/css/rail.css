@@ -293,3 +293,6 @@
 .excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions,
 .excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions-container,
 .excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .compact-shape-actions { visibility: hidden; }
+/* Excalidraw's own icon buttons say `visibility: visible`, and so showed
+   alone in a hidden panel (a pen's "Pressure", 2026-12-22). */
+.excalidraw[data-rail-mode]:is([data-rail-seat="reader"], :not([data-rail-mode="draw"])) :is(.App-menu__left, .selected-shape-actions, .selected-shape-actions-container, .compact-shape-actions) .ToolIcon_type_button--show { visibility: inherit; }
