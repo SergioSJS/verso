@@ -58,6 +58,8 @@ test("a picture dropped is selected with Fazer uma cena beside it, and Pronto le
   expect(Math.max(v.w, v.h)).toBeLessThanOrEqual(1);
   expect(v.x).toBeGreaterThanOrEqual(0);
   expect(v.y).toBeGreaterThanOrEqual(0);
+  // And the board is one to play on: its rail of modes is there.
+  await expect(page.getByTestId("board-rail")).toBeVisible();
   await shoot(page, info, "E-done");
 });
 
