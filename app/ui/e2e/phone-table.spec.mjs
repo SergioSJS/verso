@@ -78,7 +78,7 @@ test("the token's buttons are a finger's, and stay in Tokens mode @layout", asyn
   await hud(app, page);
   await expect(page.getByTestId("board-token-panel-less")).toBeVisible();
   const boxes = await page.getByTestId("board-token-panel").evaluate((root) =>
-    [...root.querySelectorAll("button")].filter((b) => b.offsetWidth > 0 && !b.classList.contains("board-token-hud-val")).map((b) => {
+    [...root.querySelectorAll("button")].filter((b) => b.offsetWidth > 0).map((b) => {
       const r = b.getBoundingClientRect();
       return { id: b.dataset.testid, col: b.closest("[data-hud]")?.dataset.hud, x: r.x, y: r.y, width: r.width, height: r.height };
     }),
@@ -88,6 +88,10 @@ test("the token's buttons are a finger's, and stay in Tokens mode @layout", asyn
   const col = boxes.filter((b) => b.col === "left").sort((a, b) => a.y - b.y);
   for (let i = 1; i < col.length; i++) expect(col[i].y - col[i - 1].y - col[i - 1].height).toBeGreaterThanOrEqual(7.5);
   await shoot(page, info, "phone-hud");
+  // Written in, the field is as tall as the number was.
+  await page.getByTestId("board-token-panel-value").tap();
+  expect((await page.getByTestId("board-token-panel-field").boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await page.getByTestId("board-token-panel-field").press("Escape");
   // Medir: nothing of the token over the ruler.
   await page.getByTestId("board-rail").locator('[data-mode="measure"]').tap();
   await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
