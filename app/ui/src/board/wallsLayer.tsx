@@ -26,7 +26,7 @@ import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPoi
 import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented, balloonRoom } from "./editBar";
 import { railedNow } from "./railState";
 import { type Box, type Grid, type Pt } from "./scene";
-import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_WARN, add, blocksMany, crossesWarn, describe, edit, endAt, kindOf, lineCells, make, remove, removeMany, snapWall, stepWall, toggleDoor, wallAt, wallId, wallsIn } from "./walls";
+import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_WARN, add, addDoor, blocksMany, crossesWarn, describe, edit, endAt, kindOf, lineCells, make, remove, removeMany, snapWall, stepWall, toggleDoor, wallAt, wallId, wallsIn } from "./walls";
 import type { ViewNow } from "./sceneDraw";
 import { type EditorLook, NO_LOOK } from "./wallsDraw";
 import { type Hint, type WallStrings } from "./wallsStrings";
@@ -202,7 +202,8 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       if (!a) return setUi({ scene: s.id, preview: [p], chain: [] }), say(ws.placed(1));
       const w = make(wallId(new Set(s.walls.list.map((x) => x.id))), a, p, true);
       if (!w) return setUi({ preview: [] });
-      if (write(s, add(s.walls, w), ws.addedDoor)) setUi({ preview: [], chain: [], picked: w.id });
+      const { walls: next, cut } = addDoor(s.walls, w);
+      if (write(s, next, cut ? ws.addedDoorIn : ws.addedDoor)) setUi({ preview: [], chain: [], picked: w.id });
       return;
     }
     const w = near();

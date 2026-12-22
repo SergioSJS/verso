@@ -447,7 +447,10 @@ export abstract class RoomSession {
       if (removed.length > 0) this.sendPresence();
       else if (this.presenceTimer === undefined) this.presenceTimer = window.setTimeout(() => this.sendPresence(), PRESENCE_EVERY);
     });
-    this.awareness.on("change", (_: unknown, origin: unknown) => {
+    this.awareness.on("change", ({ added }: { added: number[] }, origin: unknown) => {
+      // Someone new here heard nothing of who was already in the room (the
+      // server keeps no presence): this window is told to them too.
+      if (origin === REMOTE && added.length > 0) this.announce();
       if (origin === "timeout") this.graceTill = Date.now() + LAPSED_GRACE_MS;
       const now = this.others();
       if (now.join("\n") === this.seen.join("\n")) return;

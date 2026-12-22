@@ -271,6 +271,16 @@ test("whoever joins is told to the others at once, and told again after a refuse
   const { s } = await join("Presente.canvas", []);
   await beat();
   assert.deepEqual(seen(), [[s.doc.clientID, "Mestre"]], "sitting still, yet in the room");
+  // Someone joins after her: she is told again, for the newcomer, and once.
+  const late = new Awareness(new Y.Doc());
+  late.setLocalStateField("user", { name: "Ana" });
+  s.applyAwareness(b64(encodeAwarenessUpdate(late, [late.clientID])));
+  await beat();
+  assert.equal(said.length, 1, "the newcomer hears who was here");
+  s.applyAwareness(b64(encodeAwarenessUpdate(late, [late.clientID])));
+  await beat();
+  assert.equal(said.length, 1, "one already known is no newcomer");
+  late.destroy();
   const was = s.doc.clientID;
   refuse = true;
   s.doc.transact(() => s.entries.set("r3\n1\n9", JSON.stringify({ ...rect("r3"), version: 1, versionNonce: 9 })));
