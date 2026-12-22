@@ -201,7 +201,12 @@ pub(super) fn eyes_with(
 ) -> Arc<Eyes> {
     match (vision, view) {
         (Some(vi), Some(v)) => vi.eyes(server, account, v, true),
-        _ => Eyes::none(),
+        (None, Some(_)) => Eyes::none(),
+        // A share's window at no table: no map is served it as tiles.
+        (_, None) => Arc::new(Eyes {
+            no_table: true,
+            ..Eyes::default()
+        }),
     }
 }
 

@@ -24,9 +24,12 @@ export type SceneVisionProps = {
   vs: VisionStrings;
   value: SceneVision | null;
   onChange: (v: SceneVision | null) => void;
+  /** A server's folder that is no table: said, with what makes it one (null
+   *  for who may not). */
+  noTable?: { make: (() => void) | null } | undefined;
 };
 
-export function SceneVisionFields({ vs, value, onChange }: SceneVisionProps): JSX.Element {
+export function SceneVisionFields({ vs, value, onChange, noTable }: SceneVisionProps): JSX.Element {
   const v = value ?? DEFAULT_VISION;
   const set = (to: Partial<SceneVision>): void => onChange({ ...v, ...to });
   return (
@@ -37,6 +40,21 @@ export function SceneVisionFields({ vs, value, onChange }: SceneVisionProps): JS
       <small className="board-scene-hint" id="scene-vision-hint">
         {vs.visionHint}
       </small>
+      {noTable && (
+        <div className="board-scene-notable" role="note" data-testid="board-scene-no-table">
+          <p>
+            {vs.noTable}
+            {noTable.make ? "" : ` ${vs.noTableOwner}`}
+          </p>
+          {noTable.make && (
+            <div className="board-export-actions">
+              <button type="button" title={vs.noTableMakeTitle} onClick={noTable.make} data-testid="board-scene-make-table">
+                {vs.noTableMake}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {value !== null && (
         <>
           <label className="board-scene-field" htmlFor="scene-vision-scope">

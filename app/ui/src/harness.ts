@@ -12,6 +12,7 @@
 // main.js), never into `dist/`, which the app packages; `npm run e2e` serves
 // it (`e2e/serve.mjs`) and drives it with Playwright (`e2e/*.spec.mjs`).
 
+import { looksAs } from "./lensOn";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { eventCall } from "./web/events";
@@ -220,6 +221,13 @@ if (onServer)
 // here when a test says it is up; `?table=owner` and `?table=player` start
 // with it up, for the game master and for a player.
 const campaign = new Campaign(core);
+// *See as player* (`play/lensPage.ts`): `?lens=acc-ana` marks the page as that
+// page does, so that the window only looks, as that player.
+const lens = params.get("lens");
+if (lens) {
+  document.documentElement.dataset["visitor"] = "lens";
+  looksAs(lens);
+}
 // Playing at a table (ADR 0110 phase 2): the dashboard, sessions, show, lens, pins.
 const play = new TablePlay(core, campaign, table);
 const initiative = new TableInitiativeHarness(core, campaign);

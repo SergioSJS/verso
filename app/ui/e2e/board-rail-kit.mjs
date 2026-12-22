@@ -50,9 +50,9 @@ export function layout(value, depth = 0) {
 /** The board opened (the rail is always on since R7; `rail: false` only
  *  skips waiting for it): at a table as `seat` (owner or player), or `solo`
  *  in a folder of this computer with no table. */
-export async function furnish(app, { seat = "owner", solo = false, board = boardOf(), rail = true, live = false, page = "", mine = true } = {}) {
+export async function furnish(app, { seat = "owner", solo = false, board = boardOf(), rail = true, live = false, page = "", mine = true, lens = "" } = {}) {
   // `page: "web"`: as a server's page has the window (the browser's Back).
-  await app.open((solo ? "?vault=empty" : `?vault=empty&table=${seat}`) + (page ? `&page=${page}` : ""));
+  await app.open((solo ? "?vault=empty" : `?vault=empty&table=${seat}`) + (page ? `&page=${page}` : "") + (lens ? `&lens=${lens}` : ""));
   // `live`: the folder syncs with its server and the board's room is up
   // (the game master's Trazer todos aqui needs a room).
   if (live) {
@@ -66,16 +66,18 @@ export async function furnish(app, { seat = "owner", solo = false, board = board
   await app.writeOutside("Mundo/Cena.canvas", layout(board));
   await app.folderChanged(["Mundo/Heroina.md", "Mundo/Pista.md", "Mundo/Cena.canvas", "Mundo/mapa.png"], true);
   if (!solo) {
-    await app.page.evaluate((mine) => {
+    await app.page.evaluate(([mine, lens]) => {
       const c = window.__harness.campaign;
       c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
       c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
       // The player (Ana) edits the heroine's sheet: its tokens are hers to move.
       // `mine: false`: she only reads it.
       c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: mine ? { kind: "player", account: "acc-ana" } : { kind: "none" } });
-      if (mine) c.sets.set("Mundo/Heroina.md", { whole: "see", rows: new Map([["acc-ana", "edit"]]) });
+      // `lens`: *See as player* reads as her and edits nothing.
+      if (lens) c.sets.set("Mundo/Heroina.md", { whole: "see", rows: new Map() });
+      else if (mine) c.sets.set("Mundo/Heroina.md", { whole: "see", rows: new Map([["acc-ana", "edit"]]) });
       window.__harness.emit("campaign-changed", { paths: [] });
-    }, mine);
+    }, [mine, lens]);
   }
   await app.quickOpen("Cena");
   await app.boardReady();

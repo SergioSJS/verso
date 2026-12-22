@@ -956,6 +956,13 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     await this.sendCanvas();
   }
 
+  /** What the board changed so far is in the room (or the room's link is
+   *  down, and it goes with the rejoin). */
+  settled(): Promise<void> {
+    this.push();
+    return this.rested();
+  }
+
   /** The changes of a canvas given anew — its text edited, a link
    *  rewritten — as elements at versions that win (roomModel.ts). */
   patch(elements: readonly El[]): void {

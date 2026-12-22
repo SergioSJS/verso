@@ -46,6 +46,7 @@ import { useMoves } from "./useMoves";
 import { useUndo } from "./useUndo";
 import { downNow } from "./roomDown";
 import { nodeData } from "./model";
+import { isToken, tokenNote } from "./token";
 import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
 import { visionStrings } from "./visionStrings";
@@ -127,6 +128,17 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // Tokens moved by keys and drops, and the scene's pause (ADR 0121 T10):
   // the player window moves nothing.
   const mv = useMoves({ api, host, scenes, elements, master, container: tv ? undefined : container, touched });
+  // Whose the tokens are: who moves one, or — in *See as player*, where
+  // nothing moves — what the server told of the player's sheets.
+  const looks = host.looks;
+  const [, setKnown] = useState(0);
+  useEffect(() => looks?.changed(() => setKnown((n) => n + 1)), [looks]);
+  const owned = (el: El): boolean => {
+    if (!looks) return mv.movable(el);
+    const node = el.isDeleted ? undefined : nodeData(el);
+    const note = node && isToken(node) ? tokenNote(node) : null;
+    return note !== null && looks.hers(note);
+  };
   // ⌘Z: the board's steps and this window's own moves, one order (the decision of 2026-11-19).
   const undo = useUndo({ api, container: tv ? undefined : container, mv, master, refused: () => downNow(host.room) });
   const glide = useRef(0);
@@ -329,7 +341,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const [nearId, setNearId] = useState<string | null>(null);
   useEffect(() => (watch ? watch((v) => setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null)) : undefined), [watch]);
   const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
-  const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null, movable: mv.movable, land: landAt, view: viewBox, container, railed: true });
+  const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null || looks !== undefined, movable: owned, land: landAt, view: viewBox, container, railed: true });
   const player = !tv && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
 
   // The board takes the keys (its Tokens layer), never away from a field
@@ -439,7 +451,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
             const r = a ? turnVisionOn(a, s.id, s.box, host.lang, host.tokens?.playerEdits) : null;
             if (!r) return;
             if (touched) touched.current = true;
-            sayHeld(host.status, sightSaid(vsw, r, host.lang));
+            sayHeld(host.status, host.noTable?.there() ? vsw.noTableDone : sightSaid(vsw, r, host.lang));
           },
         }
       : undefined;
@@ -489,7 +501,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     scenes,
     elements,
     selected,
-    movable: mv.movable,
+    movable: owned,
     placed: mv.placed,
     live,
     watch,

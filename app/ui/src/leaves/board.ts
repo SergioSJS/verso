@@ -4,11 +4,13 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { boardDoors } from "../play/doors";
+import { boardNoTable } from "../play/noTableHost";
 import { boardPause } from "../play/scenePause";
 import { boardWhere } from "../play/where";
 import { boardFogTiles } from "../play/fogTilesHost";
 import { boardSight } from "../play/sightHost";
 import { boardSolo } from "../play/soloHost";
+import { boardLooks } from "../play/lensLooks";
 import { hiddenFromTable, releaseNotes, tableFor, tablePlayersAt } from "../campaign";
 import { boardPins } from "../play/pins";
 import { historyField, isolateHistory, redo, undo } from "@codemirror/commands";
@@ -458,6 +460,7 @@ export class BoardLeaf extends TextLeaf {
       videoPoster: boardPoster(listed),
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
+      noTable: boardNoTable(() => this.path),
       players: () => tablePlayersAt(this.path),
       unreleased: tableFor(this.path) && {
         is: (path) => hiddenFromTable(listed(path)),
@@ -501,6 +504,7 @@ export class BoardLeaf extends TextLeaf {
         isLocal: (hostname) => localHost(hostname),
       },
       tokens: boardTokens(listed, () => this.path),
+      looks: boardLooks(listed),
       sticker: (path, size) => (settings.stickers ? renderSticker(allEntries.get(listed(path))?.label?.sticker, size) : null),
       status: (text) => (ui.status.textContent = text),
       prefs: {

@@ -209,6 +209,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
+  /** The settings being applied, written once this is done. */
+  const applying = useRef<Promise<void>>(Promise.resolve());
   const hashesRef = useRef(hashes);
   hashesRef.current = hashes;
   const [scenes, setScenes] = useState<Live[]>([]);
@@ -817,7 +819,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </>
     );
   };
-  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [fogStrings(host.lang).missing(sc.name)] : [])).join(" ");
+  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [sc.squares ? fogStrings(host.lang).missing(sc.name) : fogStrings(host.lang).missingOpen(sc.name)] : [])).join(" ");
   fogDraw.current = fog.draw;
 
   // The scene chip's "Clima ›" (UX 4 of the real-app test of 2026-11-21):
@@ -993,7 +995,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   tpDraw.current = tp;
   const lt = useLights({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   ltDraw.current = lt.draw;
-  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.tokens?.movable, live, veil: (id) => fog.veilOf(id) ?? vision.veilOf(id) });
+  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.looks?.hers ?? host.tokens?.movable, live, veil: (id) => fog.veilOf(id) ?? vision.veilOf(id) });
   lightPaint.current = glow.paint;
   const so = useSounds({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   soDraw.current = so.draw;
@@ -1068,7 +1070,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   // The areas (ADR 0121 item 3): anyone who sees the board places them; the
   // server judges whose each is.
-  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, reads: !writable && host.room?.reader === true, paint });
+  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || (host.room?.reader === true && !host.looks), reads: !writable && host.room?.reader === true, paint });
   areaDraw.current = areas.draw;
   const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
 
@@ -1102,7 +1104,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             )}
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
-                {fogStrings(host.lang).waiting}
+                {fogScenes.find((f) => f.id === s.id)?.squares ? fogStrings(host.lang).waiting : fogStrings(host.lang).waitingOpen}
               </div>
             )}
             {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
@@ -1185,7 +1187,18 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true, bare: !hiddenNow(shown.id) && bareUnder(fog.play?.painted(shown.id) ?? null) }
+            ? {
+                vs: visionStrings(host.lang),
+                now: visionOf(shown.scene.rest),
+                table: host.sight?.there() === true,
+                bare: !hiddenNow(shown.id) && bareUnder(fog.play?.painted(shown.id) ?? null),
+                noTable: host.noTable?.there()
+                  ? {
+                      // Once what was applied with it is in the room.
+                      make: host.noTable.make() && (() => void applying.current.then(() => host.room?.settled?.()).then(() => host.noTable?.make()?.())),
+                    }
+                  : undefined,
+              }
             : undefined
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
@@ -1204,7 +1217,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           if (cover && !fog.cover(shown)) return host.status(fogStrings(host.lang).full);
           const scene0 = (cover ? liveOf(shown.id)?.scene : undefined) ?? shown.scene;
           const was = visionOf(shown.scene.rest);
-          void (async () => {
+          applying.current = (async () => {
             // A new scope merges the players' memories on the server first
             // (T12); refused, the scope stays as it was.
             let to = sight;
@@ -1227,7 +1240,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const a = api.current;
             const given = sees && to && !was && a ? givePartySight(a, shown.box, grid, host.tokens?.playerEdits) : null;
             write(shown.id, withDrawn(s, shown.map !== null));
-            if (given) sayHeld(host.status, sightSaid(visionStrings(host.lang), given, host.lang));
+            if (given) sayHeld(host.status, host.noTable?.there() ? visionStrings(host.lang).noTableDone : sightSaid(visionStrings(host.lang), given, host.lang));
             else host.status(ss.sceneSaved);
           })();
         }}

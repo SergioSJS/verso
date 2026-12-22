@@ -60,6 +60,9 @@ export type BoardRoomLink = {
   scene: (elements: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>) => void;
   /** What waits to go out, now. */
   push: () => void;
+  /** What the board changed so far goes out now, and was answered: a
+   *  question to the server about it is asked after this. */
+  settled?: () => Promise<void>;
   /** Whether this window's version of an element is still on its way. */
   mine: (e: El) => boolean;
   /** The texts this window laid out: the only ones it measures again. */
@@ -297,6 +300,13 @@ export type BoardHost = {
       make: (note: string, bytes: Uint8Array, ext: "webp" | "png") => Promise<{ status: "ok"; file: string; linked: boolean } | { status: "refused" | "failed" }>;
     };
   };
+  /** This window is *See as player* (ADR 0110 item 13), only for looking:
+   *  the board is the player's, live, and nothing on it acts. `said`: what
+   *  is said when an act is tried; `hers`: whether the note `note` is one
+   *  the player edits (her token's), which the page's own access never says;
+   *  `known`: whether that was told yet; `changed`: told when it is; returns
+   *  its undo. Absent in every other window. */
+  looks?: { said: string; hers: (note: string) => boolean; known: () => boolean; changed: (run: () => void) => () => void } | undefined;
   /** The doors of the board's scenes as they are played (ADR 0121 item 7,
    *  T8; Status item 18 (b)): the game master of a server's table has them
    *  kept on the server, per table, a toggle one small message; the file's
@@ -344,6 +354,10 @@ export type BoardHost = {
     tiles: (scene: string, at: FogTileAt[]) => Promise<FogTile[]>;
     state: (scene: string) => Promise<FogTilesState>;
     put: (scene: string, upload: FogUpload) => Promise<FogTilesState>;
+    /** `run` when the server says the maps of this board stand otherwise:
+     *  to the game master's window, a player lacks one; to a player's, one
+     *  was made, or what she sees at the table changed. Returns its undo. */
+    heard?: (run: () => void) => () => void;
   };
   /** A video map's poster (ADR 0121 item 9, "As built (a video map)"): the
    *  game master's window writes the still frame `bytes` (JPEG) beside the
@@ -401,6 +415,10 @@ export type BoardHost = {
     /** The way of a token to a place tapped, worked out by the app's host. */
     route: (elements: string, token: string, x: number, y: number) => Promise<SightRoute | null>;
   };
+  /** A board of a server's folder that is no table, where token vision, the
+   *  fog mode and the pause wait for one (`play/noTableHost.ts`): `there`
+   *  while it is; `make` makes the folder a table, null for who may not. */
+  noTable?: { there: () => boolean; make: () => (() => void) | null };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;
   /** The players of the board's table as its game master knows them, for

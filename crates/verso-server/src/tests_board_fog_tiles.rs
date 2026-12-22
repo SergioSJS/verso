@@ -71,7 +71,7 @@ pub(crate) fn every_of(size: (u32, u32)) -> Vec<(u32, u32, u32)> {
 }
 
 /// A picture file of the folder.
-async fn picture(m: &mut Mesa, path: &str, paint: fn(u32, u32) -> [u8; 3]) {
+pub(crate) async fn picture(m: &mut Mesa, path: &str, paint: fn(u32, u32) -> [u8; 3]) {
     let png = cut(0, 0, 0, paint).unwrap_or_default();
     let made = m
         .owner

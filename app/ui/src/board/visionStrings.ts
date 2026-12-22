@@ -13,6 +13,12 @@ const pt = {
   // The scene's settings.
   vision: "Visão dos tokens",
   visionHint: "Cada jogador vê só o que os tokens dele veem; as paredes param a visão. O que foi explorado fica escurecido, e o resto, coberto.",
+  // A server's folder that is no table (play/noTableHost.ts).
+  noTable: "Aqui a visão dos tokens, o modo névoa e a pausa ainda não fazem nada: no servidor, eles valem numa mesa, e esta pasta não é uma. A escolha fica guardada na cena até lá.",
+  noTableOwner: "Quem é dono da pasta pode torná-la uma mesa.",
+  noTableMake: "Aplicar e tornar a pasta uma mesa",
+  noTableMakeTitle: "Grava estes ajustes e transforma a pasta numa mesa: você é o mestre e escolhe o que os jogadores veem",
+  noTableDone: "Visão dos tokens gravada na cena. Ela começa a valer quando a pasta for uma mesa: veja em Ajustes da cena.",
   scope: "Quem compartilha a visão",
   scopes: { player: "Por jogador", party: "Pelo grupo", token: "Por token" } as Record<Scope, string>,
   scopeHints: {
@@ -99,6 +105,11 @@ const pt = {
 const en: typeof pt = {
   vision: "Token vision",
   visionHint: "Each player sees only what their tokens see; walls stop sight. What was explored stays dimmed, the rest covered.",
+  noTable: "Token vision, the fog mode and the pause do nothing here yet: on a server they work at a table, and this folder is not one. The scene keeps the choice until then.",
+  noTableOwner: "The folder's owner can make it a table.",
+  noTableMake: "Apply and make the folder a table",
+  noTableMakeTitle: "Saves these settings and turns the folder into a table: you are the game master and choose what the players see",
+  noTableDone: "Token vision saved in the scene. It starts working when the folder is a table: see the scene's settings.",
   scope: "Who shares sight",
   scopes: { player: "Per player", party: "Per party", token: "Per token" },
   scopeHints: {

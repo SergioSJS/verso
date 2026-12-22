@@ -182,6 +182,80 @@ test("a player's board draws a drawn scene's tiles where its frame lies, painted
   await expect.poll(() => painted(), { timeout: 8000 }).toBeGreaterThan(500);
 });
 
+// The review of 2026-12-22: every line of a drawn scene had dark smudges
+// along it in the players' windows. The coarsest level of the map lies
+// beneath the zoom's own, stretched; a picture's tiles hide it, a drawing's
+// are transparent between the strokes, and its few fat dots showed through.
+for (const theme of ["light", "dark"])
+  test(`a player's drawn scene has no smudge of the coarse level under its lines, and keeps it where the zoom's tile has not come (${theme}) @layout`, async ({ app, page }, info) => {
+    test.skip(!["chromium", "phone-webkit"].includes(info.project.name), "a computer and a phone");
+    const board = "Mundo/Cena.canvas";
+    if (theme === "dark") await page.emulateMedia({ colorScheme: "dark" });
+    await atTable(app, "player", board);
+    await page.evaluate(() => {
+      const paint = (draw) => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 256;
+        draw(c.getContext("2d"));
+        return c.toDataURL("image/png").split(",")[1];
+      };
+      // The coarse level: red dots, fat once stretched. The others: one green line.
+      const coarse = paint((g) => {
+        g.fillStyle = "#e00000";
+        for (let i = 0; i < 256; i += 16) for (let j = 0; j < 256; j += 16) g.fillRect(i, j, 8, 8);
+      });
+      const fine = paint((g) => {
+        g.fillStyle = "#00c000";
+        g.fillRect(0, 120, 256, 16);
+      });
+      const h = window.__harness.core.handlers;
+      window.__fine = false;
+      h.table_fog_map = () => ({ state: "ready", width: 4800, height: 3200, levels: 6, tile: 256, x: 0, y: 0, w: 600, h: 400, picture: "zqdrawn", drawn: true });
+      h.table_fog_tiles_get = (a) => {
+        // The first level asked for is the coarse one beneath.
+        const top = Math.max(...a.tiles.map((t) => t.level), window.__top ?? 0);
+        window.__top = top;
+        return a.tiles.map((t) => ({ level: t.level, x: t.x, y: t.y, data: t.level === top ? coarse : window.__fine ? fine : null, later: t.level !== top && !window.__fine }));
+      };
+    });
+    const frame = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: { ...GRID, shown: false } } } };
+    await app.writeOutside(board, layout({ nodes: [frame], edges: [] }));
+    await app.folderChanged([board], true);
+    await app.quickOpen("Cena");
+    await app.boardReady();
+    await app.settledView();
+    const map = page.locator(".board-fog-map-slot").getByTestId("board-fog-map");
+    await expect(map).toHaveAttribute("data-drawn", "1");
+    /** What the screen shows over the map: reddish and greenish pixels, the
+     *  dark theme's filter keeping each one's hue. */
+    const seen = async (name) => {
+      const box = await map.boundingBox();
+      const size = page.viewportSize();
+      const x = Math.max(0, box.x);
+      const y = Math.max(0, box.y);
+      const shot = await page.screenshot({ clip: { x, y, width: Math.min(size.width, box.x + box.width) - x, height: Math.min(size.height, box.y + box.height) - y }, ...(process.env.SHOTS && name ? { path: `${process.env.SHOTS}/drawn-smudge-${name}-${theme}-${info.project.name}.png` } : {}) });
+      return page.evaluate(async (b64) => {
+        const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const g = c.getContext("2d");
+        g.drawImage(bmp, 0, 0);
+        const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
+        let red = 0;
+        let green = 0;
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i] - px[i + 1] > 60 && px[i] - px[i + 2] > 60) red++;
+          if (px[i + 1] - px[i] > 60 && px[i + 1] - px[i + 2] > 60) green++;
+        }
+        return { red, green };
+      }, shot.toString("base64"));
+    };
+    // Its own tiles still to come: the coarse one stands in for them.
+    await expect.poll(async () => (await seen()).red, { timeout: 8000 }).toBeGreaterThan(2000);
+    await page.evaluate(() => (window.__fine = true));
+    await expect.poll(async () => (await seen()).green, { timeout: 15_000 }).toBeGreaterThan(500);
+    await expect.poll(async () => (await seen("after")).red, { timeout: 5000 }).toBeLessThan(50);
+  });
+
 // The cost of the cut (the standing rule: measured): a 2,000 × 1,500
 // dungeon drawn as 1,200 walls and 100 rooms, cut at two pixels a unit
 // (4,000 × 3,000). Its times are printed (`MEASURE`), the window's own

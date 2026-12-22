@@ -551,6 +551,49 @@ fn spread(
     }
 }
 
+/// The map card a scene names (`verso.scene.map`), of a scene's node or of
+/// its element in a room.
+#[must_use]
+pub fn map_of_scene(v: &Value) -> Option<&str> {
+    node(v)
+        .unwrap_or(v)
+        .pointer("/verso/scene/map")
+        .and_then(Value::as_str)
+}
+
+/// The map cards of the scenes she is served whose picture's file she does
+/// not see. Such a card is not shown her locked — the scene was a blank
+/// sheet with a lock on it, and nobody was told why (2026-12-22): who shows
+/// a scene means its map to be seen, so it is withheld as a fogged map is
+/// (Gone, in `Sight::fogged`) and she is served its picture as tiles by the
+/// scene's own address (`table_fog_tiles`), never its file nor its name.
+/// Shown it or not is still the scene's to say: one secret, or a card that
+/// is, serves her nothing.
+fn hidden_maps(
+    parsed: &[(&str, &str, Arc<Value>)],
+    gone: &BTreeSet<String>,
+    lock: &dyn Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    let maps: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(_, id, _)| !gone.contains(*id))
+        .filter_map(|(_, _, v)| map_of_scene(v))
+        .collect();
+    if maps.is_empty() {
+        return Vec::new();
+    }
+    parsed
+        .iter()
+        .filter(|(_, id, v)| {
+            maps.contains(id)
+                && !gone.contains(*id)
+                && !node(v).is_some_and(crate::canvas_token::is_token_value)
+                && file_of(v).and_then(lock).is_some()
+        })
+        .map(|(_, id, _)| (*id).to_owned())
+        .collect()
+}
+
 /// Each element's entry that stands: the latest version, of two of one
 /// version the lowest nonce, as every window settles them. The entries it
 /// outranks are places and looks the element had: one still in the room, in
@@ -635,8 +678,16 @@ fn see_as(
     // scene it lies in, and what belongs to that, to a fixed point again.
     let fogs = crate::board_fog::Fogs::of_seen(parsed.iter().map(|(_, id, v)| (*id, &**v)), eyes);
     let mut fogged = BTreeSet::new();
-    if !fogs.is_empty() {
+    // A map whose picture's file she does not see goes with what the fog
+    // hides: she is served it as tiles too.
+    let unseen_maps = if eyes.no_table {
+        Vec::new()
+    } else {
+        hidden_maps(&parsed, &gone, lock)
+    };
+    if !fogs.is_empty() || !unseen_maps.is_empty() {
         let before = gone.clone();
+        gone.extend(unseen_maps);
         for (_, id, v) in &parsed {
             // An area is drawn over the fog and outside sight (ADR 0121
             // item 3, the maintainer's answer 5 of 2026-11-19): never hidden
@@ -988,5 +1039,60 @@ mod cursor_tests {
         // Off every scene, and a scene deleted: the switch does not speak.
         assert!(told(json!({}), false, [900.0, 100.0]));
         assert!(told(json!({}), true, [100.0, 100.0]));
+    }
+
+    /// A scene with its map card, a second card of the same picture off it,
+    /// and an edge to the map; `secret` marks the scene's node so.
+    fn hidden_map(secret: bool) -> Value {
+        json!({ "nodes": [
+            { "id": "s", "type": "group", "x": 0, "y": 0, "width": 800, "height": 600,
+              "verso": { "secret": secret, "scene": { "version": 1, "map": "m" } } },
+            { "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 600 },
+            { "id": "copy", "type": "file", "file": "zqmapa.png", "x": 900, "y": 0, "width": 80, "height": 60 },
+            { "id": "lit", "type": "text", "text": "aberto", "x": 100, "y": 100, "width": 80, "height": 60 },
+        ], "edges": [{ "id": "e", "fromNode": "lit", "toNode": "m" }] })
+    }
+
+    fn lock(f: &str) -> Option<String> {
+        (f == "zqmapa.png").then(|| "trancado".to_owned())
+    }
+
+    #[test]
+    fn a_scenes_map_whose_picture_she_does_not_see_is_withheld_as_a_fogged_one_is() {
+        let entries = entries_of_canvas(&hidden_map(false));
+        let sight = see(&entries, &lock);
+        // Gone for the fog's sake: served as tiles (`table_scene_seen`).
+        assert_eq!(sight.class["m"], Class::Gone);
+        assert!(sight.fogged.contains("m") && sight.fogged.contains("e"));
+        // Any other card of it is the locked card it was.
+        assert_eq!(sight.class["copy"], Class::Locked);
+        assert_eq!(sight.class["s"], Class::Open);
+        let all: String = sight.shown.values().map(String::as_str).collect();
+        assert!(!all.contains("zqmapa") && all.contains("trancado"), "{all}");
+        // Seen, the card is hers, nothing withheld.
+        let open = see(&entries, &|_| None);
+        assert_eq!(open.class["m"], Class::Open);
+        assert!(open.fogged.is_empty());
+    }
+
+    #[test]
+    fn a_secret_scenes_map_stays_locked_and_a_window_at_no_table_keeps_its_card() {
+        // Not served the scene, she is served no map of it.
+        let sight = see(&entries_of_canvas(&hidden_map(true)), &lock);
+        assert_eq!(sight.class["s"], Class::Gone);
+        assert_eq!(sight.class["m"], Class::Locked);
+        assert!(sight.fogged.is_empty());
+        // At no table nothing is served as tiles.
+        let eyes = Arc::new(crate::board_vision::Eyes {
+            no_table: true,
+            ..Default::default()
+        });
+        let sight = see_seen(
+            &entries_of_canvas(&hidden_map(false)),
+            &lock,
+            &|_| false,
+            &eyes,
+        );
+        assert_eq!(sight.class["m"], Class::Locked);
     }
 }

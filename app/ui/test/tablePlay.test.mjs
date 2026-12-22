@@ -98,3 +98,9 @@ test("the player window's address names a board and maybe a scene, in a fragment
   // A plain lens, a note, an absolute path or one that climbs out are not a player window.
   for (const bad of ["", "#", "#play=", "#play=Nota.md", "#play=/etc/x.canvas", "#play=../x.canvas", "#play=a/../../x.canvas", "#other=Mesa.canvas"]) assert.equal(m.playWindowOf(bad), null, bad);
 });
+
+test("whose the tokens are in See as player: her own sheets and the group's notes, never another player's", () => {
+  const d = { sheets: [{ path: "Mesa/Ana.md", account: "acc-ana" }, { path: "Mesa/Bia.md", account: "acc-bia" }], group: ["Mesa/Grupo.md"] };
+  assert.deepEqual(m.sheetsOf(d, "acc-ana"), ["Mesa/Ana.md", "Mesa/Grupo.md"]);
+  assert.deepEqual(m.sheetsOf(d, "acc-nobody"), ["Mesa/Grupo.md"]);
+});

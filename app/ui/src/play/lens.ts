@@ -29,7 +29,12 @@ export async function seeAs(root: string, account: string, follow?: { board: str
   if (r.status !== "ok") return fail(r.error);
   const url = (await serverLink(r.data.link)) + (follow ? playWindowHash(follow.board, follow.scene) : "");
   if (pageOpensIn(isTauri()) === "tab") {
-    const w = window.open(url, "_blank", "noopener");
+    // Not by the `noopener` feature: with it the answer is null whether the
+    // window opened or not, and every one was said to be blocked (the play
+    // test of 2026-12-22). The page is this server's own; it is given no way
+    // back to this one all the same.
+    const w = window.open(url, "_blank");
+    if (w) w.opener = null;
     ui.status.textContent = w === null ? ps.lensBlocked : ps.lensOpened(r.data.name);
     return;
   }

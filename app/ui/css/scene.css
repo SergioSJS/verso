@@ -228,6 +228,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 }
 .board-scene-ask { display: flex; flex-direction: column; gap: .4rem; margin: .6rem 0; padding: .6rem .7rem; border-radius: 6px; background: var(--seal-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--seal) 40%, transparent); }
 .board-scene-ask p { margin: 0; }
+/* A server's folder that is no table: what the settings wait for, and what makes it one. */
+.board-scene-notable { display: flex; flex-direction: column; gap: .45rem; padding: .5rem .65rem; border-radius: 6px; background: var(--seal-wash); font-size: .82rem; }
+.board-scene-notable p { margin: 0; }
 /* A warning about the grid comes down with the view when the scene's top is out of it. */
 .board-scene-badge[data-inside] .board-scene-needs { margin-top: calc(var(--down, 0px) + .5rem); }
 /* The line's width in the scene's dialog: a sample over each word. */

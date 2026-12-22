@@ -42,7 +42,7 @@ export type SceneDialogProps = {
    *  a change of scope merges the players' memories (asked first); `bare`:
    *  the fog leaves some of the scene uncovered, which vision going off
    *  would show the players (asked first too). */
-  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean; bare: boolean };
+  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean; bare: boolean; noTable?: { make: (() => void) | null } | undefined };
   /** What *Deixar de ser cena* undoes, asked first: something of the scene
    *  goes with it (`loses`), and the players are shown what the fog and the
    *  vision hid (`shows`: then hiding it all from them is offered). */
@@ -242,7 +242,19 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
         )}
         {weather && <WeatherFields as={weather.as} value={sky} onChange={setSky} />}
         {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
-        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false), setAskOff(false))} />}
+        {vision && (
+          <SceneVisionFields
+            vs={vision.vs}
+            value={sees}
+            onChange={(v) => (setSees(v), setAskScope(false), setAskOff(false))}
+            noTable={
+              vision.noTable && {
+                // What was set here goes with it: the table's dialog opens over the board next.
+                make: vision.noTable.make && (() => (apply(), vision.noTable?.make?.())),
+              }
+            }
+          />
+        )}
         {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => apply()} />}
         {vision && askOff && !sees && <VisionOffAsk vs={vision.vs} onNo={() => setAskOff(false)} onAnyway={() => apply()} onCover={() => apply(true)} />}
         {askUnmake && (

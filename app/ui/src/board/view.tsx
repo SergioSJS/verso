@@ -179,7 +179,7 @@ function Board({
   const [annotations, setAnnotations] = useState(false);
   const [elements, setElements] = useState<readonly El[]>([]);
   // One who only sees the board draws in a scene whose switch is on (ADR 0121 T10c).
-  const annotating = readerAnnotating(host.room, readOnly && !newer && !down, elements);
+  const annotating = readerAnnotating(host.room, readOnly && !newer && !down && !host.looks, elements);
   const annotatingRef = useRef(annotating);
   annotatingRef.current = annotating;
   const [selected, setSelected] = useState<string[]>([]);
