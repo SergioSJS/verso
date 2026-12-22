@@ -119,7 +119,7 @@ type Words = {
 const pt: Words = {
   tab: "Mesa",
   title: "Mesa",
-  empty: "Ninguém rolou nada ainda. Role um dado numa nota, num cartão do quadro ou pelo comando \"Rolar dados…\" e ele aparece aqui.",
+  empty: "Ninguém rolou nada ainda. Role um dado numa nota, num cartão do board ou pelo comando \"Rolar dados…\" e ele aparece aqui.",
   emptyOff: "Nada para mostrar: você ocultou o que havia. Role de novo ou desfaça.",
   notShared: "Só as suas rolagens e as que você ouve nas notas compartilhadas desta sessão. Não é compartilhado nem guardado.",
   syncOffline: "Mesa indisponível sem conexão. As rolagens feitas agora ficam só aqui, sem compartilhar; a mesa volta quando a conexão voltar.",

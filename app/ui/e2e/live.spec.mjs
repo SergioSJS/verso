@@ -217,7 +217,7 @@ test("a synced folder's board is live: what is drawn goes to the room, which wri
   await link(app, false);
   await say(app, { ...SYNCED, state: "offline" });
   await expect(mark).toHaveText("local — sem conexão");
-  await expect(page.locator("#status")).toContainText("O quadro agora é local: a conexão caiu");
+  await expect(page.locator("#status")).toContainText("O board agora é local: a conexão caiu");
   await drag(app, "a", 0, 300);
   await expect.poll(async () => cardY(app, await app.file(BOARD), "a"), { timeout: 15_000 }).toBeGreaterThan(200);
   expect((await app.calls("write_board")).length).toBeGreaterThan(0);
@@ -228,7 +228,7 @@ test("a synced folder's board is live: what is drawn goes to the room, which wri
   await link(app, true);
   await say(app, { ...SYNCED, state: "syncing" });
   await expect(mark).toHaveText(/^ao vivo/);
-  await expect(page.locator("#status")).toContainText("O quadro está ao vivo de novo.");
+  await expect(page.locator("#status")).toContainText("O board está ao vivo de novo.");
   await expect.poll(async () => (await app.calls("collab_canvas")).length, { timeout: 15_000 }).toBeGreaterThan(handed);
   await page.evaluate((n) => window.__harness.rooms.save(n), BOARD);
   const saved = await app.file(BOARD);

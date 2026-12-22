@@ -1238,7 +1238,7 @@ in a note long enough to scroll.
   on two Macs (or a Mac and the Windows VM), the same board open on both
   while online: the same as above, and each computer's local file follows
   the room's saves; pull the network on one, draw, the tab says *local —
-  sem conexão* and the local file has the drawing; back online, *O quadro
+  sem conexão* and the local file has the drawing; back online, *O board
   está ao vivo de novo* and the other computer gets what was drawn, no
   copy.
 - [ ] **A `.txt` and a base in two places**: a text file typed in from the
@@ -2182,7 +2182,7 @@ Built and tested in Docker (the harness in chromium at the desktop and at 390 ×
 
 1. **The installed Mac app, solo** (A, unticked): a step onto a point to another board opens that board's tab on the token; the board it left is saved without the token (its file in Obsidian).
 2. **A table across devices, the server deployed first** (A, unticked): a player's phone steps onto a point to another board; her phone and her TV (the player window) open that board on her token; the game master's desktop sees the token leave.
-3. **The picker on a phone** (A, unticked): *Outro quadro…* opens whole on the maintainer's phone; the three lists take a tap.
+3. **The picker on a phone** (A, unticked): *Outro board…* opens whole on the maintainer's phone; the three lists take a tap.
 4. **VoiceOver** (A, unticked): the picker's three lists are read with their labels; *Agora leva a Torre, só ida.* is said.
 
 

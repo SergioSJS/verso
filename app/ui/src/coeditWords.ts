@@ -53,12 +53,12 @@ const pt = {
   // A board, any other file (ADR 0082 item 12).
   other: {
     board: {
-      joined: (name: string) => `${name} entrou no quadro.`,
-      left: (name: string) => `${name} saiu do quadro.`,
-      returned: (name: string) => `${name} voltou ao quadro.`,
-      wentLocal: (because: string) => `O quadro agora é local: ${because}; ele está salvo neste computador.`,
-      back: "O quadro está ao vivo de novo.",
-      anew: "De volta: o quadro foi comparado com o do servidor; onde os dois mudaram, sua versão ficou numa cópia ao lado.",
+      joined: (name: string) => `${name} entrou no board.`,
+      left: (name: string) => `${name} saiu do board.`,
+      returned: (name: string) => `${name} voltou ao board.`,
+      wentLocal: (because: string) => `O board agora é local: ${because}; ele está salvo neste computador.`,
+      back: "O board está ao vivo de novo.",
+      anew: "De volta: o board foi comparado com o do servidor; onde os dois mudaram, sua versão ficou numa cópia ao lado.",
     },
     file: {
       joined: (name: string) => `${name} entrou no arquivo.`,

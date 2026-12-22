@@ -78,7 +78,7 @@ const pt = {
   slashStatblock: "Ficha de Atributos (Statblock)",
   slashStatblockDesc: "Bloco ```statblock para fichas de monstros, NPCs e personagens",
   slashAddPropertyDesc: "Adicionar propriedade ao frontmatter YAML",
-  noNoteHere: "Este editor não é o de uma nota aberta (por exemplo, um cartão do quadro): o oráculo não grava aqui.",
+  noNoteHere: "Este editor não é o de uma nota aberta (por exemplo, um cartão do board): o oráculo não grava aqui.",
   readOnly: "Esta nota é somente leitura: nada foi gravado.",
   conflictPending: "Resolva o conflito desta nota antes de gravar o oráculo.",
   readerView: "Saia da visão de leitor para gravar o oráculo.",

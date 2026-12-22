@@ -26,7 +26,7 @@ export function tokenBoardsLine(boards: readonly string[], many: boolean, lang: 
   const names = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} ${and} ${parts[parts.length - 1]!}`;
   const n = boards.length;
   if (pt) {
-    const where = `${n} ${n === 1 ? "quadro" : "quadros"} (${names})`;
+    const where = `${n} ${n === 1 ? "board" : "boards"} (${names})`;
     return many ? `Há tokens destas notas em ${where}: sem elas, eles perdem a figura e os jogadores não os movem, até elas voltarem da lixeira.` : `É um token em ${where}: sem a nota, ele perde a figura e os jogadores não o movem, até ela voltar da lixeira.`;
   }
   const where = `${n} ${n === 1 ? "board" : "boards"} (${names})`;

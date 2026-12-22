@@ -20,8 +20,8 @@ test("a token of the note, not its card, and not another's token", () => {
 
 test("the boards by name, three at most, in both languages; none, nothing said", () => {
   assert.equal(tokenBoardsLine([], false, "pt-BR"), "");
-  assert.match(tokenBoardsLine(["Ponte"], false, "pt-BR"), /^É um token em 1 quadro \(Ponte\):/);
-  assert.match(tokenBoardsLine(["A", "B", "C"], false, "pt-BR"), /em 3 quadros \(A, B e C\)/);
-  assert.match(tokenBoardsLine(["A", "B", "C", "D", "E"], true, "pt-BR"), /^Há tokens destas notas em 5 quadros \(A, B, C e mais 2\)/);
+  assert.match(tokenBoardsLine(["Ponte"], false, "pt-BR"), /^É um token em 1 board \(Ponte\):/);
+  assert.match(tokenBoardsLine(["A", "B", "C"], false, "pt-BR"), /em 3 boards \(A, B e C\)/);
+  assert.match(tokenBoardsLine(["A", "B", "C", "D", "E"], true, "pt-BR"), /^Há tokens destas notas em 5 boards \(A, B, C e mais 2\)/);
   assert.match(tokenBoardsLine(["A", "B"], false, "en"), /^It is a token on 2 boards \(A and B\)/);
 });

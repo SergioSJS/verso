@@ -12,7 +12,7 @@
 
 const pt = {
   annotate: "Jogadores podem anotar aqui",
-  annotateHint: "Desenhos, textos e cartões de notas que os jogadores põem dentro da cena, também quem só vê o quadro. Um jogador que edita o quadro muda ou apaga o que os jogadores puseram; quem só vê, só o que pôs; o que é seu fica só seu. Desligado, só você muda algo na cena.",
+  annotateHint: "Desenhos, textos e cartões de notas que os jogadores põem dentro da cena, também quem só vê o board. Um jogador que edita o board muda ou apaga o que os jogadores puseram; quem só vê, só o que pôs; o que é seu fica só seu. Desligado, só você muda algo na cena.",
   clear: (n: number) => (n === 1 ? "Limpar 1 anotação dos jogadores" : `Limpar ${n} anotações dos jogadores`),
   clearNone: "Os jogadores não anotaram nada nesta cena",
   clearTitle: "Apaga da cena o que os jogadores desenharam, escreveram ou puseram nela; o que é seu fica",
@@ -21,9 +21,9 @@ const pt = {
   clearNo: "Manter",
   cleared: (n: number, scene: string) => (n === 1 ? `1 anotação dos jogadores apagada da cena ${scene}.` : `${n} anotações dos jogadores apagadas da cena ${scene}.`),
   notPlayers: "Dentro da cena os jogadores mudam só o que os jogadores puseram.",
-  outside: "Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.",
+  outside: "Você só vê este board: fora de uma cena onde os jogadores podem anotar, você não muda nada.",
   heldWords: "Este cartão tem palavras que você não vê: você o move, as palavras ficam.",
-  onlyOwn: "Você só vê este quadro: muda ou apaga só o que você pôs.",
+  onlyOwn: "Você só vê este board: muda ou apaga só o que você pôs.",
   notYourStroke: "Esse traço não é seu.",
   notAnAnnotation: "Dentro da cena os jogadores põem só desenhos, textos e cartões de notas.",
   inside: "Dentro desta cena só o mestre muda algo agora.",

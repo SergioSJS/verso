@@ -224,7 +224,7 @@ test("a player who only sees the board draws in her Desenho (pen, marker, eraser
     expect(hers.by).toMatch(/^[A-Za-z0-9_-]{8,}$/);
     // Outside the scene: never sent, gone from her board, said.
     await drag(b, [800, 400], 80, 40);
-    await expect(b.locator("#status")).toHaveText("Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.", { timeout: 30_000 });
+    await expect(b.locator("#status")).toHaveText("Você só vê este board: fora de uma cena onde os jogadores podem anotar, você não muda nada.", { timeout: 30_000 });
     await expect.poll(async () => (await strokes(b)).length, { timeout: 30_000 }).toBe(1);
     expect((await strokes(gm)).length).toBe(1);
 

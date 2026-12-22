@@ -88,7 +88,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const lost = (id, x) => ({ id, at: [x, 1015], to: "tp-x", board: "Mundo/Apagado.canvas" });
       await opened(app, page, [scene("cripta", "Cripta", [lost("tp-aaaaaaaa", 105), lost("tp-bbbbbbbb", 1295)])], [scene("sala", "Sala", [])]);
       const line = page.getByTestId("board-tp-orphans");
-      await expect(line).toContainText("2 pontos levam a um quadro ou ponto que não existe mais");
+      await expect(line).toContainText("2 pontos levam a um board ou ponto que não existe mais");
       const css = await line.evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, h: e.getBoundingClientRect().height }));
       expect(css.bg).not.toBe("rgba(0, 0, 0, 0)");
       await page.screenshot({ path: `${SHOTS}/far-orphans-${on}.png` });
@@ -106,7 +106,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       }
       await go.click();
       await page.getByTestId("board-tp-remove").click();
-      await expect(line).toContainText("1 ponto leva a um quadro ou ponto que não existe mais");
+      await expect(line).toContainText("1 ponto leva a um board ou ponto que não existe mais");
     });
   });
 }

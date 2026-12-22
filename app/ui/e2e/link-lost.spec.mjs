@@ -65,7 +65,7 @@ test("the link gone: the board's line says so and names nobody as gone; an edit 
     const at = await app.centerOf("a");
     await page.mouse.click(at.x, at.y);
     await page.keyboard.press("Delete");
-    await expect(band).toHaveText("Nada foi alterado: sem conexão com o servidor, o quadro só pode ser lido. Volta sozinho quando ela voltar.");
+    await expect(band).toHaveText("Nada foi alterado: sem conexão com o servidor, o board só pode ser lido. Volta sozinho quando ela voltar.");
     // A save asked for is no edit refused.
     await page.evaluate(() => (window.__heard.length = 0));
     await app.key("Mod+s");
@@ -77,7 +77,7 @@ test("the link gone: the board's line says so and names nobody as gone; an edit 
   await expect(band).toBeHidden();
   if (desktop(info)) await expect(line).toHaveText("ao vivo, com Bia");
   else await expect(mark).toHaveText("ao vivo, com Bia");
-  expect((await page.evaluate(() => window.__heard)).filter((s) => /saiu do quadro/.test(s))).toEqual([]);
+  expect((await page.evaluate(() => window.__heard)).filter((s) => /saiu do board/.test(s))).toEqual([]);
 });
 
 test("a message with no connection: said that it did not go, and how to send it; the link back, the line goes and the text stays; one that went after all leaves the box", async ({ app, page }, info) => {

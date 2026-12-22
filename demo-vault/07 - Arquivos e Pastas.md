@@ -69,7 +69,7 @@ O que você apaga fica na **Lixeira** da pasta por 30 dias, e depois some de vez
 
 ## O Histórico de Versões
 
-Cada nota, quadro e base guarda as suas **versões**: o que estava escrito a cada mudança, quem mudou e quando. Para ver: **Histórico de versões** na paleta de comandos, no menu da aba (botão direito), no menu da nota na árvore, ou no relógio da barra de status.
+Cada nota, board e base guarda as suas **versões**: o que estava escrito a cada mudança, quem mudou e quando. Para ver: **Histórico de versões** na paleta de comandos, no menu da aba (botão direito), no menu da nota na árvore, ou no relógio da barra de status.
 
 - A lista mostra cada versão, a mais recente primeiro, com **quando** (na hora deste computador), **quem** — este computador, uma pessoa ou um aparelho numa pasta de servidor, ou *fora do Verso* quando outro programa mudou o arquivo — e quantas **linhas** entraram e saíram.
 - Escolha uma versão para ver a **diferença** para o texto atual, ou para a versão anterior: as linhas que saem vêm com `−`, as que entram com `+`.

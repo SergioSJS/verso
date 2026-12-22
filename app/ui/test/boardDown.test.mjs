@@ -248,7 +248,7 @@ test("the keys that change a board are told from those that do not", () => {
 
 test("whoever joins is told to the others at once, and told again after a refused edit has the window join anew (2026-12-22)", async () => {
   // Live at a table: a player's move into a wall was refused, and the others
-  // read "Bia saiu do quadro" until her pointer moved again.
+  // read "Bia saiu do board" until her pointer moved again.
   side.state = roomState({ drawn: true, shadow: true });
   const said = [];
   const answer = globalThis.__invoke;

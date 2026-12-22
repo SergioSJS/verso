@@ -98,7 +98,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const box = page.getByTestId("board-scene-annotate");
       await expect(box).toBeChecked();
       await expect(box).toHaveAccessibleName("Jogadores podem anotar aqui");
-      await expect(box).toHaveAccessibleDescription(/Um jogador que edita o quadro muda ou apaga o que os jogadores puseram; quem só vê, só o que pôs/);
+      await expect(box).toHaveAccessibleDescription(/Um jogador que edita o board muda ou apaga o que os jogadores puseram; quem só vê, só o que pôs/);
       await box.uncheck();
       await page.getByTestId("board-scene-apply").click();
       await bySave(async () => (await fileOf(app)).nodes.find((n) => n.id === "cena").verso.scene.annotate === "off");
@@ -195,7 +195,7 @@ test("one who only sees the board draws inside a scene players may annotate, and
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom.resolved().has("dela"))).toBe(true);
   // One outside it: never sent, taken back, said.
   await add("fora", 3000);
-  await expect(page.locator("#status")).toHaveText("Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.");
+  await expect(page.locator("#status")).toHaveText("Você só vê este board: fora de uma cena onde os jogadores podem anotar, você não muda nada.");
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "fora"))).toBe(false);
   expect(await page.evaluate(() => window.__VERSO_TEST__.boardRoom.resolved().has("fora"))).toBe(false);
   // The switch off (the game master's, served by the room at a version of

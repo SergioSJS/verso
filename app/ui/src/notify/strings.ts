@@ -106,7 +106,7 @@ const pt = {
   openTrash: "Abrir a lixeira",
   joined: {
     note: (name: string) => `${name} entrou na nota`,
-    board: (name: string) => `${name} entrou no quadro`,
+    board: (name: string) => `${name} entrou no board`,
     file: (name: string) => `${name} entrou no arquivo`,
   },
   joinedWhy: (name: string, note: string) => `${name} está em ${note} com você.`,

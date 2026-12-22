@@ -1268,10 +1268,10 @@ export function refusedLine(stopped = false): string {
   const pt = document.documentElement.lang.startsWith("pt");
   if (stopped) {
     return pt
-      ? "A mesa recusou alterações do quadro repetidamente: nada mais é enviado daqui. Reabra o quadro para voltar a editar."
+      ? "A mesa recusou alterações do board repetidamente: nada mais é enviado daqui. Reabra o board para voltar a editar."
       : "The table refused changes to the board over and over: nothing more is sent from here. Reopen the board to edit again.";
   }
-  return pt ? "A mesa recusou uma alteração do quadro: ele voltou ao estado da mesa; o resto continua como estava." : "The table refused a change to the board: it went back to the table's state; the rest stays as it was.";
+  return pt ? "A mesa recusou uma alteração do board: ele voltou ao estado da mesa; o resto continua como estava." : "The table refused a change to the board: it went back to the table's state; the rest stays as it was.";
 }
 
 /** What the window says when a table was made in its board's folder: it was

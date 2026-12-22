@@ -152,7 +152,7 @@ test.describe("the editor links a point to another board", () => {
     await app.boardReady();
     await app.settledView();
     await app.railMode("teleport");
-    await expect(page.getByTestId("board-tp-orphans")).toContainText("1 ponto leva a um quadro ou ponto que não existe mais");
+    await expect(page.getByTestId("board-tp-orphans")).toContainText("1 ponto leva a um board ou ponto que não existe mais");
     const at = await app.toPage(245, 105);
     await page.mouse.click(at.x, at.y);
     await expect(page.getByTestId("board-tp-picked")).toHaveAttribute("data-picked", "tp-bbbbbbbb");

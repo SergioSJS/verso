@@ -53,7 +53,7 @@ const pt = {
   moved: "Fonte de som movida.",
   removed: "Fonte de som removida.",
   outside: "Fora de qualquer cena: uma fonte de som fica dentro de uma cena.",
-  noScene: "Este quadro não tem cena.",
+  noScene: "Este board não tem cena.",
   cursor: (scene: string): string => `Mira em ${scene}.`,
   describe: (file: string, reach: string): string => `${file}, alcance ${reach}`,
   done: "Concluir",

@@ -110,7 +110,7 @@ const pt = {
   startNow: "Começar assim",
   startNowTitle: "Grava no arquivo o estado atual desta porta como o seu estado inicial",
   resetDoors: "Portas como no arquivo",
-  resetDoorsTitle: "Todas as portas deste quadro voltam ao estado inicial que o arquivo tem",
+  resetDoorsTitle: "Todas as portas deste board voltam ao estado inicial que o arquivo tem",
   startedAs: "O estado atual da porta passou a ser o inicial.",
   doorsReset: "As portas voltaram ao estado inicial do arquivo.",
   cursor: (p: string) => `Mira em ${p}`,

@@ -47,12 +47,12 @@ describe("What a screen reader hears", () => {
     assert.deepEqual(t.lines(["Ana"], ["Ana"], [], "en"), []);
   });
 
-  // The game master heard "Bia saiu do quadro" as her link dropped, and
+  // The game master heard "Bia saiu do board" as her link dropped, and
   // nothing as it came back (the play test of 2026-12-22).
   test("who was said to have left is said to be back, once, news or not", () => {
     const t = new PeopleTold();
-    assert.deepEqual(t.lines(["Ana", "Bia"], ["Ana"], [], "pt-BR", "board"), ["Bia saiu do quadro."]);
-    assert.deepEqual(t.lines(["Ana"], ["Ana", "Bia"], [], "pt-BR", "board"), ["Bia voltou ao quadro."]);
+    assert.deepEqual(t.lines(["Ana", "Bia"], ["Ana"], [], "pt-BR", "board"), ["Bia saiu do board."]);
+    assert.deepEqual(t.lines(["Ana"], ["Ana", "Bia"], [], "pt-BR", "board"), ["Bia voltou ao board."]);
     assert.deepEqual(t.lines(["Ana"], ["Ana", "Bia"], [], "pt-BR", "board"), []);
     // Someone there already, their name late: not told, as before.
     assert.deepEqual(t.lines([], ["Caio"], [], "en", "file"), []);

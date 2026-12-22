@@ -54,7 +54,7 @@ test("a note that is a token on boards says on which before it goes to the bin",
   const board = (token) => JSON.stringify({ nodes: [{ id: "bia", type: "file", file: "Beatriz.md", x: 0, y: 0, width: 50, height: 50, ...(token ? { verso: { token: { size: 1 } } } : {}) }], edges: [] });
   await folderOf(app, { "Beatriz.md": "# Beatriz\n", "Só nota.md": "x\n", "Catacumba.canvas": board(true), "Ponte.canvas": board(true), "Mural.canvas": board(false) }, null);
   await askDelete(app, "Beatriz.md");
-  await expect(app.page.getByText('Apagar "Beatriz"?')).toContainText("É um token em 2 quadros (Catacumba e Ponte): sem a nota, ele perde a figura e os jogadores não o movem, até ela voltar da lixeira.");
+  await expect(app.page.getByText('Apagar "Beatriz"?')).toContainText("É um token em 2 boards (Catacumba e Ponte): sem a nota, ele perde a figura e os jogadores não o movem, até ela voltar da lixeira.");
   if (process.env.SHOTS) await app.page.screenshot({ path: `${process.env.SHOTS}/E-bin-token.png` });
   await app.page.getByRole("button", { name: "Cancelar" }).last().click();
   expect(await app.files()).toContain("Beatriz.md");
