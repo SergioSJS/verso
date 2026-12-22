@@ -70,6 +70,33 @@ test("from her sheet back to the map: Mapa beside its name, and the browser's Ba
   await expect(board(page)).toBeVisible();
 });
 
+test("the token's buttons are a finger's, and stay in Tokens mode @layout", async ({ app, page }, info) => {
+  phoneOnly(info);
+  await furnish(app, { seat: "player" });
+  await app.writeOutside("Mundo/Heroina.md", "---\ntipo: personagem\n---\n# Heroína\n\n```statblock\nlayout: cairn-monster\nname: Heroína\nhp: 12\nhp_current: 7\n```\n");
+  await app.folderChanged(["Mundo/Heroina.md"], true);
+  await hud(app, page);
+  await expect(page.getByTestId("board-token-panel-less")).toBeVisible();
+  const boxes = await page.getByTestId("board-token-panel").evaluate((root) =>
+    [...root.querySelectorAll("button")].filter((b) => b.offsetWidth > 0 && !b.classList.contains("board-token-hud-val")).map((b) => {
+      const r = b.getBoundingClientRect();
+      return { id: b.dataset.testid, col: b.closest("[data-hud]")?.dataset.hud, x: r.x, y: r.y, width: r.width, height: r.height };
+    }),
+  );
+  expect(boxes.length).toBeGreaterThan(1);
+  for (const b of boxes) expect(Math.min(b.width, b.height), JSON.stringify(b)).toBeGreaterThanOrEqual(44);
+  const col = boxes.filter((b) => b.col === "left").sort((a, b) => a.y - b.y);
+  for (let i = 1; i < col.length; i++) expect(col[i].y - col[i - 1].y - col[i - 1].height).toBeGreaterThanOrEqual(7.5);
+  await shoot(page, info, "phone-hud");
+  // Medir: nothing of the token over the ruler.
+  await page.getByTestId("board-rail").locator('[data-mode="measure"]').tap();
+  await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
+  await shoot(page, info, "phone-hud-measure");
+  // Back in Tokens mode they wait for her tap, as before.
+  await page.getByTestId("board-rail").locator('[data-mode="tokens"]').tap();
+  await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
+});
+
 test("a sheet's controls reach 44 px round a finger @layout", async ({ app, page }, info) => {
   phoneOnly(info);
   await app.open("?vault=empty");
