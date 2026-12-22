@@ -133,7 +133,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       if (!phone) await expect(page.getByTestId("board-scene-bar-pause")).toHaveAccessibleName("Pausar a cena");
       await togglePause(page, phone);
       if (!phone) await expect(page.getByTestId("board-scene-bar-pause")).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada: só você move: Cripta");
+      await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada, só você move: Cripta");
       await expect.poll(() => page.evaluate(() => window.__harness.core.handlers["table_pauses"]({ table: "Mundo", board: "Mundo/Cena.canvas" }).scenes)).toEqual(["cena"]);
       // The game master still moves anything.
       await app.pickToken("t1");

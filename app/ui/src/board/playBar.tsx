@@ -38,7 +38,7 @@ import { type BarEntry, type BarTool, type MenuItem, asItem, dividers, split } f
 import { useBarTip } from "./barTip";
 
 type Act = { label: string; title?: string | undefined; run: () => void };
-type Toggle = Act & { on: boolean };
+type Toggle = Act & { on: boolean; inMenu?: { label: string; d: string } | undefined };
 
 export type PlayBarProps = {
   ps: PlayStrings;
@@ -150,7 +150,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const off = ps.stateOff;
   const entries: BarEntry[] = [];
   const sw = (id: string, t: Toggle | undefined, look: { icon?: IconName; d?: string }, testId: string, alert = false): void => {
-    if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, alert, testId });
+    if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, inMenu: t.inMenu, alert, testId });
   };
   // Modo névoa, the walls shown, Pausar (ADR 0124 item 5).
   sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);

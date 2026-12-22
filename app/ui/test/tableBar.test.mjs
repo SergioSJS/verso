@@ -49,6 +49,11 @@ describe("the table bar's order", () => {
     assert.equal(it.pressed, true);
     assert.equal(it.testId, "seen");
   });
+  // 2026-12-22: a paused scene's ⋯ still read "Pausar a cena".
+  test("where its words are read, a switch that says what a press does now has those words, and no pressed look", () => {
+    const it = m.asItem({ ...e("pause", "toggles"), pressed: true, inMenu: { label: "Continuar a cena", d: "M0" } });
+    assert.deepEqual([it.label, it.d, it.pressed], ["Continuar a cena", "M0", undefined]);
+  });
 });
 
 describe("the tools one at a time", () => {
