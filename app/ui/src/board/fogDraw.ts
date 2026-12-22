@@ -46,7 +46,8 @@ export type FogDrawn =
  *  their boxes), whose players' view is drawn by token vision. */
 export type GmVeil = { mode: "none" | "painting" | "players"; vision: readonly Box[] };
 
-const FOG = "rgb(28,30,40)";
+/** The fog's colour, solid. */
+export const FOG = "rgb(28,30,40)";
 /** How opaque his strokes are while he paints them: he reads the map
  *  through them. An even shade, no pattern; chosen 2026-11-19 (it was
  *  0.62, hatched, and shown at all times). */

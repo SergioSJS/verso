@@ -16,9 +16,10 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, bareRuns, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
+import { FOG } from "./fogDraw";
 import { type BoardHost } from "./types";
 import type { ViewNow } from "./sceneDraw";
 import { openStep } from "./openTimes";
@@ -155,6 +156,9 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
   const [tick, setTick] = useState(0);
   const asking = useRef(new Set<string>());
   const lastTile = useRef(new Map<string, { base: string; url: string }>());
+  /** Each place's tile as last painted on the table's canvas, and the
+   *  squares it was cut for. */
+  const painted = useRef(new Map<string, { base: string; url: string; squares: Squares | null }>());
   /** This scene's drawing on the table's canvas, as of the last render. */
   const drawRef = useRef<TileDraw | null>(null);
   useEffect(() => {
@@ -318,23 +322,44 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
   };
   // On the table's canvas (not a drawing in the dark theme, whose filter
   // the canvas cannot take everywhere): the tiles drawn where the camera of
-  // the frame puts them, the coarse level beneath, the view's over it.
+  // the frame puts them, the coarse level beneath, the view's over it. A
+  // tile asked for or still being read is drawn as it last was, and what
+  // that one leaves bare — squares seen only now — is the fog's dark until
+  // it comes, never the board's paper (2026-12-22). A drawn scene's paper is
+  // its floor: nothing is painted under it.
   const onCanvas = canvas !== undefined && !themed;
+  const bare = new Map<string, ReturnType<typeof bareRuns>>();
   drawRef.current = onCanvas
     ? (ctx, v, dpr) => {
         const k = v.zoom * dpr;
+        // Edges on the device's pixels: two tiles side by side share one.
+        const px = (b: TileOnBoard["box"]): [number, number, number, number] => {
+          const x0 = Math.round((b.x + v.scrollX) * k);
+          const y0 = Math.round((b.y + v.scrollY) * k);
+          return [x0, y0, Math.round((b.x + b.w + v.scrollX) * k) - x0, Math.round((b.y + b.h + v.scrollY) * k) - y0];
+        };
         for (const { t, key } of wanted) {
-          const url = urlOf(t, key);
-          if (!url) continue;
-          const img = tileImg(url, () => canvas.paint());
-          if (!img) continue;
-          // Edges on the device's pixels: two tiles side by side share one.
-          const x0 = Math.round((t.box.x + v.scrollX) * k);
-          const y0 = Math.round((t.box.y + v.scrollY) * k);
-          const x1 = Math.round((t.box.x + t.box.w + v.scrollX) * k);
-          const y1 = Math.round((t.box.y + t.box.h + v.scrollY) * k);
-          if (x1 <= 0 || y1 <= 0 || x0 >= v.width * dpr || y0 >= v.height * dpr) continue;
-          ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+          const [x, y, w, h] = px(t.box);
+          if (x + w <= 0 || y + h <= 0 || x >= v.width * dpr || y >= v.height * dpr) continue;
+          const at = `${t.level}/${t.x}/${t.y}`;
+          const url = heldTile(key);
+          // Not served: wholly under her fog.
+          if (url === "") continue;
+          let img = url ? tileImg(url, () => canvas.paint()) : null;
+          if (url && img) painted.current.set(at, { base, url, squares: scene.squares });
+          else {
+            const last = painted.current.get(at);
+            const was = last?.base === base ? last : undefined;
+            img = was ? tileImg(was.url, () => canvas.paint()) : null;
+            if (t.level === top && map.drawn !== true) {
+              const id = was && img ? at : `${at} whole`;
+              let runs = bare.get(id);
+              if (!runs) bare.set(id, (runs = bareRuns(was && img ? was.squares : null, scene.squares, t.box)));
+              ctx.fillStyle = FOG;
+              for (const r of runs) ctx.fillRect(...px(r));
+            }
+          }
+          if (img) ctx.drawImage(img, x, y, w, h);
         }
       }
     : null;

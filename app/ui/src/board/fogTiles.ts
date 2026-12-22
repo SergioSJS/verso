@@ -365,6 +365,38 @@ export function tileCovered(sq: Squares | null, box: TileOnBoard["box"]): boolea
   return true;
 }
 
+/** What of `box` a tile cut for the squares `was` leaves bare in `now`: the
+ *  squares covered then (blank in the tile) and open now, as runs along the
+ *  rows, clipped to the box (board units); the box whole when nothing was
+ *  drawn there before (`was` null). Told so that they are painted the fog's
+ *  dark until the tile of the new squares comes, never the board's paper
+ *  (the review of 2026-12-22: cream stairs in a dark map at every step). */
+export function bareRuns(was: Squares | null, now: Squares | null, box: TileOnBoard["box"]): TileOnBoard["box"][] {
+  if (!was) return [box];
+  if (!was.covered) return [];
+  const same = now !== null && now.covered !== null && now.cols === was.cols && now.rows === was.rows && now.step === was.step;
+  const out: TileOnBoard["box"][] = [];
+  const c0 = Math.max(0, Math.floor((box.x - was.x) / was.step));
+  const r0 = Math.max(0, Math.floor((box.y - was.y) / was.step));
+  const c1 = Math.min(was.cols - 1, Math.ceil((box.x + box.w - was.x) / was.step) - 1);
+  const r1 = Math.min(was.rows - 1, Math.ceil((box.y + box.h - was.y) / was.step) - 1);
+  for (let r = r0; r <= r1; r++) {
+    let from = -1;
+    for (let c = c0; c <= c1 + 1; c++) {
+      const i = r * was.cols + c;
+      const bare = c <= c1 && was.covered[i] === 1 && !(same && now.covered![i] === 1);
+      if (bare && from < 0) from = c;
+      else if (!bare && from >= 0) {
+        const x0 = Math.max(box.x, was.x + from * was.step);
+        const y0 = Math.max(box.y, was.y + r * was.step);
+        out.push({ x: x0, y: y0, w: Math.min(box.x + box.w, was.x + c * was.step) - x0, h: Math.min(box.y + box.h, was.y + (r + 1) * was.step) - y0 });
+        from = -1;
+      }
+    }
+  }
+  return out;
+}
+
 /** Tiles the server did not serve though this window's own squares leave
  *  some of them open (the real-app test of 2026-11-21, I2: a player's map
  *  went white for good after "Trazer todos" and a change of scene — her
