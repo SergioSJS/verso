@@ -247,3 +247,26 @@ fn version_13_is_carried_to_version_14_with_the_names_searched_and_nothing_read_
     assert_eq!(index.search("pitão", 10).unwrap().len(), 1);
     index.check().unwrap();
 }
+
+/// Version 16 takes what stands in a hidden scene out of what a player
+/// searches: every board is read again, and no note is.
+#[test]
+fn version_15_is_carried_to_version_16_with_the_boards_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("i.sqlite");
+    {
+        let mut index = Index::open(&file).unwrap();
+        for path in ["Nota.md", "Mesa.canvas"] {
+            index
+                .upsert(path, stamp(), "corpo\n", &verso_dialect::parse("corpo\n"))
+                .unwrap();
+        }
+    }
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch("UPDATE meta SET value = '15' WHERE key = 'schema';")
+        .unwrap();
+    let index = Index::open(&file).unwrap();
+    assert_eq!(index.stamp_of("Nota.md").unwrap(), Some(stamp()));
+    assert_ne!(index.stamp_of("Mesa.canvas").unwrap(), Some(stamp()));
+}

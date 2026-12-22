@@ -486,6 +486,45 @@ fn owned(v: &Value, own: &dyn Fn(&str) -> bool) -> bool {
     node(v).is_some_and(crate::canvas_token::is_token_value) && file_of(v).is_some_and(own)
 }
 
+/// What stands in a hidden group by its place (`secret_scene`): a card that
+/// names no frame — every card of a file, and in a room one the window has
+/// not given its scene yet — and a group, which never names one. A player's
+/// own token in a room waits for its frame, as before.
+fn stand_in_secret(
+    parsed: &[(&str, &str, Arc<Value>)],
+    gone: &mut BTreeSet<String>,
+    own: &dyn Fn(&str) -> bool,
+) {
+    let live = |v: &Value| v.get("isDeleted").and_then(Value::as_bool) != Some(true);
+    let group =
+        |v: &Value| node(v).and_then(|n| n.get("type")).and_then(Value::as_str) == Some("group");
+    let mut boxes = crate::secret_scene::SecretBoxes::default();
+    for (_, id, v) in parsed {
+        if gone.contains(*id)
+            && live(v)
+            && group(v)
+            && let Some(place) = crate::board_fog::place_of(v)
+        {
+            boxes.push(place);
+        }
+    }
+    if boxes.is_empty() {
+        return;
+    }
+    for (_, id, v) in parsed {
+        if gone.contains(*id) || !live(v) || !is_node(v) {
+            continue;
+        }
+        let framed = v.get("frameId");
+        let waits = framed.is_some_and(Value::is_string) || (framed.is_some() && owned(v, own));
+        if (group(v) || !waits)
+            && crate::board_fog::place_of(v).is_some_and(|p| boxes.hold(p, group(v)))
+        {
+            gone.insert((*id).to_owned());
+        }
+    }
+}
+
 /// What belongs to the ids in `gone`, to a fixed point: what names one, and
 /// what lies only in a shut group.
 fn spread(
@@ -576,6 +615,7 @@ fn see_as(
             }
         }
     }
+    stand_in_secret(&parsed, &mut gone, own);
     // A token of a file they do not see with no public face: Gone, not
     // Locked (a locked marker would say its place and its size).
     for (_, id, v) in &parsed {

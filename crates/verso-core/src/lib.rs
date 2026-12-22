@@ -67,6 +67,7 @@ pub mod history;
 pub mod scene_anchor;
 pub mod scene_cache;
 pub mod scene_drawing;
+pub mod secret_scene;
 pub mod servers;
 pub mod session;
 pub mod sync;
