@@ -199,6 +199,34 @@ test(`a big scene is drawn in bounded time (measured${size ? ", phone size" : ""
 // it; a drag of a selection holding it carries the rest and leaves the map.
 // Who runs the scene moves it on purpose (A1, 2026-11-19): a press on the
 // map already selected drags it, and the scene follows it (no realigning).
+test("the grid leaves out a token's disc, not the lines of the cell it stands in; a card, whole", async ({ app, page }) => {
+  const grid = { type: "square", size: 100, origin: [0, 0], unit: "m", distance: 1.5, shown: true, snap: true, color: "#ff0000", opacity: 1, width: 2 };
+  await openBoard(app, [
+    { id: "cena", type: "group", label: "Cena", x: 0, y: 0, width: 800, height: 600, verso: { scene: { version: 1, grid } } },
+    { id: "orc", type: "file", file: "Orc.md", x: 200, y: 200, width: 200, height: 200, verso: { token: { size: 2 } } },
+    { id: "nota", type: "text", text: "Placa", x: 510, y: 210, width: 180, height: 180 },
+  ]);
+  await app.writeOutside("Orc.md", "# Orc\n");
+  await app.folderChanged(["Orc.md"], true);
+  const canvas = page.getByTestId("board-scene-grid");
+  await expect(canvas).toBeVisible();
+  // The most ink within 3 px of a point of the board.
+  const ink = (x, y) =>
+    canvas.evaluate((c, [x, y]) => {
+      const a = window.__VERSO_TEST__.board.getAppState();
+      const k = c.width / a.width;
+      const at = (v, scroll) => Math.round((v + scroll) * a.zoom.value * k) - 3;
+      const d = c.getContext("2d").getImageData(at(x, a.scrollX), at(y, a.scrollY), 7, 7).data;
+      return Math.max(...d.filter((_, i) => i % 4 === 3));
+    }, [x, y]);
+  await expect.poll(() => ink(100, 150)).toBeGreaterThan(200);
+  // Round the token its cell's four lines are whole; none crosses its face.
+  for (const [x, y] of [[230, 200], [370, 200], [200, 230], [400, 370], [260, 400]]) expect(await ink(x, y), `the cell's line at ${x},${y}`).toBeGreaterThan(200);
+  for (const [x, y] of [[300, 300], [300, 240], [350, 300]]) expect(await ink(x, y), `no line over the token at ${x},${y}`).toBe(0);
+  // A card hides the lines under all of it.
+  expect(await ink(600, 220)).toBe(0);
+});
+
 test.describe("a scene's map is never dragged by accident", () => {
   const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
   const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };

@@ -39,7 +39,7 @@ import { wallStrings } from "./wallsStrings";
 import { type TokenFace, type TokenFaces, type TokenInk, drawToken, tokenInk } from "./tokenDraw";
 import { discsOf } from "./auras";
 import { rgba } from "./auraLayer";
-import { tokenOf } from "./token";
+import { isToken, tokenOf } from "./token";
 import { followMapCard } from "./sceneFollow";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, anchorNow, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
 import { type AlignLive, type AlignPreview, useGridAlign } from "./useGridAlign";
@@ -58,7 +58,7 @@ import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
 import { type Areas_, MeasureChoice, useAreas } from "./areaLayer";
 import { SceneDialog } from "./sceneDialog";
-import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
+import { type Drawn, drawGrids, type Hole, type ViewNow } from "./sceneDraw";
 import { SceneOffer } from "./sceneOffer";
 import { lightOf } from "./mapLight";
 import { pictureBlob } from "./pictureBlob";
@@ -109,7 +109,7 @@ type Live = {
   /** The card the grid is aligned on (or would be): the anchor's, else the
    *  largest map or picture in the scene. */
   map: { id: string; box: Box; file: string; canvas: boolean } | null;
-  holes: Box[];
+  holes: Hole[];
   drift: Drift;
 };
 
@@ -156,7 +156,7 @@ function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string
         const n = nodeData(e);
         return e.id !== map?.id && n && !isMap(n) && !isPin(n);
       })
-      .map(boxOf);
+      .map((e) => ({ ...boxOf(e), round: isToken(nodeData(e)) }));
     const hash = named && map ? hashes.get(map.file) : undefined;
     out.push({ id: f.id, name: nodeName(node, host.strings), box, scene, map, holes, drift: driftOf(scene, box, named ? (map?.box ?? null) : null, hash) });
   }
