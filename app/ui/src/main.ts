@@ -32,7 +32,7 @@ import { CARD_COMMAND } from "./board/command";
 import { wheelSense } from "./board/boardNav";
 import "./statblock/bestiaryHost";
 import { changedOutside, flushed, remoteContentChanged, whenNotRenaming } from "./changes";
-import { arrowResize, dragResize, drawer, lesson, narrow, paintExpanded, paintToggles, placeRibbon, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
+import { arrowResize, dragResize, drawer, lesson, lessonAnswered, narrow, paintExpanded, paintToggles, placeRibbon, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
 import { ask } from "./dialog";
 import { dialogUp } from "./dialogs/a11y";
 import { BugDialog } from "./dialogs/bug";
@@ -692,7 +692,7 @@ void listen("quit-requested", async () => {
   await getCurrentWindow().destroy();
 });
 
-lesson();
+lesson(document.documentElement.dataset["host"] === "server");
 document.addEventListener(
   "contextmenu",
   (e) => {
@@ -972,6 +972,7 @@ export const started: Promise<void> = (async () => {
     if (host() === "mobile") void offerDemoIfEmpty();
     return;
   }
+  lessonAnswered();
   // A window opened later starts on the start page, to open a folder of
   // its own (ADR 0065): the last folder is the main window's.
   if (secondary) return;

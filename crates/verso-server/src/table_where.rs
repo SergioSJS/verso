@@ -25,16 +25,21 @@
 //!   the board); a called player who does not see it is told nothing and is
 //!   named back in `unseen`.
 //!
+//! - Where the table is playing ([`playing`], told in `table_dashboard`):
+//!   the boards the windows that run the play were on, or called to, last
+//!   first; the asker is told the first of them it sees, and of its scene
+//!   only when it is served it — nothing says there was another before.
+//!
 //! Every path a window hears is in its own terms (a share's from its root).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 use verso_contract::{
-    ContractError, TablePlace, TableSummon, TableSummoned, TableWhere, TableWhereChanged,
+    ContractError, TableNow, TablePlace, TableSummon, TableSummoned, TableWhere, TableWhereChanged,
 };
 use verso_service::lock;
 
@@ -68,12 +73,65 @@ struct Place {
     seq: u64,
 }
 
+/// A board the table's play was run on, a path of the folder, and its scene.
+type Run = (String, Option<String>);
+
+/// The most boards remembered of a table: the game master opens a hidden
+/// board or two between the ones the players see.
+const RUN_MOST: usize = 8;
+
 /// The places of the windows, by client id; and the calls' numbers.
 #[derive(Default)]
 pub struct Places {
     map: Mutex<HashMap<String, Place>>,
+    /// The boards of each table (folder, root) its play was run on, the last
+    /// first, each once, with the scene: at most [`RUN_MOST`].
+    run: Mutex<HashMap<(String, String), VecDeque<Run>>>,
     seq: AtomicU64,
     calls: AtomicU32,
+}
+
+/// The play of the table at `root` is run on `board`'s `scene` now.
+fn ran(server: &Server, (folder, root): (&str, &str), board: &str, scene: Option<&str>) {
+    let mut run = lock(&server.places.run);
+    let list = run.entry((folder.to_owned(), root.to_owned())).or_default();
+    list.retain(|(b, _)| b != board);
+    list.push_front((board.to_owned(), scene.map(str::to_owned)));
+    list.truncate(RUN_MOST);
+}
+
+/// Where the table is playing, as the asker of `place` sees it: the last
+/// board it was run on that is still a board of the table (`here`) the asker
+/// sees; its scene only when the asker is served it.
+pub(crate) fn playing(
+    server: &Server,
+    place: &At,
+    here: &dyn Fn(&str) -> bool,
+) -> Option<TableNow> {
+    let list: Vec<Run> = lock(&server.places.run)
+        .get(&(place.folder.clone(), place.root.clone()))
+        .map(|l| l.iter().cloned().collect())
+        .unwrap_or_default();
+    list.into_iter().find_map(|(board, scene)| {
+        if !here(&board) || !place.sees(server, &board) {
+            return None;
+        }
+        let scene = scene.filter(|sc| {
+            place.master
+                || place.runs
+                || crate::table_scene_seen::served_kept(
+                    server,
+                    (&place.key, &place.folder),
+                    &place.account,
+                    &board,
+                )
+                .contains(sc)
+        });
+        Some(TableNow {
+            board: place.rel(&board)?,
+            scene,
+        })
+    })
 }
 
 fn scene_ok(scene: &str) -> bool {
@@ -204,6 +262,16 @@ fn here(server: &Server, client: &str, place: &At, board: Option<String>, scene:
             return;
         }
         map.insert(client.to_owned(), now.clone());
+    }
+    if let Some(board) = now.board.as_deref()
+        && (place.runs || place.master)
+    {
+        ran(
+            server,
+            (&place.folder, &place.root),
+            board,
+            now.scene.as_deref(),
+        );
     }
     // The ambience of the scene it plays now (ADR 0124 item 11).
     crate::table_sound::moved(
@@ -376,6 +444,7 @@ fn summon(
     if only.is_some() && players.is_empty() {
         return Err(refused("not a player of this table"));
     }
+    ran(server, (&place.folder, &place.root), board, Some(scene));
     let closed = campaign::closed_for(server, &place.folder, &place.root, true);
     let sees = |account: &str| {
         !closed && !crate::campaign_serve::is_hidden(server, &place.key, Some(account), board)

@@ -6,10 +6,11 @@
 // 13; the maintainer, 2026-11-18: when the party splits, "tem que ser
 // possível invocar o jogador pra ver o mapa certo").
 //
-// - A player's window says where it plays (`table_here`): the board open
-//   and the scene its play view shows, only when that changes, and nothing
-//   when the board view goes. The game master's and a co-game-master's
-//   windows keep their place here only (the server would not list it).
+// - A window says where it plays (`table_here`): the board open and the
+//   scene its play view shows, only when that changes, and nothing when the
+//   board view goes. The server never lists the game master's and a
+//   co-game-master's windows; where they are is where the table plays, and
+//   a player who comes with no tab lands there (arrive.ts).
 // - The game master and a co-game-master hold the list: asked once per
 //   table, then kept by the `table-where` event — no polling.
 // - The call (`table-summon`) and the game master's "go there" both become a
@@ -54,8 +55,26 @@ export function onPlace(run: () => void): () => void {
   return () => placeSubs.delete(run);
 }
 
+let following = false;
+/** What was said is said again when the server cannot know it: the folder's
+ *  tables known only after the board opened (a reload), the connection back
+ *  (the server knows this window as a new one, that said nothing yet). */
+function followServer(): void {
+  if (following) return;
+  following = true;
+  const again = (): void => {
+    if (current) placeHere(current.board, current.scene);
+  };
+  addEventListener("verso:campaign-status", again);
+  addEventListener("verso:reconnected", () => {
+    sent = "";
+    again();
+  });
+}
+
 /** This window plays `scene` of `board` (null: no board). */
 export function placeHere(board: string | null, scene: string | null): void {
+  followServer();
   const was = current;
   current = board === null ? null : { board, scene };
   if (was?.board !== current?.board || was?.scene !== current?.scene) for (const run of [...placeSubs]) run();
@@ -64,8 +83,6 @@ export function placeHere(board: string | null, scene: string | null): void {
     if (sentTable !== null) send(sentTable, null, null);
     return;
   }
-  // Who runs the play is never listed: its place stays in this window.
-  if (board !== null && runsAt(board)) return;
   const table = t ? t.root : sentTable;
   if (table === null || table === undefined) return;
   send(table, board, scene);
@@ -80,10 +97,15 @@ export function placeNow(): { board: string; scene: string | null } | null {
 
 const pending = new Map<string, PlayAt>();
 
-/** Ask the board `r.board` to play `r.scene`, and open the board. */
-export function requestPlay(r: Omit<PlayAt, "at">): void {
+/** Ask the board `r.board` to play `r.scene`, once it is open. */
+export function askPlay(r: Omit<PlayAt, "at">): void {
   pending.set(r.board, { ...r, at: Date.now() });
   dispatchEvent(new CustomEvent("verso:play-at", { detail: r.board }));
+}
+
+/** Ask the board `r.board` to play `r.scene`, and open the board. */
+export function requestPlay(r: Omit<PlayAt, "at">): void {
+  askPlay(r);
   void openNote(r.board, false);
 }
 

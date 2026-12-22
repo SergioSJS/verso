@@ -5797,6 +5797,13 @@ export type TableDashboard = {
 	 *  asker sees them.
 	 */
 	group: string[],
+	/**
+	 *  Where the table is playing: the board the game master is on, or last
+	 *  called the players to, as far as the asker sees it — a window with no
+	 *  tab lands there. `None` when the server knows of none the asker sees.
+	 *  Absent from a server before 2026-12-22.
+	 */
+	now?: TableNow | null,
 };
 
 /**
@@ -6023,6 +6030,14 @@ export type TableNewsTold = {
 	table: string,
 	/**  The notes, as the window names them. */
 	paths: string[],
+};
+
+/**  The board a table is playing on, as the asker sees it. */
+export type TableNow = {
+	/**  The board, as the window names it. */
+	board: string,
+	/**  The scene's group node id, when the asker is served that scene. */
+	scene: string | null,
 };
 
 /**  A page of older entries (`table_history`), oldest first. */

@@ -32,6 +32,7 @@ import { focusOnOpen, watchPerson } from "./screen/openFocus";
 import { receiveShared } from "./screen/shared";
 import { openSharedFolderDialog } from "./dialogs/sharedFolder";
 import { can, host } from "./can";
+import { arriveAtTable } from "./play/arrive";
 import { sh } from "./shareStrings";
 
 /** A popped-out window joins the session: the folder is open already. */
@@ -163,18 +164,22 @@ export async function showFolder(info: FolderInfo): Promise<void> {
   // What the person does while the folder comes in is hers (watchPerson).
   const acted = watchPerson();
   beginRestore();
+  let tables: Promise<void> = Promise.resolve();
   try {
-    await showListsAndTabs(info);
+    ({ tables } = await showListsAndTabs(info));
   } finally {
     endRestore();
   }
+  // A player with no tab lands at the table (play/arrive.ts).
+  arriveAtTable(tables);
   if (!acted()) focusOnOpen(ui.search);
   // What another app handed to the phone's Verso, kept until a folder is
   // here (ADR 0118 item 5).
   if (host() === "mobile") void receiveShared();
 }
-/** The folder's lists, then its tabs as they were left. */
-async function showListsAndTabs(info: FolderInfo): Promise<void> {
+/** The folder's lists, then its tabs as they were left. Answers what is
+ *  still being asked: the folder's tables (wrapped, not awaited here). */
+async function showListsAndTabs(info: FolderInfo): Promise<{ tables: Promise<void> }> {
   ui.collapse.disabled = false;
   ui.search.disabled = false;
   ribbon?.paint();
@@ -192,7 +197,7 @@ async function showListsAndTabs(info: FolderInfo): Promise<void> {
   // (ADR 0081 item 7).
   void loadShares();
   // The folder's tables, and which notes are released (ADR 0110).
-  void loadCampaign();
+  const tables = loadCampaign();
   let restored = false;
   try {
     const saved = secondary ? null : localStorage.getItem(`verso.spaces:${info.key}`);
@@ -213,6 +218,7 @@ async function showListsAndTabs(info: FolderInfo): Promise<void> {
     // A layout that does not parse: start with one workspace.
   }
   if (!restored) newSpace();
+  return { tables };
 }
 /** Whether this window can open a folder it does not list yet: the
  *  desktop's picker, a browser's server, Android's shared storage — not
