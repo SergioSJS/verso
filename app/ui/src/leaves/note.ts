@@ -887,11 +887,11 @@ export class NoteLeaf extends Leaf {
     if (back) this.goneBanner.hide();
     if (note.data.revision === this.revision) return back ? "back" : "same";
     // A shared note: its room brings the change in, for everyone at once.
-    // A synced folder's live note: sync brought the room's save down —
-    // the reading view and the properties follow the file when it holds
-    // the editor's text (ADR 0082 item 6).
+    // A synced folder's live note: the reading view and the properties follow
+    // the file when it holds the editor's text (ADR 0082 item 6). A server's
+    // reader is never told that the room wrote it (ADR 0087): the file says.
     if (this.collab?.live) {
-      if (this.collab.synced && note.data.text === this.editorText()) this.refresh(note.data);
+      if (this.collab.synced ? note.data.text === this.editorText() : this.collab.reader) this.refresh(note.data);
       return back ? "back" : "same";
     }
     if (this.dirty) {

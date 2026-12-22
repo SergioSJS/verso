@@ -42,6 +42,10 @@ export class Rooms {
   /** A test: a board's join answers as a read-only shadow's (a table player
    *  who only sees the board, ADR 0121 T2, T10c). */
   reader = false;
+  /** A test: a note's join answers as one its window only reads (a table's
+   *  player): she hears the room's edits, and of the file only that it
+   *  changed (`folder-changed`), never the room's `collab-saved`. */
+  noteReader = false;
   /** A test: the board's teleport points as the server holds them (every
    *  point, its pair; board units). A token's move into a board's room that
    *  ends on one is put at its pair by the room, a version above, and told
@@ -67,7 +71,7 @@ export class Rooms {
       const path = String(a["path"]);
       const answer = (): unknown => {
         const room = this.room(path);
-        return { kind: room.board ? "board" : "text", update: toBase64(Y.encodeStateAsUpdate(room.doc)), revision: room.revision, read_only: room.board && this.reader, crlf: false, user: "Ana", epoch: room.epoch, rolls: [...room.rolls] };
+        return { kind: room.board ? "board" : "text", update: toBase64(Y.encodeStateAsUpdate(room.doc)), revision: room.revision, read_only: room.board ? this.reader : this.noteReader, crlf: false, user: "Ana", epoch: room.epoch, rolls: [...room.rolls] };
       };
       return this.joinDelay > 0 ? new Promise((resolve) => setTimeout(() => resolve(answer()), this.joinDelay)) : answer();
     };

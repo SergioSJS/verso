@@ -89,3 +89,23 @@ test("on a server, who else is in the note stays in its header through a press o
   await expect(chips).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".live-mark:visible")).toHaveCount(0);
 });
+
+test("on a server, a note open in reading follows what its game master writes, for a player who only reads it", async ({ app, page }) => {
+  await server(app, page, 0);
+  await page.evaluate(() => { window.__harness.rooms.noteReader = true; });
+  await app.quickOpen("Bem-vindos");
+  await modeOn(page, "Leitura");
+  const reading = page.locator("div.preview:visible");
+  await expect(reading).toContainText("um");
+  await expect.poll(() => app.calls("collab_join")).toHaveLength(1);
+  // The game master writes: her window hears the edit, then that the file
+  // changed. The text behind changed and the reading stayed old until the
+  // tab was opened again (2026-12-22).
+  for (const line of ["o selo é da casa Valdor", "cheira a mofo"]) {
+    await page.evaluate(([n, l]) => window.__harness.rooms.type(n, "Mestre", `${l}\n\n`), [NOTE, line]);
+    await app.writeOutside(NOTE, await page.evaluate((n) => window.__harness.rooms.text(n), NOTE));
+    await app.folderChanged([NOTE], true);
+    await expect(reading).toContainText(line);
+  }
+  await expect(page.getByRole("tab", { name: /Bem-vindos/, includeHidden: true })).not.toHaveAccessibleName(/unsaved|salv/i);
+});
