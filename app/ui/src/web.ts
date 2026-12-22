@@ -28,6 +28,9 @@ import { localSignInNotes, watchIfLocal, watchTableOffline } from "./web/localTa
 import { setPasskeysOffered } from "./web/passkeys";
 import { afterFailedStart } from "./web/openingRefused";
 
+// A page passed through (the sign-in, an invitation taken) is replaced by
+// the one it leads to: Back never comes to it again, spent.
+
 // The folder button is on the page before the window's script, which this
 // one imports only after the server said who is signed in: a click on it
 // meanwhile is kept and made once the switcher is wired (the button shows
@@ -65,8 +68,17 @@ async function visitor(token: string): Promise<void> {
     },
     { once: true },
   );
-  await loaded;
+  (await loaded).installPageBack(() => location.href);
   openHeld();
+}
+
+/** The window's address: the page's, naming the folder it shows now. */
+function folderAddress(): string {
+  const url = new URL(location.href);
+  const id = currentFolderId();
+  if (id) url.searchParams.set("folder", id);
+  else url.searchParams.delete("folder");
+  return url.href;
 }
 
 /** How many changes a page before this one kept when the server ended the
@@ -164,7 +176,7 @@ async function start(): Promise<void> {
     const pairing = s.pairing !== false;
     if (path === "/pair" && pairing) return pairPage(s.link === true);
     if (path !== "/signin") {
-      location.href = `/signin?next=${encodeURIComponent(path === "/pair" ? "/" : path + location.search)}`;
+      location.replace(`/signin?next=${encodeURIComponent(path === "/pair" ? "/" : path + location.search)}`);
       return;
     }
     signInPage(false);
@@ -177,20 +189,20 @@ async function start(): Promise<void> {
   }
   if (!s.account) {
     if (path !== "/signin") {
-      location.href = `/signin?next=${encodeURIComponent(path + location.search)}`;
+      location.replace(`/signin?next=${encodeURIComponent(path + location.search)}`);
       return;
     }
     return signInPage(s.mail);
   }
   if (path === "/signin") {
-    location.href = "/";
+    location.replace("/");
     return;
   }
   // The administration is a console of its own (ADR 0077), served with or
   // without the window.
   if (path === "/admin" || path.startsWith("/admin/")) {
     if (!s.account.admin) {
-      location.href = "/";
+      location.replace("/");
       return;
     }
     const { consolePage } = await import("./web/console");
@@ -235,6 +247,8 @@ async function start(): Promise<void> {
     document.documentElement.dataset.role = next ?? "";
   });
   const window_ = await import("./main");
+  // Back on a phone goes back inside the window (screen/browserBack.ts).
+  window_.installPageBack(folderAddress);
   // The file list's foot is the window's (screen/frame.ts): its mark now.
   plainHttpMark();
   openHeld();

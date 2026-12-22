@@ -1,0 +1,71 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// A player's phone at the table (the VTT review of 2026-12-22): from her
+// sheet back to the map, by a button in words and by the browser's Back;
+// the sheet's and the HUD's buttons as big as a finger; the HUD in Tokens
+// mode alone. With SHOTS=<dir>, each state photographed.
+
+import { readFileSync } from "node:fs";
+import { expect, test } from "./fixtures.mjs";
+import { furnish, overlap, shoot } from "./board-rail-kit.mjs";
+
+const phoneOnly = (info) => test.skip(!info.project.name.startsWith("phone"), "a phone's");
+const board = (page) => page.locator(".pane .leaf:not([hidden]) .board-root");
+/** Her token's HUD: a first tap selects, a second opens it. */
+async function hud(app, page) {
+  const c = await app.centerOf("t1");
+  await page.touchscreen.tap(c.x, c.y);
+  await page.waitForTimeout(700);
+  await page.touchscreen.tap(c.x, c.y);
+  await expect(page.getByTestId("board-token-panel")).toBeVisible();
+}
+/** How far round its middle a press still reaches the button `el`, at most 22 px each way. */
+const reach = (el) =>
+  el.evaluate((b) => {
+    b.scrollIntoView({ block: "center" });
+    const r = b.getBoundingClientRect();
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    const hits = (dx, dy) => {
+      const at = document.elementFromPoint(x + dx, y + dy);
+      return at === b || b.contains(at);
+    };
+    const far = (dx, dy) => {
+      let n = 0;
+      while (n < 22 && hits(dx * (n + 1), dy * (n + 1))) n++;
+      return n;
+    };
+    return { x: far(1, 0) + far(-1, 0), y: far(0, 1) + far(0, -1) };
+  });
+
+test("from her sheet back to the map: Mapa beside its name, and the browser's Back @layout", async ({ app, page }, info) => {
+  phoneOnly(info);
+  await furnish(app, { seat: "player", page: "web" });
+  const back = page.locator(".phone-back");
+  await expect(back).toBeHidden();
+  await hud(app, page);
+  await page.getByTestId("board-token-panel-open").tap();
+  await expect(board(page)).toHaveCount(0);
+  await expect(back).toBeVisible();
+  await expect(back).toHaveText("Mapa");
+  const [b, t] = [await back.boundingBox(), await page.locator(".phone-title").boundingBox()];
+  expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+  expect(overlap(b, t)).toBe(false);
+  await shoot(page, info, "phone-sheet-back");
+  await back.tap();
+  await expect(board(page)).toBeVisible();
+  await expect(back).toBeHidden();
+  // Again, and the phone's own Back this time: the window stays.
+  if (!(await page.getByTestId("board-token-panel").isVisible())) await hud(app, page);
+  await page.getByTestId("board-token-panel-open").tap();
+  await expect(board(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(board(page)).toBeVisible();
+  // A sheet of tabs open over the map: Back closes it, the map stays.
+  await page.locator(".phone-tabs").tap();
+  await expect(page.locator(".phone-sheet")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".phone-sheet")).toHaveCount(0);
+  await expect(board(page)).toBeVisible();
+});

@@ -529,7 +529,11 @@ Object.assign(window as unknown as Record<string, unknown>, { __harness: harness
 // back — not when its script has loaded: keys typed before that land
 // wherever the start leaves the focus.
 void import("./main")
-  .then((m) => m.started)
+  .then((m) => {
+    // `?page=web`: the browser's Back answers as a server's page has it (web.ts).
+    if (params.get("page") === "web") m.installPageBack(() => location.href);
+    return m.started;
+  })
   .then(() => {
     harness.ready = true;
   });

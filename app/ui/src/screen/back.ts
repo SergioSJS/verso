@@ -17,6 +17,7 @@ import { topOverlay } from "../dialogs/a11y";
 import { layout } from "../layout/spaces";
 import { menu } from "../menu";
 import { backStep } from "./backStep";
+import { installBrowserBack } from "./browserBack";
 
 declare global {
   interface Window {
@@ -66,4 +67,10 @@ export function goBack(): boolean {
 
 export function installBack(): void {
   window.versoBack = goBack;
+}
+
+/** In a server's page (web.ts): the browser's Back on a touch screen takes
+ *  the same steps (browserBack.ts). `address`: the window's address now. */
+export function installPageBack(address: () => string): void {
+  installBrowserBack(goBack, address);
 }
