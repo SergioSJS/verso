@@ -222,6 +222,49 @@ test("the shape being painted is drawn live under the pointer, mid-drag, and wri
   await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
 });
 
+// The review of 2026-12-22: the polygon's points were not shown once the
+// button (or the finger) was up, so it was drawn blind.
+test("@layout a polygon's points are drawn from the first, stay between two presses, and leave with it", async ({ app, page }, info) => {
+  await openBoard(app, "Cena.canvas", true);
+  await mode(page, "fog");
+  await page.getByTestId("board-fog-cover").click();
+  await page.getByTestId("board-fog-shape-poly").click();
+  const touch = info.project.use.hasTouch === true;
+  const put = async (x, y) => {
+    const p = await onPage(page, x, y);
+    if (touch) await page.touchscreen.tap(p.x, p.y);
+    else await page.mouse.click(p.x, p.y);
+  };
+  const pts = [[300, 300], [600, 320], [560, 620]];
+  // Beside the first point, outside the shape: only its dot reaches there.
+  const beside = async () => {
+    const zoom = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().zoom.value);
+    return (await fogPixel(page, pts[0][0] - 3.5 / zoom, pts[0][1])).a;
+  };
+  await put(...pts[0]);
+  await expect.poll(async () => (await fogPixel(page, ...pts[0])).a, "the first point").toBeGreaterThan(200);
+  await put(...pts[1]);
+  await expect.poll(async () => (await fogPixel(page, ...pts[1])).a, "the second").toBeGreaterThan(200);
+  await put(...pts[2]);
+  await expect.poll(async () => (await fogPixel(page, ...pts[2])).a, "the third").toBeGreaterThan(200);
+  // The shape between them, and nothing outside it.
+  await expect.poll(async () => (await fogPixel(page, 490, 410)).a).toBeGreaterThan(60);
+  expect(await beside()).toBeGreaterThan(200);
+  expect((await fogPixel(page, 330, 560)).a).toBeLessThan(60);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fog-poly-${info.project.name}.png` });
+  await page.getByTestId("board-fog-back").click();
+  await expect.poll(async () => (await fogPixel(page, ...pts[2])).a, "taken back").toBeLessThan(200);
+  // Two quick presses on one place, over the map's card: two points, never the card opened.
+  await put(...pts[2]);
+  await put(...pts[2]);
+  await page.waitForTimeout(300);
+  await expect(page.locator(".quick:not([hidden])")).toHaveCount(0);
+  await page.getByTestId("board-fog-finish").click();
+  await expect.poll(async () => (await fogOf(app, "Cena.canvas")).ops.length, { timeout: 8000 }).toBe(1);
+  // Under a dot's own, over the line round what is painted (179).
+  await expect.poll(beside, "its points gone").toBeLessThan(200);
+});
+
 test("a scene with no map picture is offered Névoa, and its first stroke marks it drawn (2026-11-19)", async ({ app, page }) => {
   const path = "Cena.canvas";
   await openBoard(app, path, false);

@@ -99,6 +99,9 @@
 .board-map-guard-ask { left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(40rem, calc(100% - 1.5rem)); background: var(--seal-wash); }
 .board-map-guard-acts { display: flex; gap: .4rem; margin-left: auto; }
 .board-map-guard-chip { left: .75rem; bottom: .9rem; z-index: 34; max-width: min(30rem, calc(100% - 1.5rem)); padding: .35rem .5rem .35rem .65rem; border-color: oklch(62% 0.15 65); background: color-mix(in oklch, oklch(82% 0.14 80) 35%, var(--paper)); }
+/* While the fog's bar asks the same of the same picture, the chip steps
+   back: one question, not the warning twice (2026-12-22). */
+.board-canvas:has(.board-edit-ask.is-map-ask) .board-map-guard-chip { display: none; }
 .board-map-guard-chip.is-raised { bottom: 4.2rem; }
 .board-map-guard-chip .vtt-ico { color: oklch(52% 0.15 60); }
 .board-map-guard-text { flex: 1 1 12rem; min-width: 0; }

@@ -881,7 +881,9 @@ function Board({
   // pointer events only once activated.
   const onDoubleClick = (ev: MouseEvent): void => {
     const a = api.current;
-    if (!a) return;
+    // Two quick presses on an editor's layer (the fog, the walls…) are two of
+    // its points, not a card under it opened.
+    if (!a || (ev.target instanceof Element && ev.target.closest(".board-walls"))) return;
     const st = a.getAppState();
     const p = viewportCoordsToSceneCoords({ clientX: ev.clientX, clientY: ev.clientY }, st);
     const hit = [...(a.getSceneElements() as unknown as El[])]

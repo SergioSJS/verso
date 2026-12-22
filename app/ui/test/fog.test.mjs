@@ -103,6 +103,14 @@ describe("the squares a player is served", () => {
 });
 
 describe("the words", () => {
+  test("a polygon's line names no key where the pointer is a finger", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const w = words.fogStrings(lang);
+      for (const n of [0, 1, 3]) assert.doesNotMatch(w.hint("poly", true, true, n, ""), /Esc|Enter/, `${lang}, ${n} points`);
+      assert.match(w.hint("poly", true, false, 3, ""), /Enter.*Esc/);
+    }
+  });
+
   test("are the same in both languages", () => {
     const pt = words.fogStrings("pt-BR");
     const en = words.fogStrings("en");
@@ -114,7 +122,7 @@ describe("the words", () => {
     assert.equal(pt.count(false, 1, 2), "1 área coberta, 2 reveladas");
     assert.equal(en.count(true, 0, 1), "All covered, 1 area revealed");
     assert.match(pt.hint("rect", true, false, 0, ""), /cobrir um retângulo/);
-    assert.match(en.hint("poly", false, true, 3, ""), /Enter closes the polygon/);
+    assert.match(en.hint("poly", false, true, 3, ""), /or close the polygon/);
   });
 });
 
