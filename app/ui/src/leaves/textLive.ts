@@ -91,7 +91,7 @@ export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true)
   // real-app retest of 2026-11-22), as a note's tab once did.
   if (!path || path !== this.path || movingNow(path)) return;
   let copy: string | null | "same" = "same";
-  if (why === "lost" && copies) {
+  if ((why === "lost" || why === "typed") && copies) {
     const mine = this.roomText();
     const disk = await opening.readText(path);
     if (path !== this.path) return;

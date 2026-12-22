@@ -14,7 +14,7 @@
 
 import { Transaction } from "@codemirror/state";
 import { commands } from "../../bindings";
-import type { LocalWhy } from "../../collab";
+import { type ClosedWhy, closedLine, joinCollab, type LocalWhy } from "../../collab";
 import { type LiveState, liveLine, liveWords, localSaid, presenceSaid } from "../../coeditWords";
 import { h, ui } from "../../dom";
 import { paintMark, paintWho } from "../liveWho";
@@ -24,6 +24,8 @@ import type { LiveHolder } from "../../roomWrites";
 import type { NoteLeaf } from "../note";
 import { fileMade, typedCopy } from "../conflict";
 import { tellOutcomes } from "../../changes";
+import { movingNow } from "../../files";
+import { name } from "../../paths";
 import { t } from "../../strings";
 
 function lang(): string {
@@ -178,6 +180,62 @@ export async function keepTyped(this: NoteLeaf, path: string, disk: string | nul
   });
   if (copy !== null && copy !== "same") await fileMade();
   return copy;
+}
+
+/** The room closed: the note read again from the disk, on its own (at a
+ *  device's rename's new name, ADR 0079). Text the room never took goes
+ *  first: over the room there is now, when the file is as the old one left
+ *  it ("typed", the server restarted), or beside the note in a copy
+ *  ("lost", `keepTyped`); where no copy may be made — a player's rights —
+ *  over the new room after all, the words typed never dropped. Gone from
+ *  the disk, or out of every room, the tab keeps its text, said in words —
+ *  never the system's text of a failed read. `base`: `CollabHandlers.closed`. */
+export async function roomClosed(this: NoteLeaf, why?: ClosedWhy, base = ""): Promise<void> {
+  const path = this.path;
+  await this.loading;
+  if (this.destroyed || path !== this.path) return;
+  const load = this.loads;
+  const moved = (): boolean => this.destroyed || load !== this.loads || path !== this.path || movingNow(path);
+  if (why === "typed" && (await this.typedAgain(path, base))) return;
+  if (moved()) return;
+  const note = await commands.readNote(path);
+  if (moved()) return;
+  const gone = note.status !== "ok" && note.error.kind === "not_found";
+  const copy = (why === "lost" || why === "typed") && !gone ? await this.keepTyped(path, note.status === "ok" ? note.data.text : null) : "same";
+  if (moved()) return;
+  if (gone) return this.keptOut(true);
+  if (copy === null) {
+    if (await this.typedAgain(path, base)) return;
+    return moved() ? undefined : this.keptOut(false);
+  }
+  await this.load(path, true);
+  ui.status.textContent = copy !== "same" ? t.lostKept(name(copy)) : (closedLine(why) ?? ui.status.textContent);
+}
+
+/** Into the room there is now with the tab's text as it is: what differs
+ *  from `base` goes into it as one edit (`takeRoom`), the cursor kept.
+ *  False: in no room, or one this person only reads. */
+export async function typedAgain(this: NoteLeaf, path: string, base: string): Promise<boolean> {
+  const load = this.loads;
+  // What is typed meanwhile is the room's to take, not the file's.
+  this.joiningRoom = true;
+  try {
+    const room = await joinCollab(path, this.roomHandlers).catch(() => null);
+    if (!room) return false;
+    const note = await commands.readNote(path);
+    if (note.status !== "ok" || room.reader || this.destroyed || load !== this.loads || path !== this.path) {
+      room.release(this.roomHandlers);
+      return false;
+    }
+    this.takeRoom(room, note.data, base);
+    this.revision = room.revision;
+    this.previewStale = true;
+  } finally {
+    this.joiningRoom = false;
+  }
+  this.paintLive();
+  say(t.typedBack);
+  return true;
 }
 
 /** The room closed and the note is not read again (`roomClosed`): gone

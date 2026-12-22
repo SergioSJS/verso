@@ -415,8 +415,17 @@ pub async fn run_on<L: listen::Incoming>(
             "plain HTTP works; offline, notifications and the like need HTTPS (VERSO_TLS_CERT_FILE, or a proxy in front with VERSO_PUBLIC_URL)",
         );
     }
-    let app = http::router(server);
+    let app = http::router(Arc::clone(&server));
+    // Told to stop: what the rooms hold goes to its files before the
+    // connections are waited for (Docker waits ten seconds and kills), and
+    // what came in meanwhile after.
+    let at_stop = Arc::clone(&server);
+    let stop = async move {
+        stop.await;
+        let _ = tokio::task::spawn_blocking(move || collab::write_every_room(&at_stop)).await;
+    };
     listen::serve(listener, app, stop).await;
+    let _ = tokio::task::spawn_blocking(move || collab::write_every_room(&server)).await;
     log::info("stopped");
     Ok(())
 }
@@ -681,6 +690,8 @@ mod tests_share_given;
 mod tests_shares;
 #[cfg(test)]
 mod tests_signin;
+#[cfg(test)]
+mod tests_stop;
 #[cfg(test)]
 mod tests_sync;
 #[cfg(test)]

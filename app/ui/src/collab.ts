@@ -207,8 +207,10 @@ export type CollabHandlers = {
   conflict: () => void;
   /** The room is gone: the tab reads the note again — `lost` when text
    *  typed while the connection was down could not go along, `rejected`
-   *  when the room refused an edit (the connection never dropped). */
-  closed: (why?: ClosedWhy) => void;
+   *  when the room refused an edit (the connection never dropped),
+   *  `typed` when what was typed goes over the text of the room there is
+   *  now, `base`. With `lost`, `base` is the last text the old room had. */
+  closed: (why?: ClosedWhy, base?: string) => void;
   /** Someone else's edit arrived: the reading view may be stale. */
   remote: () => void;
   /** Heard just before `closed`: a table was made in the folder, and this
@@ -234,9 +236,10 @@ export type CollabHandlers = {
 
 /** Why a room closed under its tab, when the tab says something of it:
  *  `lost`, the connection dropped and what was typed meanwhile could not
- *  go along; `rejected`, the room refused an edit; `refused`, a board in a
- *  shadow refused over and over and stopped. */
-export type ClosedWhy = "lost" | "rejected" | "refused";
+ *  go along; `typed`, it can: the file is as the old room left it;
+ *  `rejected`, the room refused an edit; `refused`, a board in a shadow
+ *  refused over and over and stopped. */
+export type ClosedWhy = "lost" | "typed" | "rejected" | "refused";
 
 /** What a room's holder hears of the window's link (`watchDown`): out of
  *  reach, back in the room, an edit tried meanwhile. */
@@ -289,7 +292,7 @@ function fanOut(holders: Set<CollabHandlers>): CollabHandlers {
   return {
     saved: (revision) => all().forEach((h) => h.saved(revision)),
     conflict: () => all().forEach((h) => h.conflict()),
-    closed: (why) => all().forEach((h) => h.closed(why)),
+    closed: (why, base) => all().forEach((h) => h.closed(why, base)),
     remote: () => all().forEach((h) => h.remote()),
     get local() {
       const hs = some("local");
@@ -672,12 +675,27 @@ export abstract class RoomSession {
       this.handlers.closed();
       return;
     }
+    this.another(r.data.update, "lost");
+  }
+
+  /** The room is another, made again from the disk (the server restarted):
+   *  this one closes, its holder told whether what it has can go over the
+   *  new one's text, `why` when not. */
+  private another(update: string, why: ClosedWhy): void {
     const fresh = new Y.Doc();
-    Y.applyUpdate(fresh, fromB64(r.data.update));
+    Y.applyUpdate(fresh, fromB64(update));
     const same = this.sameAs(fresh);
+    const typed = same ? null : this.typedOver(fresh);
     fresh.destroy();
     this.leave();
-    this.handlers.closed(same ? undefined : "lost");
+    if (typed) this.handlers.closed(typed.why, typed.base);
+    else this.handlers.closed(same ? undefined : why);
+  }
+
+  /** What a holder that typed text needs to keep it in the room `fresh`;
+   *  null for what is no text (a board). */
+  protected typedOver(_fresh: Y.Doc): { why: ClosedWhy; base: string } | null {
+    return null;
   }
 
   private retries = 0;
@@ -787,15 +805,7 @@ export abstract class RoomSession {
       this.handlers.closed(r?.status === "error" && r.error.kind !== "unavailable" ? "rejected" : "lost");
       return;
     }
-    if (r.data.epoch !== this.epoch || (this.reader && this.readerTouched)) {
-      const fresh = new Y.Doc();
-      Y.applyUpdate(fresh, fromB64(r.data.update));
-      const same = this.sameAs(fresh);
-      fresh.destroy();
-      this.leave();
-      this.handlers.closed(same ? undefined : "rejected");
-      return;
-    }
+    if (r.data.epoch !== this.epoch || (this.reader && this.readerTouched)) return this.another(r.data.update, "rejected");
     const room = fromB64(r.data.update);
     // What the room lacks, before its state comes in.
     const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVectorFromUpdate(room));
@@ -850,6 +860,34 @@ export class CollabSession extends RoomSession {
     super(path, joined, handlers, synced);
     this.text = this.doc.getText("verso");
     this.crlf = joined.crlf;
+    this.taken_ = this.wrote = this.text.toString();
+  }
+  /** The text as the room last had all this window sent, and as it was
+   *  when the room last wrote its file. */
+  private taken_: string;
+  private wrote: string;
+  protected override idle(): void {
+    this.taken_ = this.text.toString();
+  }
+  override applyRemote(update: string): void {
+    const all = this.text.toString() === this.taken_;
+    super.applyRemote(update);
+    if (all) this.taken_ = this.text.toString();
+  }
+  /** The room wrote its file. */
+  written(): void {
+    this.wrote = this.taken_;
+  }
+
+  /** A server that restarted makes the room again from the file, which it
+   *  wrote as it stopped, or moments before: the same text as this window
+   *  saw there, so what was typed since goes over it as it is. Read again
+   *  instead, the note lost it: all of it to a player, who may make no
+   *  copy beside it (the review of 2026-12-22, 24 words of 24). */
+  protected override typedOver(fresh: Y.Doc): { why: ClosedWhy; base: string } | null {
+    if (this.reader) return null;
+    const now = fresh.getText("verso").toString();
+    return now === this.taken_ || now === this.wrote ? { why: "typed", base: now } : { why: "lost", base: this.taken_ };
   }
 
   /** The editor's binding: the text kept in step with the room, the
@@ -909,6 +947,7 @@ function hear(): void {
     const s = sessions.get(e.payload.path);
     if (s && e.payload.revision) {
       s.revision = e.payload.revision;
+      if (s instanceof CollabSession) s.written();
       s.handlers.saved(e.payload.revision);
     }
   }, opts);

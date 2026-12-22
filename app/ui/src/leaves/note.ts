@@ -265,7 +265,7 @@ export class NoteLeaf extends Leaf {
   cancelReposition?: () => void;
   /** Bumped by every load and every check: a read that comes back after a
    *  newer one began, or after the tab went, changes nothing. */
-  private loads = 0;
+  loads = 0;
   private checks = 0;
   /** A check waits for the properties panel to let go. */
   private checkWaits = false;
@@ -1042,7 +1042,7 @@ export class NoteLeaf extends Leaf {
   /** The room joined after the text was shown: the editor binds to it, the
    *  cursor kept, and what was typed meanwhile goes into the room as one
    *  edit (nothing lost, nothing twice). */
-  private takeRoom(room: CollabSession, note: NoteText, base: string): void {
+  takeRoom(room: CollabSession, note: NoteText, base: string): void {
     const typed = this.editor.state.doc.toString();
     const sel = this.editor.state.selection.main;
     this.collab = room;
@@ -1083,9 +1083,9 @@ export class NoteLeaf extends Leaf {
         });
       },
       conflict: () => void this.collabConflict(),
-      closed: (why) => {
+      closed: (why, base) => {
         this.collab = null;
-        void this.roomClosed(why);
+        void this.roomClosed(why, base);
       },
       remote: () => {
         this.previewStale = true;
@@ -1108,25 +1108,8 @@ export class NoteLeaf extends Leaf {
   declare readAnew: typeof live.readAnew;
   declare keepTyped: typeof live.keepTyped;
   declare keptOut: typeof live.keptOut;
-  /** The room closed: the note read again from the disk, on its own (at a
-   *  device's rename's new name, ADR 0079). Text the room never took
-   *  ("lost") goes beside it in a copy first (live.ts `keepTyped`). Gone
-   *  from the disk, or no copy made, the tab keeps its text out of the
-   *  room, said in words — never the system's text of a failed read. */
-  private async roomClosed(why?: ClosedWhy): Promise<void> {
-    const path = this.path;
-    await this.loading;
-    if (this.destroyed || path !== this.path) return;
-    const load = this.loads;
-    const note = await commands.readNote(path);
-    if (this.destroyed || load !== this.loads || path !== this.path || movingNow(path)) return;
-    const gone = note.status !== "ok" && note.error.kind === "not_found";
-    const copy = why === "lost" && !gone ? await this.keepTyped(path, note.status === "ok" ? note.data.text : null) : "same";
-    if (this.destroyed || load !== this.loads || path !== this.path) return;
-    if (gone || copy === null) return this.keptOut(gone);
-    await this.load(path, true);
-    ui.status.textContent = copy !== "same" ? t.lostKept(name(copy)) : (closedLine(why) ?? ui.status.textContent);
-  }
+  declare roomClosed: typeof live.roomClosed;
+  declare typedAgain: typeof live.typedAgain;
   private async collabConflict(): Promise<void> {
     const fresh = await opening.readNote(this.path);
     if (fresh.status !== "ok") return fail(fresh.error);

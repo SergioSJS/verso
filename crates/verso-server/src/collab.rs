@@ -1251,6 +1251,19 @@ pub fn write_all(server: &Server, key: &str) -> Result<(), ContractError> {
     Ok(())
 }
 
+/// Every room with something to write, written now: the server was told to
+/// stop. A room that cannot be written (a board no window drew into a file
+/// yet, a change on the disk to choose from) stays as it was, in the log.
+pub fn write_every_room(server: &Server) {
+    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map).values().map(Arc::clone).collect();
+    for room in rooms {
+        if let Err(e) = write(server, &room) {
+            let path = lock(&room).path.clone();
+            crate::log::warn(&format!("stopping: {path} was not written: {}", e.message));
+        }
+    }
+}
+
 /// The folder changed outside: a shared note that changed enters its room
 /// as one edit when nothing waits to be written, or stops the room for the
 /// people in it to choose (ADR 0073 item 7).

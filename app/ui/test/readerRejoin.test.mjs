@@ -126,3 +126,53 @@ test("a writer's visit still works and leaves once", async () => {
   await v.leave();
   assert.equal(calls.filter((x) => x === "collab_leave").length, 1);
 });
+
+// A server that restarted makes the room again from the file (the review of
+// 2026-12-22: what a player typed meanwhile was read over and gone).
+test("typed while the server restarted: it goes over the file as the old room left it", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  // Nothing written since it joined.
+  const s = await c.joinCollab("r1.md", hs);
+  s.doc.getText("verso").insert(0, "zero ");
+  epoch = "e2";
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["typed", "um\n"]]);
+  // The room refused the first update for holding this window no more: the
+  // same answer, never "the server refused a change".
+  log.length = 0;
+  epoch = "e1";
+  const plain = globalThis.__invoke;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "refused", message: "join the note first" };
+    return plain(cmd, args);
+  };
+  const s2 = await c.joinCollab("r2.md", hs);
+  epoch = "e2";
+  s2.doc.getText("verso").insert(0, "zero ");
+  await settle();
+  assert.deepEqual(log, [["typed", "um\n"]]);
+});
+
+test("typed while the server restarted, the file changed meanwhile: what the old room had is said with it", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const s = await c.joinCollab("r3.md", hs);
+  s.doc.getText("verso").insert(0, "zero ");
+  await settle();
+  // Taken by the room, which wrote nothing before it went; then more.
+  globalThis.__down = true;
+  const plain = globalThis.__invoke;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "unavailable", message: "" };
+    if (cmd === "collab_join") return { read_only: false, epoch: "e9", kind: "text", update: state("outro\n"), revision: "r9", rolls: [], user: "Ana" };
+    return plain(cmd, args);
+  };
+  s.doc.getText("verso").insert(0, "mais ");
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["lost", "zero um\n"]]);
+});

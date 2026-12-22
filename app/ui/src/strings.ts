@@ -88,6 +88,7 @@ export type Strings = Record<
   lostKept: (copy: string) => string;
   /** …and no copy could be made: the text stays in the tab. */
   lostHeld: string;
+  typedBack: string;
   valueSettled: (value: string) => string;
   /** A board in a server window while its room is out of reach (decided
    *  2026-12-06): read, not changed, back by itself. */
@@ -246,6 +247,7 @@ export const pt: Strings = {
   keptBoth: (note, copy) => `Os dois ficaram: a versão do disco em ${note}, o seu texto em ${copy}.`,
   lostKept: (copy) => `A conexão caiu e o que foi digitado enquanto isso não entrou na sala: está ao lado do arquivo, em ${copy}, e o arquivo foi relido do servidor.`,
   lostHeld: "A conexão caiu e o que foi digitado enquanto isso não entrou na sala: não deu para fazer uma cópia, e o texto continua nesta aba, fora da sala, sem salvar.",
+  typedBack: "O servidor reiniciou: o que você digitou enquanto isso foi posto de volta na nota.",
   valueSettled: (value) => `Duas pessoas mudaram este valor ao mesmo tempo: as duas contam, agora é ${value}.`,
   boardDown: "A conexão com o servidor caiu: o quadro pode ser lido, mas não alterado até ela voltar. Ele volta sozinho.",
   boardDownTried: "Nada foi alterado: sem conexão com o servidor, o quadro só pode ser lido por enquanto.",
@@ -446,6 +448,7 @@ export const en: Strings = {
   keptBoth: (note, copy) => `Both kept: the disk's version in ${note}, your text in ${copy}.`,
   lostKept: (copy) => `The connection dropped and what was typed meanwhile did not reach the room: it is beside the file, in ${copy}, and the file was read again from the server.`,
   lostHeld: "The connection dropped and what was typed meanwhile did not reach the room: no copy of it could be made, so it stays in this tab, out of the room, not saved.",
+  typedBack: "The server restarted: what you typed meanwhile was put back in the note.",
   valueSettled: (value) => `Two people changed this value at the same moment: both count, it is ${value} now.`,
   boardDown: "The connection to the server dropped: the board can be read but not changed until it is back. It comes back by itself.",
   boardDownTried: "Nothing was changed: with no connection to the server, the board can only be read for now.",
