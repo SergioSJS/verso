@@ -104,7 +104,11 @@ const pt = {
   trash: "A lixeira vai esvaziar",
   trashWhy: (n: number) => (n === 1 ? "1 item sai da lixeira em até 3 dias." : `${n} itens saem da lixeira em até 3 dias.`),
   openTrash: "Abrir a lixeira",
-  joined: (name: string) => `${name} entrou na nota`,
+  joined: {
+    note: (name: string) => `${name} entrou na nota`,
+    board: (name: string) => `${name} entrou no quadro`,
+    file: (name: string) => `${name} entrou no arquivo`,
+  },
   joinedWhy: (name: string, note: string) => `${name} está em ${note} com você.`,
 };
 
@@ -201,7 +205,11 @@ const en: typeof pt = {
   trash: "The trash is emptying",
   trashWhy: (n) => (n === 1 ? "1 item leaves the trash within 3 days." : `${n} items leave the trash within 3 days.`),
   openTrash: "Open the trash",
-  joined: (name) => `${name} joined the note`,
+  joined: {
+    note: (name) => `${name} joined the note`,
+    board: (name) => `${name} joined the board`,
+    file: (name) => `${name} joined the file`,
+  },
   joinedWhy: (name, note) => `${name} is in ${note} with you.`,
 };
 

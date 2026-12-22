@@ -15,10 +15,10 @@
 import { Transaction } from "@codemirror/state";
 import { commands } from "../../bindings";
 import { type ClosedWhy, closedLine, joinCollab, type LocalWhy } from "../../collab";
-import { type LiveState, liveLine, liveWords, localSaid, presenceSaid } from "../../coeditWords";
+import { type LiveState, liveLine, liveWords, localSaid } from "../../coeditWords";
 import { h, ui } from "../../dom";
 import { paintMark, paintWho } from "../liveWho";
-import { presenceHeard } from "../../notify/sources";
+import { peopleChanged, sayOf } from "../livePeople";
 import { layout, spaces } from "../../layout/spaces";
 import { baseOf, edited, placed } from "../../roomHandover";
 import type { LiveHolder } from "../../roomWrites";
@@ -90,13 +90,7 @@ export function paintLive(this: NoteLeaf): void {
 /** The people in the note changed: said, and shown. */
 export function presenceChanged(this: NoteLeaf): void {
   const now = this.collab?.others() ?? [];
-  let fresh: string[] = [];
-  if (this.collab?.synced) {
-    // Someone joining is a notification too (ADR 0084 item 7); said once, as
-    // the news decides, and ringed in the presence row.
-    fresh = presenceHeard(this.path, this.liveOthers, now, this.pane.active === this && layout().panes().includes(this.pane));
-    for (const line of [...presenceSaid([], fresh, lang()), ...presenceSaid(this.liveOthers, now.filter((n) => this.liveOthers.includes(n)), lang())]) say(line);
-  }
+  const fresh = this.collab?.synced ? peopleChanged(this, this.liveOthers, now, lang(), "note") : [];
   this.liveOthers = now;
   this.paintLive();
   paintWho(this, this.liveMark, now, fresh);
@@ -109,7 +103,7 @@ export function presenceChanged(this: NoteLeaf): void {
 export async function wentLocal(this: NoteLeaf, why: LocalWhy): Promise<void> {
   this.liveOthers = [];
   this.paintLive();
-  say(localSaid(why, lang()));
+  sayOf(this, localSaid(why, lang()));
   const path = this.path;
   const r = await commands.readNote(path);
   if (this.destroyed || path !== this.path || !this.collab || this.collab.live) return;
@@ -133,7 +127,7 @@ export function cameBack(this: NoteLeaf): void {
   if (this.collab) this.revision = this.collab.revision;
   this.liveOthers = this.collab?.others() ?? [];
   this.paintLive();
-  say(liveWords(lang()).back);
+  sayOf(this, liveWords(lang()).back);
 }
 
 /** Back, in another room (item 9): the tab's text saved here first, out
@@ -147,7 +141,7 @@ export async function readAnew(this: NoteLeaf): Promise<void> {
   await this.load(this.path, true);
   if (this.destroyed) return;
   this.paintLive();
-  if (this.editorText() !== before) say(liveWords(lang()).anew);
+  if (this.editorText() !== before) sayOf(this, liveWords(lang()).anew);
 }
 
 const noBar = (): void => {

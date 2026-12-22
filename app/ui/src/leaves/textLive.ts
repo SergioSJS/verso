@@ -14,7 +14,7 @@
 import { Transaction } from "@codemirror/state";
 import { commands } from "../bindings";
 import { type ClosedWhy, closedLine, type CollabHandlers, type LocalWhy, type RoomSession } from "../collab";
-import { backSaid, type LiveState, liveLine, localSaid, presenceSaid } from "../coeditWords";
+import { backSaid, type LiveState, liveLine, localSaid } from "../coeditWords";
 import { fail } from "../errors";
 import { movingNow } from "../files";
 import { layout } from "../layout/spaces";
@@ -22,7 +22,7 @@ import { opening } from "../opening";
 import type { LiveHolder } from "../roomWrites";
 import { ui } from "../dom";
 import { paintMark, paintWho } from "./liveWho";
-import { presenceHeard } from "../notify/sources";
+import { peopleChanged, sayOf } from "./livePeople";
 import { bar, say } from "./note/live";
 import { fileMade, textBytes, typedCopy } from "./conflict";
 import { name } from "../paths";
@@ -143,13 +143,7 @@ export function paintLive(this: TextLeaf): void {
 export function presenceChanged(this: TextLeaf): void {
   const s: RoomSession | null = this.liveSession();
   const now = s?.others() ?? [];
-  let fresh: string[] = [];
-  if (s) {
-    // Someone joining is a notification too (ADR 0084 item 7); said once, as
-    // the news decides, and ringed in the presence row.
-    fresh = presenceHeard(this.path, this.liveOthers, now, this.pane.active === this && layout().panes().includes(this.pane));
-    for (const line of [...presenceSaid([], fresh, lang(), this.liveWhat()), ...presenceSaid(this.liveOthers, now.filter((n) => this.liveOthers.includes(n)), lang(), this.liveWhat())]) say(line);
-  }
+  const fresh = s ? peopleChanged(this, this.liveOthers, now, lang(), this.liveWhat()) : [];
   this.liveOthers = now;
   this.paintLive();
   paintWho(this, this.liveMark, s?.down ? [] : now, fresh);
@@ -160,7 +154,7 @@ export function presenceChanged(this: TextLeaf): void {
 export async function textWentLocal(this: TextLeaf, why: LocalWhy): Promise<void> {
   this.liveOthers = [];
   this.paintLive();
-  say(localSaid(why, lang(), this.liveWhat()));
+  sayOf(this, localSaid(why, lang(), this.liveWhat()));
   const path = this.path;
   const r = await commands.readText(path);
   if (path !== this.path || !this.collab || this.collab.live) return;
@@ -180,7 +174,7 @@ export function textCameBack(this: TextLeaf): void {
   if (s) this.revision = s.revision;
   this.liveOthers = s?.others() ?? [];
   this.paintLive();
-  say(backSaid(lang(), this.liveWhat()));
+  sayOf(this, backSaid(lang(), this.liveWhat()));
 }
 
 /** Back, in another room (item 9): the text saved here first, out of the
@@ -192,7 +186,7 @@ export async function textReadAnew(this: TextLeaf): Promise<void> {
   this.collab = null;
   await this.load(this.path, true);
   this.paintLive();
-  if (this.roomText() !== before) say(backSaid(lang(), this.liveWhat(), true));
+  if (this.roomText() !== before) sayOf(this, backSaid(lang(), this.liveWhat(), true));
 }
 
 /** The way into the file's room for a write that is not a keystroke — a

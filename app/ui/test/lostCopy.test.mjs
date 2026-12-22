@@ -16,14 +16,14 @@ import * as esbuild from "esbuild";
 
 const stubbed = {
   "../collab": "export const closedLine = (why) => (why === 'lost' ? 'LOST LINE' : null);",
-  "../coeditWords": "export const backSaid = () => ''; export const liveLine = () => ''; export const localSaid = () => ''; export const presenceSaid = () => '';",
+  "../coeditWords": "export const backSaid = () => ''; export const liveLine = () => ''; export const localSaid = () => '';",
   "../errors": "export const fail = (e) => { globalThis.__failed.push(e); };",
   "../files": "export const movingNow = () => false;",
   "../layout/spaces": "export const layout = {};",
   "../opening": "export const opening = { readText: async (path) => globalThis.__read(path) };",
   "../dom": "export const ui = globalThis.__ui; export const h = () => ({}); export const button = () => ({});",
   "./liveWho": "export const paintMark = () => {}; export const paintWho = () => {};",
-  "../notify/sources": "export const presenceHeard = () => {};",
+  "./livePeople": "export const peopleChanged = () => []; export const sayOf = () => {};",
   "./note/live": "export const bar = () => ({}); export const say = () => {};",
   "../diff": "export const diffNode = () => ({});",
   "../looseStrings": "export const ls = {};",
