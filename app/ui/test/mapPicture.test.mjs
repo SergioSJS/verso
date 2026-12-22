@@ -42,6 +42,17 @@ describe("The map picture's guard", () => {
     assert.deepEqual(m.readableOf(g, hidden).map((x) => x.id), ["cripta"]);
     assert.deepEqual(m.readableOf(g, new Map()), []);
   });
+  // The review of 2026-12-22: an imported map, hidden, with no fog and no
+  // vision, was an empty white scene to the players and nobody was told.
+  test("unshown: a map nothing says what the players see of, its picture hidden from them; unknown is not counted", () => {
+    const covers = (id) => id === "cripta";
+    const players = (id) => (id === "torre" ? "Mapas/Torre jogadores.png" : null);
+    const plain = m.plainOf(scenes, covers, players);
+    assert.deepEqual(plain, [{ id: "vila", name: "Vila", paths: ["Mapas/Vila.png"] }]);
+    assert.deepEqual(m.unshownOf(plain, new Map([["Mapas/Vila.png", true]])), plain);
+    assert.deepEqual(m.unshownOf(plain, new Map([["Mapas/Vila.png", false]])), []);
+    assert.deepEqual(m.unshownOf(plain, new Map()), []);
+  });
   test("vision just turned on: a scene there before without it; none on the first look, none for a scene new to the board", () => {
     const was = (scenes, vision) => ({ scenes: new Set(scenes), vision: new Set(vision) });
     assert.deepEqual(m.turnedOn(null, new Set(["cripta"])), []);

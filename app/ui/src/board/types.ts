@@ -60,6 +60,9 @@ export type BoardRoomLink = {
   scene: (elements: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>) => void;
   /** What waits to go out, now. */
   push: () => void;
+  /** What the board changed so far goes out now, and was answered: a
+   *  question to the server about it is asked after this. */
+  settled?: () => Promise<void>;
   /** Whether this window's version of an element is still on its way. */
   mine: (e: El) => boolean;
   /** The texts this window laid out: the only ones it measures again. */
@@ -335,7 +338,15 @@ export type BoardHost = {
    *  already (then the first stroke asks nothing); false when unknown.
    *  `changed`: told when the table's access may have changed (a hide, a
    *  release); returns its undo. */
-  fogPicture?: { hide: (path: string) => Promise<boolean>; hidden?: (path: string) => Promise<boolean>; changed?: (then: () => void) => () => void };
+  fogPicture?: {
+    hide: (path: string) => Promise<boolean>;
+    hidden?: (path: string) => Promise<boolean>;
+    changed?: (then: () => void) => () => void;
+    /** The picture "Sees" for the table. */
+    show?: (path: string) => Promise<boolean>;
+    /** Whether the board itself is shown to someone at the table. */
+    boardShown?: () => Promise<boolean>;
+  };
   /** A fogged map's tiles (ADR 0121 item 9, T11b): a table's on a server.
    *  A player's `map` and `tiles` (masked on the server); the game master's
    *  `state` and `put` (his device cuts and uploads). Each throws when the
@@ -347,6 +358,10 @@ export type BoardHost = {
     tiles: (scene: string, at: FogTileAt[]) => Promise<FogTile[]>;
     state: (scene: string) => Promise<FogTilesState>;
     put: (scene: string, upload: FogUpload) => Promise<FogTilesState>;
+    /** `run` when the server says the maps of this board stand otherwise:
+     *  to the game master's window, a player lacks one; to a player's, one
+     *  was made, or what she sees at the table changed. Returns its undo. */
+    heard?: (run: () => void) => () => void;
   };
   /** A video map's poster (ADR 0121 item 9, "As built (a video map)"): the
    *  game master's window writes the still frame `bytes` (JPEG) beside the

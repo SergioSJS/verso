@@ -20,6 +20,7 @@ export type Sent = "ok" | "unavailable" | "refused";
 export class UpdateQueue {
   private waiting: Uint8Array[] = [];
   private busy = false;
+  private readonly resting: (() => void)[] = [];
 
   constructor(
     /** One update to the room: its answer. */
@@ -38,6 +39,13 @@ export class UpdateQueue {
     if (!this.busy) void this.drain();
   }
 
+  /** Once every update given so far was answered: taken, refused, or the
+   *  link down. What asks the server about a change just made waits for it:
+   *  asked before, the server answers of the document without it. */
+  rest(): Promise<void> {
+    return this.busy ? new Promise((done) => this.resting.push(done)) : Promise.resolve();
+  }
+
   private async drain(): Promise<void> {
     this.busy = true;
     try {
@@ -53,6 +61,7 @@ export class UpdateQueue {
       }
     } finally {
       this.busy = false;
+      for (const done of this.resting.splice(0)) done();
     }
     if (this.waiting.length === 0 && this.alive()) this.idle();
   }

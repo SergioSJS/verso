@@ -291,6 +291,16 @@ fn veil_board(
     // A token of a hidden note with no public face (ADR 0121 T4, Q12): not
     // there at all, nor its edges.
     let mut gone: Vec<Value> = Vec::new();
+    // The scenes' map cards: one whose picture she does not see is not told
+    // her at all, as the room's projection has it (`board_sight::see`): the
+    // scene's own address answers for it (`table_fog_tiles`).
+    let maps: std::collections::BTreeSet<String> = v["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(verso_core::board_sight::map_of_scene)
+        .map(str::to_owned)
+        .collect();
     if let Some(nodes) = v["nodes"].as_array_mut() {
         for n in nodes {
             if let Some(file) = n["file"].as_str().map(str::to_owned) {
@@ -319,6 +329,11 @@ fn veil_board(
                                 *n = Value::Null;
                             }
                         }
+                        continue;
+                    }
+                    if n["id"].as_str().is_some_and(|id| maps.contains(id)) {
+                        gone.push(n["id"].clone());
+                        *n = Value::Null;
                         continue;
                     }
                     // A pin says it is one, and no more: her window draws a

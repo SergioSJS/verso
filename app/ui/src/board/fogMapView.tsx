@@ -73,10 +73,14 @@ export function fogMapPending(m: FogMap | undefined, s: FogScene): boolean {
  *  seen, again when its fog comes or goes, again when she looks at another
  *  scene (`looking`: picked on the chip, landed on), every few seconds
  *  while its tiles are missing (the game master's window is making them)
- *  or it was answered behind (`fogMapBehind`), and every little while when
- *  the server refused or could not be reached. */
+ *  or it was answered behind (`fogMapBehind`), every little while when
+ *  the server refused or could not be reached, and when the server says the
+ *  board's maps changed (`fogTiles.heard`): a window that had a map never
+ *  asked for the picture that took its place, and kept the old one for as
+ *  long as it was open (2026-12-22). */
 export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master: boolean, looking: string | null = null): ReadonlyMap<string, FogMap> {
   const [maps, setMaps] = useState<ReadonlyMap<string, FogMap>>(new Map());
+  const held = useRef(new Map<string, FogMap>());
   const ft = host.fogTiles;
   const key = `${looking ?? ""}#` + scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}:${s.place ?? ""}:${s.cardless ? "c" : ""}`).join("|");
   useEffect(() => {
@@ -86,7 +90,26 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
     }
     let gone = false;
     let timer: number | undefined;
+    let busy = false;
+    let again = false;
     const ask = async (): Promise<void> => {
+      window.clearTimeout(timer);
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        await asked();
+      } finally {
+        busy = false;
+      }
+      if (again && !gone) {
+        again = false;
+        void ask();
+      }
+    };
+    const asked = async (): Promise<void> => {
       // The table is known once the folder's state has come: asked again.
       if (!ft.there()) {
         timer = window.setTimeout(() => void ask(), 1000);
@@ -94,37 +117,50 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       }
       const next = new Map<string, FogMap>();
       let missing = false;
+      let soon = false;
       let failed = false;
       // Every scene asked at once: one round trip for the board, not one
       // after another per scene; each scene's tiles asked for as soon as
       // its own answer comes (measured 2026-11-18: a player's first tiles
       // came 0.3 s after the board's grid, behind two answers in a row).
-      const took = (id: string, m: FogMap): void => {
+      const took = (id: string, now: FogMap): void => {
+        // An answer that says nothing new is the one held: nothing of it is
+        // worked out, or drawn, again.
+        const was = held.current.get(id);
+        const m = was && was !== UNKNOWN && now !== UNKNOWN && JSON.stringify(was) === JSON.stringify(now) ? was : now;
         next.set(id, m);
-        if (!gone) setMaps((was) => new Map(was).set(id, m));
+        held.current.set(id, m);
+        if (!gone && m !== was) setMaps((all) => new Map(all).set(id, m));
       };
       await Promise.all(
         scenes.map(async (s) => {
           try {
             const m = await ft.map(s.id);
             took(s.id, m);
-            missing ||= m.state === "missing" || fogMapBehind(m, s);
+            const lacks = m.state === "missing" || fogMapBehind(m, s);
+            missing ||= lacks;
+            soon ||= lacks && (s.squares !== null || m.state !== "missing");
           } catch {
-            // Refused or unreachable: no tiles, the scene drawn as served, and
-            // said as not loaded, never as having no map.
-            took(s.id, UNKNOWN);
+            // Refused or unreachable: the map she had, else no tiles, the
+            // scene drawn as served, and said as not loaded, never as having
+            // no map.
+            took(s.id, held.current.get(s.id) ?? UNKNOWN);
             failed = true;
           }
         }),
       );
       if (gone) return;
-      setMaps(next);
-      if (missing) timer = window.setTimeout(() => void ask(), 5000);
+      setMaps((was) => (was.size === next.size && [...next].every(([id, m]) => was.get(id) === m) ? was : next));
+      // One missing with no fog may just not have been shown yet: heard when
+      // it is (`heard`), and asked now and then.
+      if (missing) timer = window.setTimeout(() => void ask(), soon ? 5000 : 15000);
       else if (failed) timer = window.setTimeout(() => void ask(), 15000);
     };
     void ask();
+    const unheard = ft.heard?.(() => void ask());
     return () => {
       gone = true;
+      unheard?.();
       window.clearTimeout(timer);
     };
     // The scenes' ids, whether each has fog, where each lies, whether its
@@ -427,6 +463,13 @@ export type UploadScene = {
   cropped?: boolean | undefined;
 };
 
+/** How long a change of this window waits for its room's answer before the
+ *  server is asked about it anyway. */
+const SETTLE_MOST = 10_000;
+/** How long a map that could not be cut is left alone while nothing of it
+ *  changes. */
+const FAILED_AGAIN = 60_000;
+
 /** The game master's device makes the tiles the players need (ADR 0121
  *  item 9, Q6 (b2)). Whether a scene's players need them is the server's
  *  answer alone (`table_fog_tiles`' `needed`: some square covered to a
@@ -440,10 +483,14 @@ export type UploadScene = {
 export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm: boolean, fs: FogStrings): { said: string; short: string } {
   const [told, setTold] = useState({ said: "", short: "" });
   const ft = host.fogTiles;
+  // A player lacks a map of this board (the server says so): looked at again
+  // whatever this window thinks changed.
+  const [lacked, setLacked] = useState(0);
+  useEffect(() => (ft && gm ? ft.heard?.(() => setLacked((n) => n + 1)) : undefined), [ft, gm]);
   const key = scenes.map((s) => `${s.id}:${s.picture ?? (s.drawing ? "drawn" : "")}:${s.why}`).join("|");
   const now = useRef({ host, scenes, fs });
   now.current = { host, scenes, fs };
-  const run = useRef({ busy: false, again: false, gone: false, told: new Map<string, string>() });
+  const run = useRef({ busy: false, again: false, gone: false, told: new Map<string, string>(), failed: new Map<string, { what: string; at: number }>() });
   useEffect(() => {
     const r = run.current;
     r.gone = false;
@@ -469,6 +516,11 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
       // The table is known once the folder's state has come.
       for (let i = 0; i < 30 && !ft.there() && !r.gone; i++) await new Promise((res) => window.setTimeout(res, 1000));
       if (!ft.there()) return;
+      // The change that brought us here is this window's own, a moment ago:
+      // in the room first, or the server answers of the board before it —
+      // that nobody needs a tile — and nothing here changes again to ask
+      // (2026-12-22: vision turned on, and the players' scene stayed covered).
+      await Promise.race([now.current.host.room?.settled?.(), new Promise((res) => window.setTimeout(res, SETTLE_MOST))]);
       for (const s of now.current.scenes.filter((x) => x.picture || x.drawing)) {
         if (r.gone) return;
         const words = now.current.fs;
@@ -493,6 +545,10 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           }
           if (r.told.delete(s.id)) say("", "");
           if (plan !== "cut") continue;
+          // It failed a moment ago, and the players ask every few seconds:
+          // not cut again, nor said again, for each of them.
+          const fell = r.failed.get(s.id);
+          if (fell && fell.what === `${st.hash} ${s.why}` && Date.now() - fell.at < FAILED_AGAIN) continue;
           // A picture refused for its size: said again, never downloaded
           // and decoded again after each stroke (review 2026-12-06).
           const big = tooLargeOf(st.hash);
@@ -558,7 +614,8 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
             r.again = true;
             return;
           }
-          if ((e as { kind?: unknown } | null)?.kind === "not_found") return;
+          // Or the scene's picture is not there: the other scenes' are.
+          if ((e as { kind?: unknown } | null)?.kind === "not_found") continue;
           // The drawing changed while it was cut: its newer signature asks
           // again, so nothing went wrong to say.
           if (s.drawing && /drawing changed/.test(String((e as { message?: unknown } | null)?.message ?? e))) continue;
@@ -580,6 +637,10 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
             now.current.host.status(said);
             continue;
           }
+          const what = `${hash} ${s.why}`;
+          const before = r.failed.get(s.id);
+          r.failed.set(s.id, { what, at: Date.now() });
+          if (before?.what === what && Date.now() - before.at < FAILED_AGAIN) continue;
           // The server's own words stay in the log, never on the screen.
           console.warn("fog tiles", e);
           const said = words.prepareFailed(s.name, words.prepareWhy);
@@ -598,6 +659,6 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
     });
     // The scenes' pictures and what may make their players need tiles say
     // when to ask again.
-  }, [ft, gm, key]);
+  }, [ft, gm, key, lacked]);
   return told;
 }

@@ -28,6 +28,18 @@ export function readableOf(guarded: readonly Guarded[], hidden: ReadonlyMap<stri
   return guarded.filter((g) => g.paths.some((p) => hidden.get(p) === false));
 }
 
+/** The scenes with a map that nothing says what the players may see of: no
+ *  vision, no fog (`covers`), no players' picture. Their map is the picture
+ *  as its access says: hidden, the players have none of it. */
+export function plainOf(scenes: readonly { id: string; name: string; map: { file: string } | null }[], covers: (id: string) => boolean, players: (id: string) => string | null): Guarded[] {
+  return scenes.flatMap((s) => (s.map && !covers(s.id) && !players(s.id) ? [{ id: s.id, name: s.name, paths: [s.map.file] }] : []));
+}
+
+/** Those whose picture is known to be hidden from the players. */
+export function unshownOf(plain: readonly Guarded[], hidden: ReadonlyMap<string, boolean>): Guarded[] {
+  return plain.filter((g) => g.paths.every((p) => hidden.get(p) === true));
+}
+
 /** The scenes given vision since `before`: with vision now, and there
  *  before without it. A scene new to the board (the board just read, a
  *  scene just made) is not one: nothing was turned on. */

@@ -1033,7 +1033,6 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
                         &event("collab-update", &path, "update", &json!(b64(&update))),
                     );
                     r.board.whole_saved = players::whole_edits(&r.doc, &r.writers);
-                    players::sync(server, &mut r);
                 }
             }
             // The folder's log for sync follows the save (ADR 0079 item 4),
@@ -1042,6 +1041,10 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
             let authors = std::mem::take(&mut r.authors);
             crate::sync::reconcile_saved(server, &r.key, &path, &authors);
             if r.kind == Kind::Board {
+                // Judged with what the file, written now, lets the players
+                // open: a picture just put on the board stayed a locked card
+                // of theirs until something else changed (2026-12-22).
+                players::sync(server, &mut r);
                 crate::readers::board_saved(server, &r.key, &path);
             }
             let mut saved = event("collab-saved", &path, "revision", &json!(r.revision));

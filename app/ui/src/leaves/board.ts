@@ -471,11 +471,9 @@ export class BoardLeaf extends TextLeaf {
       fogPicture: {
         hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok",
         // Already "Does not see" for the whole table and every player named.
-        hidden: async (path) => {
-          const got = await commands.accessGet([listed(path)]);
-          const set = got.status === "ok" ? got.data[0]?.set : undefined;
-          return set !== undefined && set.whole === "none" && set.rows.every((r) => r.level === "none");
-        },
+        hidden: async (path) => (await hiddenFromAll(listed(path))) === true,
+        show: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "see", rows: [] }, secret_name: null })).status === "ok",
+        boardShown: async () => (await hiddenFromAll(this.path)) === false,
         // The access heard changing (campaign.ts hears the same events).
         changed: (then) => {
           const stops = ["access-changed", "campaign-changed"].map((name) => listen(name, () => then()));
@@ -1326,6 +1324,13 @@ export async function renderReading(el: HTMLElement, html: string, source: strin
 
 /** A path as the folder lists it (its case), or as given. */
 const listedHere = (path: string): string => listedPath(path, [allNotes, allFiles]) ?? path;
+
+/** Whether a file is "Does not see" for the whole table and everyone named; undefined when it cannot be known. */
+async function hiddenFromAll(path: string): Promise<boolean | undefined> {
+  const got = await commands.accessGet([path]);
+  const set = got.status === "ok" ? got.data[0]?.set : undefined;
+  return set && set.whole === "none" && set.rows.every((r) => r.level === "none");
+}
 /** How the core draws the map picture at `path` (ADR 0090 item 4). */
 async function openMap(path: string): Promise<MapInfo> {
   const r = await commands.mapOpen(listedHere(path));
