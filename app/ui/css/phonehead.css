@@ -25,7 +25,12 @@
   .pane .tabs .pane-fold { min-width: 44px; min-height: 44px; }
   .phone-tabs[aria-expanded="true"] { background: var(--paper-3); }
   .phone-tabs[aria-expanded="true"] .phone-tabs-n { border-color: var(--seal); color: var(--seal); }
-  .phone-mode[hidden] { display: none; }
+  .phone-mode[hidden], .phone-back[hidden] { display: none; }
+  /* Back to the map, in words: the row's one button with a frame, since it is
+     where she looks for the way out of a sheet. */
+  .phone-back { flex: none; height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .15rem; padding: 0 .1rem 0 0; color: var(--seal); font: 600 14px/1 var(--ui); border-radius: 8px; }
+  .phone-back .icon { width: 20px; height: 20px; }
+  .phone-back:active { background: var(--paper-3); }
   .phone-title { flex: 1 1 auto; min-width: 0; height: 44px; margin-left: .3rem; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 0 .35rem; text-align: left; border-radius: 8px; }
   .phone-title-name { max-width: 100%; font: 600 15px/1.2 var(--ui); color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .phone-title-path { max-width: 100%; font: 12px/1.2 var(--ui); color: var(--ink-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

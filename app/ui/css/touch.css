@@ -103,6 +103,29 @@
   .heading-fold-btn::after { content: ""; position: absolute; inset: -12px; }
 }
 
+/* A sheet's controls by a finger (the VTT review of 2026-12-22: PV − and +
+   26px, a save's box 16px with 3px to the next, "(+3)" 32 by 19). What
+   stands on a line of its own is 44px; a box is drawn at 28px and a score's
+   chip keeps its size in its cell, their targets reaching 44px round them
+   by an invisible margin that meets the next one's and never lies over it. */
+@media (pointer: coarse) {
+  .statblock-card .statblock-step { min-width: 44px; min-height: 44px; }
+  .statblock-card :is(.statblock-roll-input, .statblock-roll-go, .statblock-repair) { min-height: 44px; }
+  .statblock-card .statblock-roll-go { padding-inline: .9rem; }
+  .statblock-card .statblock-tools { gap: 10px; }
+  .statblock-card :is(.statblock-layout-badge, .statblock-edit-layout, .statblock-toggle-btn):not(.statblock-back-btn) { position: relative; min-height: 34px; min-width: 34px; justify-content: center; }
+  .statblock-card summary.statblock-section { min-height: 44px; box-sizing: border-box; padding-block: .7rem .4rem; }
+  .statblock-card button.statblock-box { position: relative; width: 28px; height: 28px; margin: 6px; }
+  .statblock-card .statblock-scores { row-gap: .9rem; padding-bottom: .6rem; }
+  .statblock-card .statblock-score .dice-button { position: relative; }
+  .statblock-card :is(button.statblock-box, .statblock-layout-badge, .statblock-edit-layout, .statblock-toggle-btn, .statblock-score .dice-button)::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+  /* A die or an item's mark inside a sentence: as far as the next line's, no further. */
+  .statblock-card :is(.statblock-die:not(.statblock-score *) .dice-button, .statblock-flag) { position: relative; }
+  .statblock-card :is(.statblock-die:not(.statblock-score *) .dice-button, .statblock-flag)::after { content: ""; position: absolute; inset: -5px -6px; }
+  /* A roll's result over the sheet: Rolar de novo and its close. */
+  .statblock-card .dice-pop > .dice-card :is(.dice-again, .dice-close) { min-height: 44px; min-width: 44px; justify-content: center; }
+}
+
 /* A menu's rows by a finger (the phone pass, 2026-11-10): the tree's, a
    tab's, the panel's menus had rows of 30px; 44px on a touch screen, the
    menu scrolling inside the screen when longer (chrome.css). */

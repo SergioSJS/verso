@@ -93,8 +93,8 @@ pub use table_initiative::{
 };
 mod table_play;
 pub use table_play::{
-    TableDashboard, TableLens, TableNews, TableNewsTold, TablePin, TablePinAudience, TablePins,
-    TablePinsChanged, TableRecap, TableSession, TableSheet, TableShowResult, TableShown,
+    TableDashboard, TableLens, TableNews, TableNewsTold, TableNow, TablePin, TablePinAudience,
+    TablePins, TablePinsChanged, TableRecap, TableSession, TableSheet, TableShowResult, TableShown,
 };
 mod lists;
 pub use lists::{BlockKind, FolderBlock, FolderBlocks, Tag, WebNote};

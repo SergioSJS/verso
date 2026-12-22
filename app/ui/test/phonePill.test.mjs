@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  stdin: { contents: `export * from "./src/screen/pill"; export * from "./src/screen/backStep"; export { screenStrings } from "./src/screen/strings";`, resolveDir: ".", loader: "ts" },
+  stdin: { contents: `export * from "./src/screen/pill"; export * from "./src/screen/backStep"; export { browserBack } from "./src/screen/browserBack"; export { screenStrings } from "./src/screen/strings";`, resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -100,5 +100,68 @@ describe("the pill's layout (css/pill.css)", () => {
   });
   test("solid paper where less transparency is asked", () => {
     assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.bottom-bar \{ background: var\(--paper-2\); -webkit-backdrop-filter: none; backdrop-filter: none; \}/);
+  });
+});
+
+describe("the browser's Back on a phone goes back inside the window", () => {
+  // The VTT review of 2026-12-22: from a sheet over the map it left Verso,
+  // for the invitation already used.
+  function browser({ touch = true, steps = 0 } = {}) {
+    // A browser's history: the page before, and this page's entry.
+    const entries = [{ url: "/before", state: null, page: "before" }, { url: "/?folder=f1", state: null, page: "verso" }];
+    const b = { entries, at: 1, steps, stepped: 0, folder: "f1" };
+    const host = {
+      state: () => entries[b.at].state,
+      replace: (state, url) => (entries[b.at] = { url, state, page: "verso" }),
+      push: (state, url) => {
+        entries.length = b.at + 1;
+        entries.push({ url, state, page: "verso" });
+        b.at += 1;
+      },
+      leave: () => (b.at -= 1),
+      touch: () => touch,
+    };
+    const back = m.browserBack(host, () => (b.steps > 0 ? ((b.steps -= 1), (b.stepped += 1), true) : false), () => `/?folder=${b.folder}`);
+    b.tap = back.arm;
+    b.back = () => {
+      b.at -= 1;
+      if (entries[b.at].page === "verso") back.popped();
+    };
+    b.here = () => entries[b.at];
+    return b;
+  }
+  test("each Back closes one thing, and only then the page before", () => {
+    const b = browser({ steps: 2 });
+    b.tap();
+    b.back();
+    assert.equal(b.here().page, "verso");
+    b.back();
+    assert.equal(b.stepped, 2);
+    assert.equal(b.here().page, "verso");
+    b.back();
+    assert.equal(b.here().page, "before");
+  });
+  test("touches add no more entries than one", () => {
+    const b = browser();
+    for (let i = 0; i < 5; i++) b.tap();
+    assert.equal(b.entries.length, 3);
+  });
+  test("a reload after a Back opens the folder shown, not the one it began on", () => {
+    const b = browser({ steps: 1 });
+    b.tap();
+    b.folder = "f2";
+    b.back();
+    assert.equal(b.here().url, "/?folder=f2");
+  });
+  test("a computer's browser is left as it is", () => {
+    const b = browser({ touch: false, steps: 3 });
+    b.tap();
+    assert.equal(b.entries.length, 2);
+    b.back();
+    assert.equal(b.here().page, "before");
+    assert.equal(b.stepped, 0);
+  });
+  test("the invitation's page leaves the history once it is used", () => {
+    for (const file of ["src/web/inviteJoin.ts", "src/web/pages.ts"]) assert.doesNotMatch(readFileSync(file, "utf8"), /location\.href = (landing|next)\(/, file);
   });
 });

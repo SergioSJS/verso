@@ -9,13 +9,18 @@
 // *Novidades* lists each. A notification of the kind *Reveals* (ADR 0084),
 // a toast and a line of the list unless the person chose otherwise. A
 // notice that names a note goes, toast and line, once the window's list no
-// longer has that note (hidden again: its name is no trace left).
+// longer has that note (hidden again: its name is no trace left). A note
+// shown to the table (*Mostrar à mesa* releases a hidden one first) has its
+// card, which says more: the notice of that same note is not said over it —
+// on a phone it covered the card's text (the review of 2026-12-22). The
+// table's *Novidades* lists it all the same.
 
 import { listen } from "@tauri-apps/api/event";
 import type { TableNewsTold } from "../bindings";
 import { campaign } from "../campaign";
 import { allFiles, allNotes } from "../folder";
 import { notify, withdraw } from "../notify";
+import { isShown } from "./show";
 import { ps } from "./strings";
 import { newsNotice } from "./words";
 
@@ -38,12 +43,21 @@ function forgetHidden(): void {
   withdraw(gone);
 }
 
+/** The notices that name `path`, put away: its card is up. */
+function forgetShown(path: string): void {
+  const gone = [...named].filter(([, n]) => n.path === path).map(([key]) => key);
+  for (const key of gone) named.delete(key);
+  withdraw(gone);
+}
+
 /** A player's window hears what was revealed to it. */
 export function hearNews(): void {
   void listen<TableNewsTold>("table-news", (e) => {
     if (campaign().viewer !== "player") return;
     const n = newsNotice(e.payload.paths, e.payload.table);
     if (!n) return;
+    dispatchEvent(new CustomEvent("verso:table-news", { detail: e.payload }));
+    if (n.act === "note" && isShown(n.arg)) return;
     // Each release is its own notice: a key of its own, never folded into
     // the one before.
     count += 1;
@@ -58,7 +72,7 @@ export function hearNews(): void {
       sentence: n.sentence,
       actions: [{ label: n.act === "note" ? ps.newOpen : ps.newList, act: n.act, arg: n.arg }],
     });
-    dispatchEvent(new CustomEvent("verso:table-news", { detail: e.payload }));
   });
+  addEventListener("verso:file-shown", (e) => forgetShown((e as CustomEvent<string>).detail));
   addEventListener("verso:files-listed", forgetHidden);
 }

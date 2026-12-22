@@ -34,7 +34,6 @@ import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { doorsOf } from "./doorButtons";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
-import { moveStrings } from "./moveStrings";
 import { importVerb } from "./importPlace";
 import { pasteAt } from "./pasteAt";
 import { prettyKeys } from "../keyNames";
@@ -676,7 +675,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       scenes={scenes}
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
-      notMine={kind === "tokens" ? () => host.status(moveStrings(host.lang).notYours) : undefined}
+      notMine={kind === "tokens" ? () => d.mv.tell(d.mv.ms.notYours) : undefined}
       emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}

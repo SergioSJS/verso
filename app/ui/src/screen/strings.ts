@@ -24,6 +24,10 @@ export type ScreenStrings = {
    *  the note's name and folder, a mode button; the rest in a sheet. */
   openTabs: (n: number) => string;
   headTitle: (name: string) => string;
+  /** The way back to the board she came from: a table's is its map. */
+  backMap: string;
+  backBoard: string;
+  backTo: (word: string, name: string) => string;
   modeToEdit: string;
   modeToRead: string;
   sheet: string;
@@ -147,6 +151,9 @@ const pt: ScreenStrings = {
   edgePanel: "Abrir o painel da direita",
   openTabs: (n) => (n === 1 ? "1 aba aberta" : `${n} abas abertas`),
   headTitle: (name) => `${name} — abas, caminho e modo`,
+  backMap: "Mapa",
+  backBoard: "Board",
+  backTo: (word, name) => `${word}: voltar a ${name}`,
   modeToEdit: "Leitura. Tocar para editar",
   modeToRead: "Edição. Tocar para ler",
   sheet: "Abas e opções",
@@ -243,6 +250,9 @@ const en: ScreenStrings = {
   edgePanel: "Open the right panel",
   openTabs: (n) => (n === 1 ? "1 open tab" : `${n} open tabs`),
   headTitle: (name) => `${name} — tabs, path and mode`,
+  backMap: "Map",
+  backBoard: "Board",
+  backTo: (word, name) => `${word}: back to ${name}`,
   modeToEdit: "Reading. Tap to edit",
   modeToRead: "Editing. Tap to read",
   sheet: "Tabs and options",

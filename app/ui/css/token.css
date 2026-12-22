@@ -203,6 +203,11 @@
 .board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { position: static; }
 /* A phone's board: the strip over Excalidraw's own toolbar at the foot. */
 @media (max-width: 760px) { .board-token-hud[data-mode="strip"] { bottom: 4.1rem; } }
+/* A finger's HUD: PV − and + as big as the round buttons (they were 38 px), and 8 px between neighbours (panelPlace.ts `hudGap`), so that a finger meets one. */
+@media (pointer: coarse) {
+  .board-token-hud-col, .board-token-hud[data-mode="strip"] { gap: 8px; }
+  .board-token-hud-pill button { width: var(--hud); height: var(--hud); }
+}
 @media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 44px; height: 44px; } .board-token-hud-size { gap: .15rem; padding-right: .25rem; } .board-token-hud-size-value { min-width: 3.4rem; } }
 
 /* "Token ou cartão?" for notes dropped on a scene (ADR 0121 P1-6). */

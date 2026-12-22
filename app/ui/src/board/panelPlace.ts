@@ -36,6 +36,8 @@ export type HudSizes = { btn: number; left: number; right: number; pill: { width
 
 /** The gap between the token and a button, and between two buttons. */
 export const HUD_GAP = 6;
+/** Between a finger's buttons (44 px): 8 px, as token.css's own gap. */
+export const hudGap = (btn: number): number => (btn >= 44 ? 8 : HUD_GAP);
 /** Kept this far inside the pane. */
 export const HUD_INSET = 8;
 /** The ⋯ menu's room (its width is the CSS's 14rem; its height a fair
@@ -75,7 +77,7 @@ const meets = (a: ScreenBox, b: ScreenBox, m = 0): boolean => a.left < b.left + 
  *  above them. Every place is in the pane's pixels. */
 export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, bands: readonly ScreenBox[] = [], avoid: HudAvoid = {}, foot = 0): HudPlace {
   const { btn } = s;
-  const g = HUD_GAP;
+  const g = hudGap(btn);
   const inset = HUD_INSET;
   if (s.left === 0 && s.right === 0 && !s.pill) return { mode: "none" };
   // The token out of the pane: nothing to stand round.
@@ -228,7 +230,7 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
  *  else on the other side; where neither fits (a phone), under the button
  *  (above it near the foot), held inside the pane. */
 export function placeMenu(at: Pt2, tok: ScreenBox, w: number, h: number, btn: number, col = btn): HudMenu {
-  const g = HUD_GAP;
+  const g = hudGap(btn);
   const inset = HUD_INSET;
   const { width: mw, height: mh } = HUD_MENU;
   const rightX = at.x + btn + g;

@@ -114,10 +114,12 @@ test("a player's list: only the shown, in order, by the public face, read-only; 
   await expect(list).not.toContainText("Barão");
   await expect(list).not.toContainText("Sentinela");
   await expect(list.locator(".table-initiative-row button")).toHaveCount(0);
-  const check = list.getByRole("checkbox", { name: "Vulto: ainda não agiu" });
-  await check.click({ force: true });
-  await expect(check).not.toBeChecked();
-  // The window asked for no change: a player's click is nothing.
+  // A mark she reads, not a box that looks ready for a tap (2026-12-22).
+  await expect(list.getByRole("checkbox")).toHaveCount(0);
+  const row = list.locator(".table-initiative-row");
+  await expect(row).toContainText("ainda não agiu");
+  await expect(row.locator(".table-initiative-mark .icon")).toHaveCount(0);
+  await row.click({ force: true });
   expect((await app.calls("table_initiative_edit")).length).toBe(0);
   // A tick of the game master's, told: the list changes live.
   await app.page.evaluate(() => {
@@ -126,7 +128,9 @@ test("a player's list: only the shown, in order, by the public face, read-only; 
     h.core.handlers["table_initiative_edit"]({ table: "Mundo", change: { kind: "check", id: 1, acted: true } });
     h.campaign.viewer = "player";
   });
-  await expect(list.getByRole("checkbox", { name: "Vulto: já agiu" })).toBeChecked();
+  await expect(row).toContainText("já agiu");
+  await expect(row).not.toContainText("ainda não");
+  await expect(row.locator(".table-initiative-mark .icon")).toHaveCount(1);
 });
 
 test("on a phone every control of the list is at least 44 px @layout", async ({ app }) => {

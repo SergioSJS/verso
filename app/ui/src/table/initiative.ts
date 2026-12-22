@@ -134,30 +134,31 @@ export class Initiative {
   private row(e: InitiativeEntry, i: number, all: InitiativeEntry[], master: boolean): HTMLLIElement {
     const li = h("li", `table-initiative-row${e.acted ? " is-acted" : ""}`);
     li.dataset["entry"] = String(e.id);
+    const text = h("span", "table-initiative-text", e.name);
+    if (!master) {
+      // A player reads the check, which is the game master's to change: a
+      // mark, not a box that looks ready for a tap (2026-12-22).
+      const mark = h("span", "table-initiative-mark");
+      mark.setAttribute("aria-hidden", "true");
+      if (e.acted) mark.append(icon("check"));
+      const name = h("span", "table-initiative-name is-read");
+      name.append(mark, text);
+      li.append(name, h("span", "sr-only", e.acted ? is.actedWord : is.notActedWord));
+      return li;
+    }
     const check = h("input", "table-initiative-check");
     check.type = "checkbox";
     check.checked = e.acted;
+    check.setAttribute("aria-label", is.acted(e.name));
+    check.addEventListener("change", () => void this.edit({ kind: "check", id: e.id, acted: check.checked }, undefined, e.id));
+    li.addEventListener("keydown", (ev) => {
+      if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") || ev.target instanceof HTMLInputElement && ev.target.type === "text") return;
+      ev.preventDefault();
+      void this.move(e, i, all.length, ev.key === "ArrowUp" ? -1 : 1);
+    });
     const label = h("label", "table-initiative-name");
-    label.append(check, h("span", "table-initiative-text", e.name));
-    if (master) {
-      check.setAttribute("aria-label", is.acted(e.name));
-      check.addEventListener("change", () => void this.edit({ kind: "check", id: e.id, acted: check.checked }, undefined, e.id));
-      li.addEventListener("keydown", (ev) => {
-        if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") || ev.target instanceof HTMLInputElement && ev.target.type === "text") return;
-        ev.preventDefault();
-        void this.move(e, i, all.length, ev.key === "ArrowUp" ? -1 : 1);
-      });
-    } else {
-      // A player reads the check; it is the game master's to change.
-      check.setAttribute("aria-label", `${e.name}: ${e.acted ? is.actedWord : is.notActedWord}`);
-      check.setAttribute("aria-readonly", "true");
-      check.addEventListener("click", (ev) => ev.preventDefault());
-    }
+    label.append(check, text);
     li.append(label);
-    if (!master) {
-      li.append(h("span", "sr-only", e.acted ? is.actedWord : is.notActedWord));
-      return li;
-    }
     const note = h("span", "table-initiative-meta", e.seen_as ? is.seenAs(e.seen_as) : is.notSeen);
     const shown = button("ghost iconic table-initiative-show", e.shown ? is.hideTitle : is.showTitle, e.shown ? "eye" : "eyeOff");
     shown.setAttribute("aria-pressed", String(e.shown));

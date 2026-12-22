@@ -107,7 +107,11 @@ export function toggleRight(): void {
 export const rightDivider = el<HTMLDivElement>("right-divider");
 
 /* ---------- Folder ---------- */
-export function lesson(): void {
+/** `opening`: a server's window that is only finding out which folder it
+ *  opens (its address's, a player's only one): it says so, and offers no
+ *  choice of a folder it is about to answer itself (the VTT review of
+ *  2026-12-22: who joined a table read "Escolha uma pasta" first). */
+export function lesson(opening = false): void {
   page?.classList.add("empty");
   const box = h("div", "lesson");
   // A read link's window has one folder, its link's (ADR 0105): until it
@@ -115,10 +119,10 @@ export function lesson(): void {
   // WebKit (the re-test of 2026-11-04) — it says the folder is opening,
   // as the status bar does for any folder, never the start page's choice
   // of a folder.
-  if (document.documentElement.dataset["visitor"] === "link") {
-    const opening = h("p", "lesson-opening", t.openingFolder);
-    opening.setAttribute("role", "status");
-    box.append(opening);
+  if (opening || document.documentElement.dataset["visitor"] === "link") {
+    const said = h("p", "lesson-opening", t.openingFolder);
+    said.setAttribute("role", "status");
+    box.append(said);
     ui.panes.replaceChildren(box);
     return;
   }
@@ -161,6 +165,13 @@ export function lesson(): void {
     importBtn,
   );
   ui.panes.replaceChildren(box);
+}
+
+/** The window's first question was answered with no folder: the start page
+ *  in place of "opening", unless something else took its place (a closed
+ *  table's page). */
+export function lessonAnswered(): void {
+  if (ui.panes.querySelector(".lesson-opening") && document.documentElement.dataset["visitor"] !== "link") lesson();
 }
 
 export const sideDivider = el<HTMLDivElement>("side-divider");

@@ -407,11 +407,13 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       if (yes) sp?.fog?.all(id, "reveal");
     });
   };
-  // The pause is one switch: its name stays, its icon pressed says it (2026-11-18).
-  const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string } | undefined => {
+  // The pause is one switch: its name stays, its icon pressed says it
+  // (2026-11-18). In a menu, where it is read, the words say what a press
+  // does now (`inMenu`; 2026-12-22: "Pausar a cena" on a paused scene).
+  const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string; inMenu?: { label: string; d: string } } | undefined => {
     if (!mv.canPause || tv) return undefined;
     const on = mv.paused.has(sc.id);
-    return { on, run: () => mv.togglePause(sc), label: mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle };
+    return { on, run: () => mv.togglePause(sc), label: mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle, ...(on ? { inMenu: { label: mv.ms.resume, d: ICO.resume } } : {}) };
   };
   const scenesShort = distinctNames(scenes);
   // Token vision behind ⋯: the quick switch.
@@ -527,7 +529,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const out: MenuItem[] = [];
     if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
     const pz = pauseOf(sc);
-    if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
+    if (pz) out.push({ id: "scene-pause", ...(pz.inMenu ?? { d: ICO.pause, label: rs.scenePause }), title: pz.title, run: pz.run, testId: "board-scene-bar-scene-pause" });
     // Dia · Penumbra · Escuro as one choice, the scene's level checked (UX 5
     // and M1 of the real-app test of 2026-11-21: in Penumbra the menu offered
     // Amanhecer and Penumbra, no Anoitecer and no mark of the level).

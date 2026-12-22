@@ -170,6 +170,53 @@ test("@layout a split view: the board's row in its half, whole", async ({ app, p
   await expect(page.locator(".pane").filter({ hasNot: page.getByTestId("board-scene-bar") }).locator(".board-head-bar:visible")).toHaveCount(0);
 });
 
+// The review of 2026-12-22: with the Mesa open beside a split view the
+// door's and the pause's icons lay over Board | Texto and "2/2"; on a
+// tablet the path was cut at its left ("cumba").
+test("@layout at every width of its pane nothing of the row is cut or over another; the path ends in …", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit", "tablet-webkit"].includes(info.project.name), "a phone hides the row");
+  if (info.project.name !== "tablet-webkit") await page.setViewportSize({ width: 1440, height: 900 });
+  await furnish(app, { board: boardOf({ two: true }), live: true });
+  await page.evaluate(() => {
+    const h = window.__harness;
+    for (const who of ["Ana", "Bia", "Caio"]) h.rooms.present("Mundo/Cena.canvas", who);
+    h.where.told(["Ana", "Bia", "Caio"].map((name) => ({ account: name.toLowerCase(), name, board: "Mundo/Cena.canvas", scene: "cena" })), "Mundo");
+  });
+  const pane = page.locator(".pane", { has: page.getByTestId("board-scene-bar") });
+  const whole = Math.round((await pane.boundingBox()).width);
+  const bar = page.getByTestId("board-scene-bar");
+  const head = page.locator(".leaf-head", { has: bar });
+  // The circles of who is here, in the board's own top row.
+  const circlesWhole = async (when) => {
+    const seen = page.locator(".App-menu_top .UserList .Avatar");
+    const edge = await pane.boundingBox();
+    for (const c of await seen.all()) {
+      const r = await c.boundingBox();
+      if (r) expect(r.x + r.width, `${when}: who is here, uncut`).toBeLessThanOrEqual(edge.x + edge.width + 0.5);
+    }
+  };
+  // Desenho has Excalidraw's own tools in that row as well.
+  await page.getByTestId("board-rail").locator('[data-mode="draw"]').click();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "draw");
+  if (OUT) await page.screenshot({ path: `${OUT}/head-draw-${info.project.name}.png` });
+  await circlesWhole("Desenho");
+  await page.getByTestId("board-rail").locator('[data-mode="tokens"]').click();
+  for (const width of [whole, 1000, 900, 820, 760, 700, 640, 600, 520, 440, 384].filter((w) => w <= whole)) {
+    await pane.evaluate((p, w) => ((p.style.flex = "none"), (p.style.width = `${w}px`)), width);
+    const box = async () => (await parts(head)).parts.map((p) => `${p.name}:${Math.round(p.x)}`).join(" ");
+    let was = "";
+    await expect.poll(async () => { const now = await box(); const same = now === was; was = now; return same; }, { intervals: [120] }).toBe(true);
+    const { head: hb, parts: ps } = await parts(head);
+    for (const p of ps) expect(inside(p, hb), `${width}: ${p.name} inside the row`).toBe(true);
+    for (const a of ps) for (const b of ps) if (a !== b) expect(overlap(a, b), `${width}: ${a.name} over ${b.name}`).toBe(false);
+    await painted(page, await head.locator(".tbar-btn:visible, .modes button:visible, .crumbs .crumb:visible").all());
+    const cut = await head.locator(".crumbs").evaluate((c) => ({ mask: getComputedStyle(c).maskImage, right: [...c.querySelectorAll(".crumb")].filter((e) => e.offsetWidth > 0).every((e) => e.getBoundingClientRect().left >= c.getBoundingClientRect().left - 0.5) }));
+    expect(cut, `${width}: the path`).toEqual({ mask: "none", right: true });
+    await circlesWhole(`${width}`);
+    if (OUT && [whole, 820, 600, 384].includes(width)) await page.screenshot({ path: `${OUT}/head-width-${width}-${info.project.name}.png`, clip: { ...(await pane.boundingBox()), height: 220 } });
+  }
+});
+
 test("a board with no scene keeps its row: no bar in it", async ({ app, page }) => {
   await app.open("?vault=empty");
   await app.writeOutside("Solto.canvas", JSON.stringify({ nodes: [{ id: "n", type: "text", text: "x", x: 0, y: 0, width: 50, height: 50 }], edges: [] }));

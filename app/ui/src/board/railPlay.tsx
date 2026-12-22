@@ -143,6 +143,15 @@ export function useRailPlay(d: Deps): {
     // her token from wherever she looked (the real-Mac review of
     // 2026-11-23). Another board is another layer, landed on afresh.
     if (!d.on || !player) return;
+    // In a tab behind (the window opened again with her sheet in front) the
+    // board has no size, and nothing to land on: the wait starts when it is
+    // shown. Its time ran out before she came to it, and she met the whole
+    // map with her token 10 px wide (the VTT review of 2026-12-22).
+    if (landed.current === null && !size() && d.watch) {
+      return d.watch((v) => {
+        if (v.width > 0) setTries((n) => n + 1);
+      });
+    }
     const now = performance.now();
     if (landed.current === null) landed.current = -now;
     if (landed.current >= 0 || now + landed.current > LAND_WAIT_MS) return;
@@ -312,8 +321,12 @@ export function useRailPlay(d: Deps): {
       // Nothing kept: shown again next time.
     }
   };
+  // One card at a time: "Arraste o seu token… o botão Meu token" stood under
+  // "Você não tem token nesta cena" (the VTT review of 2026-12-22). The help
+  // waits for a token of hers to speak of.
+  const coach = help && hasAny && !alone;
   const notes =
-    d.on && player && (alone || help) ? (
+    d.on && player && (alone || coach) ? (
       <>
         {alone && (
           <div className="board-rail-alone" role="status" data-testid="board-rail-alone">
@@ -325,7 +338,7 @@ export function useRailPlay(d: Deps): {
             )}
           </div>
         )}
-        {help && (
+        {coach && (
           <div className="board-rail-help" role="note" data-testid="board-rail-help">
             <p>{typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? rs.helpTouch : rs.help}</p>
             <button type="button" onClick={closeHelp} data-testid="board-rail-help-ok">

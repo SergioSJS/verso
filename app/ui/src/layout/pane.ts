@@ -596,9 +596,24 @@ export class Pane {
   /** Take that step: its tab comes to the front, with the focus, or the
    *  place opens again in the preview tab. */
   go(d: -1 | 1): void {
-    const step = this.trail[this.trailAt + d];
+    this.goTo(this.trailAt + d);
+  }
+  /** The last board she came from to what is in front, its tab still open:
+   *  where the phone's *back to the map* goes (screen/phoneHead.ts); null on
+   *  a board, or with none behind. */
+  boardBehind(): { path: string; at: number } | null {
+    if (this.active?.kind === "board") return null;
+    for (let at = this.trailAt - 1; at >= 0; at--) {
+      const step = this.trail[at]!;
+      if (step.kind === "board" && this.leaves.some((l) => l.kind === "board" && l.path === step.path)) return { path: step.path, at };
+    }
+    return null;
+  }
+  /** Take the trail to its step `at`. */
+  goTo(at: number): void {
+    const step = this.trail[at];
     if (!step) return;
-    this.trailAt += d;
+    this.trailAt = at;
     this.navigating = true;
     const leaf = this.leaves.find((l) => l.path === step.path && l.kind === step.kind);
     if (leaf) this.activate(leaf, true);

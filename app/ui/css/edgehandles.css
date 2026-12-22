@@ -39,9 +39,11 @@
 }
 
 /* Sideways, a board that draws has its column at the right edge
-   (boardphone.css): the right panel's tab stands at the column's left. */
+   (boardphone.css): the right panel's tab stands at the column's left.
+   With the mode rail the column is Desenho's alone, and never a reader's
+   (rail.css): else the tab is at the edge, as upright. */
 @media (max-width: 760px) and (orientation: landscape), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
-  html.canvas-in-front:has(.leaf.board-face:not([hidden]) .excalidraw--mobile-toolbar) .edge-right { right: calc(52px + env(safe-area-inset-right)); }
+  html.canvas-in-front:has(.leaf.board-face:not([hidden]) .excalidraw--mobile-toolbar:is(:not([data-rail-mode]), [data-rail-mode="draw"]:not([data-rail-seat="reader"]))) .edge-right { right: calc(52px + env(safe-area-inset-right)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
