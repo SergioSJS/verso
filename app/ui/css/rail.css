@@ -277,6 +277,8 @@
 .board-rail-alone p, .board-rail-help p { margin: 0; flex: 1 1 14rem; min-width: 0; }
 .board-rail-alone button, .board-rail-help button { min-height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); font: inherit; cursor: pointer; }
 @media (pointer: coarse) { .board-rail-alone button, .board-rail-help button { min-height: var(--touch); } }
+/* A finger's window is small: the first help and the mode's hint said the same over a third of the map (2026-12-22). The hint comes once the help is closed. */
+@media (pointer: coarse) { .excalidraw:has(> .board-rail-stack > .board-rail-help) > .board-edit-foot.is-quiet { display: none; } }
 /* A call's question before the board opens (play/callAsk.ts): at the
    window's top, over everything but dialogs. */
 .table-call-ask.is-on { position: fixed; top: 4.5rem; bottom: auto; left: 50%; transform: translateX(-50%); z-index: 990; }

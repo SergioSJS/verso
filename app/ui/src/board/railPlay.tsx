@@ -321,8 +321,12 @@ export function useRailPlay(d: Deps): {
       // Nothing kept: shown again next time.
     }
   };
+  // One card at a time: "Arraste o seu token… o botão Meu token" stood under
+  // "Você não tem token nesta cena" (the VTT review of 2026-12-22). The help
+  // waits for a token of hers to speak of.
+  const coach = help && hasAny && !alone;
   const notes =
-    d.on && player && (alone || help) ? (
+    d.on && player && (alone || coach) ? (
       <>
         {alone && (
           <div className="board-rail-alone" role="status" data-testid="board-rail-alone">
@@ -334,7 +338,7 @@ export function useRailPlay(d: Deps): {
             )}
           </div>
         )}
-        {help && (
+        {coach && (
           <div className="board-rail-help" role="note" data-testid="board-rail-help">
             <p>{typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? rs.helpTouch : rs.help}</p>
             <button type="button" onClick={closeHelp} data-testid="board-rail-help-ok">
