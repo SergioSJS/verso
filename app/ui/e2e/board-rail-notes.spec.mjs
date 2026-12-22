@@ -53,6 +53,15 @@ test("Notas: its tools beside the rail; Cartão, Alfinete and Nova nota aqui pla
   await page.locator(".prompt-box .save").click();
   await expect.poll(async () => (await app.files()).includes("Mundo/Altar.md")).toBe(true);
   await expect.poll(async () => (await live(page)).some((e) => e.node?.file === "Mundo/Altar.md" && e.node?.verso?.pin === true)).toBe(true);
+  // The table does not see the new note yet: said, and released from here (2026-12-22).
+  await expect(page.locator("#status")).toContainText("ainda não liberada: use Liberar");
+  const release = page.getByTestId("board-rail-notes-release");
+  await expect(release).toBeVisible();
+  await shoot(page, info, "notes-03-release");
+  await release.click();
+  await expect(page.locator("#status")).toHaveText("Liberada para a mesa.");
+  await expect(release).toHaveCount(0);
+  expect(await page.evaluate(() => window.__harness.campaign.notes.get("Mundo/Altar.md")?.released)).toBe(true);
 
   // A click on the clue's card selects it (and opens its note beside); Esconder makes it secret, and back.
   await app.show("pista");

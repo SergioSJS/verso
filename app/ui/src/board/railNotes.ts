@@ -20,7 +20,7 @@
 // What is selected comes from Notas mode itself: a click on a card or a
 // pin selects it (and opens its note beside, as before).
 
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { pinMapAt } from "./maps";
 import { type CanvasNode, type El, isPin, isSecret, newNode, nodeData } from "./model";
 import { type BoardHost } from "./types";
@@ -68,11 +68,21 @@ export function notesActs(d: Deps): NotesActs {
 /** The note card or pin selected, as Notas mode's tools read it: its id,
  *  whether it is a pin, whether it is secret; null for anything else (a
  *  token, a map, a drawing). */
-export function noteOf(e: El | undefined): { id: string; pin: boolean; secret: boolean } | null {
+export function noteOf(e: El | undefined): { id: string; file: string; pin: boolean; secret: boolean } | null {
   if (!e || e.isDeleted) return null;
   const n = nodeData(e);
   if (!n || n.type !== "file" || typeof n.file !== "string" || !n.file.toLowerCase().endsWith(".md")) return null;
   const v = n["verso"];
   if (v && typeof v === "object" && ("token" in v || "scene" in v || "map" in v)) return null;
-  return { id: e.id, pin: isPin(n), secret: isSecret(n) };
+  return { id: e.id, file: n.file, pin: isPin(n), secret: isSecret(n) };
+}
+
+/** The note of what is selected, when the table's players do not see it yet
+ *  (its pin is a lock to them): what *Liberar* releases. Followed as notes
+ *  are released or hidden, here or elsewhere. */
+export function useUnreleased(host: BoardHost, selected: El | undefined): string | null {
+  const [, again] = useState(0);
+  useEffect(() => host.unreleased?.changed(() => again((n) => n + 1)), [host]);
+  const file = noteOf(selected)?.file;
+  return file !== undefined && host.unreleased?.is(file) ? file : null;
 }

@@ -166,6 +166,10 @@ export type BoardHost = {
   /** A note made beside the board (its folder) by its name, or the one of
    *  that name already there: its path; null when not made (said). */
   newNote?: (name: string) => Promise<string | null>;
+  /** The notes the table's players do not see yet, for who runs it (absent
+   *  outside a table): whether a note is one, releasing it, and hearing any
+   *  released or hidden. */
+  unreleased?: { is: (path: string) => boolean; release: (path: string) => Promise<boolean>; changed: (then: () => void) => () => void } | undefined;
   /** Show the PDF at `path` inside `el` (ADR 0057 point 3); the function
    *  returned takes it down. */
   renderPdf: (el: HTMLElement, path: string) => () => void;
