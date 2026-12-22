@@ -50,7 +50,9 @@ import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
 import { type MapItem, useMapMove } from "./mapMoveLayer";
 import { importVerb } from "./importPlace";
-import { mapAt } from "./maps";
+import { flagged, mapAt } from "./maps";
+import { isHidden } from "./hidden";
+import { bareUnder, leaving } from "./sceneLeaves";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
@@ -655,8 +657,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The scene's node written back on its frame.
   const write = (id: string, scene: Scene | null, capture?: Capture): void => writeMany(new Map([[id, scene]]), capture);
 
-  // The grid aligner (decisions of 2026-11-19): its strip, its preview
-  // drawn by `paint`, one write at *Pronto*.
   /** *Seguir o mapa*: the grid lies on the map again, and all that stands
    *  on it follows; the aligner's button and the scene settings' alike. */
   const followNow = (s: AlignLive): void => {
@@ -684,6 +684,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       });
     });
   };
+  // The grid aligner (decisions of 2026-11-19): its strip, its preview
+  // drawn by `paint`, one write at *Pronto*.
   const align = useGridAlign({
     api,
     host,
@@ -1120,6 +1122,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // Token vision is the game master's (T12): at a table his alone, never a
   // co-game-master's; in a folder of this computer, its owner's.
   const sees = runs && (host.sight?.there() ? host.sight.master() : true);
+  /** The scene is hidden whole from the players (its chip's menu). */
+  const hiddenNow = (id: string): boolean => {
+    const f = elsById.current.get(id);
+    return f !== undefined && isHidden(f);
+  };
   const annotationsOf = (s: Live): string[] => annotationsIn((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, s.box);
   const clear = (s: Live): void => {
     const a = api.current;
@@ -1155,7 +1162,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true, bare: !hiddenNow(shown.id) && bareUnder(fog.play?.painted(shown.id) ?? null) }
             : undefined
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
@@ -1167,8 +1174,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow) => {
+        unmake={leaving(shown.scene.rest, fog.play?.painted(shown.id) ?? null, host.secret?.served() === true || host.sight?.there() === true, hiddenNow(shown.id))}
+        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow, cover) => {
           setOpen(null);
+          // Covered first, then vision goes: at no moment is it all shown.
+          if (cover && !fog.cover(shown)) return host.status(fogStrings(host.lang).full);
+          const scene0 = (cover ? liveOf(shown.id)?.scene : undefined) ?? shown.scene;
           const was = visionOf(shown.scene.rest);
           void (async () => {
             // A new scope merges the players' memories on the server first
@@ -1180,7 +1191,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
                 to = { ...to, scope: was.scope };
               }
             }
-            const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
+            const annotated = runs ? withAnnotate(scene0, annotate) : scene0;
             const seen = sees ? withVision(annotated, to) : annotated;
             const locked = lockNow === null ? seen : withMapLock(seen, lockNow);
             const skied = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
@@ -1201,10 +1212,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           setOpen(null);
           void anchored(shown, shown.scene).then((s) => write(shown.id, s));
         }}
-        onUnmake={() => {
+        onUnmake={(hide) => {
           setOpen(null);
-          write(shown.id, null);
-          host.status(ss.sceneUnmade(shown.name));
+          const a = api.current;
+          if (!a) return;
+          a.updateScene({
+            elements: a.getSceneElementsIncludingDeleted().map((e) => {
+              const node = e.id === shown.id ? nodeData(e as unknown as El) : null;
+              if (!node) return e;
+              const plain = withScene(node, null);
+              return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: hide ? flagged(plain, { secret: true }) : plain } } as never);
+            }),
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+          sayHeld(host.status, (hide ? ss.sceneUnmadeHidden : ss.sceneUnmade)(shown.name));
         }}
       />
     ) : null;

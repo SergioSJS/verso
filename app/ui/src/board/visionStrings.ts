@@ -34,6 +34,11 @@ const pt = {
   scopeYes: "Mudar",
   scopeNo: "Cancelar",
   scopeFailed: "A mesa não mudou quem compartilha a visão: nada foi gravado.",
+  // Turning vision off where the players may see the scene.
+  offAsk: "Desligar a visão dos tokens?",
+  offShows: "Sem ela, os jogadores veem a cena inteira, menos o que a névoa cobre: o mapa, os tokens e as notas que a visão escondia. O que um aparelho receber não pode ser tomado de volta.",
+  offCover: "Cobrir tudo e desligar",
+  offAnyway: "Desligar sem cobrir",
   // The token's dialog.
   tokenVision: "Visão",
   tokenVisionHint: "Só o mestre vê estes valores.",
@@ -112,6 +117,10 @@ const en: typeof pt = {
   scopeYes: "Change",
   scopeNo: "Cancel",
   scopeFailed: "The table did not change who shares sight: nothing was saved.",
+  offAsk: "Turn token vision off?",
+  offShows: "Without it, the players see the whole scene but for what the fog covers: the map, the tokens and the notes that vision was hiding. What a device receives cannot be taken back.",
+  offCover: "Cover all and turn off",
+  offAnyway: "Turn off without covering",
   tokenVision: "Vision",
   tokenVisionHint: "Only the game master sees these values.",
   darkvision: (unit) => `Darkvision (${unit})`,

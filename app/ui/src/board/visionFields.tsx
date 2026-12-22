@@ -85,8 +85,32 @@ export function ScopeAsk({ vs, to, onYes, onNo }: { vs: VisionStrings; to: Scope
   );
 }
 
+/** The question before vision goes off in a scene the players may see: with
+ *  no cover under it they would be shown all of it in the same second
+ *  (2026-12-22). Covering it first is the first choice. */
+export function VisionOffAsk({ vs, onCover, onAnyway, onNo }: { vs: VisionStrings; onCover: () => void; onAnyway: () => void; onNo: () => void }): JSX.Element {
+  return (
+    <div className="board-scene-ask" role="alertdialog" aria-label={vs.offAsk} aria-describedby="scene-vision-off" data-testid="board-scene-vision-off-ask">
+      <strong>{vs.offAsk}</strong>
+      <p id="scene-vision-off">{vs.offShows}</p>
+      <div className="board-export-actions">
+        <button type="button" onClick={onNo} autoFocus data-testid="board-scene-vision-off-no">
+          {vs.scopeNo}
+        </button>
+        <button type="button" onClick={onAnyway} data-testid="board-scene-vision-off-anyway">
+          {vs.offAnyway}
+        </button>
+        <button type="button" className="primary" onClick={onCover} data-testid="board-scene-vision-off-cover">
+          {vs.offCover}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export type TokenVisionProps = {
   vs: VisionStrings;
+  lang: string;
   token: Token;
   onChange: (t: Token) => void;
   /** The scene grid's unit ("ft", "m"), or "" with no grid. */
@@ -110,7 +134,6 @@ export function TokenVisionFields({ vs, lang, token, onChange, unit, walls, play
   });
   return (
     <fieldset className="board-scene-look" data-testid="board-token-vision">
-  lang: string;
       <legend>{vs.tokenVision}</legend>
       <small className="board-token-hint">{vs.tokenVisionHint}</small>
       <label className="board-scene-check">

@@ -21,7 +21,7 @@ import { type Diagonals, type Drift, type Grid, type GridType, gridless as noGri
 import { type AnnotateStrings } from "./annotateStrings";
 import { type SceneStrings } from "./sceneStrings";
 import { type SceneVision } from "./vision";
-import { ScopeAsk, SceneVisionFields } from "./visionFields";
+import { ScopeAsk, SceneVisionFields, VisionOffAsk } from "./visionFields";
 import { type VisionStrings } from "./visionStrings";
 import { type AmbienceStrings } from "./ambienceStrings";
 import { type Weather } from "./weather";
@@ -39,8 +39,14 @@ export type SceneDialogProps = {
   /** The players' annotations (T10b): shown only to who runs the scene. */
   players?: { as: AnnotateStrings; on: boolean; count: number; onClear: () => void };
   /** Token vision (T12): the game master's alone. `table`: at a table, where
-   *  a change of scope merges the players' memories (asked first). */
-  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean };
+   *  a change of scope merges the players' memories (asked first); `bare`:
+   *  the fog leaves some of the scene uncovered, which vision going off
+   *  would show the players (asked first too). */
+  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean; bare: boolean };
+  /** What *Deixar de ser cena* undoes, asked first: something of the scene
+   *  goes with it (`loses`), and the players are shown what the fog and the
+   *  vision hid (`shows`: then hiding it all from them is offered). */
+  unmake: { loses: boolean; shows: boolean };
   /** The map lock (mapLock.ts): who runs a scene that has a map. */
   mapLock?: { label: string; hint: string; on: boolean };
   /** *Show my cursor to players* (masterCursor.ts, ADR 0124 I6): who runs the scene. */
@@ -49,17 +55,18 @@ export type SceneDialogProps = {
   weather?: { as: AmbienceStrings; now: Weather | null } | undefined;
   /** How the scene's light looks (item 11, decided 2026-11-21): who runs the scene. */
   light?: { ls: LightStrings; now: LightLook } | undefined;
-  /** `weather`: the scene's weather now (none: null), undefined where it is not set here; `light` and `cursorOn` likewise. */
-  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null, weather?: Weather | null, light?: LightLook, cursorOn?: boolean) => void;
+  /** `weather`: the scene's weather now (none: null), undefined where it is not set here; `light` and `cursorOn` likewise; `cover`: the scene covered whole with fog first. */
+  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null, weather?: Weather | null, light?: LightLook, cursorOn?: boolean, cover?: boolean) => void;
   /** The grid aligner (useGridAlign.tsx): the size, the place, the turn and the look are set over the map. */
   onAlign: () => void;
   onFollow: () => void;
   onKeep: () => void;
-  onUnmake: () => void;
+  /** `hide`: what the scene holds is hidden from the players in the same step. */
+  onUnmake: (hide: boolean) => void;
   onClose: () => void;
 };
 
-export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, cursor, weather, light, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, cursor, weather, light, unmake, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
   // its scale; an older scene with no grid at all opens so too.
   const [type, setType] = useState<GridType | "none">(isGridless(grid) ? "none" : (grid?.type ?? "square"));
@@ -70,6 +77,8 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
   const pointerOut = cursor ? pointer : undefined;
   const [sees, setSees] = useState<SceneVision | null>(vision?.now ?? null);
   const [askScope, setAskScope] = useState(false);
+  const [askOff, setAskOff] = useState(false);
+  const [askUnmake, setAskUnmake] = useState(false);
   const [sky, setSky] = useState<Weather | null>(weather?.now ?? null);
   const skyOut = weather ? sky : undefined;
   const [look, setLook] = useState<LightLook | null>(light?.now ?? null);
@@ -87,6 +96,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
   const [distanceText, setDistanceText] = useState<string | null>(null);
   const size = Math.min(MAX_CELL, Math.max(MIN_CELL, g.size));
   const result = (): Grid | null => (type === "none" ? { ...g, size, shown: false, snap: false } : { ...g, type, size });
+  const apply = (cover?: true): void => onApply(result(), annotate, vision ? sees : null, lockOut, skyOut, lookOut, pointerOut, cover);
   const id = (k: string): string => `scene-${k}`;
   const field = (k: string, label: string, input: JSX.Element, hint?: string): JSX.Element => (
     <label className="board-scene-field" htmlFor={id(k)}>
@@ -246,10 +256,33 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
         )}
         {weather && <WeatherFields as={weather.as} value={sky} onChange={setSky} />}
         {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
-        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} />}
-        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut, lookOut, pointerOut)} />}
+        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false), setAskOff(false))} />}
+        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => apply()} />}
+        {vision && askOff && !sees && <VisionOffAsk vs={vision.vs} onNo={() => setAskOff(false)} onAnyway={() => apply()} onCover={() => apply(true)} />}
+        {askUnmake && (
+          <div className="board-scene-ask" role="alertdialog" aria-label={ss.unmakeAsk(name)} aria-describedby={id("unmake-says")} data-testid="board-scene-unmake-ask">
+            <strong>{ss.unmakeAsk(name)}</strong>
+            <p id={id("unmake-says")}>
+              {unmake.shows ? `${ss.unmakeShows} ` : ""}
+              {ss.unmakeLoses}
+            </p>
+            <div className="board-export-actions">
+              <button type="button" onClick={() => setAskUnmake(false)} autoFocus data-testid="board-scene-unmake-no">
+                {ss.cancel}
+              </button>
+              <button type="button" className={unmake.shows ? undefined : "primary"} onClick={() => onUnmake(false)} data-testid="board-scene-unmake-yes">
+                {ss.unmakeYes}
+              </button>
+              {unmake.shows && (
+                <button type="button" className="primary" onClick={() => onUnmake(true)} data-testid="board-scene-unmake-hide">
+                  {ss.unmakeHide}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <div className="board-export-actions is-foot">
-          <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
+          <button type="button" title={ss.unmakeTitle} onClick={() => (unmake.loses || unmake.shows ? setAskUnmake(true) : onUnmake(false))} data-testid="board-scene-unmake">
             {ss.unmake}
           </button>
           <span className="board-export-gap" />
@@ -262,7 +295,8 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
             onClick={() => {
               const was = vision?.now;
               if (vision?.table && was && sees && was.scope !== sees.scope) setAskScope(true);
-              else onApply(result(), annotate, vision ? sees : null, lockOut, skyOut, lookOut, pointerOut);
+              else if (vision?.table && was && !sees && vision.bare) setAskOff(true);
+              else apply();
             }}
             data-testid="board-scene-apply"
           >
