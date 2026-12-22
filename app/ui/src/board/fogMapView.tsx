@@ -24,6 +24,7 @@ import { type BoardHost } from "./types";
 import type { ViewNow } from "./sceneDraw";
 import { openStep } from "./openTimes";
 import { isPoster, isVideoFile } from "./videoMap";
+import { hearTile, toneKey } from "./tileTone";
 import { posterBytes } from "./videoPoster";
 
 /** A scene as the tiles need it: its id, name, and what makes its map
@@ -418,6 +419,8 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
             }
           }
           if (img) ctx.drawImage(img, ...r);
+          // The grid's automatic colour follows what the map is (tileTone.ts).
+          if (url && img && map.drawn !== true && hearTile(toneKey(host.path(), scene.id, map.picture), url, img)) queueMicrotask(() => canvas.paint());
         }
         if (under) ctx.restore();
       }

@@ -30,6 +30,7 @@ import { hiddenData, isHidden } from "./hidden";
 import { hiddenStrings } from "./hiddenStrings";
 import { HALF, MOON, SUN } from "./lightDraw";
 import { type El } from "./model";
+import { sceneHolding } from "./tokenFit";
 import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, distinctNames, meets, playScenes, rectOf, sceneNear } from "./play";
 import { type ScenesPlay } from "./sceneLayer";
 import { PlayBar } from "./playBar";
@@ -330,7 +331,6 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const sc = sceneNear(scenesRef.current, viewBox());
     if (sc) mv.togglePause(sc);
   };
-  const pausedNames = scenes.filter((x) => mv.paused.has(x.id)).map((x) => x.name);
 
   // Where everyone is (ADR 0121 item 13): this window says where it plays;
   // a call or the game master's "go there" moves the board there.
@@ -341,6 +341,10 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const [nearId, setNearId] = useState<string | null>(null);
   useEffect(() => (watch ? watch((v) => setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null)) : undefined), [watch]);
   const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
+  // A player is told of the pause of the scene she looks at, and of those
+  // her tokens stand in; not of another's of the board (2026-12-22).
+  const stops = (x: PlayScene): boolean => mv.canPause || x.id === looking || elements.some((e) => !e.isDeleted && owned(e) && sceneHolding(scenes, { x: e.x + e.width / 2, y: e.y + e.height / 2 })?.id === x.id);
+  const pausedNames = scenes.filter((x) => mv.paused.has(x.id) && stops(x)).map((x) => x.name);
   const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null || looks !== undefined, movable: owned, land: landAt, view: viewBox, container, railed: true });
   const player = !tv && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
 

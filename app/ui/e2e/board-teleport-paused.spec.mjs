@@ -141,5 +141,12 @@ test.describe("a teleport whose far end is paused", () => {
     await expect(page.getByTestId("board-move-said")).toHaveAttribute("data-shown", "1");
     // Her view stays on her scene (the room put nothing elsewhere).
     await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Cripta");
+    // The pause of a scene she is not in says nothing to her: the banner
+    // named Torre while she moved freely in Cripta (2026-12-22).
+    const note = page.getByTestId("board-pause-note");
+    await page.evaluate((b) => window.__harness.pauses.told(b, ["cripta", "torre"], "Mundo"), BOARD);
+    await expect(note).toHaveText("Cena pausada pelo mestre: Cripta");
+    await page.evaluate((b) => window.__harness.pauses.told(b, ["torre"], "Mundo"), BOARD);
+    await expect(note).toHaveCount(0);
   });
 });

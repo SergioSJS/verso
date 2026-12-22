@@ -74,6 +74,7 @@ import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { givePartySight, sightSaid } from "./visionQuick";
 import { visionStrings } from "./visionStrings";
+import { toneKey, toneOf } from "./tileTone";
 import { FogMapTiles, type TileCanvas, type TileDraw, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
 import { rectOf, sceneNear } from "./play";
 import { fogStrings } from "./fogStrings";
@@ -216,6 +217,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const [scenes, setScenes] = useState<Live[]>([]);
   // Each map's mean brightness, for its grid's automatic ink (gridInk.ts).
   const lightsRef = useRef(new Map<string, number | null>());
+  const fogMapsRef = useRef<ReturnType<typeof useFogMaps>>(new Map());
   const scenesRef = useRef<Live[]>([]);
   const [open, setOpen] = useState<{ id: string; grid?: Grid } | null>(null);
   // The grid aligner's preview, drawn in place of the scene's grid (useGridAlign.tsx).
@@ -384,7 +386,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       // its drift (nothing written yet: only this window draws it).
       const pv = alignPreview.current();
       const drawn: Drawn[] = scenesRef.current.flatMap((s): Drawn[] => {
-        const light = s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground;
+        // A player's map comes in pieces; a drawn scene stands on the page's ground.
+        const m = fogMapsRef.current.get(s.id);
+        const pieces = m && m.drawn !== true ? (toneOf(toneKey(host.path(), s.id, m.picture)) ?? DARK_MAP) : null;
+        const light = s.map ? (lightsRef.current.get(s.map.file) ?? pieces ?? DARK_MAP) : (pieces ?? ground);
         if (pv && pv.id === s.id) return pv.grid ? [{ box: s.box, grid: pv.grid, holes: s.holes, light, align: pv.align }] : [];
         return s.scene.grid && s.drift === "ok" ? [{ box: s.box, grid: s.scene.grid, holes: s.holes, light }] : [];
       });
@@ -754,6 +759,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   );
   const fogMaster = host.tokens?.master() === true;
   const fogMaps = useFogMaps(host, fogScenes, fogMaster, looking);
+  fogMapsRef.current = fogMaps;
   // Her own drawing on a fogged map is drawn again over its tiles, as over
   // a card (the tiles lie above Excalidraw's canvas): the boxes told to the
   // overlays, which are asked again when a map comes or goes.

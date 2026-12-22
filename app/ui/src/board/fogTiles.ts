@@ -12,6 +12,7 @@
 import type { FogMap as Served, FogTileAt } from "../bindings";
 import { dropPictureBlobs } from "./pictureBlob";
 import { smallDevice } from "./pictureCache";
+import { dropTones } from "./tileTone";
 
 /** A scene's map as tiles, as the server answers it, its box on the board
  *  read as numbers (a box that is none: the tiles are missing). */
@@ -496,6 +497,7 @@ export function dropFogTiles(): void {
   for (const img of tileImgs.values()) img.removeAttribute("src");
   tileImgs.clear();
   dropPictureBlobs();
+  dropTones();
 }
 
 /** The tiles read for drawing (`fogMapView.tsx`), by their url, the latest last. */
