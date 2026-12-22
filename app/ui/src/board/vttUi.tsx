@@ -10,8 +10,8 @@
 // view's bar, the token's panel, the fog and walls bars and the door
 // buttons all take it.
 
-import { type JSX, type ReactNode, useEffect, useRef } from "react";
-import { type IconName, pathOf } from "../icons";
+import { Fragment, type JSX, type MouseEvent as ReactMouse, type ReactNode } from "react";
+import { type IconName, type RowIcon, pathOf } from "../icons";
 
 /** An icon of the app's set by name, or a board path (`tools.tsx` ICO). */
 export function Ico({ name, d }: { name?: IconName; d?: string }): JSX.Element {
@@ -22,10 +22,12 @@ export function Ico({ name, d }: { name?: IconName; d?: string }): JSX.Element {
   );
 }
 
-export type VttButtonProps = {
-  /** The app's icon, or a board path. */
-  icon?: IconName;
-  d?: string;
+/** The drawing of a row or a button, whichever way it is given. */
+export const RowIco = (p: RowIcon): JSX.Element => (p.icon ? <Ico name={p.icon} /> : <Ico d={p.d} />);
+/** That drawing alone, to hand on to another row. */
+export const lookOf = (p: RowIcon): RowIcon => (p.icon ? { icon: p.icon } : { d: p.d });
+
+export type VttButtonProps = RowIcon & {
   label: string;
   title?: string | undefined;
   onClick: () => void;
@@ -58,7 +60,7 @@ export function VttButton({ icon, d, label, title, onClick, pressed, compact, da
       onClick={onClick}
       data-testid={testId}
     >
-      {(icon || d) && <Ico {...(icon ? { name: icon } : {})} {...(d ? { d } : {})} />}
+      {icon ? <Ico name={icon} /> : <Ico d={d ?? ""} />}
       {!compact && <span className="vtt-btn-text">{label}</span>}
       {children}
     </button>
@@ -84,69 +86,64 @@ export function VttStepper({ label, value, less, more, onLess, onMore, fill, les
   );
 }
 
-export type VttItem = { id: string; icon?: IconName; d?: string; label: string; title?: string | undefined; run: () => void; pressed?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean };
+type MenuRowProps = RowIcon & {
+  label: string;
+  title?: string | undefined;
+  onClick: (e: ReactMouse<HTMLButtonElement>) => void;
+  /** One of a list (a radio) or one that is on or off: the tick is at its end. */
+  role?: "menuitem" | "menuitemradio" | "menuitemcheckbox";
+  checked?: boolean | undefined;
+  pressed?: boolean | undefined;
+  /** Destroys: red, and the last of its menu, after a line. */
+  danger?: boolean | undefined;
+  disabled?: boolean | undefined;
+  /** Opens a list in the menu's place. */
+  opens?: boolean | undefined;
+  group?: string | undefined;
+  testId?: string | undefined;
+  /** What stands in the icon's place, when it says more than the icon (a mark in its colour). */
+  face?: ReactNode;
+  /** After its words. */
+  children?: ReactNode;
+};
 
-/** A small menu under its button: items with an icon and their words, a
- *  line of text where an item is only a note. Esc or a press outside
- *  closes it; the focus goes back to the button. */
-export function VttMenu({ label, items, open, setOpen, button, testId }: { label: string; items: readonly VttItem[]; open: boolean; setOpen: (v: boolean) => void; button: (toggle: () => void) => JSX.Element; testId?: string }): JSX.Element {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (e: PointerEvent): void => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [open, setOpen]);
-  const close = (): void => {
-    setOpen(false);
-    box.current?.querySelector<HTMLElement>("button")?.focus();
-  };
+/** The line of every menu of the board (ADR 0126): an icon, then a short
+ *  word. No other file writes one by hand (`scripts/check-ui-shape.mjs`). */
+export function MenuRow(p: MenuRowProps): JSX.Element {
   return (
-    <div
-      className="vtt-menu-wrap"
-      ref={box}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          e.preventDefault();
-          e.stopPropagation();
-          close();
-        }
-      }}
+    <button
+      type="button"
+      role={p.role ?? "menuitem"}
+      className={`vtt-menu-item${p.danger ? " is-danger" : ""}`}
+      aria-haspopup={p.opens ? "menu" : undefined}
+      aria-checked={p.checked}
+      aria-pressed={p.pressed}
+      aria-disabled={p.disabled ? true : undefined}
+      title={p.title}
+      data-testid={p.testId}
+      data-group={p.group}
+      onClick={p.onClick}
     >
-      {button(() => setOpen(!open))}
-      {open && (
-        <div className="vtt-menu" role="menu" aria-label={label} data-testid={testId}>
-          {items.map((it) =>
-            it.sep ? (
-              <hr key={it.id} className="vtt-menu-sep" role="separator" />
-            ) : it.note ? (
-              <p key={it.id} className="vtt-menu-note" role="presentation">
-                {it.label}
-              </p>
-            ) : (
-              <button
-                key={it.id}
-                type="button"
-                role="menuitem"
-                className="vtt-menu-item"
-                title={it.title ?? it.label}
-                aria-pressed={it.pressed}
-                data-testid={it.testId}
-                onClick={() => {
-                  setOpen(false);
-                  it.run();
-                }}
-              >
-                {(it.icon || it.d) && <Ico {...(it.icon ? { name: it.icon } : {})} {...(it.d ? { d: it.d } : {})} />}
-                <span>{it.label}</span>
-              </button>
-            ),
-          )}
-        </div>
-      )}
-    </div>
+      {p.face ?? <RowIco {...lookOf(p)} />}
+      <span>{p.label}</span>
+      {p.children}
+    </button>
+  );
+}
+
+/** What a right-click menu of the board offers: one that destroys is given last. */
+export type MenuAct = RowIcon & { id: string; label: string; title?: string | undefined; run: () => void; danger?: boolean };
+
+/** Those lines, the one that destroys apart. */
+export function MenuActs({ items, testId, onPick }: { items: readonly MenuAct[]; testId: string; onPick: (it: MenuAct) => void }): JSX.Element {
+  return (
+    <>
+      {items.map((it, i) => (
+        <Fragment key={it.id}>
+          {it.danger && i > 0 && <hr className="vtt-menu-sep" role="separator" />}
+          <MenuRow {...lookOf(it)} label={it.label} title={it.title} danger={it.danger} testId={`${testId}-${it.id}`} onClick={() => onPick(it)} />
+        </Fragment>
+      ))}
+    </>
   );
 }

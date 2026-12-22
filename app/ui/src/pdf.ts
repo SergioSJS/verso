@@ -15,7 +15,7 @@
 import { GlobalWorkerOptions, PasswordResponses, getDocument, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
 import { EventBus, PDFFindController, type PDFHistory, PDFLinkService, PDFViewer, ScrollMode, SpreadMode } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { clampPage } from "./pdfSpec";
-import { icon } from "./icons";
+import { type IconName, icon } from "./icons";
 import type { MenuItem } from "./menu";
 import { danger } from "./menuDanger";
 import { COLORS, type Color, type Marks, type Passage, type Selected, asColor, passageFragment } from "./pdfread/marks";
@@ -753,7 +753,7 @@ export class PdfView {
     return [
       [s.fitWidth, () => this.fit("page-width"), "fitWidth", undefined, () => this.fitMode === "page-width"],
       [s.fitPage, () => this.fit("page-fit"), "fitPage", undefined, () => this.fitMode === "page-fit"],
-      ...ZOOMS.map((z): MenuItem => [`${z}%`, () => this.scaleTo(z / 100), undefined, undefined, () => this.fitMode === null && now === z]),
+      ...ZOOMS.map((z): MenuItem => [`${z}%`, () => this.scaleTo(z / 100), "search", undefined, () => this.fitMode === null && now === z]),
     ];
   }
   private zoomMenu(): void {
@@ -765,18 +765,18 @@ export class PdfView {
     const s = this.opts.strings;
     const w = s.words;
     const r = from.getBoundingClientRect();
-    const scroll = (label: string, mode: number): MenuItem => [label, () => this.lay(() => (this.viewer.scrollMode = mode)), undefined, undefined, () => this.viewer.scrollMode === mode];
-    const spread = (label: string, mode: number): MenuItem => [label, () => this.lay(() => (this.viewer.spreadMode = mode)), undefined, undefined, () => this.viewer.spreadMode === mode];
+    const scroll = (label: string, mode: number, look: IconName): MenuItem => [label, () => this.lay(() => (this.viewer.scrollMode = mode)), look, undefined, () => this.viewer.scrollMode === mode];
+    const spread = (label: string, mode: number, look: IconName): MenuItem => [label, () => this.lay(() => (this.viewer.spreadMode = mode)), look, undefined, () => this.viewer.spreadMode === mode];
     const tone = (id: Tone): MenuItem => [w.tones[id], () => {
       saveLook({ tone: id });
       for (const v of readers) v.paintTone();
-    }, undefined, undefined, () => loadLook().tone === id];
+    }, "palette", undefined, () => loadLook().tone === id];
     const focus = this.opts.full?.focusMode;
     const narrow = this.narrow();
     this.opts.menu(r.left, r.bottom, [
       ...(narrow ? [[w.zoomMenu, () => {}, "zoomIn", this.zooms()] as MenuItem] : []),
-      [w.spread, () => {}, "reading", [spread(s.spreadSingle, SpreadMode.NONE), spread(s.spreadOdd, SpreadMode.ODD), spread(s.spreadEven, SpreadMode.EVEN)]],
-      [w.scroll, () => {}, "expand", [scroll(w.scrollVertical, ScrollMode.VERTICAL), scroll(w.scrollHorizontal, ScrollMode.HORIZONTAL), scroll(w.scrollPage, ScrollMode.PAGE)]],
+      [w.spread, () => {}, "reading", [spread(s.spreadSingle, SpreadMode.NONE, "note"), spread(s.spreadOdd, SpreadMode.ODD, "reading"), spread(s.spreadEven, SpreadMode.EVEN, "split")]],
+      [w.scroll, () => {}, "expand", [scroll(w.scrollVertical, ScrollMode.VERTICAL, "expand"), scroll(w.scrollHorizontal, ScrollMode.HORIZONTAL, "fitWidth"), scroll(w.scrollPage, ScrollMode.PAGE, "note")]],
       [w.tone, () => {}, "palette", [tone("plain"), tone("sepia"), tone("dark")]],
       [w.rotateRight, () => this.rotate(90), "redo"],
       [w.rotateLeft, () => this.rotate(-90), "undo"],
@@ -1174,7 +1174,7 @@ export class PdfView {
     this.opts.menu(x, y, [
       [w.showMark, () => full.showMark(p), "note"],
       [w.copyLink, () => this.opts.onCopyLink(passageFragment(p.page, p.s)), "link"],
-      ...COLORS.map((c): MenuItem => [w.markIn(w.colours[c]), () => full.recolor(p, c), undefined, undefined, () => p.color === c]),
+      ...COLORS.map((c): MenuItem => [w.markIn(w.colours[c]), () => full.recolor(p, c), "highlight", undefined, () => p.color === c]),
       danger<MenuItem>([w.erase, () => full.unmark(p), "trash"]),
     ], w.marks);
   }

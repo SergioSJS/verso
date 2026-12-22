@@ -17,10 +17,8 @@ import type { LightStrings } from "./lightStrings";
 import { type El, nodeData } from "./model";
 import type { ViewNow } from "./sceneDraw";
 import type { Grid } from "./scene";
+import { FLAME } from "./lightDraw";
 import { type Token, tokenOf } from "./token";
-
-/** A flame in a 16-unit box. */
-const FLAME = "M8 1.8c.4 2.2 3.6 3.6 3.6 7.1A3.6 3.6 0 0 1 8 12.6a3.6 3.6 0 0 1-3.6-3.7c0-1.9 1.2-2.9 1.9-3.9.2 1 .7 1.6 1.3 1.9C7.4 5.3 7.4 3.4 8 1.8z";
 
 export type Flame = { id: string; token: Token; box: { x: number; y: number; width: number; height: number }; lit: boolean; name: string };
 

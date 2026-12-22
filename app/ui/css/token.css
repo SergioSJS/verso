@@ -188,7 +188,6 @@
    (panelPlace.ts `placeMenu` sets where). */
 .board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 15.5rem; min-width: 0; max-width: calc(100vw - 16px); max-height: var(--hud-mh, none); overflow-y: auto; overscroll-behavior: contain; }
 .board-token-hud-name { font-weight: 650; color: var(--ink) !important; overflow-wrap: anywhere; }
-.vtt-menu-item.is-danger { color: oklch(52% 0.17 28); }
 .board-token-hud-size { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: .3rem; padding: .2rem .35rem .2rem .6rem; font: .85rem var(--ui); }
 .board-token-hud-size .vtt-pill-step { width: 1.9rem; height: 1.9rem; }
 .board-token-hud-size-value { min-width: 4.2rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink-2); }

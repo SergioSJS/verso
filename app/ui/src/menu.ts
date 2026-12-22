@@ -216,7 +216,12 @@ export let menuOpener: Element | null = null;
  *  (`menuitemcheckbox`): the menu stays open when it is used, so that several
  *  can be ticked, and every check row of its list is read again once its
  *  action is done. */
-export type MenuItem = [label: string, run: () => unknown, iconName?: IconName, sub?: MenuItem[], check?: () => boolean];
+export type MenuItem = MenuRow | MenuSep;
+/** The icon is never left out (ADR 0126): a row without one does not compile. */
+export type MenuRow = [label: string, run: () => unknown, iconName: IconName, sub?: MenuItem[] | undefined, check?: () => boolean];
+/** A line between two parts. */
+export type MenuSep = ["—", () => unknown];
+const isSep = (it: MenuItem): it is MenuSep => it[0] === "—";
 /** A row that opens a submenu of its own. */
 export function group(label: string, iconName: IconName, sub: MenuItem[]): MenuItem {
   return [label, () => {}, iconName, sub];
@@ -255,16 +260,16 @@ export function createMenuItems(folder = ""): MenuItem[] {
 export function tidyMenu(items: MenuItem[]): MenuItem[] {
   const out: MenuItem[] = [];
   for (const it of items) {
-    if (it[3]) {
+    if (!isSep(it) && it[3]) {
       const sub = tidyMenu(it[3]);
       if (sub.length === 0) continue;
       out.push([it[0], it[1], it[2], sub]);
       continue;
     }
-    if (it[0] === "—" && (out.length === 0 || out[out.length - 1]![0] === "—")) continue;
+    if (isSep(it) && (out.length === 0 || isSep(out[out.length - 1]!))) continue;
     out.push(it);
   }
-  while (out.length > 0 && out[out.length - 1]![0] === "—") out.pop();
+  while (out.length > 0 && isSep(out[out.length - 1]!)) out.pop();
   return out;
 }
 
@@ -400,20 +405,17 @@ function buildList(ul: HTMLElement, items: MenuItem[]): void {
   const checks: Array<() => void> = [];
   const checkRows: HTMLElement[] = [];
   let busy = false;
-  // A list with any icon keeps an icon's room on each row, so every
-  // label of it starts at the same place.
-  ul.classList.toggle("menu-iconed", items.some((it) => it[0] !== "—" && !!it[2]));
   ul.replaceChildren(
     ...items.map((item) => {
-      const [label, run, iconName, sub, check] = item;
       // The list items are layout only: the menu's items are its buttons.
       const li = h("li");
       li.setAttribute("role", "none");
-      if (label === "—") {
+      if (isSep(item)) {
         li.className = "menu-sep";
         li.setAttribute("role", "separator");
         return li;
       }
+      const [label, run, iconName, sub, check] = item;
       const b = h("button");
       b.type = "button";
       if (isDanger(item)) b.classList.add("menu-danger");
@@ -423,8 +425,7 @@ function buildList(ul: HTMLElement, items: MenuItem[]): void {
         mark.setAttribute("aria-hidden", "true");
         b.append(mark);
       }
-      if (iconName) b.append(icon(iconName));
-      else b.append(h("span", "menu-icon-room"));
+      b.append(icon(iconName));
       b.append(h("span", "", label));
       // Its keys at the right end, read by the eye; the name stays the label.
       const combo = keysOf(item);

@@ -136,11 +136,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-dots { width: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--ink-2); font-size: 1.05rem; line-height: 1; }
 .board-edit-dots[aria-expanded="true"] { background: var(--paper-3); color: var(--ink); }
 .board-edit-more { position: relative; display: inline-flex; }
-.board-edit-menu { position: absolute; top: calc(100% + .4rem); right: 0; z-index: 3; display: flex; flex-direction: column; width: max-content; min-width: 13rem; max-width: min(22rem, 86vw); padding: .3rem; border-radius: var(--radius-m, 8px); background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -12px oklch(0% 0 0 / .45); }
-.board-edit-menu button { padding: .45rem .6rem; border-radius: 5px; color: var(--ink); text-align: left; }
-.board-edit-menu button:hover, .board-edit-menu button:focus-visible { background: var(--paper-3); }
+.board-edit-menu { top: calc(100% + .4rem); z-index: 3; }
 .board-edit-note { margin: .25rem .6rem .4rem; color: var(--ink-3); font-size: .75rem; line-height: 1.35; white-space: normal; }
-.board-edit-note + button { border-top: 1px solid var(--hair); border-radius: 0 0 5px 5px; }
+.board-edit-note + button { border-top: 1px solid var(--hair); border-radius: 0 0 6px 6px; }
 .board-edit-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .45rem; max-width: 100%; padding: .2rem .6rem; border-radius: 6px; background: var(--paper); box-shadow: 0 0 0 1px var(--hair); color: var(--ink-2); font-size: .76rem; }
 .board-edit-ask { max-width: 44rem; justify-content: flex-start; padding: .45rem .7rem; color: var(--ink); background: var(--seal-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--seal) 40%, transparent); }
 .board-edit-chip { height: 24px; padding: 0 .6rem; border-radius: 999px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; }
@@ -148,7 +146,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-size input { width: 6.5rem; }
 .board-edit-select { height: 28px; max-width: 10rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
 @media (pointer: coarse) {
-  .board-edit-btn, .board-edit-chip, .board-edit-select, .board-edit-menu button { min-height: 44px; min-width: 44px; }
+  .board-edit-btn, .board-edit-chip, .board-edit-select { min-height: 44px; min-width: 44px; }
   .board-scene-dialog .board-export-actions button { min-height: 44px; }
 }
 /* A narrow board: a sheet at the foot, the same order; the modes as icons

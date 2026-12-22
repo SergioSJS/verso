@@ -178,7 +178,7 @@ export function renderCalendar(ctx: RenderCtx): HTMLElement {
           more.type = "button";
           more.addEventListener("click", () => {
             const r = more.getBoundingClientRect();
-            host.menu(r.left, r.bottom + 2, here.map((it) => [titleOf(ctx, it.row), () => host.open(it.row.path, false)] as [string, () => void]));
+            host.menu(r.left, r.bottom + 2, here.map((it) => [titleOf(ctx, it.row), () => host.open(it.row.path, false), "note"]));
           });
           li.append(more);
           list.append(li);

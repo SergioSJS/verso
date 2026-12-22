@@ -73,9 +73,15 @@ import { answersNo, askLeft, PING } from "./ping";
 import { typing } from "./tokenGuard";
 import { type MenuItem } from "./barModel";
 import { ambienceStrings } from "./ambienceStrings";
-import { STRENGTHS, WEATHER_KINDS } from "./weather";
+import { STRENGTHS, WEATHER_KINDS, type WeatherKind } from "./weather";
 
 /** A cloud, the weather's submenu (Lucide's `cloud`, ISC). */
+/** What falls or drifts, under the cloud of *Clima*. */
+const WEATHER_ICO: Record<WeatherKind, string> = {
+  rain: "M11.2 8.5H5.6a3.2 3.2 0 1 1 3-4.1h.8a2.1 2.1 0 1 1 1.8 4.1zM5.5 11l-.8 2.5M8.3 11l-.8 2.5M11.1 11l-.8 2.5",
+  snow: "M8 2v12M2.8 5l10.4 6M13.2 5 2.8 11M6.5 3 8 4.5 9.5 3M6.5 13 8 11.5 9.5 13",
+  mist: "M3 5h10M2 8h9M5 11h9",
+};
 const CLOUD = "M11.6 12.7H6a4.7 4.7 0 1 1 4.5-6h1.1a3 3 0 1 1 0 6z";
 import { TvChrome, tvOf } from "./tvLayer";
 
@@ -603,10 +609,10 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (wt) {
       const as = ambienceStrings(host.lang);
       const now = wt.now;
-      const sub: MenuItem[] = [{ id: "weather-none", label: as.kinds.none, run: () => wt.set(null), checked: now === null, testId: "board-scene-bar-weather-none" }];
+      const sub: MenuItem[] = [{ id: "weather-none", icon: "close", label: as.kinds.none, run: () => wt.set(null), checked: now === null, testId: "board-scene-bar-weather-none" }];
       for (const kind of WEATHER_KINDS) {
         for (const strength of STRENGTHS) {
-          sub.push({ id: `weather-${kind}-${strength}`, label: `${as.kinds[kind]} · ${as.strengths[strength].toLowerCase()}`, run: () => wt.set({ kind, strength }), checked: now?.kind === kind && now.strength === strength, testId: `board-scene-bar-weather-${kind}-${strength}` });
+          sub.push({ id: `weather-${kind}-${strength}`, d: WEATHER_ICO[kind], label: `${as.kinds[kind]} · ${as.strengths[strength].toLowerCase()}`, run: () => wt.set({ kind, strength }), checked: now?.kind === kind && now.strength === strength, testId: `board-scene-bar-weather-${kind}-${strength}` });
         }
       }
       out.push({ id: "scene-weather", d: CLOUD, label: `${as.weather} ›`, title: as.weatherHint, run: () => undefined, sub, testId: "board-scene-bar-weather" });

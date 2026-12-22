@@ -25,6 +25,9 @@ import type { DoorPlay } from "../bindings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Scene, sceneOf } from "./scene";
 import { ICO, ToolButton } from "./tools";
+import { type RowIcon } from "../icons";
+import { EDIT_ICO } from "./editBar";
+import { type MenuAct } from "./vttUi";
 import { type BoardHost } from "./types";
 import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, lockDoor, unlockDoor, edit, wallsOf, withPlay } from "./walls";
 import { type EditorLook, NO_LOOK, drawWalls, drawWallsSeen } from "./wallsDraw";
@@ -71,7 +74,7 @@ export type Walls_ = {
 };
 
 /** One line of a door's menu. */
-export type DoorItem = { id: string; label: string; title: string; run: () => void };
+export type DoorItem = MenuAct;
 export type WallsPlay = { scenes: readonly (WallScene & { list: Walls["list"] })[]; flip: (scene: string, wall: string) => void; doorMenu: (scene: string, wall: string) => DoorItem[]; seen: { on: boolean; toggle: () => void }; ws: ReturnType<typeof wallStrings> };
 
 export function useWalls({ api, host, writable, scenes, write, paint, watch }: Deps): Walls_ {
@@ -238,12 +241,12 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     const s = sceneWalls.find((x) => x.id === scene);
     const door = s?.list.find((x) => x.id === wall)?.door;
     if (!s || !door) return [];
-    const does = (id: string, label: string, to: Walls, said: string, title?: string): DoorItem => ({ id: `door-${id}`, label, title: title ?? label, run: () => { commit(scene, to); sayDone(host.status, said); } });
-    const lock = does("lock", door.open ? ws.shutAndLock : ws.lockAction, lockDoor(s.walls, wall), ws.doorLocked, ws.lockTitle);
+    const does = (id: string, look: RowIcon, label: string, to: Walls, said: string, title?: string): DoorItem => ({ ...look, id: `door-${id}`, label, title: title ?? label, run: () => { commit(scene, to); sayDone(host.status, said); } });
+    const lock = does("lock", { icon: "lock" }, door.open ? ws.shutAndLock : ws.lockAction, lockDoor(s.walls, wall), ws.doorLocked, ws.lockTitle);
     return [
-      does(door.open ? "shut" : "open", door.open ? ws.shutAction : ws.openAction, toggleDoor(s.walls, wall), door.open ? ws.doorShut : ws.doorOpened),
-      door.locked ? does("unlock", ws.unlockAction, unlockDoor(s.walls, wall), ws.doorUnlocked) : lock,
-      ...(door.secret ? [does("reveal", ws.revealAction, edit(s.walls, wall, { door: { ...door, secret: false } }), ws.doorRevealed, ws.revealTitle)] : []),
+      does(door.open ? "shut" : "open", { d: door.open ? EDIT_ICO.door : EDIT_ICO.toggle }, door.open ? ws.shutAction : ws.openAction, toggleDoor(s.walls, wall), door.open ? ws.doorShut : ws.doorOpened),
+      door.locked ? does("unlock", { icon: "unlock" }, ws.unlockAction, unlockDoor(s.walls, wall), ws.doorUnlocked) : lock,
+      ...(door.secret ? [does("reveal", { icon: "eye" }, ws.revealAction, edit(s.walls, wall, { door: { ...door, secret: false } }), ws.doorRevealed, ws.revealTitle)] : []),
     ];
   };
   const doors = seeing ? <DoorButtons ws={ws} scenes={sceneWalls} watch={watch} onToggle={flip} /> : null;

@@ -476,7 +476,7 @@ export class Pane {
         if (p.active) p.activate(p.active, true);
         else p.switcher.focus();
       },
-      p === this ? "check" : undefined,
+      p === this ? "check" : "frame",
     ]));
   }
   /** The switcher names this pane's place among `n`. */

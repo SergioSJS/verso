@@ -87,6 +87,7 @@ Two groups ([ADR 0029](docs/adr/0029-guardrails-in-ci.md), [ADR 0067](docs/adr/0
 | No panics in prod | Clippy `-D warnings`; `unwrap_used` and `expect_used` denied outside tests | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` |
 | Folder confinement | `std::fs` denied outside `verso-fs` (declared exceptions: sidecar, data, update, log, resolv_conf, verso-tunnel/src/files) | Enforced in `scripts/check.sh` |
 | Source file size limit | Every source file (`.rs`, `.ts`, `.tsx`, `.js`, `.mjs`, `.css`) under **1500 lines** ([ADR 0067](docs/adr/0067-source-files-stay-small.md)) | `node scripts/check-sizes.mjs` |
+| One look for menus | A menu's row is the shared one (its icon required by the types), and no floating box wraps a row of buttons ([ADR 0126](docs/adr/0126-one-look-for-menus-and-floating-boxes.md)) | `node scripts/check-ui-shape.mjs` |
 | Dependency & license safety | Licenses allowlisted; security advisories denied (an exception in `deny.toml` or `app/ui/audit-exceptions.json` requires justification, link and expiry) | `cargo deny check`, `node scripts/check-npm-licenses.mjs`, `node scripts/check-npm-audit.mjs` |
 | Public docs mirror & links | Public documents mirrored in `docs/pt-BR/` with same headings; all relative links across `.md` files resolve ([ADR 0008](docs/adr/0008-documentation-language.md)) | `bash scripts/check-docs-mirror.sh` |
 | Dialect fixtures | Fixture structure, keys, and no unapproved draft on `main` ([ADR 0031](docs/adr/0031-fixtures-as-contract.md)) | `bash scripts/check-fixtures.sh` |
@@ -161,6 +162,14 @@ app/
 ---
 
 ## 5. User-visible changes, tutorial & PR workflow
+
+### One look for every menu, panel and bar ([ADR 0126](docs/adr/0126-one-look-for-menus-and-floating-boxes.md))
+Before drawing anything the user clicks:
+1. **Every row and button has an icon** of the app's set (`app/ui/src/icons.ts`), then a short word.
+2. **What is done to a picked thing is a narrow vertical menu beside it**, one thing on each line. Never a strip of buttons side by side.
+3. **Reuse, never draw your own:** `PickedMenu` (`board/pickedMenu.tsx`) for what is picked on the map; `MenuRow` / `MenuActs` (`board/vttUi.tsx`) for the board's other menus; `showMenu` (`menu.ts`) everywhere else. Many fields set together: a panel, a column at the right.
+
+How the shared pieces do it (`[PROPOSED]` in the ADR until the maintainer accepts): name on top; what destroys last, after a line, in red; a tick as well as a colour for what is on; over no token; on a phone the same order and 44 px rows. Look at a picture in light and dark, desktop and 390 px, before calling it done.
 
 ### Mandatory tutorial & user-facing updates ([ADR 0058](docs/adr/0058-demo-vault-as-tutorial.md))
 Every change a user can see must update:

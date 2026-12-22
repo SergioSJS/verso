@@ -29,7 +29,7 @@ import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
 import { SUN } from "./lightDraw";
-import { CARRY_KINDS, type Carry } from "./lights";
+import { CARRY_ICO, CARRY_KINDS, type Carry } from "./lights";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, barMax, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { HP_KEY } from "../statblock/tracker";
@@ -39,7 +39,7 @@ import { MARKS, MARK_LOOK, type Mark, amountOf, isMark } from "./tokenState";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
-import { Ico, VttButton } from "./vttUi";
+import { Ico, MenuRow, VttButton } from "./vttUi";
 import { TargetButton } from "./targetMarks";
 import { whereStrings } from "../play/whereStrings";
 
@@ -506,37 +506,36 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
               </p>
               {menu === "states" ? (
                 <>
-                  <button type="button" role="menuitem" className="vtt-menu-item" onClick={() => setMenu("open")} data-testid="board-token-panel-states-back">
-                    <Ico name="chevronLeft" />
-                    <span>{ps.statesBack}</span>
-                  </button>
+                  <MenuRow icon="chevronLeft" label={ps.statesBack} testId="board-token-panel-states-back" onClick={() => setMenu("open")} />
                   <div className="board-token-hud-states" role="group" aria-label={ps.states}>
                     {MARKS.map((m) => (
-                      <button key={m} type="button" role="menuitemcheckbox" aria-checked={marks.includes(m)} className="vtt-menu-item" onClick={() => onMark?.(m)} data-testid={`board-token-panel-state-${m}`}>
-                        <span className="board-token-mark" aria-hidden="true" style={{ background: MARK_LOOK[m].color }}>
-                          <Ico d={MARK_LOOK[m].d} />
-                        </span>
-                        <span>{ts.marks[m]}</span>
-                      </button>
+                      <MenuRow
+                        key={m}
+                        d={MARK_LOOK[m].d}
+                        face={
+                          <span className="board-token-mark" aria-hidden="true" style={{ background: MARK_LOOK[m].color }}>
+                            <Ico d={MARK_LOOK[m].d} />
+                          </span>
+                        }
+                        label={ts.marks[m]}
+                        role="menuitemcheckbox"
+                        checked={marks.includes(m)}
+                        testId={`board-token-panel-state-${m}`}
+                        onClick={() => onMark?.(m)}
+                      />
                     ))}
                   </div>
                 </>
               ) : menu === "light" && light ? (
                 <>
-                  <button type="button" role="menuitem" className="vtt-menu-item" onClick={() => setMenu("open")} data-testid="board-token-panel-light-back">
-                    <Ico name="chevronLeft" />
-                    <span>{ps.lightBack}</span>
-                  </button>
+                  <MenuRow icon="chevronLeft" label={ps.lightBack} testId="board-token-panel-light-back" onClick={() => setMenu("open")} />
                   <div className="board-token-hud-lights" role="group" aria-label={ps.light}>
                     {([null, ...CARRY_KINDS] as const).map((k) => (
-                      <button key={k ?? "none"} type="button" role="menuitemradio" aria-checked={light.now === k} className="vtt-menu-item" onClick={() => light.set(k)} data-testid={`board-token-panel-light-${k ?? "none"}`}>
-                        <span>{k ? ps.lights[k] : ps.lightNone}</span>
+                      <MenuRow key={k ?? "none"} d={CARRY_ICO[k ?? "none"]} label={k ? ps.lights[k] : ps.lightNone} role="menuitemradio" checked={light.now === k} testId={`board-token-panel-light-${k ?? "none"}`} onClick={() => light.set(k)}>
                         {k && <small className="board-token-hud-reach">{light.radii(k)}</small>}
-                      </button>
+                      </MenuRow>
                     ))}
-                    <button type="button" role="menuitemradio" aria-checked={light.now === "other"} className="vtt-menu-item" title={ps.lightOtherTitle} onClick={() => run(onSettings)} data-testid="board-token-panel-light-other">
-                      <span>{ps.lightOther}</span>
-                    </button>
+                    <MenuRow icon="gear" label={ps.lightOther} title={ps.lightOtherTitle} role="menuitemradio" checked={light.now === "other"} testId="board-token-panel-light-other" onClick={() => run(onSettings)} />
                   </div>
                   {light.day && light.now !== null && <p className="vtt-menu-note">{ps.lightDay}</p>}
                 </>
@@ -556,15 +555,9 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
               ) : (
                 <>
                   {seen && !bar && <p className="vtt-menu-note">{choice === null ? ps.barOff : ps.noBar}</p>}
-                  <button type="button" role="menuitem" className="vtt-menu-item" title={ps.settingsTitle} onClick={() => run(onSettings)} data-testid="board-token-panel-settings">
-                    <Ico name="gear" />
-                    <span>{ps.settingsShort}</span>
-                  </button>
+                  <MenuRow icon="gear" label={ps.settingsShort} title={ps.settingsTitle} testId="board-token-panel-settings" onClick={() => run(onSettings)} />
                   {onMaker && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.maker} onClick={() => run(onMaker)} data-testid="board-token-panel-maker">
-                      <Ico name="image" />
-                      <span>{ps.makerShort}</span>
-                    </button>
+                    <MenuRow icon="image" label={ps.makerShort} title={ps.maker} testId="board-token-panel-maker" onClick={() => run(onMaker)} />
                   )}
                   <div className="board-token-hud-size" role="group" aria-label={`${ps.size}: ${ts.cellsSaid(token.size)}`}>
                     <span>{ps.size}</span>
@@ -579,56 +572,35 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                     </button>
                   </div>
                   {onMark && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.statesTitle} onClick={(e) => { setMenu("states"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} data-testid="board-token-panel-states">
-                      <Ico name="tag" />
-                      <span>{ps.states}</span>
-                    </button>
+                    <MenuRow icon="tag" label={ps.states} title={ps.statesTitle} testId="board-token-panel-states" onClick={(e) => { setMenu("states"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} />
                   )}
                   {light && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.lightTitle} onClick={(e) => { setMenu("light"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} data-testid="board-token-panel-light">
-                      <Ico d={SUN} />
-                      <span>{ps.light}</span>
-                    </button>
+                    <MenuRow d={SUN} label={ps.light} title={ps.lightTitle} testId="board-token-panel-light" onClick={(e) => { setMenu("light"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} />
                   )}
                   {onAuras && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.aurasTitle} onClick={() => run(onAuras)} data-testid="board-token-panel-auras">
-                      <Ico d="M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13" />
-                      <span>{ps.auras}</span>
-                    </button>
+                    <MenuRow d="M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13" label={ps.auras} title={ps.aurasTitle} testId="board-token-panel-auras" onClick={() => run(onAuras)} />
                   )}
                   {onInitiative && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
-                      <Ico name="list" />
-                      <span>{ps.initiativeShort}</span>
-                    </button>
+                    <MenuRow icon="list" label={ps.initiativeShort} title={ts.addInitiativeTitle} testId="board-token-panel-initiative" onClick={() => run(onInitiative)} />
                   )}
                   {onCopy && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.copyTitle} onClick={() => run(onCopy)} data-testid="board-token-panel-copy">
-                      <Ico d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
-                      <span>{ps.copy}</span>
-                    </button>
+                    <MenuRow d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" label={ps.copy} title={ps.copyTitle} testId="board-token-panel-copy" onClick={() => run(onCopy)} />
                   )}
                   {onSummon && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ws.callHereTitle} onClick={() => run(onSummon)} data-testid="board-token-panel-call">
-                      <Ico name="bell" />
-                      <span>{ws.callHere}</span>
-                    </button>
+                    <MenuRow icon="bell" label={ws.callHere} title={ws.callHereTitle} testId="board-token-panel-call" onClick={() => run(onSummon)} />
                   )}
                   <hr className="vtt-menu-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="vtt-menu-item is-danger"
+                  <MenuRow
+                    icon="trash"
+                    label={ps.remove}
                     title={ps.removeTitle}
+                    danger
+                    testId="board-token-panel-remove"
                     onClick={(e) => {
                       setMenu("ask");
                       if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
                     }}
-                    data-testid="board-token-panel-remove"
-                  >
-                    <Ico name="trash" />
-                    <span>{ps.remove}</span>
-                  </button>
+                  />
                 </>
               )}
             </div>

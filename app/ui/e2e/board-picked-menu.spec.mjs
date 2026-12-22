@@ -63,6 +63,15 @@ const lookAt = (page, x, y, zoom) =>
 
 const over = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1;
 
+/** Every row has its drawing (ADR 0126), and their words start at one x. */
+async function iconed(rows, word = ":scope > .vtt-ico + span, :scope > .board-token-mark + span") {
+  const got = await rows.evaluateAll((els, word) => els.map((e) => ({ text: e.textContent, d: e.querySelector("svg path")?.getAttribute("d") ?? "", x: Math.round(e.querySelector(word)?.getBoundingClientRect().left ?? -1) })), word);
+  expect(got.length).toBeGreaterThan(0);
+  expect(got.filter((r) => r.d === ""), "rows with no icon").toEqual([]);
+  expect(new Set(got.map((r) => r.x)).size, JSON.stringify(got.map((r) => [r.text, r.x]))).toBe(1);
+  return got.map((r) => r.text);
+}
+
 /** The menu is one column, inside the screen, over no `clear` box (the board's units). */
 async function column(app, page, menu, clear, phone) {
   await expect(menu).toBeVisible();
@@ -78,6 +87,15 @@ async function column(app, page, menu, clear, phone) {
     expect(Math.abs(r.left - rows[0].left)).toBeLessThan(1);
     if (phone) expect(Math.round(r.height)).toBeGreaterThanOrEqual(44);
   });
+  await iconed(menu.locator(".board-picked-row"), ".board-picked-word");
+  // No word is cut in the middle to fit its line.
+  const cut = await menu.locator(".board-picked-row.is-field .board-picked-word").evaluateAll((els) =>
+    els.filter((e) => {
+      const r = document.createRange();
+      return [...e.firstChild.data.matchAll(/\S+/g)].some((m) => (r.setStart(e.firstChild, m.index), r.setEnd(e.firstChild, m.index + m[0].length), r.getClientRects().length > 1));
+    }).map((e) => e.textContent),
+  );
+  expect(cut, "words cut in two").toEqual([]);
   // What removes it is the last line.
   await expect(menu.locator(".board-picked-row").last()).toHaveClass(/is-danger/);
   for (const [x, y, w, h] of clear) {
@@ -154,6 +172,68 @@ for (const phone of [false, true]) {
       await shot(page, "door", info);
     });
 
+    // The right-click menus had words alone, and the editors' ⋯ their own look (2026-12-22).
+    test("the board's other menus have an icon on every row: the map, a door, several tokens, a token, the scene, the fog", async ({ app, page }, info) => {
+      test.skip(phone, "a mouse's right button; the phone's sheets are the same rows");
+      await open(app, page);
+      const rows = page.getByTestId("board-empty-menu").getByRole("menuitem");
+      const right = async (x, y) => {
+        const p = await app.toPage(x, y);
+        await page.mouse.click(p.x, p.y, { button: "right" });
+        await expect(rows.first()).toBeVisible();
+      };
+      await lookAt(page, 7 * 70, 5 * 70, 1);
+      await right(3 * 70, 2 * 70);
+      expect(await iconed(rows)).toEqual(expect.arrayContaining(["Mover mapa", "Colar", "Marcar ponto"]));
+      await shot(page, "menu-map", info);
+      await page.keyboard.press("Escape");
+      await right(7 * 70, 2.5 * 70);
+      expect(await iconed(rows)).toEqual(["Abrir a porta", "Trancar"]);
+      await shot(page, "menu-door", info);
+      await page.keyboard.press("Escape");
+
+      // Several tokens: what removes them is last, after a line, in red.
+      const [a, b] = [await app.toPage(...POINTS[0].at), await app.toPage(...c(6, 4))];
+      await page.mouse.click(a.x, a.y);
+      await page.keyboard.down("Shift");
+      await page.mouse.click(b.x, b.y);
+      await page.keyboard.up("Shift");
+      await right(...c(6, 4));
+      expect((await iconed(rows)).length).toBeGreaterThan(2);
+      await expect(rows.last()).toHaveClass(/is-danger/);
+      expect(await rows.last().evaluate((e) => e.previousElementSibling?.className)).toBe("vtt-menu-sep");
+      await shot(page, "menu-tokens", info);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+
+      // One token's own menu, and its list of lights.
+      await page.mouse.click(b.x, b.y, { button: "right" });
+      await page.getByTestId("board-token-panel-menu").click();
+      const own = page.getByTestId("board-token-panel-menu-list");
+      await iconed(own.locator(".vtt-menu-item"));
+      await page.getByTestId("board-token-panel-light").click();
+      await iconed(own.locator(".vtt-menu-item"));
+      await shot(page, "menu-light", info);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+
+      // The scene's chip, and its weather.
+      await page.getByTestId("board-scene-bar-scene").click();
+      const chip = page.getByTestId("board-scene-bar-scene-menu");
+      await iconed(chip.locator(".vtt-menu-item"));
+      await shot(page, "menu-scene", info);
+      await page.getByTestId("board-scene-bar-weather").click();
+      await iconed(chip.locator(".vtt-menu-item"));
+      await shot(page, "menu-weather", info);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+
+      await app.railMode("fog");
+      await page.getByTestId("board-fog-more").click();
+      await iconed(page.getByTestId("board-fog-more-menu").getByRole("menuitem"));
+      await shot(page, "menu-fog", info);
+    });
+
     test("in the dark theme too", async ({ app, page }, info) => {
       test.skip(!OUT, "a picture");
       await page.emulateMedia({ colorScheme: "dark" });
@@ -162,6 +242,11 @@ for (const phone of [false, true]) {
       await lookAt(page, 5 * 70, 5 * 70, zoom);
       await press(app, page, ...POINTS[0].at);
       await shot(page, "teleport-dark", info);
+      if (phone) return;
+      await app.railMode("light");
+      await lookAt(page, LIGHTS[0].x, LIGHTS[0].y, zoom);
+      await press(app, page, LIGHTS[0].x, LIGHTS[0].y);
+      await shot(page, "light-dark", info);
     });
   });
 }

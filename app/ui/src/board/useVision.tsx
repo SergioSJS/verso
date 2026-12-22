@@ -495,8 +495,8 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     if (!s || !(there || solo) || !runs) return { more, ask: null };
     if (master) {
       more.push(
-        { label: vs.reset, title: vs.resetTitle, run: () => setAsking({ kind: "reset", scene: s.id, name: s.name }), testId: "board-fog-reset" },
-        { label: vs.forget, title: vs.forgetTitle, run: () => setAsking({ kind: "forget", scene: s.id, name: s.name }), testId: "board-fog-forget" },
+        { icon: "history", label: vs.reset, title: vs.resetTitle, run: () => setAsking({ kind: "reset", scene: s.id, name: s.name }), testId: "board-fog-reset" },
+        { icon: "eyeOff", label: vs.forget, title: vs.forgetTitle, run: () => setAsking({ kind: "forget", scene: s.id, name: s.name }), testId: "board-fog-forget" },
       );
     }
     const q = asking;

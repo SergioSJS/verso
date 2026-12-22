@@ -108,6 +108,14 @@ export const CARRIES = { candle: [1, 2], torch: [4, 8], lantern: [6, 12] } as co
 export type Carry = keyof typeof CARRIES;
 export const CARRY_KINDS = Object.keys(CARRIES) as readonly Carry[];
 
+/** Each one's drawing in the token's menu, on the icons' 16-unit grid. */
+export const CARRY_ICO: Record<Carry | "none", string> = {
+  none: "M4 4l8 8M12 4l-8 8",
+  candle: "M6 13.5V8h4v5.5M4.5 13.5h7M8 8V6.8M8 2c1 1.2 1.5 1.9 1.5 2.7a1.5 1.5 0 0 1-3 0C6.5 3.9 7 3.2 8 2z",
+  torch: "M6 8.5h4L9.2 14H6.8zM8 1.5c.3 1.7 2.6 2.7 2.6 5 0 .8-.3 1.5-.7 2M8 1.5C7.5 3 5.4 4.2 5.4 6.5c0 .8.3 1.5.7 2",
+  lantern: "M5 6.5h6l.6 6H4.4zM4 14h8M6 6.5V5h4v1.5M6.5 5a1.5 1.5 0 0 1 3 0M8 8.5v2",
+};
+
 /** The radii of `kind` in the grid's units; of 50 board units a cell with
  *  no grid, as a new light's. */
 export function carryRadii(kind: Carry, grid: Grid | null): { bright: number; dim: number } {

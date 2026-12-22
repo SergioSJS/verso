@@ -15,6 +15,8 @@ const PATHS = {
   close: "M4 4l8 8M12 4l-8 8",
   eye: "M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4zM8 6.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6",
   eyeOff: "M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4zM3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8",
+  paste: "M6 3H4v10.5h8V3h-2M6 2h4v2.5H6z",
+  move: "M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2",
   lock: "M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2M8 10v1.2",
   unlock: "M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 4.9-.7M8 10v1.2",
   dice: "M4 2.5h8A1.5 1.5 0 0 1 13.5 4v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5zM5.5 5.5h.01M10.5 5.5h.01M8 8h.01M5.5 10.5h.01M10.5 10.5h.01",
@@ -146,6 +148,10 @@ const PATHS = {
 /** The name of an icon this set draws: a menu row's icon is checked
  *  against it when the window is compiled (a name it lacks drew nothing). */
 export type IconName = keyof typeof PATHS;
+/** The drawing every row and button of a menu has: one of this set, or a
+ *  path of the same 16-unit grid. Never left out (ADR 0126): the types of the
+ *  menus take it as it is, so a row without one does not compile. */
+export type RowIcon = { icon: IconName; d?: never } | { d: string; icon?: never };
 
 /** The path of `name`, empty for a name the set lacks. */
 export const pathOf = (name: string): string => (PATHS as Record<string, string>)[name] ?? "";

@@ -28,6 +28,10 @@ test("a block added in the editor shows in the preview, and saving writes the fo
   const texts = editor.getByRole("treeitem", { name: /^Texto/ });
   const had = await texts.count();
   await editor.getByRole("button", { name: "Adicionar bloco" }).click();
+  // Every kind of block has its drawing, beside its name (ADR 0126).
+  const kinds = editor.getByRole("menuitem");
+  expect(await kinds.evaluateAll((els) => els.filter((e) => !e.querySelector("svg path")?.getAttribute("d")).map((e) => e.textContent))).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sbe-menu.png` });
   await editor.getByRole("menuitem", { name: /^Texto/ }).click();
   await expect(texts).toHaveCount(had + 1);
   await editor.getByLabel("Texto fixo (pt)").fill("Marca do teste");

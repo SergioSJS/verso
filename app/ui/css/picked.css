@@ -17,6 +17,8 @@
 .board-picked-row:disabled { opacity: .5; cursor: default; }
 .board-picked-ico { display: inline-flex; flex: none; width: 16px; justify-content: center; color: var(--ink-2); }
 .board-picked-word { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* A field gives way before its words do: a phone cut "Bloqueia" in two. */
+.board-picked-row.is-field .board-picked-word { min-width: min-content; overflow-wrap: normal; }
 .board-picked-row[aria-pressed="true"] { color: var(--seal); }
 .board-picked-row[aria-pressed="true"] .board-picked-ico { color: inherit; }
 /* On, said by more than its colour, as a checked line of the other menus. */

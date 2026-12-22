@@ -54,7 +54,7 @@ test release.
 - **Fixed: the sign of a hidden scene covered the first letters of its name:** it now stands inside the scene's corner.
 - **Fixed: a small token could not be dragged by its flame:** zoomed far out, the flame of a token with a torch covered it whole, and a drag put the torch out instead. Under 30 pixels it is only a sign now; the light can still be changed in the token's panel.
 - **Fixed: a map's card hidden during play stayed on the players' screens** until they opened the board again, and one shown did not come. Both now happen at once.
-- **What you pick on the map has a proper menu:** a wall, a door, a light, a sound source and a teleport point showed a wide strip of buttons that wrapped over the tokens. Each now has the same narrow menu beside it, one thing on each line, and a teleport point's says where it leads.
+- **What you pick on the map has a proper menu:** a wall, a door, a light, a sound source and a teleport point showed a wide strip of buttons that wrapped over the tokens. Each now has the same narrow menu beside it, one thing on each line, and a teleport point's says where it leads. Every row of every menu now has an icon, the right click's on the map, on a door and on several tokens included, and what removes is last and red.
 - **The grid is aligned from a panel at the side:** its controls lay in a strip across the very map being aligned. On a phone it is still a sheet at the bottom.
 - **Fixed: a notice over the board could cover the grid aligner's buttons** when the players do not see the scene's map.
 - **Fixed: “Bia left the board” stayed in the status line** long after, over other boards too. It now goes after half a minute.

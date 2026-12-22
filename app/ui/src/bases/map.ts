@@ -17,6 +17,7 @@ import { renderLucideSvg } from "../labels";
 import { asset } from "../version";
 import { cellText, h } from "./cells";
 import { chooseTiles, DEFAULT_ZOOM, isTemplate, mapConfig, markersOf, originOf, safeColor, worldFromTopology, type MapConfig, type Marker, type TileChoice } from "./mapData";
+import type { MenuItem } from "../menu";
 import type { RenderCtx } from "./view";
 import * as Y from "./yaml";
 
@@ -412,13 +413,13 @@ function menuOn(ctx: RenderCtx, st: MapState, s: RenderCtx["s"]): void {
     const lat = Number(at.lat.toFixed(5));
     const lng = Number(at.lng.toFixed(5));
     const zoom = Math.round(map.getZoom() * 10) / 10;
-    const items: [string, () => void][] = [
-      [s.copyCoords, () => void ctx.host.copy(`${lat}, ${lng}`).then(() => ctx.host.status(s.coordsCopied))],
+    const items: MenuItem[] = [
+      [s.copyCoords, () => void ctx.host.copy(`${lat}, ${lng}`).then(() => ctx.host.status(s.coordsCopied)), "copy"],
     ];
     const change = ctx.change;
     if (change) {
-      items.push([s.setCenter, () => change((t, i) => Y.setViewKey(t, i, "center", `[${lat}, ${lng}]`))]);
-      items.push([s.setZoom(zoom), () => change((t, i) => Y.setViewKey(t, i, "defaultZoom", zoom))]);
+      items.push([s.setCenter, () => change((t, i) => Y.setViewKey(t, i, "center", `[${lat}, ${lng}]`)), "compass"]);
+      items.push([s.setZoom(zoom), () => change((t, i) => Y.setViewKey(t, i, "defaultZoom", zoom)), "zoomIn"]);
     }
     ctx.host.menu(e.clientX, e.clientY, items);
   };

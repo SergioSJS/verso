@@ -113,12 +113,12 @@ export class Ribbon {
     this.setShown(id, false);
     ui.status.textContent = t.ribbonHidden;
   }
-  private backItems(): [string, () => void][] {
+  private backItems(): MenuItem[] {
     const hiddenCount = this.hidden.size;
     return [
-      ...(hiddenCount > 0 ? [[`${t.ribbonShowAll} (${hiddenCount})`, () => { this.hidden.clear(); this.save(); this.paint(); }] as [string, () => void]] : []),
-      [t.ribbonReset, () => { this.order = RIBBON.map((i) => i.id); this.hidden = new Set(); this.save(); this.paint(); }],
-      [t.ribbonButtons, () => settingsDialog.show("appearance")],
+      ...(hiddenCount > 0 ? [[`${t.ribbonShowAll} (${hiddenCount})`, () => { this.hidden.clear(); this.save(); this.paint(); }, "eye"] as MenuItem] : []),
+      [t.ribbonReset, () => { this.order = RIBBON.map((i) => i.id); this.hidden = new Set(); this.save(); this.paint(); }, "undo"],
+      [t.ribbonButtons, () => settingsDialog.show("appearance"), "gear"],
     ];
   }
   private save(): void {

@@ -46,11 +46,12 @@ import { contextClick, dropAt } from "./tokenMove";
 import { MAC } from "../platform";
 import { tokenNote, tokensOf } from "./token";
 import { tellHand } from "./tokenHand";
+import { type MenuAct, MenuActs } from "./vttUi";
 
 type Box = { x: number; y: number; width: number; height: number };
 
 /** An act of the empty board's right-click menu in Tokens mode. */
-export type EmptyItem = { id: string; label: string; title?: string; run: () => void };
+export type EmptyItem = MenuAct;
 
 type Props = {
   rs: RailStrings;
@@ -716,23 +717,15 @@ export function TokensMode(p: Props): JSX.Element {
             all[(i + step + all.length) % all.length]?.focus();
           }}
         >
-          {menu.items.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              role="menuitem"
-              className="vtt-menu-item"
-              title={it.title}
-              data-testid={`board-empty-menu-${it.id}`}
-              onClick={() => {
-                setMenu(null);
-                root.current?.focus({ preventScroll: true });
-                it.run();
-              }}
-            >
-              <span>{it.label}</span>
-            </button>
-          ))}
+          <MenuActs
+            items={menu.items}
+            testId="board-empty-menu"
+            onPick={(it) => {
+              setMenu(null);
+              root.current?.focus({ preventScroll: true });
+              it.run();
+            }}
+          />
         </div>
       )}
     </div>

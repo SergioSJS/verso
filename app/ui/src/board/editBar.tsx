@@ -14,8 +14,8 @@
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardIcon } from "./tools";
-import { Ico } from "./vttUi";
-import { type IconName } from "../icons";
+import { Ico, MenuRow, lookOf } from "./vttUi";
+import { type IconName, type RowIcon } from "../icons";
 import { Railed } from "./railState";
 import { SubBtn, SubGroup, SubPop, SubRail } from "./subRail";
 
@@ -37,17 +37,17 @@ export const EDIT_ICO = {
   cells: "M2.5 2.5h11v11h-11zM2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11",
 };
 
-export type SegItem<T extends string> = {
+export type SegItem<T extends string> = SegLook & {
   id: T;
   /** The visible word, and the button's name. */
   label: string;
   /** What it does, as a tip. */
   title: string;
-  icon?: string;
-  /** A small square of colour before the word (decorative; the word says it). */
-  swatch?: "dark" | "light";
   testId: string;
 };
+/** What stands before the word: a drawing, or a small square of colour
+ *  (decorative; the word says it). One of the two, always (ADR 0126). */
+type SegLook = { icon: string; swatch?: never } | { swatch: "dark" | "light"; icon?: never };
 
 /** One choice of a few, lit: a radio group (one tab stop; arrows move and
  *  choose), in the clothes of the window's own segmented control (`.modes`). */
@@ -111,7 +111,7 @@ export function Segmented<T extends string>({ label, items, value, onPick, class
   );
 }
 
-export type MoreItem = { label: string; title?: string; run: () => void; testId: string } | { note: string; testId?: string };
+export type MoreItem = (RowIcon & { label: string; title?: string; run: () => void; testId: string }) | { note: string; testId?: string };
 
 /** "⋯": the rare actions, in a menu. Nothing to offer, no button. */
 export function MoreMenu({ label, items, testId }: { label: string; items: readonly MoreItem[]; testId: string }): JSX.Element | null {
@@ -136,20 +136,17 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
         {(close) =>
           items.map((it, i) =>
             "run" in it ? (
-              <button
+              <MenuRow
                 key={it.testId}
-                type="button"
-                role="menuitem"
-                className="board-sub-menuitem"
+                {...lookOf(it)}
+                label={it.label}
                 title={it.title}
-                data-testid={it.testId}
+                testId={it.testId}
                 onClick={() => {
                   close();
                   it.run();
                 }}
-              >
-                {it.label}
-              </button>
+              />
             ) : (
               <p key={`note-${i}`} className="board-edit-note" data-testid={it.testId}>
                 {it.note}
@@ -183,23 +180,21 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <div className="board-edit-menu" role="menu" aria-label={label}>
+        <div className="vtt-menu board-edit-menu" role="menu" aria-label={label}>
           {items.map((it, i) =>
             "run" in it ? (
-              <button
+              <MenuRow
                 key={it.testId}
-                type="button"
-                role="menuitem"
+                {...lookOf(it)}
+                label={it.label}
                 title={it.title}
-                data-testid={it.testId}
+                testId={it.testId}
                 onClick={() => {
                   setOpen(false);
                   trigger.current?.focus();
                   it.run();
                 }}
-              >
-                {it.label}
-              </button>
+              />
             ) : (
               <p key={`note-${i}`} className="board-edit-note" data-testid={it.testId}>
                 {it.note}
@@ -421,20 +416,18 @@ export function EditChoice({ label, value, options, onPick, testId, d }: { label
     <SubPop id={testId} label={label} title={now} testId={testId} popTestId={`${testId}-menu`} d={d} menu>
       {(close) =>
         options.map((o) => (
-          <button
+          <MenuRow
             key={o.id}
-            type="button"
+            d={d}
+            label={o.name}
             role="menuitemradio"
-            aria-checked={o.id === value}
-            className="board-sub-menuitem"
-            data-testid={`${testId}-${o.id}`}
+            checked={o.id === value}
+            testId={`${testId}-${o.id}`}
             onClick={() => {
               close();
               onPick(o.id);
             }}
-          >
-            {o.name}
-          </button>
+          />
         ))
       }
     </SubPop>

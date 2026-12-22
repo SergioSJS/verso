@@ -740,11 +740,12 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     ? [
         // In a scene with vision cover-all would change nothing to see (the
         // ⋯'s "Reset exploration" does what is meant, 2026-11-19).
-        ...(visionOf(scene.scene.rest) ? [] : [{ label: fs.coverAll, run: () => commit(scene, "covered"), testId: "board-fog-cover-all" }]),
-        { label: fs.revealAll, run: () => commit(scene, "clear"), testId: "board-fog-reveal-all" },
+        ...(visionOf(scene.scene.rest) ? [] : [{ d: ICO.fog, label: fs.coverAll, run: () => commit(scene, "covered"), testId: "board-fog-cover-all" }]),
+        { icon: "eye", label: fs.revealAll, run: () => commit(scene, "clear"), testId: "board-fog-reveal-all" },
         // A players' picture is a picture's (Watabou's two pictures): a
         // drawn scene has none.
         ...(scene.map === null ? [] : [{
+          icon: "image" as const,
           label: fs.players,
           title: fs.playersTitle,
           run: () =>
@@ -755,7 +756,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
             }),
           testId: "board-fog-players",
         }]),
-        ...(typeof scene.scene.rest[PLAYERS] === "string" ? [{ label: fs.playersOff, run: () => setPlayers(scene, null), testId: "board-fog-players-off" }] : []),
+        ...(typeof scene.scene.rest[PLAYERS] === "string" ? [{ icon: "close" as const, label: fs.playersOff, run: () => setPlayers(scene, null), testId: "board-fog-players-off" }] : []),
       ]
     : [];
   const more2 = scene ? extra?.current?.(scene.id) : undefined;

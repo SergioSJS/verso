@@ -6995,7 +6995,9 @@ waits for his word is at the end.
   are the same narrow column, one thing on each line, what removes it last. It
   stands on the first side that fits and covers neither the thing nor a token
   (`pickedPlace.ts`). They were strips of buttons that grew sideways and wrapped,
-  each tool with its own, and the maintainer refused them that day.
+  each tool with its own, and the maintainer refused them that day. The rule
+  for every menu of the window, and what holds it, is
+  [0126](0126-one-look-for-menus-and-floating-boxes.md).
 - **The grid aligner is a panel at the board's right**, where the mode rail
   stands and steps aside, no longer a strip under the scene's bar (item 2): the
   strip hid the map being aligned. The order and a phone's sheet are as they were;

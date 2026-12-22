@@ -60,7 +60,9 @@ test("the scene chip: Dia, Penumbra, Escuro as one choice with the level checked
   assert.match(t, /label: `\$\{as\.weather\} ›`[^\n]*sub,/);
   const bar = readFileSync(new URL("../src/board/playBar.tsx", import.meta.url), "utf8");
   assert.match(bar, /if \(it\.sub\) return setSubOf\(it\);/);
-  assert.match(bar, /aria-haspopup=\{it\.sub \? "menu" : undefined\}/);
+  assert.match(bar, /opens=\{it\.sub !== undefined\}/);
+  const row = readFileSync(new URL("../src/board/vttUi.tsx", import.meta.url), "utf8");
+  assert.match(row, /aria-haspopup=\{p\.opens \? "menu" : undefined\}/);
 });
 
 test("the board takes the keys on landing, on a scene chosen and on closing the help; its ring is quiet (real-app 2026-11-21 UX 10, M2)", () => {

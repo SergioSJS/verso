@@ -28,6 +28,9 @@
 .vtt-menu-item { display: flex; align-items: center; gap: .55rem; min-height: 2.25rem; padding: .3rem .6rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font: .85rem var(--ui); text-align: left; cursor: pointer; }
 .vtt-menu-item:hover, .vtt-menu-item:focus-visible { background: var(--paper-3, var(--paper-2)); outline: none; }
 .vtt-menu-item[aria-pressed="true"] { color: var(--seal); }
+/* What destroys: red, last, apart (vttUi.tsx MenuActs). */
+.vtt-menu-item.is-danger { color: light-dark(oklch(52% 0.17 28), oklch(74% 0.14 28)); }
+.vtt-menu-item > .vtt-ico { flex: none; }
 /* A choice of a menu (the scene shown): checked, with its mark at the end. */
 .vtt-menu-item[aria-checked="true"] { color: var(--seal); font-weight: 600; }
 .vtt-menu-item[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: .6rem; }

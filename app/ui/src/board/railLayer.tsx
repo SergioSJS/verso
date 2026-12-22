@@ -630,9 +630,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const emptyItems = (at: { x: number; y: number }, client: { x: number; y: number }): EmptyItem[] => {
     // On a scene's map: *Mover mapa* and its lock first (mapMoveLayer.tsx, 2026-11-22).
     const out: EmptyItem[] = [...(sp?.mapItems(at) ?? [])];
-    if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
-    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current, { at, lang: host.lang }).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
-    if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
+    if (importer) out.push({ id: "import", icon: "foldedMap", label: importer.label, title: importer.title, run: importer.run });
+    out.push({ id: "paste", icon: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current, { at, lang: host.lang }).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
+    if (sceneAt(scenes, at)) out.push({ id: "ping", d: ICO.ping, label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
     return out;
   };
   // A finger's tap on a scene's map: the way there of the token selected,
@@ -661,12 +661,12 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const n = ids.length;
     return [
       ...(d.group ? [
-        { id: "group-show", label: rs.groupShow(n), title: rs.groupShowTitle, run: () => d.group?.show(ids) },
-        { id: "group-hide", label: rs.groupHide(n), title: rs.groupHideTitle, run: () => d.group?.hide(ids) },
-        ...(host.tokens?.initiative ? [{ id: "group-initiative", label: rs.groupInitiative(n), title: rs.groupInitiativeTitle, run: () => d.group?.initiative(ids) }] : []),
+        { id: "group-show", icon: "eye" as const, label: rs.groupShow(n), title: rs.groupShowTitle, run: () => d.group?.show(ids) },
+        { id: "group-hide", icon: "eyeOff" as const, label: rs.groupHide(n), title: rs.groupHideTitle, run: () => d.group?.hide(ids) },
+        ...(host.tokens?.initiative ? [{ id: "group-initiative", icon: "list" as const, label: rs.groupInitiative(n), title: rs.groupInitiativeTitle, run: () => d.group?.initiative(ids) }] : []),
       ] : []),
-      { id: "group-copy", label: rs.groupCopy(n), title: rs.groupCopyTitle, run: () => void duplicateTokens(a, ids, host.lang) },
-      ...(d.group ? [{ id: "group-remove", label: rs.groupRemove(n), title: rs.groupRemoveTitle, run: () => d.group?.remove(ids) }] : []),
+      { id: "group-copy", icon: "copy" as const, label: rs.groupCopy(n), title: rs.groupCopyTitle, run: () => void duplicateTokens(a, ids, host.lang) },
+      ...(d.group ? [{ id: "group-remove", icon: "trash" as const, danger: true, label: rs.groupRemove(n), title: rs.groupRemoveTitle, run: () => d.group?.remove(ids) }] : []),
     ];
   };
   const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (

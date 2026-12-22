@@ -74,6 +74,8 @@ export const ICO = {
   /** Bring everyone here: a crosshair (ADR 0121 item 13). */
   window: "M1.5 3h8v6h-8zM4 11.5h3M6.5 12.5h8v-6h-3",
   bring: "M8 1.5v3.5M8 11v3.5M1.5 8H5M11 8h3.5M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3",
+  /** A point marked for everyone: waves out of it. */
+  ping: "M8 8h.01M5.4 5.4a3.7 3.7 0 0 0 0 5.2M10.6 5.4a3.7 3.7 0 0 1 0 5.2M3.2 3.2a6.8 6.8 0 0 0 0 9.6M12.8 3.2a6.8 6.8 0 0 1 0 9.6",
   /** Pause the scene: two bars (ADR 0121 item 20). */
   pause: "M5 3v10M11 3v10",
   /** Go on with the scene: a play mark. */

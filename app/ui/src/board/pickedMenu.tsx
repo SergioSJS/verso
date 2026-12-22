@@ -12,11 +12,11 @@
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type ReactNode, type RefObject } from "react";
-import { type IconName } from "../icons";
+import { type RowIcon } from "../icons";
 import { balloonRoom } from "./editBar";
 import { type Rect, type Side, UPRIGHT, around, placeBeside } from "./pickedPlace";
 import { tokensOf } from "./token";
-import { Ico } from "./vttUi";
+import { RowIco, lookOf } from "./vttUi";
 
 type MenuProps = {
   refEl: RefObject<HTMLDivElement | null>;
@@ -73,24 +73,27 @@ export function PickedMenu({ refEl, name, nameTestId, line, label, testId, picke
   );
 }
 
-type RowIcon = { icon?: IconName; d?: string };
-const RowIco = ({ icon, d }: RowIcon): JSX.Element | null => (icon || d ? <span className="board-picked-ico">{icon ? <Ico name={icon} /> : <Ico d={d ?? ""} />}</span> : null);
+const Look = (p: RowIcon): JSX.Element => (
+  <span className="board-picked-ico">
+    <RowIco {...lookOf(p)} />
+  </span>
+);
 
 /** A line that does something; `pressed` for one that stays on. */
-export function PickedButton({ icon, d, label, name, title, pressed, danger, disabled, onClick, testId }: RowIcon & { label: string; /** What a screen reader hears, when it says more. */ name?: string; title?: string; pressed?: boolean; danger?: boolean; disabled?: boolean; onClick: () => void; testId: string }): JSX.Element {
+export function PickedButton({ label, name, title, pressed, danger, disabled, onClick, testId, ...look }: RowIcon & { label: string; /** What a screen reader hears, when it says more. */ name?: string; title?: string; pressed?: boolean; danger?: boolean; disabled?: boolean; onClick: () => void; testId: string }): JSX.Element {
   return (
     <button type="button" className={`board-picked-row${danger ? " is-danger" : ""}`} aria-label={name} aria-pressed={pressed} title={title} disabled={disabled} onClick={onClick} data-testid={testId}>
-      <RowIco {...(icon ? { icon } : {})} {...(d ? { d } : {})} />
+      <Look {...look} />
       <span className="board-picked-word">{label}</span>
     </button>
   );
 }
 
 /** A line that is on or off: its box at the end. */
-export function PickedCheck({ icon, d, label, title, checked, onChange, testId }: RowIcon & { label: string; title?: string; checked: boolean; onChange: (on: boolean) => void; testId: string }): JSX.Element {
+export function PickedCheck({ label, title, checked, onChange, testId, ...look }: RowIcon & { label: string; title?: string; checked: boolean; onChange: (on: boolean) => void; testId: string }): JSX.Element {
   return (
     <label className="board-picked-row" title={title}>
-      <RowIco {...(icon ? { icon } : {})} {...(d ? { d } : {})} />
+      <Look {...look} />
       <span className="board-picked-word">{label}</span>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />
     </label>
@@ -98,9 +101,10 @@ export function PickedCheck({ icon, d, label, title, checked, onChange, testId }
 }
 
 /** A line with a value: its words, then the field at the end. */
-export function PickedField({ label, title, unit, children }: { label: string; title?: string; unit?: string | undefined; children: ReactNode }): JSX.Element {
+export function PickedField({ label, title, unit, children, ...look }: RowIcon & { label: string; title?: string; unit?: string | undefined; children: ReactNode }): JSX.Element {
   return (
     <label className="board-picked-row is-field" title={title}>
+      <Look {...look} />
       <span className="board-picked-word">{label}</span>
       {children}
       {unit ? <span className="board-picked-unit">{unit}</span> : null}

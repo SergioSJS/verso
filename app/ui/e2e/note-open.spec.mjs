@@ -19,13 +19,16 @@ async function server(app, page, joinDelay) {
 }
 
 test("the text shows before the room joins, and what is typed meanwhile is kept once", async ({ app, page }) => {
-  await server(app, page, 2500);
+  // The room answers 6 s after it is asked: the text is there before that on
+  // a slow machine too (2.5 s was once the time the switcher alone took).
+  const ROOM_MS = 6000;
+  await server(app, page, ROOM_MS);
   const began = Date.now();
   await app.quickOpen("Bem-vindos");
   await modeOn(page, "Editar");
   const editor = page.locator(".cm-content").first();
   await expect(editor).toContainText("um", { timeout: 1500 });
-  expect(Date.now() - began).toBeLessThan(2000);
+  expect(Date.now() - began).toBeLessThan(ROOM_MS);
   // The room has been asked and has not answered yet: nothing of the typing is in it.
   expect(await app.calls("collab_join")).toHaveLength(1);
   await editor.click();
@@ -35,7 +38,7 @@ test("the text shows before the room joins, and what is typed meanwhile is kept 
   await page.waitForTimeout(1500);
   expect(await app.calls("write_note")).toHaveLength(0);
   // The room joins: the tab is live, the text is there once, and the room holds it.
-  await expect.poll(() => page.evaluate((n) => window.__harness.rooms.text(n), NOTE), { timeout: 8000 }).toContain("digitado antes");
+  await expect.poll(() => page.evaluate((n) => window.__harness.rooms.text(n), NOTE), { timeout: 12000 }).toContain("digitado antes");
   await expect(editor).toContainText("digitado antes");
   expect(((await editor.innerText()).match(/digitado antes/g) ?? []).length).toBe(1);
   await expect.poll(() => page.evaluate((n) => window.__harness.rooms.text(n), NOTE)).toContain("digitado antes");

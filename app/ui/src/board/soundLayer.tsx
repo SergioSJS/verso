@@ -19,6 +19,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditBar } from "./editBar";
+import { ICO } from "./tools";
 import { type BoardSound, addSound, moveSound, removeSound, setSound, setSoundSource, soundNear, soundOf } from "./sounds";
 import { SOUND_RADIUS, SPEAKER, type SoundLook } from "./soundDraw";
 import { type SoundStrings } from "./soundStrings";
@@ -375,11 +376,11 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
               {rec && (
                 <>
                   <PickedButton icon={playing ? "stop" : "play"} label={playing ? ss.stop : ss.play} title={playing ? ss.stopTitle : ss.playTitle} pressed={playing} disabled={!runs || !where} onClick={toggle} testId="board-sound-play" />
-                  <PickedField label={ss.volume}>
+                  <PickedField icon="volume" label={ss.volume}>
                     <CommitInput type="range" min={0} max={100} step={1} value={rec.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => volume(Number(v))} data-testid="board-sound-volume" />
                   </PickedField>
-                  <PickedCheck label={ss.loop} checked={rec.loop} onChange={loop} testId="board-sound-loop" />
-                  <PickedCheck label={ss.call} title={ss.callTitle} checked={rec.call} onChange={(on) => setRec({ call: on })} testId="board-sound-call" />
+                  <PickedCheck icon="repeat" label={ss.loop} checked={rec.loop} onChange={loop} testId="board-sound-loop" />
+                  <PickedCheck d={ICO.call} label={ss.call} title={ss.callTitle} checked={rec.call} onChange={(on) => setRec({ call: on })} testId="board-sound-call" />
                   <PickedButton icon="trash" danger label={ss.clear} title={ss.clearTitle} onClick={() => (where && playing ? void changeAmbience(where, "stop").then(() => setRec(null)) : setRec(null))} testId="board-sound-clear" />
                 </>
               )}
@@ -387,7 +388,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
               {!runs && <PickedNote>{ss.onlyMaster}</PickedNote>}
               {playing && now && now.unheard.length > 0 && <PickedNote testId="board-sound-unheard">{ss.notHearing(now.unheard.join(", "))}</PickedNote>}
               {playing && now && now.cannot.length > 0 && <PickedNote>{ss.cannot(now.cannot.join(", "))}</PickedNote>}
-              <PickedField label={ss.mine} title={ss.mineTitle}>
+              <PickedField icon="user" label={ss.mine} title={ss.mineTitle}>
                 <CommitInput type="range" min={0} max={100} step={1} value={mine} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onLive={(v) => setOwn({ ambience: Number(v) })} onCommit={(v) => setOwn({ ambience: Number(v) })} data-testid="board-sound-mine" />
               </PickedField>
             </div>
@@ -409,10 +410,10 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
             }
             testId="board-sound-source-file"
           />
-          <PickedField label={ss.radius} unit={unit}>
+          <PickedField d={ICO.ruler} label={ss.radius} unit={unit}>
             <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.radius} parse={volumeOf} onCommit={(n) => edit((all) => setSoundSource(all, sel.id, { radius: Number(n) }))} data-testid="board-sound-radius" />
           </PickedField>
-          <PickedField label={ss.volume}>
+          <PickedField icon="volume" label={ss.volume}>
             <CommitInput key={sel.id} type="range" min={0} max={100} step={1} value={sel.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => edit((all) => setSoundSource(all, sel.id, { volume: Number(v) }))} data-testid="board-sound-source-volume" />
           </PickedField>
           <PickedSep />

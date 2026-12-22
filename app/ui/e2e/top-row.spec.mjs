@@ -305,7 +305,7 @@ test("a pane's tools are its + and one ⋯, whose menu the keys walk", async ({ 
   await page.keyboard.press("Enter");
   const menu = page.locator(".menu:not([hidden])");
   const items = menu.getByRole("menuitem");
-  const names = await items.evaluateAll((bs) => bs.map((b) => b.querySelector("span:not(.menu-icon-room):not(.menu-check)")?.textContent ?? ""));
+  const names = await items.evaluateAll((bs) => bs.map((b) => b.querySelector("span:not(.menu-check)")?.textContent ?? ""));
   expect(names[0]).toMatch(/^01 - Guia/);
   expect(names[1]).toMatch(/^02 - Links/);
   expect(names).toContain("Abas na vertical");

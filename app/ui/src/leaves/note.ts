@@ -382,7 +382,7 @@ export class NoteLeaf extends Leaf {
       },
       table: {
         labels: { ...t.tableEdit, cell: (r, c) => (r === 0 ? t.tableEdit.headerCell : t.tableEdit.cell.replace("{r}", String(r))).replace("{c}", String(c)) },
-        menu: (x, y, items) => showMenu(x, y, items as MenuItem[]),
+        menu: showMenu,
         // The cells' HTML is a note's like any other: cleaned before it
         // reaches the editor (threat-model.md, gap 1).
         render: async (md) => cleanHtmlText(await commands.renderMarkdown(md)),

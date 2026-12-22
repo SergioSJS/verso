@@ -146,13 +146,9 @@ html.focus-mode .failed-line:not([hidden]) { display: flex; }
 .menu li > button.menu-danger, .menu li > button.menu-danger .icon { color: var(--seal); }
 /* A row's keys at its right end (menuKeys.ts), quiet, as the palette's. */
 .menu li > button > .menu-keys { margin-left: auto; padding-left: 1.5rem; font: inherit; font-size: .8rem; color: var(--ink-3); white-space: nowrap; }
-/* A list with any icon keeps an icon's room on the rows without one: every
-   label of it starts at the same x. */
-.menu li > button > .menu-icon-room { display: none; }
-.menu .menu-iconed > li > button > .menu-icon-room, .menu.menu-iconed > li > button > .menu-icon-room { display: block; width: 14px; height: 14px; flex: none; }
 .menu-sub { z-index: 21; min-width: 12rem; }
 .menu li > button.has-sub { padding-right: .35rem; }
-.menu li > button.has-sub > span:not(.icon):not(.menu-icon-room) { flex: 1; }
+.menu li > button.has-sub > span:not(.icon) { flex: 1; }
 .menu li > button .menu-chev { margin-left: auto; width: 12px; height: 12px; }
 .menu li > button.has-sub[aria-expanded="true"] { background: var(--seal-wash); }
 

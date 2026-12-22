@@ -562,7 +562,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     <MoreMenu
       label={ws.more}
       testId="board-walls-more"
-      items={served ? [{ note: ws.served, testId: "board-walls-served" }, { label: ws.resetDoors, title: ws.resetDoorsTitle, run: onReset, testId: "board-walls-reset" }] : []}
+      items={served ? [{ note: ws.served, testId: "board-walls-served" }, { icon: "history", label: ws.resetDoors, title: ws.resetDoorsTitle, run: onReset, testId: "board-walls-reset" }] : []}
     />
   );
   // What belongs to the picked piece, beside it, while picking (never while
@@ -620,7 +620,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
               <PickedSep />
             </>
           ) : (
-            <PickedField label={ws.kind}>
+            <PickedField d={ICO.walls} label={ws.kind}>
               <select value={shown.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
                 {BLOCKS.map((b) => (
                   <option key={b} value={b}>
@@ -660,7 +660,7 @@ function ManyMenu({ ws, list, refEl, onKind, onDelete, onLetGo }: { ws: WallStri
       onLetGo={onLetGo}
     >
       {kind !== null && (
-        <PickedField label={ws.kind} title={ws.manyKindTitle(walls)}>
+        <PickedField d={ICO.walls} label={ws.kind} title={ws.manyKindTitle(walls)}>
           <select value={kind === "mixed" ? "" : kind} onChange={(e) => e.target.value && onKind(e.target.value as Blocks)} data-testid="board-walls-many-kind" data-mixed={kind === "mixed" ? "" : undefined}>
             {kind === "mixed" && (
               <option value="" disabled>

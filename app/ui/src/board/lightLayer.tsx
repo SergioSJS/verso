@@ -19,7 +19,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditBar, Segmented } from "./editBar";
 import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setLevel, setLight } from "./lights";
-import { type LightLook, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
+import { type LightLook, FLAME, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
 import { type LightStrings } from "./lightStrings";
 import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
@@ -317,17 +317,17 @@ export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint
       </EditBar>
       {sel && (
         <PickedMenu refEl={menu} name={ls.light} label={`${ls.light}: ${describe(sel)}`} testId="board-light-picked" picked={sel.id} onLetGo={() => (setPicked(null), root.current?.focus({ preventScroll: true }))}>
-          <PickedField label={ls.bright} unit={unit}>
+          <PickedField d={SUN} label={ls.bright} unit={unit}>
             <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.bright} parse={nonNegative} onCommit={(n) => radius("bright", Number(n))} data-testid="board-light-bright" />
           </PickedField>
-          <PickedField label={ls.dim} unit={unit}>
+          <PickedField d={HALF} label={ls.dim} unit={unit}>
             <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
           </PickedField>
-          <PickedField label={ls.color}>
+          <PickedField icon="palette" label={ls.color}>
             <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
           </PickedField>
-          {sel.color && <PickedButton label={ls.noColor} onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} testId="board-light-nocolor" />}
-          <PickedCheck label={ls.flicker} title={ls.flickerTitle} checked={sel.flicker} onChange={(on) => edit((now) => setLight(now, sel.id, { flicker: on }))} testId="board-light-flicker" />
+          {sel.color && <PickedButton icon="close" label={ls.noColor} onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} testId="board-light-nocolor" />}
+          <PickedCheck d={FLAME} label={ls.flicker} title={ls.flickerTitle} checked={sel.flicker} onChange={(on) => edit((now) => setLight(now, sel.id, { flicker: on }))} testId="board-light-flicker" />
           <PickedSep />
           <PickedButton icon="trash" danger label={ls.remove} title={ls.removeTitle} onClick={remove} testId="board-light-remove" />
         </PickedMenu>

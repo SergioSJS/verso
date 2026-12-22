@@ -11,6 +11,7 @@
 import type { BaseCell, BaseColumn, BaseRow, PropertyValue } from "../bindings";
 import { cellText, columnLabel, h, isoDay, isoDateTime, noteKey, propertyValue, renderCell } from "./cells";
 import { cellKey, shownAfterEdit } from "./edited";
+import type { MenuItem } from "../menu";
 import type { RenderCtx } from "./view";
 import * as Y from "./yaml";
 
@@ -120,24 +121,24 @@ function header(ctx: RenderCtx, c: BaseColumn, k: number, col: HTMLTableColEleme
   const menu = (x: number, y: number) => {
     if (!ctx.change) return;
     const change = ctx.change;
-    const items: [string, () => void][] = [
-      [`${s.sortBy}: ${s.ascending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "ASC" }]))],
-      [`${s.sortBy}: ${s.descending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "DESC" }]))],
+    const items: MenuItem[] = [
+      [`${s.sortBy}: ${s.ascending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "ASC" }])), "sort"],
+      [`${s.sortBy}: ${s.descending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "DESC" }])), "sort"],
       ["—", () => {}],
       [s.remove, () => {
         const order = Array.isArray(view["order"]) ? (view["order"] as unknown[]).map(String) : ctx.result.columns.map((x) => x.id);
         change((t, i) => Y.setViewKey(t, i, "order", order.filter((x) => x !== c.id)));
-      }],
+      }, "colDelete"],
       ["—", () => {}],
       [s.noSummary, () => {
         const m = { ...((view["summaries"] as Record<string, string>) ?? {}) };
         delete m[c.id];
         change((t, i) => Y.setViewKey(t, i, "summaries", Object.keys(m).length ? m : undefined));
-      }],
-      ...summariesFor(ctx, k).map((name) => [`${s.summarize.replace("…", "")}: ${s.summaryNames[name] ?? name}`, () => {
+      }, "close"],
+      ...summariesFor(ctx, k).map((name): MenuItem => [`${s.summarize.replace("…", "")}: ${s.summaryNames[name] ?? name}`, () => {
         const m = { ...((view["summaries"] as Record<string, string>) ?? {}), [c.id]: name };
         change((t, i) => Y.setViewKey(t, i, "summaries", m));
-      }] as [string, () => void]),
+      }, "hash"]),
     ];
     ctx.host.menu(x, y, items);
   };
