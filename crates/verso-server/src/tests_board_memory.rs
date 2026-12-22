@@ -103,8 +103,16 @@ fn her_own_token_in_the_dark_is_never_its_own_ghost() {
             let (_, hers, _) = join(&mut m.ana, words).await;
             hears(&mut m, &hers, words).await;
             assert!(hers.element("t-orc").is_some(), "{scope}: in her sight");
+            // Per player, the game master's view has the memory of the first
+            // player, by account id, who sees through the token, and Bia
+            // edits the note too: Ana alone sees through it.
+            let vision = if scope == "player" {
+                json!({ "range": 0, "who": [ana.clone()] })
+            } else {
+                json!({ "range": 0 })
+            };
             gm(&mut m, &doc, "t-ana", 2, |e| {
-                e["customData"]["canvas"]["verso"]["token"]["vision"] = json!({ "range": 0 });
+                e["customData"]["canvas"]["verso"]["token"]["vision"] = vision.clone();
             })
             .await;
             hears(&mut m, &hers, words).await;
