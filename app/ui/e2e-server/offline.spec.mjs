@@ -362,6 +362,8 @@ test("a folder kept opens with no network, is edited there, and goes up when the
   const net = await network(page);
   await open(page, folder);
   await keepIt(page);
+  const searchWords = await page.locator("#search").getAttribute("placeholder");
+  expect(searchWords).toBeTruthy();
   // The copy is the browser's: the notes are in its store, whole.
   expect(await keptPaths(page, folder)).toEqual(expect.arrayContaining(["dois.md", "um.md"]));
   expect(await kept(page, folder, "um.md")).toBe("# Um\nprimeira linha\n");
@@ -384,6 +386,9 @@ test("a folder kept opens with no network, is edited there, and goes up when the
   // The window is answered by the server again, and sync sends the edit.
   await expect.poll(async () => read(page, folder, "um.md"), { timeout: 90_000 }).toContain("escrito sem rede");
   await expect(page.locator("#sync-state")).not.toContainText("Sem conexão", { timeout: 60_000 });
+  // The search says again what it is for: it stayed an empty field from the
+  // first lost connection to the next load (2026-12-22).
+  await expect(page.locator("#search")).toHaveAttribute("placeholder", searchWords);
   expect(errors).toEqual([]);
 });
 

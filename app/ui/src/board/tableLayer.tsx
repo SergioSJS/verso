@@ -328,7 +328,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const openWindow = (testId: string): void => {
     if (!playerWindow) return;
     const scene = sceneNear(scenesRef.current, viewBox());
-    const r = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+    // This board's own button: another board's, in a tab behind, stands nowhere.
+    const r = (container?.current?.closest(".leaf") ?? document).querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
     playerWindow.open({ x: r ? r.left : 40, y: r ? r.bottom : 80 }, scene?.id ?? null);
   };
 
@@ -735,10 +736,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const layer = tv ? (
     <>
       {railed.layer}
-      <TvChrome ps={ps} name={tv.name} scenes={scenes} scene={tv.scene} live={live} land={(rect) => {
-        const v = live.current;
-        if (v && v.width > 0) setBoard(boardCamera(rect, v.width, v.height));
-      }} />
+      <TvChrome ps={ps} name={tv.name} scenes={scenes} scene={tv.scene} live={live} watch={watch} fit={boardCamera} aim={setBoard} />
     </>
   ) : (
     <>

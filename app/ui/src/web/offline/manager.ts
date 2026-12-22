@@ -784,6 +784,8 @@ export class Offline {
     dispatchEvent(new CustomEvent("verso:offline-worker", { detail: this.progress() }));
   }
 
+  private searchWords: string | undefined;
+
   /** The window is answered from this device's copy (or no longer): what is
    *  computed from the notes here — the search, the links, the graph — says
    *  so (ADR 0092 item 4). */
@@ -798,7 +800,10 @@ export class Offline {
     }
     const search = document.getElementById("search") as HTMLInputElement | null;
     if (search) {
-      search.placeholder = on ? o().searchOffline : "";
+      // Its own words come back with the server: emptied, the field had none
+      // from the first lost link to the next load.
+      this.searchWords ??= search.placeholder;
+      search.placeholder = on ? o().searchOffline : this.searchWords;
       search.title = on ? o().offlineMark : "";
     }
   }

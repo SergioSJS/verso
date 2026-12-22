@@ -184,6 +184,35 @@ test("full screen is a button and F, said and toggled", async ({ app, page }) =>
   await expect(full).toHaveAttribute("aria-pressed", "false");
 });
 
+test("a window that changes size fits the scene again; a view moved since keeps what was in its middle", async ({ app, page }, info) => {
+  test.skip(info.project.name.startsWith("phone"), "a phone's screen has one size");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await openBoard(app, [GROUP, MAP, ONE]);
+  const mid = async () => {
+    const r = rectOf(await view(page));
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height };
+  };
+  await expect.poll(async () => (await mid()).x).toBeCloseTo(700, -1);
+  const small = await view(page);
+  await page.setViewportSize({ width: 1500, height: 950 });
+  // Whole, in the middle, and larger: not in a corner at the old size.
+  await expect.poll(async () => (await view(page)).z).toBeGreaterThan(small.z * 1.3);
+  await expect.poll(async () => (await mid()).x).toBeCloseTo(700, -1);
+  const big = await mid();
+  expect(big.y).toBeCloseTo(500, -1);
+  expect(big.w).toBeGreaterThanOrEqual(1400);
+  expect(big.h).toBeGreaterThanOrEqual(1000);
+  // Brought to a place by the game master: that place stays in the middle.
+  await page.evaluate(() => window.__harness.rooms.tell("Cena.canvas", "Mestre", { bring: { rect: [100, 100, 200, 150], n: 1 } }));
+  await expect.poll(async () => (await mid()).x, { timeout: 4000 }).toBeCloseTo(200, -1);
+  await page.waitForTimeout(500);
+  const there = await view(page);
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await expect.poll(async () => (await view(page)).w).toBeLessThan(there.w);
+  await expect.poll(async () => (await mid()).x).toBeCloseTo(200, -1);
+  expect((await mid()).y).toBeCloseTo(175, -1);
+});
+
 test("it lands on the scene it was opened for", async ({ app, page }) => {
   const OTHER = { ...GROUP, id: "torre", label: "Torre", x: 3000, width: 700, height: 700, verso: { scene: { version: 1, grid: GRID } } };
   await openBoard(app, [GROUP, OTHER, MAP, ONE], { scene: "torre" });

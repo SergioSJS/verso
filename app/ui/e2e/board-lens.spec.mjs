@@ -11,7 +11,7 @@
 // says so, not that the browser blocked it.
 
 import { test, expect } from "./fixtures.mjs";
-import { boardOf, furnish, shoot } from "./board-rail-kit.mjs";
+import { boardOf, furnish, layout, shoot } from "./board-rail-kit.mjs";
 
 const T1 = { x: 280, y: 280, width: 70, height: 70 };
 const onScreen = async (app, b) => {
@@ -76,4 +76,27 @@ test("her window that opens is said opened; one the browser kept shut is said bl
   await page.evaluate(() => (window.__blocks = true));
   await see();
   await expect(page.locator("#status")).toHaveText("O navegador não abriu a janela: permita janelas deste endereço.");
+});
+
+test("two boards open in tabs: the players' menu opens under the button of the board in front", async ({ app, page }, info) => {
+  test.skip(info.project.name.startsWith("phone"), "a phone has no player window");
+  await furnish(app, { live: true });
+  await app.writeOutside("Mundo/Torre.canvas", layout(boardOf()));
+  await app.folderChanged(["Mundo/Torre.canvas"], true);
+  // Kept, so that the next one takes a tab of its own.
+  await page.getByRole("tab", { name: /Cena\.canvas/ }).dblclick();
+  await app.quickOpen("Torre");
+  await app.boardReady();
+  await app.settledView();
+  const button = page.locator('[data-testid="board-scene-bar-window"]:visible');
+  await expect(button).toHaveCount(1);
+  // The tab behind keeps its own button in the page, of no size.
+  await expect(page.getByTestId("board-scene-bar-window")).toHaveCount(2);
+  await page.evaluate(() => window.addEventListener("verso:play-window", (e) => (window.__asked = e.detail)));
+  await button.click();
+  const asked = await page.evaluate(() => window.__asked);
+  const b = await button.boundingBox();
+  expect(asked.board).toBe("Mundo/Torre.canvas");
+  expect(Math.abs(asked.at.x - b.x)).toBeLessThan(2);
+  expect(Math.abs(asked.at.y - (b.y + b.height))).toBeLessThan(2);
 });

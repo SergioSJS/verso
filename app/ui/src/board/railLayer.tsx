@@ -74,7 +74,7 @@ type Box = { x: number; y: number; width: number; height: number };
 function escLetsGo(e: KeyboardEvent, root: HTMLElement): boolean {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false;
   // A bring's or a call's question is up: its Esc is Não (M14).
-  if (document.querySelector(".board-bring-ask")) return false;
+  if ((root.closest(".leaf") ?? document).querySelector(".board-bring-ask")) return false;
   const t = e.target;
   if (t === document.body) {
     if (!root.isConnected || root.offsetParent === null) return false;
@@ -747,7 +747,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
           ...(host.pins?.reveal
             ? [{ id: "reveal", label: rs.notesReveal, title: noteSel?.pin && noteSel.secret ? rs.notesRevealTitle : rs.notesPickPin, run: () => {
                 const s = noteSel;
-                if (s?.pin && s.secret) host.pins?.reveal?.(s.id, document.querySelector<HTMLElement>('[data-testid="board-rail-notes-reveal"]'), () => n.secret(s.id));
+                if (s?.pin && s.secret) host.pins?.reveal?.(s.id, (d.container?.current ?? document).querySelector<HTMLElement>('[data-testid="board-rail-notes-reveal"]'), () => n.secret(s.id));
               }, disabled: !(noteSel?.pin && noteSel.secret), icon: "eye" as const, testId: "board-rail-notes-reveal" }]
             : []),
           ...(unreleased !== null ? [{ id: "release", label: rs.notesRelease, title: rs.notesReleaseTitle, run: () => void host.unreleased?.release(unreleased), icon: "unlock" as const, testId: "board-rail-notes-release" }] : []),
