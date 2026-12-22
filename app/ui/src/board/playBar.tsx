@@ -85,6 +85,10 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const [width, setWidth] = useState(0);
   // How many icons stay on the row; the rest go behind ⋯.
   const [shown, setShown] = useState(Infinity);
+  // In the tab's header row: the bar on a line of its own, where the row
+  // does not hold it even with its icons behind ⋯ (css/tablebar.css).
+  const [ownLine, setOwnLine] = useState(false);
+  const [, setSqueezed] = useState(0);
   const [menu, setMenu] = useState(false);
   const [whereOpen, setWhereOpen] = useState(false);
   const [scenesOpen, setScenesOpen] = useState(false);
@@ -108,15 +112,24 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       was = w;
       setWidth(w);
       setShown(Infinity);
+      setOwnLine(false);
       setForm(firstForm(w > 0 && w < BAR_FORMS.icons));
     };
     read();
     const watch = new ResizeObserver(read);
     watch.observe(el);
+    // Someone came to the board: their mark takes room in the same row.
+    const place = bar.current;
+    const squeeze = new ResizeObserver(() => {
+      if (place && place.scrollWidth > place.clientWidth + 1) setSqueezed((n) => n + 1);
+    });
+    if (place && place.parentElement !== el) squeeze.observe(place);
     // The row cleared of the window's top row again: read once more.
     addEventListener("verso:frame-avoided", read);
     return () => {
       watch.disconnect();
+      squeeze.disconnect();
+      el.removeAttribute("data-bar-line");
       removeEventListener("verso:frame-avoided", read);
     };
   }, []);
@@ -127,7 +140,11 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const words = where ? whereWords(where) : "";
   useLayoutEffect(() => {
     setForm(firstForm(narrow));
+    setOwnLine(false);
   }, [words, narrow]);
+  useLayoutEffect(() => {
+    bar.current?.closest(".leaf-head")?.toggleAttribute("data-bar-line", ownLine);
+  }, [ownLine]);
 
   const on = ps.stateOn;
   const off = ps.stateOff;
@@ -155,7 +172,12 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       setForm(narrowerForm(form, true));
       return;
     }
-    if (el.scrollWidth > el.clientWidth + 1 && row.length > 2) setShown(row.length - 1);
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    if (row.length > 2) setShown(row.length - 1);
+    else if (!ownLine && el.closest(".leaf-head")) {
+      setOwnLine(true);
+      setShown(Infinity);
+    }
   });
 
   // Behind ⋯: what did not fit, then the rare actions.

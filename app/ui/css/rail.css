@@ -95,6 +95,14 @@
 /* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-bottom-bar { visibility: hidden; }
+/* Out of the row's grid as well: hidden, its tools at a finger's size still
+   held the middle of the row, and on a tablet's 820 px the circle of who is
+   here, at its end, was cut by the board's right edge (2026-12-22). */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top > .shapes-section { position: absolute; }
+/* In Desenho those tools are the row: where it does not hold the circles
+   too, the tab's own row above says who is here. */
+@container pane (max-width: 780px) { .excalidraw[data-rail-mode="draw"] .App-menu_top .UserList { display: none; } }
+@media (pointer: coarse) { @container pane (max-width: 940px) { .excalidraw[data-rail-mode="draw"] .App-menu_top .UserList { display: none; } } }
 /* And its panel of the selection's properties (Opacidade, Camadas, Ações):
    it stayed open over the board after the switch to Tokens (the real-app
    retest of 2026-11-22). */

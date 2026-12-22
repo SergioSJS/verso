@@ -108,7 +108,20 @@ html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
 .board-head-bar > .board-table-bar { z-index: 2; }
 .board-head-bar:empty, .leaf:not(.board-face) .board-head-bar { display: none; }
 .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) { flex-wrap: nowrap; gap: .5rem; padding-top: .3rem; padding-bottom: .3rem; border-bottom: 1px solid var(--hair); }
-.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; }
+/* The path in this row ends in "…", never cut at its left ("cumba" on a
+   tablet, 2026-12-22): the folders before the last give way first. */
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; padding-left: 0; margin-left: 0; mask-image: none; justify-content: flex-start; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > .crumb:not(:last-child) { flex-shrink: 1000; }
+/* Short of a tablet's width the last folder stands alone in it. */
+@container pane (max-width: 1200px) { .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > :not(:last-child) { display: none; } }
+/* Where one line does not hold both, all that can being behind ⋯ (a split
+   view with the Mesa open beside, a tablet upright), the table's bar takes a
+   line of its own, as it has docked on a phone: its icons lay over
+   Board | Texto and who is here (2026-12-22). playBar.tsx says when. */
+.leaf.board-face .leaf-head[data-bar-line]:has(> .board-head-bar:not(:empty)) { flex-wrap: wrap; }
+.leaf.board-face .leaf-head[data-bar-line]:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 1 1 3.5rem; }
+.leaf.board-face .leaf-head[data-bar-line] > .board-head-bar:not(:empty) { order: 1; flex: 1 0 100%; }
 .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .modes { margin-left: 0; }
 .board-head-bar .board-table-bar { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; border-bottom: 0; background: none; }
 /* In the row the scene chip yields to its name's ellipsis, never under the
