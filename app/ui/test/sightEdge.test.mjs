@@ -100,6 +100,26 @@ describe("a player's edge of sight along chords", () => {
     // Touching the hole at a corner only: inside the closed region.
     assert.equal(edge.insideOn(3, 3, on, 0, 2, 1, 1), true);
   });
+  test("the outline keeps the end of a wall, where its shadow begins, and never leaves the squares there (the review of 2026-12-22)", () => {
+    // In sight under a wall along the row 20; past its end, at x = 40, under
+    // the shadow's line, which rises half a square a square.
+    const [cols, rows] = [90, 60];
+    const on = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) if (r >= 20 || (q >= 40 && r + 0.5 > 20 - (q + 0.5 - 40) * 0.5)) on[r * cols + q] = 1;
+    for (const loop of edge.loopsOf(cols, rows, on)) {
+      const l = edge.chordsOf(cols, rows, on, loop);
+      const n = l.length / 2;
+      let end = Infinity;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        end = Math.min(end, Math.hypot(l[2 * i] - 40, l[2 * i + 1] - 20));
+        // Between the wall's end and the scene's edge.
+        const [ax, ay, bx, by] = [l[2 * j], l[2 * j + 1], l[2 * i], l[2 * i + 1]];
+        if (Math.min(ax, bx) < 30 || Math.max(ax, bx) > 85 || Math.max(ay, by) > 25) continue;
+        assert.ok(edge.insideOn(cols, rows, on, ax, ay, bx, by), `(${ax}, ${ay}) to (${bx}, ${by})`);
+      }
+      assert.ok(end < 1.1, `the outline's nearest corner lies ${end.toFixed(2)} squares off the wall's end`);
+    }
+  });
   test("every chord lies in the squares in sight, and a staircase becomes a few long lines", () => {
     for (const m of [0.25, 0.4, 0.75, 1, 1.6]) {
       const cols = 40;
