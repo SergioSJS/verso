@@ -11,7 +11,7 @@
 // menu is this one, never its own.
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { type JSX, type ReactNode, type RefObject } from "react";
+import { type JSX, type MouseEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { type RowIcon } from "../icons";
 import { balloonRoom } from "./editBar";
 import { type Rect, type Side, UPRIGHT, around, placeBeside } from "./pickedPlace";
@@ -35,6 +35,23 @@ type MenuProps = {
 };
 
 export function PickedMenu({ refEl, name, nameTestId, line, label, testId, picked, count, onLetGo, children }: MenuProps): JSX.Element {
+  // The tap that picks a thing opens its menu under the same finger when no
+  // side has room (a phone): the click that ends that tap is not a line's.
+  // It opened the light's colours (2026-12-22).
+  const inside = useRef(false);
+  useEffect(() => {
+    const down = (e: PointerEvent): void => {
+      inside.current = e.target instanceof Element && e.target.closest(".board-picked") !== null;
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, []);
+  const own = (e: MouseEvent): void => {
+    // `detail` 0: a key's press, or a screen reader's.
+    if (inside.current || e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
     <div
       ref={refEl}
@@ -46,6 +63,8 @@ export function PickedMenu({ refEl, name, nameTestId, line, label, testId, picke
       data-count={count}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
+      onMouseDownCapture={own}
+      onClickCapture={own}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") {
@@ -117,6 +136,13 @@ export function PickedField({ label, title, unit, children, ...look }: RowIcon &
     </label>
   );
 }
+
+/** What empties a line's value, beside it. */
+export const PickedClear = ({ label, onClick, testId }: { label: string; onClick: () => void; testId: string }): JSX.Element => (
+  <button type="button" className="board-picked-clear" aria-label={label} title={label} onClick={onClick} data-testid={testId}>
+    <RowIco {...lookOf({ icon: "close" })} />
+  </button>
+);
 
 export const PickedNote = ({ children, testId }: { children: ReactNode; testId?: string }): JSX.Element => (
   <p className="board-picked-note" data-testid={testId}>

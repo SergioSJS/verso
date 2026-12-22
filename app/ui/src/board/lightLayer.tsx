@@ -28,7 +28,7 @@ import { type Pt, fromGridSpace, numberText } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
 import { shiftHeld } from "./shiftHeld";
-import { PickedButton, PickedCheck, PickedField, PickedMenu, PickedSep, placePicked } from "./pickedMenu";
+import { PickedButton, PickedCheck, PickedClear, PickedField, PickedMenu, PickedSep, placePicked } from "./pickedMenu";
 import { sayTool, toolClosed } from "./doneLine";
 import { colourOf, numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
@@ -326,9 +326,9 @@ export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint
             <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
           </PickedField>
           <PickedField icon="palette" label={ls.color}>
-            <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
+            <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} aria-label={ls.color} data-testid="board-light-color" />
+            {sel.color && <PickedClear label={ls.noColor} onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} testId="board-light-nocolor" />}
           </PickedField>
-          {sel.color && <PickedButton icon="close" label={ls.noColor} onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} testId="board-light-nocolor" />}
           {/* A colour set and not seen by the players looked like a fault (2026-12-22): the scene's switch stands by it. */}
           {sel.color && selScene && <PickedCheck icon="eye" label={ls.huesHere} title={ls.huesHint} checked={huesOf(selScene.scene.rest)} onChange={(on) => (edit((now) => setHues(now, sel.scene, on)), say(ls.huesSaid(on, selScene.name)))} testId="board-light-hues" />}
           <PickedCheck d={FLAME} label={ls.flicker} title={ls.flickerTitle} checked={sel.flicker} onChange={(on) => edit((now) => setLight(now, sel.id, { flicker: on }))} testId="board-light-flicker" />

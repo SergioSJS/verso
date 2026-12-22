@@ -55,10 +55,12 @@ async function open(app, page) {
 
 /** The view with the board's point (x, y) at its middle. */
 const lookAt = (page, x, y, zoom) =>
-  page.evaluate(([x, y, zoom]) => {
+  page.evaluate(async ([x, y, zoom]) => {
     const a = window.__VERSO_TEST__.board;
     const st = a.getAppState();
     a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - x, scrollY: st.height / (2 * zoom) - y } });
+    // Drawn there before the press: the layers hit by the camera of their last frame.
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
   }, [x, y, zoom]);
 
 const over = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1;
@@ -182,6 +184,34 @@ for (const phone of [false, true]) {
       await column(app, page, page.getByTestId("board-walls-picked"), [[7 * 70 - 2, 140, 4, 70], ...tokens], phone);
       await expect(page.getByTestId("board-walls-open")).toHaveText("Abrir a porta");
       await shot(page, "door", info);
+    });
+
+    // No side of the light has room for its menu, which stands over it: the
+    // tap that picked the light opened its colours (2026-12-22).
+    test("the tap that picks a thing presses no line of the menu that opens under the finger", async ({ app, page }) => {
+      test.skip(!phone, "a finger's");
+      await page.setViewportSize({ width: 360, height: 600 });
+      await open(app, page);
+      await app.railMode("light");
+      await lookAt(page, LIGHTS[0].x, LIGHTS[0].y, zoom);
+      await page.evaluate(() => {
+        window.__pressed = [];
+        for (const t of ["mousedown", "click"]) document.addEventListener(t, (e) => e.target.closest?.(".board-picked") && window.__pressed.push([t, e.defaultPrevented]), false);
+      });
+      await press(app, page, LIGHTS[0].x, LIGHTS[0].y);
+      const menu = page.getByTestId("board-light-picked");
+      await expect(menu).toBeVisible();
+      const at = await app.toPage(LIGHTS[0].x, LIGHTS[0].y);
+      expect(over(await menu.boundingBox(), { x: at.x - 4, y: at.y - 4, width: 8, height: 8 }), "the menu stands over the light").toBe(true);
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(() => window.__pressed)).toEqual([]);
+      expect(await menu.evaluate((m) => m.contains(document.activeElement))).toBe(false);
+      // A press of its own does what the line says.
+      await menu.getByTestId("board-light-flicker").tap();
+      await expect(menu.getByTestId("board-light-flicker")).toBeChecked();
+      await menu.getByTestId("board-light-nocolor").tap();
+      await expect(menu.getByTestId("board-light-nocolor")).toHaveCount(0);
+      await expect(menu.getByTestId("board-light-hues")).toHaveCount(0);
     });
 
     // The right-click menus had words alone, and the editors' ⋯ their own look (2026-12-22).
