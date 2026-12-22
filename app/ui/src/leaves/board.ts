@@ -4,6 +4,7 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { boardDoors } from "../play/doors";
+import { boardNoTable } from "../play/noTableHost";
 import { boardPause } from "../play/scenePause";
 import { boardWhere } from "../play/where";
 import { boardFogTiles } from "../play/fogTilesHost";
@@ -458,6 +459,7 @@ export class BoardLeaf extends TextLeaf {
       videoPoster: boardPoster(listed),
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
+      noTable: boardNoTable(() => this.path),
       players: () => tablePlayersAt(this.path),
       unreleased: tableFor(this.path) && {
         is: (path) => hiddenFromTable(listed(path)),

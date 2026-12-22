@@ -205,6 +205,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
+  /** The settings being applied, written once this is done. */
+  const applying = useRef<Promise<void>>(Promise.resolve());
   const hashesRef = useRef(hashes);
   hashesRef.current = hashes;
   const [scenes, setScenes] = useState<Live[]>([]);
@@ -1152,7 +1154,17 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
+            ? {
+                vs: visionStrings(host.lang),
+                now: visionOf(shown.scene.rest),
+                table: host.sight?.there() === true,
+                noTable: host.noTable?.there()
+                  ? {
+                      // Once what was applied with it is in the room.
+                      make: host.noTable.make() && (() => void applying.current.then(() => host.room?.settled?.()).then(() => host.noTable?.make()?.())),
+                    }
+                  : undefined,
+              }
             : undefined
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
@@ -1167,7 +1179,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow) => {
           setOpen(null);
           const was = visionOf(shown.scene.rest);
-          void (async () => {
+          applying.current = (async () => {
             // A new scope merges the players' memories on the server first
             // (T12); refused, the scope stays as it was.
             let to = sight;

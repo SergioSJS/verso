@@ -411,6 +411,10 @@ export type BoardHost = {
     /** The way of a token to a place tapped, worked out by the app's host. */
     route: (elements: string, token: string, x: number, y: number) => Promise<SightRoute | null>;
   };
+  /** A board of a server's folder that is no table, where token vision, the
+   *  fog mode and the pause wait for one (`play/noTableHost.ts`): `there`
+   *  while it is; `make` makes the folder a table, null for who may not. */
+  noTable?: { there: () => boolean; make: () => (() => void) | null };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;
   /** The players of the board's table as its game master knows them, for
