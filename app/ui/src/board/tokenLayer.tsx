@@ -277,7 +277,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         captureUpdate: CaptureUpdateAction.NEVER,
       });
     }
-    void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot));
+    void host.tokens?.initiative?.add(id).then((r) => host.status(r === "added" ? ts.initiativeAdded(name) : ts.initiativeNot[r]));
   };
   /** A token off the board, one step; said by the line with its Desfazer
    *  (tokenGone.tsx), as a token deleted by the Delete key is. */

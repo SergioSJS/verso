@@ -118,7 +118,8 @@ export class TableInitiativeHarness {
           path = this.tokenNote(board, token) ?? refuse("not a token of that board");
         }
         if (!path || !this.core.files.has(path)) refuse("not a note of this table");
-        if (l.some((r) => r.path === path && r.board === board && r.token === token) || l.length >= MOST) refuse("already on the list, or the list is full");
+        if (l.some((r) => r.path === path && r.board === board && r.token === token)) refuse("already on the list");
+        if (l.length >= MOST) refuse("the list is full");
         const own = this.campaign.notes.get(path)?.grant.kind === "player";
         l.push({ id: this.next++, path, board, token, shown: own, acted: false });
         return;

@@ -4,6 +4,7 @@
 
 // The words of tokens on a board (ADR 0121 step T4), in both languages.
 
+import type { NotAdded } from "../table/notAdded";
 import { type BarState } from "./token";
 
 export type TokenStrings = {
@@ -62,7 +63,7 @@ export type TokenStrings = {
   addInitiative: string;
   addInitiativeTitle: string;
   initiativeAdded: (name: string) => string;
-  initiativeNot: string;
+  initiativeNot: Record<NotAdded, string>;
 };
 
 const pt: TokenStrings = {
@@ -115,7 +116,11 @@ const pt: TokenStrings = {
   addInitiative: "Pôr na iniciativa",
   addInitiativeTitle: "Acrescenta este token ao fim da lista de iniciativa da mesa",
   initiativeAdded: (n) => `${n} entrou na iniciativa.`,
-  initiativeNot: "Não deu para pôr na iniciativa: já está na lista, ou a lista está cheia.",
+  initiativeNot: {
+    there: "Não foi para a iniciativa: já está na lista.",
+    full: "Não foi para a iniciativa: a lista está cheia. Tire dela quem não luta mais.",
+    refused: "Não foi para a iniciativa: a mesa recusou.",
+  },
 };
 
 const en: TokenStrings = {
@@ -168,7 +173,11 @@ const en: TokenStrings = {
   addInitiative: "Add to initiative",
   addInitiativeTitle: "Adds this token to the end of the table's initiative list",
   initiativeAdded: (n) => `${n} joined the initiative.`,
-  initiativeNot: "Could not add it to the initiative: it is on the list already, or the list is full.",
+  initiativeNot: {
+    there: "Not added to the initiative: it is on the list already.",
+    full: "Not added to the initiative: the list is full. Take off who fights no more.",
+    refused: "Not added to the initiative: the table refused it.",
+  },
 };
 
 export function tokenStrings(lang: string): TokenStrings {

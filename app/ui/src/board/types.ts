@@ -11,6 +11,7 @@ import type { BoardPreview } from "./hooks";
 import type { Bring } from "./play";
 import type { Ruler } from "./ruler";
 import type { Ping } from "./ping";
+import type { NotAdded } from "../table/notAdded";
 
 /** One of the others on a board edited together, as Excalidraw draws a
  *  collaborator: pointer, selection, name and colour (ADR 0082 item 12). */
@@ -268,7 +269,7 @@ export type BoardHost = {
     playerEdits?: (note: string) => boolean;
     /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
      *  server's table adds this board's token to the end of it. Absent outside one. */
-    initiative?: { add: (token: string) => Promise<boolean> };
+    initiative?: { add: (token: string) => Promise<"added" | NotAdded> };
     /** The player window (ADR 0121 T7b'): the game master of a table on a server
      *  chooses a player (a menu at `at`) and opens the scene `scene` of this board
      *  as that player is served it, in a window of its own. Absent outside one. */
