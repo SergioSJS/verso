@@ -67,6 +67,7 @@ versão de teste.
 - **Corrigido: no celular, o toque que escolhia uma luz podia também apertar uma linha do menu que abria debaixo do dedo.**
 - **Corrigido: a janela do jogador ficava com o tamanho em que abriu.** Em tela cheia, ou com a janela aumentada, o mapa ficava pequeno num canto; agora a cena se encaixa de novo na janela, e um lugar para onde você foi trazido continua no meio.
 - **Corrigido: com dois boards abertos em abas, o menu de jogadores do segundo abria no canto da janela,** longe do botão dele.
+- **Corrigido: uma ferramenta usada por cima de um pin movia o pin.** Névoa, parede ou caneta começadas em cima do pin de uma nota levavam o pin junto e não faziam mais nada, e um botão que ficava sobre um pin abria a nota dele. Com a ferramenta de mão, um clique num pin o abre e um arraste move o board.
 - **A grade é alinhada num painel ao lado:** os controles ficavam numa faixa por cima do próprio mapa que se alinhava. No celular continua sendo uma folha embaixo.
 - **Corrigido: um aviso sobre o board podia cobrir os botões do alinhador da grade** quando os jogadores não veem o mapa da cena.
 - **Corrigido: “Bia saiu do board” ficava na barra de status** muito tempo depois, até em outros boards. Agora some depois de meio minuto.

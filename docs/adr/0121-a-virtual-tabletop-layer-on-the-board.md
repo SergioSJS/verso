@@ -7028,6 +7028,9 @@ waits for his word is at the end.
   note took the board's own tab. What a board opens beside goes to one pane kept
   for it, not to one more split each time. What is picked and in sight stays in
   sight when the board's pane gets narrower.
+- **A press is a pin's only on the board itself:** an editor's tool, a pen or a
+  button that stands over a pin keeps its press. With the hand tool a click opens
+  the pin and a drag moves the board.
 - **Exportar imagem** draws the map, the tokens round and a video's still; a
   player's has only what she is served.
 

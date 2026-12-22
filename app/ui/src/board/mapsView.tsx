@@ -318,10 +318,14 @@ export function PinLayer({
  *  may be written; a finger held still shows the note (the hover preview's
  *  own, `hooks.ts`), and the lift then opens nothing. The marks take no
  *  pointer events themselves — Excalidraw's canvas does — so the press is
- *  caught on the board before it, and does not reach Excalidraw. */
+ *  caught on the board before it, and does not reach Excalidraw. Only a
+ *  press on the board itself: one on an editor's layer (the fog, the walls,
+ *  the ruler…) or on a button over the board is theirs, and so is one of a
+ *  drawing tool. A fog dragged from over a pin's name moved the pin and
+ *  covered nothing (2026-12-22). */
 export function usePinPointer(
   root: RefObject<HTMLElement | null>,
-  act: RefObject<{ writable: boolean; open: (id: string, aside: boolean) => void; move: (id: string, dx: number, dy: number, done: boolean) => void }>,
+  act: RefObject<{ writable: boolean; tool: () => string; open: (id: string, aside: boolean) => void; move: (id: string, dx: number, dy: number, done: boolean) => void }>,
 ): void {
   useEffect(() => {
     const el = root.current;
@@ -332,8 +336,15 @@ export function usePinPointer(
       for (let i = marks.length - 1; i >= 0; i--) if (inside(marks[i]!.getBoundingClientRect(), x, y)) return marks[i]!;
       return null;
     };
+    /** What a press on `t` does to a pin there: `pan`: opens it, a drag is the hand's. */
+    const takes = (t: EventTarget | null): "pin" | "pan" | null => {
+      if (!(t instanceof Element)) return null;
+      if (!(t instanceof HTMLCanvasElement)) return t.matches(".board-tokens-mode") || t.closest(".board-pins, .board-card-slot, .excalidraw__embeddable-container") ? "pin" : null;
+      const tool = act.current?.tool() ?? "selection";
+      return tool === "selection" || tool === "lasso" ? "pin" : tool === "hand" ? "pan" : null;
+    };
     let hover: HTMLElement | null = null;
-    let press: { id: string; x: number; y: number; at: number; moved: boolean; aside: boolean; touch: boolean } | null = null;
+    let press: { id: string; x: number; y: number; at: number; moved: boolean; aside: boolean; touch: boolean; pan: boolean } | null = null;
     const finish = (): void => {
       press = null;
       window.removeEventListener("pointermove", move, true);
@@ -346,15 +357,15 @@ export function usePinPointer(
       const dy = e.clientY - press.y;
       if (!press.moved && Math.hypot(dx, dy) < 5) return;
       press.moved = true;
-      if (act.current?.writable) act.current.move(press.id, dx, dy, false);
+      if (act.current?.writable && !press.pan) act.current.move(press.id, dx, dy, false);
     };
     const up = (e: PointerEvent): void => {
       const p = press;
       finish();
       if (!p) return;
-      e.stopPropagation();
+      if (!p.pan) e.stopPropagation();
       if (p.moved) {
-        if (act.current?.writable) act.current.move(p.id, e.clientX - p.x, e.clientY - p.y, true);
+        if (act.current?.writable && !p.pan) act.current.move(p.id, e.clientX - p.x, e.clientY - p.y, true);
         return;
       }
       // A finger held for the preview opened it; the lift is not a tap.
@@ -364,22 +375,25 @@ export function usePinPointer(
     const cancel = (): void => {
       const p = press;
       finish();
-      if (p?.moved && act.current?.writable) act.current.move(p.id, 0, 0, true);
+      if (p?.moved && !p.pan && act.current?.writable) act.current.move(p.id, 0, 0, true);
     };
     const down = (e: PointerEvent): void => {
       // Space held: the board pans, whatever lies under the pointer.
       if (e.button !== 0 || e.shiftKey || e.altKey || spaceHeld()) return;
-      const mark = pinAt(e.clientX, e.clientY);
+      const how = takes(e.target);
+      const mark = how && pinAt(e.clientX, e.clientY);
       if (!mark) return;
-      e.stopPropagation();
-      e.preventDefault();
-      press = { id: mark.dataset["pin"] ?? "", x: e.clientX, y: e.clientY, at: performance.now(), moved: false, aside: e.metaKey || e.ctrlKey, touch: e.pointerType === "touch" };
+      if (how === "pin") {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      press = { id: mark.dataset["pin"] ?? "", x: e.clientX, y: e.clientY, at: performance.now(), moved: false, aside: e.metaKey || e.ctrlKey, touch: e.pointerType === "touch", pan: how === "pan" };
       window.addEventListener("pointermove", move, true);
       window.addEventListener("pointerup", up, true);
       window.addEventListener("pointercancel", cancel, true);
     };
     const over = (e: PointerEvent): void => {
-      const mark = e.buttons ? null : pinAt(e.clientX, e.clientY);
+      const mark = e.buttons || !takes(e.target) ? null : pinAt(e.clientX, e.clientY);
       if (mark === hover) return;
       hover = mark;
       el.classList.toggle("is-over-pin", !!mark);

@@ -67,6 +67,7 @@ test release.
 - **Fixed: on a phone, the touch that picked a light could also press a line of the menu that opened under the finger.**
 - **Fixed: the player's window kept the size it opened in.** In full screen, or dragged larger, the map stayed small in a corner; the scene now fits the window again, and a place you were brought to stays in the middle.
 - **Fixed: with two boards open in tabs, the menu of players of the second one opened in the window's corner,** away from its button.
+- **Fixed: a tool used over a pin moved the pin.** Fog, a wall or a pen begun on top of a pin of a note took the pin along and did nothing else, and a button standing over a pin opened its note. With the hand tool, a click on a pin opens it and a drag moves the board.
 - **The grid is aligned from a panel at the side:** its controls lay in a strip across the very map being aligned. On a phone it is still a sheet at the bottom.
 - **Fixed: a notice over the board could cover the grid aligner's buttons** when the players do not see the scene's map.
 - **Fixed: “Bia left the board” stayed in the status line** long after, over other boards too. It now goes after half a minute.

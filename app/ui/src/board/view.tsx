@@ -950,9 +950,10 @@ function Board({
     };
   }, []);
   useFollowPane({ api, watch, touched, restoredView, fitted, viewReady });
-  const pinAct = useRef({ writable: false, open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
+  const pinAct = useRef({ writable: false, tool: (): string => "selection", open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
   pinAct.current = {
     writable: !readOnly && asReader === null,
+    tool: () => api.current?.getAppState().activeTool.type ?? "selection",
     open: (id, aside) => {
       const e = byId(id) ?? revealed.find((r) => r.id === id);
       // In Notes mode the board stays in sight, for what is done with the pin picked (Esconder, Revelar…).
