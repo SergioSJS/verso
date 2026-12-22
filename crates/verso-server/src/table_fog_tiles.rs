@@ -167,7 +167,8 @@ pub(crate) fn board_now(
 }
 
 /// What a scene's tiles are cut from.
-enum Source {
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Source {
     /// The picture the players are served (the players' picture, else the
     /// map node's), a path of the folder, and the part of it the map card
     /// shows (its crop; none: the whole picture).
@@ -275,6 +276,32 @@ impl Source {
     }
 }
 
+/// The picture the scene `s` names for its players, when it names one.
+fn players_picture(s: &Value) -> Option<&str> {
+    s.get(verso_core::board_fog::PLAYERS)
+        .and_then(Value::as_str)
+        .filter(|p| !p.is_empty())
+}
+
+/// What the tiles of the scene `s` are cut of, `map` being its map card.
+pub(crate) fn source_of(s: &Value, map: &Value) -> Option<Source> {
+    let file = file_value(map)?;
+    // A video map is served a player as its poster's tiles: one still frame,
+    // a picture beside the video (item 9, "As built (a video map)").
+    let picture = players_picture(s).map_or_else(
+        || {
+            if verso_core::video_map::is_video(file) {
+                verso_core::video_map::poster_of(file)
+            } else {
+                file.to_owned()
+            }
+        },
+        str::to_owned,
+    );
+    let crop = verso_core::scene_anchor::card_crop(map);
+    Some(Source::Picture(picture, crop.part()))
+}
+
 /// The scene `scene` of the board's elements and its map; `None` when it
 /// is no scene or names no picture map. A scene or a map card deleted in
 /// the open room (a tombstone) is none (Fable 2026-11-22 server B1).
@@ -296,22 +323,7 @@ fn scene_of(
     let map_id = s.get("map")?.as_str()?;
     let map = els.iter().find(|(id, v)| id == map_id && alive(v))?;
     let file = file_value(&map.1)?;
-    let players = s
-        .get(verso_core::board_fog::PLAYERS)
-        .and_then(Value::as_str)
-        .filter(|p| !p.is_empty());
-    // A video map is served a player as its poster's tiles: one still frame,
-    // a picture beside the video (item 9, "As built (a video map)").
-    let picture = players.map_or_else(
-        || {
-            if verso_core::video_map::is_video(file) {
-                verso_core::video_map::poster_of(file)
-            } else {
-                file.to_owned()
-            }
-        },
-        str::to_owned,
-    );
+    let players = players_picture(s);
     let p = place_of(&map.1)?;
     let r = rect_of(p);
     let fogs = Fogs::of_seen(els.iter().map(|(id, v)| (id.as_str(), v)), eyes);
@@ -354,7 +366,7 @@ fn scene_of(
     let video =
         (players.is_none() && verso_core::video_map::is_video(file)).then(|| file.to_owned());
     Some(Scene {
-        source: Source::Picture(picture, crop.part()),
+        source: source_of(s, &map.1)?,
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed,
         revealed,
@@ -419,12 +431,37 @@ fn ready_row(
 fn kept_row(
     server: &Server,
     place: &At,
+    at: (&str, &str),
+    source: &Source,
+) -> Result<(String, Option<FogRow>), ContractError> {
+    row_at(server, (&place.key, &place.veil, &place.root), at, source)
+}
+
+/// Whether every tile of the scene is there already for `source`: the
+/// picture a scene goes back to, or one another scene of the table has. What
+/// makes them tells the players' windows (`put`); nothing does here.
+pub(crate) fn cut_already(
+    server: &Server,
+    (key, veil): (&str, &Arc<campaign::Veil>),
+    at: (&str, &str),
+    source: &Source,
+) -> bool {
+    let Some(root) = veil.table_of(at.0).map(|t| t.root.clone()) else {
+        return false;
+    };
+    row_at(server, (key, veil, &root), at, source)
+        .is_ok_and(|(_, row)| row.is_some_and(|r| r.ready))
+}
+
+fn row_at(
+    server: &Server,
+    (key, veil, root): (&str, &Arc<campaign::Veil>, &str),
     (board, scene): (&str, &str),
     source: &Source,
 ) -> Result<(String, Option<FogRow>), ContractError> {
     let (b, s, src) = (board.to_owned(), scene.to_owned(), source.named());
-    let (veil, root) = (Arc::clone(&place.veil), campaign::key(&place.root));
-    server.service.with_key(&place.key, move |ws| {
+    let (veil, root) = (Arc::clone(veil), campaign::key(root));
+    server.service.with_key(key, move |ws| {
         let hash = src.hash(ws)?;
         let here = |other: &str| {
             veil.table(other)

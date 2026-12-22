@@ -316,6 +316,60 @@ fn a_change_of_the_picture_reaches_the_windows_open() {
 }
 
 #[test]
+fn a_scene_back_to_a_picture_another_scene_has_reaches_the_windows_open() {
+    crate::tests::block_on(async {
+        // A scene and its copy, of one picture: the copy keeps its tiles.
+        let mut v: Value = serde_json::from_str(&sighted(map_card(PICTURE, false))).unwrap();
+        let (mut copy, mut card) = (scene(&json!({})), map_card(PICTURE, false));
+        for n in [&mut copy, &mut card] {
+            n["x"] = json!(2000);
+        }
+        copy["id"] = json!("s2");
+        copy["verso"]["scene"]["map"] = json!("m2");
+        card["id"] = json!("m2");
+        if let Some(nodes) = v["nodes"].as_array_mut() {
+            nodes.extend([copy, card]);
+        }
+        let (mut m, gm) = staged(&v.to_string(), true).await;
+        join(&mut m.ana, CANARIES).await;
+        map(&mut m.ana, CANARIES).await;
+        cut(&mut m).await;
+        let first = map(&mut m.ana, CANARIES).await;
+        let two = made(&mut m, "table_fog_tiles", args("s2", json!({}))).await;
+        assert_eq!(two["ok"]["ready"], true, "{two}");
+        // Another picture for the players, and then none again.
+        let sees = json!({ "vision": { "range": 2 } });
+        let mut other = sees.clone();
+        other["players"] = json!(OTHER);
+        let el = crate::tests_board_fog::element(&scene(&other), "a0");
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 2, 6, &el), &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        cut(&mut m).await;
+        hear(&mut m.ana, 400, CANARIES).await;
+        assert_ne!(
+            map(&mut m.ana, CANARIES).await["picture"],
+            first["picture"],
+            "the other is hers now"
+        );
+        let el = crate::tests_board_fog::element(&scene(&sees), "a0");
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 3, 7, &el), &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        // The first one's tiles are there, so nothing is cut, and nobody but
+        // the room can tell her: she went on seeing the other until she
+        // opened the board anew (2026-12-22).
+        assert_eq!(told(&hear(&mut m.ana, 400, CANARIES).await), [event()]);
+        let back = map(&mut m.ana, CANARIES).await;
+        assert_eq!(back["state"], "ready", "{back}");
+        assert_eq!(back["picture"], first["picture"], "{back}");
+        // Something else of the scene changes: her map is the same.
+        let seen = json!({ "vision": { "range": 3 } });
+        let el = crate::tests_board_fog::element(&scene(&seen), "a0");
+        send(&mut m.owner, &put(&gm, "s", 4, 8, &el), &[]).await;
+        assert!(told(&hear(&mut m.ana, 400, CANARIES).await).is_empty());
+    });
+}
+
+#[test]
 fn a_secret_map_card_is_no_map_to_her_and_nobody_is_asked_for_it() {
     crate::tests::block_on(async {
         let (mut m, _) = staged(&board(map_card(PICTURE, true)), true).await;

@@ -15,15 +15,16 @@
 //! - [`changed`]: the tiles are all there: the players' windows that see the
 //!   board are told to ask how its maps stand. A window kept the old picture
 //!   for as long as it was open.
-//! - [`turned`]: a map's card was hidden from a player, or shown: her
-//!   windows ask again. A map hidden while she looked at it stayed on her
+//! - [`turned`]: a map's card was hidden from a player, or shown, or is of
+//!   another picture whose tiles are there ([`others`]): her windows ask
+//!   again. A map hidden while she looked at it stayed on her
 //!   screen until she opened the board anew, and one shown never came.
 //!
 //! One event, `table-fog-map`, of the table and the board as each window
 //! names them: no scene, no picture, no name.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -34,6 +35,7 @@ use crate::scope::Scope;
 use crate::state::Server;
 use crate::table_doors_seen::{hers, windows};
 use crate::table_play::At;
+use crate::table_scene_seen::Maps;
 
 /// When the game master's windows were last told, by the folder's key and
 /// the board.
@@ -91,6 +93,33 @@ pub(crate) fn changed(server: &Server, place: &At, board: &str) {
             );
         }
     }
+}
+
+/// Whether a player's windows ask again, the maps she is served having been
+/// `was`: one came or went, or one is of another picture, or of another part
+/// of it, whose tiles are there already. Tiles still to be made are told once
+/// they are ([`changed`]): hers stay what they were until then. The game
+/// master took the players' picture off a scene, and they went on seeing it
+/// until each opened the board anew (2026-12-22).
+pub(crate) fn others(
+    server: &Server,
+    (key, veil): (&str, Option<&Arc<Veil>>),
+    board: &str,
+    (was, now): (&Maps, &Maps),
+) -> bool {
+    let card = |m: &Maps, s: &String| m.get(s).map(|(c, _)| c.clone());
+    if was.len() != now.len() || now.keys().any(|s| card(was, s) != card(now, s)) {
+        return true;
+    }
+    let Some(veil) = veil else {
+        return false;
+    };
+    now.iter().any(|(s, (_, source))| {
+        was.get(s).is_some_and(|(_, w)| w != source)
+            && source.as_ref().is_some_and(|src| {
+                crate::table_fog_tiles::cut_already(server, (key, veil), (board, s), src)
+            })
+    })
 }
 
 /// The maps of `board` (a path of the folder) the player in the windows `to`

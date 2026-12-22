@@ -993,7 +993,9 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
                 &event("collab-update", &r.path, "update", &json!(b64(&bytes))),
             );
         }
-        if std::mem::replace(&mut sh.maps, hers) != sh.maps {
+        let was = std::mem::replace(&mut sh.maps, hers);
+        let tables = (r.key.as_str(), veil.as_ref());
+        if crate::table_fog_tell::others(server, tables, &r.path, (&was, &sh.maps)) {
             let to: Vec<String> = sh.clients.iter().cloned().collect();
             crate::table_fog_tell::turned(
                 server,
