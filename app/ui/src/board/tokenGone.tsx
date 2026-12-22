@@ -11,7 +11,11 @@
 // Play, for eight seconds (held while the pointer or the focus is on it).
 // Desfazer puts the token back, one step of the history. A token that goes
 // with the board's file read again (gone from the list, not marked deleted)
-// is not counted: only a deletion is. A token taken away by an undo (a
+// is not counted: only a deletion is. A token that took the stairs to
+// another board (a teleport, `farAfter`) did not leave the table: the line
+// says "Ana foi para Catacumba", with no Desfazer — put back here it stood
+// on both boards, two tokens of one character (the play test of 2026-12-22);
+// the way back is a move, on the board it went to. A token taken away by an undo (a
 // token just dropped, then ⌘Z: the maintainer's test of 2026-11-18 heard
 // "Esqueleto 2 saiu do board · Desfazer") was not taken off the board: the
 // line says "Desfeito: Esqueleto 2", with no Desfazer (⇧⌘Z redoes).
@@ -26,6 +30,9 @@ import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { putAwayDone, sayDone } from "./doneLine";
 import { dropAskStrings } from "./dropAskStrings";
 import { type El } from "./model";
+import type { Rect } from "./moveJudge";
+import { rectOf, tookStairs } from "./stairsTaken";
+import { boardName } from "./teleportFar";
 import { goneTokens, tokensOf } from "./token";
 import { typing } from "./tokenGuard";
 import { Ico } from "./vttUi";
@@ -142,14 +149,19 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
   const stamped = useRef<number | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
-  const [gone, setGone] = useState<{ ids: string[]; names: string[]; undone?: boolean } | null>(null);
+  const [gone, setGone] = useState<{ ids: string[]; names: string[]; undone?: boolean; went?: string[] } | null>(null);
+  /** Where each token stood when last looked at. */
+  const stood = useRef<Map<string, Rect>>(new Map());
   const nameRef = useRef(nameOf);
   nameRef.current = nameOf;
   useEffect(hearUndo, []);
   useEffect(() => {
-    const now = new Map(tokensOf(elements).map(({ el }) => [el.id, nameRef.current(el.id)] as const));
+    const tokens = tokensOf(elements);
+    const now = new Map(tokens.map(({ el }) => [el.id, nameRef.current(el.id)] as const));
     const before = live.current;
     live.current = now;
+    const places = stood.current;
+    stood.current = new Map(tokens.map(({ el }) => [el.id, rectOf(el)]));
     const prior = stamped.current;
     stamped.current = stamp(elements);
     if (!before) return;
@@ -176,7 +188,9 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
     // Tokens taken away by something else: the line with its Desfazer;
     // those the undo took away: "Desfeito".
     if (theirs.ids.length > 0 && master) {
-      setGone(theirs);
+      const far = tookStairs(theirs.ids, places, elements);
+      const went = [...new Set(far.values())].map((b) => ds.went(pick((id) => far.get(id) === b).names, boardName(b)));
+      setGone({ ...pick((id) => !byUndo(id) && !far.has(id)), went });
       if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
       return;
     }
@@ -236,8 +250,8 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <span>{gone.undone ? ds.undone(gone.names) : ds.gone(gone.names)}</span>
-      {!gone.undone && (
+      <span>{[...(gone.went ?? []), ...(gone.undone ? [ds.undone(gone.names)] : gone.ids.length > 0 ? [ds.gone(gone.names)] : [])].join(" · ")}</span>
+      {!gone.undone && gone.ids.length > 0 && (
         <>
           <span aria-hidden="true"> · </span>
           <button type="button" onClick={undo} title={ds.undoTitle} data-testid="board-token-gone-undo">

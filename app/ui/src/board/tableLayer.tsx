@@ -55,6 +55,7 @@ import { sayHeld } from "./heldLine";
 import { sightSaid, turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
+import { useTeleportShut } from "./teleportShut";
 import { addTokenFromPicker } from "./playAdd";
 import { guardedOf, plainOf, useMapGuard } from "./mapPicture";
 import { useBoardUnseen } from "./boardUnseen";
@@ -420,6 +421,9 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     },
   });
 
+  // A player's token on a teleport that does not take it: told him.
+  const shutNote = useTeleportShut({ api, host, elements, scenes, on: master && !tv, lastMoved: mv.lastMoved });
+
   const barScene = scenes.find((x) => x.id === nearId) ?? scenes[0];
   const revealAll = (id: string): void => {
     void ask(ps.fogRevealAsk, { yes: ps.fogRevealYes, no: ps.cancel }).then((yes) => {
@@ -694,6 +698,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       {guard.box}
       {followNote}
+      {shutNote}
     </>
   );
   // The notes stand in one stack at the board's top, inside its canvas,

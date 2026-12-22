@@ -22,6 +22,8 @@ const pt = {
   madeMany: (n: number) => `${n} notas viraram tokens.`,
   /** A token, or several, taken off the board (the line with its Undo). */
   gone: (names: readonly string[]) => (names.length === 1 ? `${names[0]} saiu do board` : `${names.length} tokens saíram do board`),
+  /** Tokens that took a teleport to another board. */
+  went: (names: readonly string[], board: string) => (names.length === 1 ? `${names[0]} foi para ${board}` : `${names.length} tokens foram para ${board}`),
   undo: "Desfazer",
   undoTitle: "Põe de volta no board o que acabou de sair",
   back: (names: readonly string[]) => (names.length === 1 ? `${names[0]} voltou ao board.` : `${names.length} tokens voltaram ao board.`),
@@ -44,6 +46,7 @@ const en: typeof pt = {
   cancel: "Cancel",
   madeMany: (n) => `${n} notes are tokens now.`,
   gone: (names) => (names.length === 1 ? `${names[0]} taken off the board` : `${names.length} tokens taken off the board`),
+  went: (names, board) => (names.length === 1 ? `${names[0]} went to ${board}` : `${names.length} tokens went to ${board}`),
   undo: "Undo",
   undoTitle: "Puts back on the board what just left it",
   back: (names) => (names.length === 1 ? `${names[0]} is back on the board.` : `${names.length} tokens are back on the board.`),

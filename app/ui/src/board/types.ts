@@ -489,6 +489,9 @@ export type BoardWhere = {
   summon: (scene: string, who: readonly string[] | null, rect: [number, number, number, number] | null) => Promise<import("../bindings").TableSummoned | null>;
   /** The players who edit the note (null: this window cannot know). */
   editors: (note: string) => string[] | null;
+  /** The names of the players at the table who do not see the file — of
+   *  `among` (accounts) only, when given (null: this window cannot know). */
+  blind?: (file: string, among?: readonly string[] | null) => string[] | null;
   /** The board, as this window names it. */
   board: () => string;
 };

@@ -92,6 +92,19 @@ export function tablePlayersAt(path: string): { id: string; name: string }[] {
   return status.players.filter((p) => !p.roots || p.roots.length === 0 || p.roots.includes(t.root)).map((p) => ({ id: p.id, name: p.name }));
 }
 
+/** The names of the players of the table that holds `path` who do not see
+ *  it — of `among` (accounts) only, when given; null where this window is
+ *  not told (only the game master's is). */
+export function blindTo(path: string, among: readonly string[] | null = null): string[] | null {
+  if (status.viewer !== "owner" || !tableFor(path)) return null;
+  const s = states.get(path);
+  if (s && !s.sees) return null;
+  const sees = s?.sees ?? [];
+  return tablePlayersAt(path)
+    .filter((p) => !sees.includes(p.id) && (!among || among.includes(p.id)))
+    .map((p) => p.name);
+}
+
 const names = (ids: string[]): string => {
   const list = ids.map((id) => status.players.find((p) => p.id === id)?.name ?? "").filter((n) => n !== "");
   try {
