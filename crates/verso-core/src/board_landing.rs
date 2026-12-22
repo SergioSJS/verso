@@ -38,6 +38,10 @@ use crate::board_move::{Rect, Scene, Wall, crosses, inside, meets, scene_at};
 use crate::board_route::Shape;
 use crate::board_teleport::{box_in, cells_of};
 
+/// What a box is tried by: whether it is off the point, how far its middle
+/// lies from it, how many steps it is moved, then down and right.
+type Order = (bool, i64, i32, i32, i32);
+
 /// How many cells off the boxes that hold the point a place is looked for.
 pub const REACH: f64 = 3.0;
 
@@ -127,7 +131,7 @@ fn boxes(scene: &Scene, at: [f64; 2], n: f64) -> Vec<Rect> {
         }
     };
     let most = ((n.max(1.0) - 1.0 + REACH) / part).round() as i32;
-    let mut out: Vec<((bool, i64, i32, i32, i32), Rect)> = Vec::new();
+    let mut out: Vec<(Order, Rect)> = Vec::new();
     for j in -most..=most {
         for i in -most..=most {
             let r = if (i, j) == (0, 0) {
