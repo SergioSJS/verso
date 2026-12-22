@@ -560,6 +560,23 @@ impl Veil {
         self.live && self.in_table(path) && !self.logged.contains(&key(path))
     }
 
+    /// The files a window's move moved (new path → old) and the log keeps
+    /// under their old names yet: their access went with them in the move's
+    /// own session (`campaign_cmds::carrying`), so they are judged. Hidden
+    /// until the log's turn, the sheet a player was writing in was "not
+    /// found" at the new name she had just been told, and her tab closed on
+    /// her words (the play test of 2026-12-22).
+    fn moved_here(&mut self, pairs: &[(String, String)]) {
+        let new: Vec<String> = pairs
+            .iter()
+            .filter(|(_, old)| self.logged.contains(&key(old)))
+            .map(|(new, _)| key(new))
+            .collect();
+        if !new.is_empty() {
+            Arc::make_mut(&mut self.logged).extend(new);
+        }
+    }
+
     /// Whether a note (by its name, not an attachment) is hidden.
     #[must_use]
     pub fn hides_note(&self, path: &str) -> bool {
@@ -870,7 +887,12 @@ fn make(server: &Server, folder: &str) -> Result<Option<Arc<Veil>>, String> {
     if lock(&FAIL_READS).iter().any(|f| f == folder) {
         return Err("a read made to fail".to_owned());
     }
-    build(&server.db, folder)
+    let mut made = build(&server.db, folder)?;
+    let moving = lock(&server.transfers.moving).get(folder).cloned();
+    if let (Some(pairs), Some(veil)) = (moving, made.as_mut().and_then(Arc::get_mut)) {
+        veil.moved_here(&pairs);
+    }
+    Ok(made)
 }
 
 /// The veil of `folder` as the database has it now, if it has a table.
