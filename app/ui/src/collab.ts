@@ -454,6 +454,17 @@ export abstract class RoomSession {
       this.seen = now;
       this.handlers.presence?.();
     });
+    this.announce();
+  }
+
+  /** This window's name told to the room at the next beat, though nothing
+   *  of its presence changes (2026-12-22: it was told with the first move of
+   *  the pointer only, so whoever joined and sat still was not in the room
+   *  for the others, and "Bia saiu do quadro" was said of a player whose
+   *  refused move had her window join again). */
+  private announce(): void {
+    this.presenceDue.add(this.doc.clientID);
+    this.presenceTimer ??= window.setTimeout(() => this.sendPresence(), PRESENCE_EVERY);
   }
 
   /** A reader's document took a change of this window's own. */

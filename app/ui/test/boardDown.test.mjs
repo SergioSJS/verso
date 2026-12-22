@@ -13,7 +13,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 import * as Y from "yjs";
-import { Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 
 const stub = {
   name: "stub",
@@ -70,9 +70,10 @@ const rect = (id) => ({ id, type: "rectangle", x: 0, y: 0, width: 10, height: 10
 /** A board's room as the server holds it: one element drawn, every edit
  *  written (`saved` is the count of edits), or none drawn yet (a room made
  *  again from the file). */
-function roomState({ drawn }) {
+function roomState({ drawn, shadow = false }) {
   const d = new Y.Doc();
   const meta = d.getMap("meta");
+  if (shadow) meta.set("shadow", true);
   meta.set("base", '{"nodes":[],"edges":[]}');
   if (drawn) {
     const e = rect("r1");
@@ -243,4 +244,40 @@ test("the keys that change a board are told from those that do not", () => {
   assert.equal(c.editKey(k("c", { metaKey: true }), true), false, "a copy changes nothing");
   assert.equal(c.editKey(k("ArrowLeft")), false, "a move is judged where it is made");
   assert.equal(c.editKey(k("f", { metaKey: true }), true), false, "a search reads");
+});
+
+test("whoever joins is told to the others at once, and told again after a refused edit has the window join anew (2026-12-22)", async () => {
+  // Live at a table: a player's move into a wall was refused, and the others
+  // read "Bia saiu do quadro" until her pointer moved again.
+  side.state = roomState({ drawn: true, shadow: true });
+  const said = [];
+  const answer = globalThis.__invoke;
+  let refuse = false;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_awareness") said.push(args.update);
+    if (cmd === "collab_update" && refuse) {
+      refuse = false;
+      throw { kind: "refused", message: "blocked: the token cannot go there" };
+    }
+    return answer(cmd, args);
+  };
+  /** Who the others see, from what this window told. */
+  const others = new Awareness(new Y.Doc());
+  const seen = () => {
+    for (const u of said.splice(0)) applyAwarenessUpdate(others, Buffer.from(u, "base64"), "remote");
+    return [...others.getStates().entries()].filter(([, s]) => s.user).map(([id, s]) => [id, s.user.name]);
+  };
+  const beat = () => new Promise((r) => setTimeout(r, 160));
+  const { s } = await join("Presente.canvas", []);
+  await beat();
+  assert.deepEqual(seen(), [[s.doc.clientID, "Mestre"]], "sitting still, yet in the room");
+  const was = s.doc.clientID;
+  refuse = true;
+  s.doc.transact(() => s.entries.set("r3\n1\n9", JSON.stringify({ ...rect("r3"), version: 1, versionNonce: 9 })));
+  await settle();
+  await beat();
+  assert.notEqual(s.doc.clientID, was, "a new document of the room's state");
+  assert.deepEqual(seen(), [[s.doc.clientID, "Mestre"]], "here once, under its new name only");
+  others.destroy();
+  s.leave();
 });
