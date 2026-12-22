@@ -436,6 +436,17 @@ pub enum Op {
 /// Not the `index`: bringing an element to the front or back is a change.
 const NOISE: [&str; 4] = ["version", "versionNonce", "updated", "seed"];
 
+/// An element without its card's marker (`board_sight::LINK`), which says
+/// nothing: a window drops it once the card is drawn and tells nobody (a
+/// version for it won against the next move of the card), so the room goes
+/// on holding it, and the window's next put of the card has none.
+pub(crate) fn unmarked(element: &mut serde_json::Map<String, Value>) {
+    let says = |l: &Value| !l.is_null() && l != verso_core::board_sight::LINK;
+    if !element.get("link").is_some_and(says) {
+        element.remove("link");
+    }
+}
+
 /// An element's JSON without its noise.
 fn substance(json: &str) -> Option<Value> {
     let mut v: Value = serde_json::from_str(json).ok()?;
@@ -443,6 +454,7 @@ fn substance(json: &str) -> Option<Value> {
     for k in NOISE {
         m.remove(k);
     }
+    unmarked(m);
     Some(v)
 }
 

@@ -116,13 +116,18 @@ pub(crate) async fn staged() -> (Mesa, Doc) {
     (m, copy.doc)
 }
 
-/// A move of `id` in the window's copy to (x, y), at `version`.
+/// A move of `id` in the window's copy to (x, y), at `version`, as a window
+/// sends it: without the card's marker, which it drops once the card is
+/// drawn and tells nobody (`view.tsx`, `dropMarkers`), so that the room goes
+/// on holding it (the live test of 2026-12-22: after the server started
+/// again no player's token moved).
 pub(crate) fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
     let mut e = c
         .element(id)
         .unwrap_or_else(|| panic!("{id} not in the copy"));
     e["x"] = json!(x);
     e["y"] = json!(y);
+    e["link"] = Value::Null;
     let u = put(&c.doc, id, version, 40 + version, &e);
     yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, version).as_slice()]).unwrap()
 }

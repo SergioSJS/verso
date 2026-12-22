@@ -251,7 +251,8 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Whether an element is, in substance, the same in both, `noise` aside.
+/// Whether an element is, in substance, the same in both, `noise` and a
+/// card's marker aside (`board_sight::unmarked`).
 pub(crate) fn alike_but(a: &Value, b: &Value, noise: &[&str]) -> bool {
     let strip = |v: &Value| {
         let mut v = v.clone();
@@ -259,6 +260,7 @@ pub(crate) fn alike_but(a: &Value, b: &Value, noise: &[&str]) -> bool {
             for k in noise {
                 m.remove(*k);
             }
+            crate::board_sight::unmarked(m);
         }
         v
     };
