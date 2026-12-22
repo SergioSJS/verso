@@ -40,7 +40,7 @@ const link = async (app, page, up) => {
   else await app.emit("server-gone", { url: "http://casa", what: "connection", address: null, reason: null });
 };
 
-test("the link gone: the board's line says so and names nobody as gone; an edit tried is said once; back, live again", async ({ app, page }, info) => {
+test("the link gone: the board's line says so and names nobody as gone; an edit tried is said once; back, live again @layout", async ({ app, page }, info) => {
   await onServer(app, page);
   const line = page.locator("#live-state");
   const mark = page.locator(".live-mark:visible");

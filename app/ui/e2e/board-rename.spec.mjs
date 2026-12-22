@@ -81,7 +81,7 @@ test("a board's rename field shows its name without .canvas, and a typed .canvas
 // The review of 2026-12-22: the same rename made in another window. The
 // server tells it (`folder-changed` with `moved`), then the old name's room
 // closes: the tab goes to the new name and nothing is said to be gone.
-test("a board renamed in another window: the tab follows it, and the list has the new name", async ({ app, page }, info) => {
+test("a board renamed in another window: the tab follows it, and the list has the new name @layout", async ({ app, page }, info) => {
   await app.open("");
   await page.evaluate(() => {
     window.__harness.rooms.up = true;
@@ -153,7 +153,7 @@ test("deleting the open board says who has it open, and no failure", async ({ ap
 });
 
 // Deleted in another window: the tab says so in words, never the system's.
-test("the open board deleted in another window: the tab and the line say it is gone, in words", async ({ app, page }, info) => {
+test("the open board deleted in another window: the tab and the line say it is gone, in words @layout", async ({ app, page }, info) => {
   await app.open("");
   await page.evaluate(() => {
     window.__harness.rooms.up = true;
