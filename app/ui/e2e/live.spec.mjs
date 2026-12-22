@@ -39,6 +39,11 @@ test("a synced folder's note is live with the others, goes local when the link d
   await expect(page.locator("#live-state")).toHaveText("ao vivo, só você");
   expect(await app.calls("collab_join")).toHaveLength(1);
 
+  // Another window of the same person (the harness joins as Ana) is not
+  // another person (2026-12-22: "ao vivo, com admin" to admin).
+  await page.evaluate((n) => window.__harness.rooms.present(n, "Ana"), NOTE);
+  await expect(mark).toHaveText("ao vivo, só você (também em outra janela)");
+
   // Bia comes in and types: her name is said, her text arrives.
   await page.evaluate((n) => {
     window.__harness.rooms.present(n, "Bia");

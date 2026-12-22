@@ -335,6 +335,11 @@ test.describe("on a phone", () => {
     const chip = page.getByTestId("board-play-where-chip");
     await expect(chip).toBeInViewport({ ratio: 1 });
     await expect(chip).toHaveText("1 aqui · 2 fora");
+    // The scene's name whole beside it: a phone had room for "Ca…" alone.
+    const name = page.locator(".board-play-scene-name");
+    await expect(name).toHaveText("Cripta");
+    expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-scene-chip.png` });
     // Not behind More any more.
     await page.getByTestId("board-scene-bar-more").click();
     await expect(page.getByTestId("board-scene-bar-more-menu")).not.toContainText("Bruno");

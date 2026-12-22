@@ -459,8 +459,10 @@ export abstract class RoomSession {
       if (origin === REMOTE && added.length > 0) this.announce();
       if (origin === "timeout") this.graceTill = Date.now() + LAPSED_GRACE_MS;
       const now = this.others();
-      if (now.join("\n") === this.seen.join("\n")) return;
+      const mine = this.elsewhere();
+      if (now.join("\n") === this.seen.join("\n") && mine === this.seenElsewhere) return;
       this.seen = now;
+      this.seenElsewhere = mine;
       this.handlers.presence?.();
     });
     this.announce();
@@ -557,7 +559,7 @@ export abstract class RoomSession {
    *  note (ADR 0113 `may`): in the room to follow it, read-only. */
   private readonly readerRoom: boolean;
 
-  /** The names of the others in the note now, each once. */
+  /** The names of the other people in the note now, each once. */
   others(): string[] {
     // Out of reach: who was in it is not known to have left (the review of
     // 2026-12-22: "Ana saiu do quadro" told to the one whose link had died).
@@ -566,7 +568,11 @@ export abstract class RoomSession {
     for (const [id, state] of this.awareness.getStates()) {
       if (id === this.doc.clientID) continue;
       const name = (state as { user?: { name?: string } }).user?.name;
-      if (name) names.add(name);
+      // Another window of this person's own (a phone beside the desktop) is
+      // not another person: the server stamps each presence with its
+      // account's name, the one this login joined with (2026-12-22: "ao
+      // vivo, com admin" to admin): said as his own (`elsewhere`).
+      if (name && name !== this.person) names.add(name);
     }
     // A name gone a moment stays a little (M14 of the real-app test of
     // 2026-11-21: "ao vivo, com Mestre" dropped for a few seconds each time
@@ -601,6 +607,13 @@ export abstract class RoomSession {
     }
     return [...names].sort((a, b) => a.localeCompare(b));
   }
+  /** Whether another window of this person's own is in the note too. */
+  elsewhere(): boolean {
+    if (this.down) return false;
+    for (const [id, state] of this.awareness.getStates()) if (id !== this.doc.clientID && (state as { user?: { name?: string } }).user?.name === this.person) return true;
+    return false;
+  }
+  private seenElsewhere = false;
   /** When each other person was last seen in the room (`others`). */
   private readonly seenAt = new Map<string, number>();
   /** Until when nobody seen is taken as gone (`LAPSED_GRACE_MS`, `BACK_GRACE_MS`). */

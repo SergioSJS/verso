@@ -118,10 +118,11 @@ export function liveState(this: TextLeaf): LiveState | null {
   if (!c.synced) {
     if (c.down) return { kind: "down" };
     const others = c.others();
-    return others.length > 0 ? { kind: "live", others, reader: c.reader } : null;
+    const mine = c.elsewhere();
+    return others.length > 0 || mine ? { kind: "live", others, reader: c.reader, mine } : null;
   }
   if (!c.live) return { kind: "local", why: c.why ?? "offline" };
-  return { kind: "live", others: c.others(), reader: c.reader };
+  return { kind: "live", others: c.others(), reader: c.reader, mine: c.elsewhere() };
 }
 
 /** The state said in the tab and, for the active tab, in the status bar. */

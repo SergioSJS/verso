@@ -150,6 +150,13 @@ function deletedWords(e: TrashEntry): string {
   return who ? `${when} · ${who}` : when;
 }
 
+/** An element with its part in the table said: the list is laid out as a
+ *  grid (css/panels.css), and a browser may then forget it is a table. */
+function as<T extends HTMLElement>(el: T, role: string): T {
+  el.setAttribute("role", role);
+  return el;
+}
+
 /** The trash's line for the folder's settings: its size and count beside
  *  the folder's space, the retention in words, and the way in. */
 export function trashSummary(open: () => void): HTMLElement {
@@ -186,19 +193,19 @@ export function trashBody(item: Item): HTMLElement {
   const days = h("div");
   const ask = h("div", "trash-ask");
   ask.hidden = true;
-  const rows = h("tbody");
-  const table = h("table", "web-table trash-table");
+  const rows = as(h("tbody"), "rowgroup");
+  const table = as(h("table", "web-table trash-table"), "table");
   const caption = h("caption", "sr-only", s.caption);
-  const hr = h("tr");
+  const hr = as(h("tr"), "row");
   for (const c of [s.name, s.where, s.size, s.deleted, s.expires, s.actions]) {
-    const th = h("th", "", c);
+    const th = as(h("th", "", c), "columnheader");
     th.scope = "col";
     hr.append(th);
   }
-  const thead = h("thead");
+  const thead = as(h("thead"), "rowgroup");
   thead.append(hr);
   table.append(caption, thead, rows);
-  const wrap = h("div", "web-table-wrap");
+  const wrap = h("div", "web-table-wrap trash-list");
   wrap.append(table);
   const nothing = h("p", "settings-hint");
   const tools = h("div", "trash-tools");
@@ -289,15 +296,16 @@ export function trashBody(item: Item): HTMLElement {
     rows.replaceChildren(
       ...shown.map((e) => {
         const { name, dir } = parts(e);
-        const tr = h("tr");
+        const tr = as(h("tr"), "row");
         tr.dataset.path = e.path;
-        const nameCell = h("td", "trash-name", name);
+        const cell = (cls: string, words = "") => as(h("td", cls, words), "cell");
+        const nameCell = cell("trash-name", name);
         if (e.folder) nameCell.append(h("span", "trash-kind", ` (${s.folder})`));
         const back = button("ghost", s.restore);
         back.type = "button";
         back.setAttribute("aria-label", s.restoreName(name));
         back.addEventListener("click", () => void restore(e));
-        const actions = h("td", "trash-actions");
+        const actions = cell("trash-actions");
         actions.append(back);
         // A deleted file's history is reached from its entry (ADR 0091
         // item 9).
@@ -317,7 +325,12 @@ export function trashBody(item: Item): HTMLElement {
           );
           actions.append(del);
         }
-        tr.append(nameCell, h("td", "", dir || s.root), h("td", "num", size(e.size)), h("td", "", deletedWords(e)), h("td", "", e.expires === null ? s.never : day(e.expires)), actions);
+        // On a phone the columns' heads are not drawn: a date says what it is.
+        const deleted = cell("trash-when", deletedWords(e));
+        const expires = cell("trash-when", e.expires === null ? s.never : day(e.expires));
+        deleted.dataset.label = s.deleted;
+        expires.dataset.label = s.expires;
+        tr.append(nameCell, cell("", dir || s.root), cell("num", size(e.size)), deleted, expires, actions);
         return tr;
       }),
     );

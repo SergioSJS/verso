@@ -16,11 +16,12 @@ export type Why = "offline" | "paused" | "off" | "setting";
 export type What = "note" | "board" | "file";
 
 /** A note's state, as the tab and the status bar say it. */
-export type LiveState = { kind: "live"; others: string[]; reader: boolean } | { kind: "local"; why: Why } | { kind: "catching" } | { kind: "down" };
+export type LiveState = { kind: "live"; others: string[]; reader: boolean; /** Open in another window of the person's own too. */ mine?: boolean } | { kind: "local"; why: Why } | { kind: "catching" } | { kind: "down" };
 
 const pt = {
   and: "e",
   alone: "ao vivo, só você",
+  aloneTwice: "ao vivo, só você (também em outra janela)",
   with: (names: string) => `ao vivo, com ${names}`,
   reading: "só lendo",
   local: {
@@ -70,6 +71,7 @@ const pt = {
 const en: typeof pt = {
   and: "and",
   alone: "live, alone",
+  aloneTwice: "live, alone (in another window too)",
   with: (names) => `live, with ${names}`,
   reading: "reading only",
   local: {
@@ -136,7 +138,7 @@ export function liveLine(state: LiveState, lang: string): string {
   if (state.kind === "catching") return w.catching;
   if (state.kind === "down") return w.down;
   if (state.kind === "local") return w.local[state.why];
-  const line = state.others.length ? w.with(names(state.others, lang)) : w.alone;
+  const line = state.others.length ? w.with(names(state.others, lang)) : state.mine ? w.aloneTwice : w.alone;
   return state.reader ? `${line} (${w.reading})` : line;
 }
 

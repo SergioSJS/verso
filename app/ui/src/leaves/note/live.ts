@@ -54,7 +54,7 @@ export function liveState(this: NoteLeaf): LiveState | null {
   const c = this.collab;
   if (!c?.synced) return null;
   if (!c.live) return { kind: "local", why: c.why ?? "offline" };
-  return { kind: "live", others: c.others(), reader: c.reader };
+  return { kind: "live", others: c.others(), reader: c.reader, mine: c.elsewhere() };
 }
 
 /** The way into the note's room for a write that is not a keystroke —

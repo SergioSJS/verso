@@ -52,6 +52,7 @@ import { comboOf, runHotkey } from "../keys";
 import { Pane } from "../layout/pane";
 import { wireDice } from "../dice/card";
 import { wireRollBlocks } from "../rollblock/wire";
+import { drawStatblocks } from "../statblock/onCard";
 import { openNote } from "../layout/spaces";
 import { listKeymap } from "../listKeymap";
 import { livePreview, redraw, sizeOf } from "../live";
@@ -377,7 +378,9 @@ export class BoardLeaf extends TextLeaf {
           await drawCard(el, r.data.html, listed(path));
           // The note's `dice:` codes are dice here as in its own tab; the
           // roll is the board's, the note is not written (ADR 0088).
-          wireDice(el, { path: () => listed(path), follow: (target, from) => this.followDice(target, from) });
+          const dice = { path: () => listed(path), follow: (target: string, from: string) => this.followDice(target, from) };
+          drawStatblocks(el, listed(path), dice);
+          wireDice(el, dice);
           wireRollBlocks(el, listed(path), ROLL_HOST);
         } else el.replaceChildren();
       },
@@ -385,7 +388,9 @@ export class BoardLeaf extends TextLeaf {
         await drawCard(el, await commands.renderMarkdown(text), this.path);
         // A `dice:` code of a text card is a die, as in a note; its roll is
         // the board's, nothing is written (ADR 0088).
-        wireDice(el, { path: () => this.path, follow: (target, from) => this.followDice(target, from) });
+        const dice = { path: () => this.path, follow: (target: string, from: string) => this.followDice(target, from) };
+        drawStatblocks(el, this.path, dice);
+        wireDice(el, dice);
         wireRollBlocks(el, this.path, ROLL_HOST);
       },
       noteText: async (path) => {
