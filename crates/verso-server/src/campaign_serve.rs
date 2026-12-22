@@ -885,7 +885,17 @@ fn search(ws: &mut Workspace, p: &Player, files: &HashSet<String>, args: &Value,
         let Ok(file) = ws.reader_read_text_own(&path, &|n| veil.moves_token(n)) else {
             continue;
         };
-        let text = veil_text(ws, veil, files, &path, &file.text);
+        let veiled = veil_text(ws, veil, files, &path, &file.text);
+        // A board is searched by what its cards and its drawing say, as the
+        // index holds it: never by the file, whose keys and braces were the
+        // excerpt a player read (2026-12-22).
+        let text = if is_board(&path) {
+            verso_core::canvas::Canvas::parse(&veiled)
+                .map(|b| b.searchable_text())
+                .unwrap_or_default()
+        } else {
+            veiled
+        };
         let lower = text.to_lowercase();
         let at = words
             .iter()
