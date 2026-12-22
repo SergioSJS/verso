@@ -589,8 +589,9 @@ impl Vision {
         sc: &'a VisionScene,
         account: &str,
         view: &Veil,
+        board: &str,
     ) -> Vec<(String, Vec<&'a TokenAt>)> {
-        let hers = |t: &&TokenAt| sees_through(t, account, view);
+        let hers = |t: &&TokenAt| sees_through(t, account, view, board);
         match sc.settings.scope {
             Scope::Player => vec![(
                 format!("p:{account}"),
@@ -637,7 +638,7 @@ impl Vision {
             let mut explored = Bits::new(ra.cols, ra.rows, false);
             let mut ghosts: BTreeMap<String, Ghost> = BTreeMap::new();
             let mut seen: HashSet<String> = HashSet::new();
-            for (unit, tokens) in Self::units_of(sc, account, view) {
+            for (unit, tokens) in Self::units_of(sc, account, view, &self.board) {
                 let u = self.unit(server, sc, &unit, &tokens, write);
                 insight.or(&u.insight);
                 explored.or(&u.explored);
@@ -703,7 +704,7 @@ impl Vision {
             (Scope::Party, _) => "party".to_owned(),
             // Per player: the first player who sees through it (a token is
             // one player's in practice), else its own memory is none.
-            (Scope::Player, _) => match first_player(server, view, t) {
+            (Scope::Player, _) => match first_player(server, view, t, &self.board) {
                 Some(a) => format!("p:{a}"),
                 None => String::new(),
             },
@@ -797,18 +798,24 @@ impl Vision {
 
 /// Whether the player `account` (her view of the table, `view`) sees
 /// through the token `t`: by its `who` (decided 2026-11-18), its note's
-/// editors when it says none.
-pub(crate) fn sees_through(t: &TokenAt, account: &str, view: &Veil) -> bool {
+/// editors when it says none. Never one who runs the table of `board`: a
+/// co-game-master edits every creature's note, and what they all saw was
+/// written as her own memory, hers to keep once she was a player again (the
+/// play test of 2026-12-22).
+pub(crate) fn sees_through(t: &TokenAt, account: &str, view: &Veil, board: &str) -> bool {
+    if view.runs(board) {
+        return false;
+    }
     let edits = t.note.as_deref().is_some_and(|n| view.moves_token(n));
     t.through.lets(account, edits)
 }
 
-/// The players of the table (by account id) who see through the token `t`,
-/// sorted.
-pub(crate) fn seers_of(players: &[String], view: &Veil, t: &TokenAt) -> Vec<String> {
+/// The players of the table (by account id) who see through the token `t` of
+/// `board`, sorted.
+pub(crate) fn seers_of(players: &[String], view: &Veil, t: &TokenAt, board: &str) -> Vec<String> {
     let mut out: Vec<String> = players
         .iter()
-        .filter(|a| sees_through(t, a, &view.view(a)))
+        .filter(|a| sees_through(t, a, &view.view(a), board))
         .cloned()
         .collect();
     out.sort();
@@ -826,10 +833,10 @@ pub(crate) fn players_of(server: &Server, view: &Veil, path: &str) -> Vec<String
 }
 
 /// The first player of the table (by account id) who sees through the
-/// token `t`.
-fn first_player(server: &Server, view: &Veil, t: &TokenAt) -> Option<String> {
+/// token `t` of `board`.
+fn first_player(server: &Server, view: &Veil, t: &TokenAt, board: &str) -> Option<String> {
     let players = players_of(server, view, t.note.as_deref()?);
-    seers_of(&players, view, t).into_iter().next()
+    seers_of(&players, view, t, board).into_iter().next()
 }
 
 /// A unit's memory forgotten from what is kept in memory (after a reset, a

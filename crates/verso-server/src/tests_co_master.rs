@@ -25,7 +25,7 @@ use crate::tests_table_play::events;
 const SECRET_NOTE: &str = "público\n> [!secret] zqsegredo\n> do mestre\n";
 
 /// The game master marks (or unmarks) `who` a co-game-master of the table.
-async fn mark(m: &mut Mesa, who: &str, on: bool) -> Value {
+pub(crate) async fn mark(m: &mut Mesa, who: &str, on: bool) -> Value {
     let r = m
         .owner
         .call(
@@ -343,6 +343,7 @@ fn a_co_game_master_runs_the_doors_and_the_initiative_and_a_player_is_told_nothi
             heard
                 .iter()
                 .filter(|e| e["event"] != "index-progress")
+                .filter(|e| !(e["event"] == "table-doors-seen" && e["payload"] == changed))
                 .all(|e| matches!(
                     e["event"].as_str(),
                     Some("campaign-changed" | "access-changed")

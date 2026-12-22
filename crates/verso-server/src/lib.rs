@@ -546,6 +546,8 @@ mod tests_board_leaks;
 #[cfg(test)]
 mod tests_board_light;
 #[cfg(test)]
+mod tests_board_memory;
+#[cfg(test)]
 mod tests_board_moves;
 #[cfg(test)]
 mod tests_board_players;

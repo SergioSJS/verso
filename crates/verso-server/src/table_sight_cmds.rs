@@ -588,7 +588,11 @@ fn scope(
                 .flat_map(|s| s.tokens.iter())
                 .map(|t| {
                     let kept = matches!(t.through, Through::Chosen(_) | Through::Master);
-                    (t.id.clone(), seers_of(&players, &place.veil, t), kept)
+                    (
+                        t.id.clone(),
+                        seers_of(&players, &place.veil, t, &board),
+                        kept,
+                    )
                 })
                 .collect(),
             None => Vec::new(),
