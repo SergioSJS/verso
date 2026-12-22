@@ -58,6 +58,8 @@ test("the link gone: the board's line says so and names nobody as gone; an edit 
   const band = page.locator(".board-down");
   await expect(band).toContainText("A conexão com o servidor caiu");
   await shot(page, info, "link-lost");
+  // The phone's header says it whole, the folder's path giving way.
+  if (!desktop(info)) expect(await mark.evaluate((m) => [m.textContent, m.scrollWidth <= m.clientWidth + 1])).toEqual(["sem conexão", true]);
   if (desktop(info)) {
     // An edit tried: the band says that, and that alone.
     const at = await app.centerOf("a");
