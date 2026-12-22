@@ -72,6 +72,7 @@ import { type Walls_, type WallsPlay, useWalls } from "./useWalls";
 import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
+import { givePartySight, sightSaid } from "./visionQuick";
 import { visionStrings } from "./visionStrings";
 import { FogMapTiles, type TileCanvas, type TileDraw, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
 import { rectOf, sceneNear } from "./play";
@@ -1222,8 +1223,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const s = await anchored(shown, { ...scene, grid });
             // The map card's own lock in the same step (useMapFollow.ts).
             if (lockNow !== null && lockNow !== mapLocked(shown.scene)) follow.lock?.set(shown.id, lockNow, CaptureUpdateAction.EVENTUALLY);
+            // Vision going on here is the quick switch's act: the party sees.
+            const a = api.current;
+            const given = sees && to && !was && a ? givePartySight(a, shown.box, grid, host.tokens?.playerEdits) : null;
             write(shown.id, withDrawn(s, shown.map !== null));
-            host.status(ss.sceneSaved);
+            if (given) sayHeld(host.status, sightSaid(visionStrings(host.lang), given, host.lang));
+            else host.status(ss.sceneSaved);
           })();
         }}
         onFollow={() => {

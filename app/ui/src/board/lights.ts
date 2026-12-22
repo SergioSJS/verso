@@ -12,8 +12,9 @@
 // serves a player a light, its radius, its colour nor the level — only
 // what her token sees lit (the core narrows her sight).
 
+import { nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene } from "./scene";
-import { type Token } from "./token";
+import { isToken, type Token } from "./token";
 import { type Changed, type TpSource, sceneAtPoint } from "./teleportEdit";
 
 export type LightLevel = "daylight" | "dim" | "dark";
@@ -298,4 +299,15 @@ export function withDarkvision(t: Token, d: number | null): Token {
   if (Object.keys(v).length > 0) rest["vision"] = v;
   else delete rest["vision"];
   return { ...t, rest };
+}
+
+type Placed = { type: string; x: number; y: number; width: number; height: number; isDeleted?: boolean | undefined; customData?: unknown };
+
+/** The lights no token stands on: outside Luzes a light's icon over a
+ *  creature hid its face and took nothing (the play test of 2026-12-22). */
+export function clearOfTokens(lights: readonly BoardLight[], els: readonly Placed[]): readonly BoardLight[] {
+  if (lights.length === 0) return lights;
+  const tokens = els.filter((e) => !e.isDeleted && e.type === "embeddable" && isToken(nodeData(e as never)));
+  if (tokens.length === 0) return lights;
+  return lights.filter((l) => !tokens.some((t) => l.x >= t.x && l.x <= t.x + t.width && l.y >= t.y && l.y <= t.y + t.height));
 }

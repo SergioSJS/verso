@@ -164,8 +164,12 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-scene-vision-on").check();
       await page.getByTestId("board-scene-vision-scope").selectOption("party");
       await page.getByTestId("board-scene-apply").click();
+      await expect(page.locator("#status")).toContainText(/no escuro, .* enxerga 60 ft|in the dark, .* sees 60 ft/);
       await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toEqual({ scope: "party" });
       expect(await calls(page, "table_sight_scope")).toEqual([]);
+      // On, the players' tokens are given sight as the quick switch gives it:
+      // the heroine's (a group edits her sheet), 12 cells of 5 ft.
+      expect((await nodeOf(app, "t1")).verso.token.vision).toEqual({ darkvision: 60 });
       // Per token, live, no ghosts: who gains what is said before anything changes.
       await app.select("cena");
       await (await sceneButton(page)).click();

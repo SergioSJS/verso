@@ -49,7 +49,8 @@ import { nodeData } from "./model";
 import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
 import { visionStrings } from "./visionStrings";
-import { turnVisionOn } from "./visionQuick";
+import { sayHeld } from "./heldLine";
+import { sightSaid, turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { addTokenFromPicker } from "./playAdd";
@@ -435,10 +436,10 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
           title: vsw.quickOnTitle,
           run: () => {
             const a = api.current;
-            const r = a ? turnVisionOn(a, s.id, s.box, host.lang) : null;
+            const r = a ? turnVisionOn(a, s.id, s.box, host.lang, host.tokens?.playerEdits) : null;
             if (!r) return;
             if (touched) touched.current = true;
-            host.status(vsw.quickDone(r.names, r.range === null ? "" : `${r.range.toLocaleString(host.lang)} ${r.unit}`.trim()));
+            sayHeld(host.status, sightSaid(vsw, r, host.lang));
           },
         }
       : undefined;

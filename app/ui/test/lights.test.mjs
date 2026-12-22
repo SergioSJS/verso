@@ -402,3 +402,13 @@ describe("a light given a token by one choice of its menu (2026-12-22)", () => {
     assert.equal(lt.carriedKind(token(), GRID), null);
   });
 });
+
+test("at rest, a light under a token has no icon over its face; the others keep theirs", () => {
+  const token = (x) => ({ type: "embeddable", x, y: 0, width: 50, height: 50, customData: { canvas: { type: "file", file: "G.md", verso: { token: { size: 1 } } } } });
+  const card = { type: "embeddable", x: 100, y: 0, width: 50, height: 50, customData: { canvas: { type: "file", file: "G.md" } } };
+  const at = (id, x) => ({ id, scene: "s", x, y: 25, bright: 1, dim: 2 });
+  const lights = [at("a", 25), at("b", 125), at("c", 400)];
+  assert.deepEqual(lt.clearOfTokens(lights, [token(0), card]).map((l) => l.id), ["b", "c"]);
+  assert.equal(lt.clearOfTokens(lights, [card]), lights);
+  assert.deepEqual(lt.clearOfTokens(lights, [{ ...token(0), isDeleted: true }]), lights);
+});
