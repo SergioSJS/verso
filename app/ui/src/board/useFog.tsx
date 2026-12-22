@@ -46,6 +46,7 @@ import { railedNow } from "./railState";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, firstCell, sceneOf, withScene } from "./scene";
+import { CellTrail, outlineOf } from "./fogCells";
 import type { ViewNow } from "./sceneDraw";
 import { ICO, ToolButton } from "./tools";
 import { isToken } from "./token";
@@ -107,6 +108,9 @@ export type FogPlay = {
   edit: (closed?: () => void) => void;
 };
 
+/** What is being painted, live: `rest`, the other pieces of the same act. */
+type Preview = { scene: string; op: FogOp; points?: number | undefined; rest?: readonly FogOp[] | undefined };
+
 type Decoded = { cols: number; rows: number; step: number; image: CanvasImageSource; covered: Uint8Array } | null;
 
 const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
@@ -148,7 +152,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
   const decodedRef = useRef(decoded);
   decodedRef.current = decoded;
-  const preview = useRef<{ scene: string; op: FogOp; points?: number | undefined } | null>(null);
+  const preview = useRef<Preview | null>(null);
   const drawn = useRef<readonly FogDrawn[]>([]);
 
   const gm = writable && host.tokens?.master() === true;
@@ -246,7 +250,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   drawnOf.current = fogs.flatMap(({ s, fog }) => (fog ? [s.id] : []));
   drawn.current = fogs.flatMap(({ s, fog }): FogDrawn[] => {
     if (!fog) return [];
-    if (fog.kind === "painted") return [{ id: s.id, box: s.box, painted: fog, preview: null }];
+    if (fog.kind === "painted") return [{ id: s.id, box: s.box, painted: fog, preview: null, given: visionOf(s.scene.rest) !== null }];
     return [{ box: s.box, squares: shownOf(s, fog), own: own(s.box) }];
   });
   useEffect(() => paint(), [fogs, decoded, on, paint]);
@@ -315,10 +319,10 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const draw: Fog_["draw"] = (ctx, v, dpr, gm) => {
     const p = preview.current;
     const ids = drawnOf.current;
-    let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op, points: p.points } : d)) : drawn.current;
+    let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op, points: p.points, more: p.rest } : d)) : drawn.current;
     // A scene's first stroke: no fog yet to draw it over.
     const bare = p && !ids.includes(p.scene) ? scenesRef.current.find((x) => x.id === p.scene) : undefined;
-    if (p && bare) list = [...list, { id: bare.id, box: bare.box, painted: NO_FOG, preview: p.op, points: p.points }];
+    if (p && bare) list = [...list, { id: bare.id, box: bare.box, painted: NO_FOG, preview: p.op, points: p.points, more: p.rest }];
     const ms = drawFogs(ctx, list, v, dpr, on ? PAINTING : gm);
     ctx.canvas.dataset["fogMs"] = ms.toFixed(2);
     // How many decoded pictures of a player's squares are held (one a scene,
@@ -334,39 +338,46 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     return el ? sceneOf(nodeData(el as unknown as El), host.lang) : null;
   };
 
-  /** One stroke written as an item of its own, and the items it drops
+  /** Strokes written, each as an item of its own, and the items they drop
    *  deleted, in one update (one undo step). */
-  const put = (s: FogSource, op: FogOp | ["all", Sense]): Put => {
+  const put = (s: FogSource, ops: readonly (FogOp | ["all", Sense])[]): Put => {
     const a = api.current;
     const now = fresh(s.id);
     if (!a || !now) return "more";
     const all = a.getSceneElementsIncludingDeleted();
     const { items } = itemsOf(all as unknown as El[]);
     const first = sceneItems(items, s.id).length === 0 && now.rest["fog"] === undefined;
-    const next = stroke(items, s.id, op);
-    if (next === "full") return "full";
-    const b = boundsOf(next.op as ItemOp) ?? [0, 0, s.box.width, s.box.height];
-    const [el] = restoreElements(
-      [
-        {
-          type: "rectangle",
-          x: tenth(s.box.x + b[0]),
-          y: tenth(s.box.y + b[1]),
-          width: Math.max(1, tenth(b[2] - b[0])),
-          height: Math.max(1, tenth(b[3] - b[1])),
-          strokeColor: "transparent",
-          backgroundColor: "transparent",
-          roughness: 0,
-          opacity: 0,
-          locked: true,
-          customData: itemData(s.id, next.n, next.op),
-        },
-      ] as never,
-      null,
-      { refreshDimensions: false },
-    );
-    if (!el) return "more";
-    const gone = new Set(next.drop);
+    const gone = new Set<string>();
+    const made: unknown[] = [];
+    for (const op of ops) {
+      const next = stroke(items.filter((i) => !gone.has(i.id)), s.id, op);
+      if (next === "full") return "full";
+      const b = boundsOf(next.op as ItemOp) ?? [0, 0, s.box.width, s.box.height];
+      const [el] = restoreElements(
+        [
+          {
+            type: "rectangle",
+            x: tenth(s.box.x + b[0]),
+            y: tenth(s.box.y + b[1]),
+            width: Math.max(1, tenth(b[2] - b[0])),
+            height: Math.max(1, tenth(b[3] - b[1])),
+            strokeColor: "transparent",
+            backgroundColor: "transparent",
+            roughness: 0,
+            opacity: 0,
+            locked: true,
+            customData: itemData(s.id, next.n, next.op),
+          },
+        ] as never,
+        null,
+        { refreshDimensions: false },
+      );
+      const item = el ? itemOf(el as never) : null;
+      if (!el || !item) return "more";
+      for (const id of next.drop) gone.add(id);
+      items.push(item);
+      made.push(el);
+    }
     // The scene says its fog is painted, with its first item: a copy that
     // leaves the items behind is then covered whole (fog.ts `FOGGED`). A
     // scene with no picture says it is drawn (its drawing is its map:
@@ -379,7 +390,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       return n ? newElementWith(e, { customData: { ...e.customData, canvas: withScene(n, { ...now, rest }) } } as never) : e;
     };
     a.updateScene({
-      elements: [...all.map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e.id === mark ? marked(e) : e)), el],
+      elements: [...all.map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e.id === mark ? marked(e) : e)), ...(made as typeof all)],
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     return first ? "first" : "more";
@@ -426,7 +437,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
         all: (id, sense) => {
           const s = paintable.find((x) => x.id === id);
           if (!s) return;
-          if (put(s, ["all", sense]) === "full") return host.status(fs.full);
+          if (put(s, [["all", sense]]) === "full") return host.status(fs.full);
           host.status(sense === "cover" ? fs.allCovered(s.name) : fs.allRevealed(s.name));
         },
         edit: (then) => {
@@ -437,7 +448,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     : null;
   /** A scene just made of a video covered whole, as a Watabou import is
    *  (UX 3 of 2026-11-21): the players see nothing of it until he reveals. */
-  const cover = (s: FogSource): boolean => put(s, ["all", "cover"]) !== "full";
+  const cover = (s: FogSource): boolean => put(s, [["all", "cover"]]) !== "full";
   return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, veilOf, play, cover };
 }
 
@@ -446,8 +457,8 @@ type LayerProps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
   host: BoardHost;
   scenes: readonly FogSource[];
-  put: (s: FogSource, op: FogOp | ["all", Sense]) => Put;
-  preview: RefObject<{ scene: string; op: FogOp; points?: number | undefined } | null>;
+  put: (s: FogSource, ops: readonly (FogOp | ["all", Sense])[]) => Put;
+  preview: RefObject<Preview | null>;
   paint: () => void;
   /** The bar's count of a scene's fog. */
   countOf: (scene: string) => string;
@@ -471,6 +482,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   // A stroke being dragged: its points, and the brush's thinned as they
   // come (the preview never thins the whole stroke again on a move).
   const drag = useRef<{ start: Pt; points: Pt[]; thin: number[]; last: Pt } | null>(null);
+  /** The cells a drag of *Células* has passed over. */
+  const trail = useRef<{ s: FogSource; g: Grid; t: CellTrail } | null>(null);
   /** A rectangle begun off every scene: where (board coordinates). */
   const outside = useRef<Pt | null>(null);
   useEffect(() => root.current?.focus({ preventScroll: true }), []);
@@ -486,9 +499,10 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   const sceneAt = (p: Pt): FogSource | undefined => scenes.find((s) => p[0] >= s.box.x && p[0] <= s.box.x + s.box.width && p[1] >= s.box.y && p[1] <= s.box.y + s.box.height);
   const rel = (s: FogSource, p: Pt): Pt => [p[0] - s.box.x, p[1] - s.box.y];
 
-  /** One stroke written to its scene's fog, as an item of its own. */
-  const commit = (s: FogSource, op: FogOp | "covered" | "clear"): void => {
-    const done = put(s, op === "covered" ? ["all", "cover"] : op === "clear" ? ["all", "reveal"] : op);
+  /** One act written to its scene's fog: a stroke, as an item of its own
+   *  (cells in two pieces are two), or all of it. */
+  const commit = (s: FogSource, op: FogOp | "covered" | "clear", more: readonly FogOp[] = []): void => {
+    const done = put(s, op === "covered" ? [["all", "cover"]] : op === "clear" ? [["all", "reveal"]] : [op, ...more]);
     if (done === "full") {
       setTold(fs.full);
       return;
@@ -519,12 +533,40 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     });
   };
 
-  const setPreview = (s: FogSource | undefined, op: FogOp | null, points = 0): void => {
-    preview.current = s && op ? { scene: s.id, op, points } : null;
+  const setPreview = (s: FogSource | undefined, op: FogOp | null, points = 0, rest: readonly FogOp[] = []): void => {
+    preview.current = s && op ? { scene: s.id, op, points, rest } : null;
     paint();
   };
 
-  const cellOp = (s: FogSource, g: Grid, c: Pt): FogOp => ["poly", sense, cornersOf(g, c).flat()];
+  const cellOp = (g: Grid, c: Pt): FogOp => ["poly", sense, cornersOf(g, c).flat()];
+  const trailOps = (t: CellTrail, g: Grid): FogOp[] => outlineOf(g, t.cells).map((p) => ["poly", sense, p]);
+
+  /** The view moved just enough to show the cell the arrows are on. */
+  const intoView = (s: FogSource, g: Grid, c: Pt): void => {
+    const a = api.current;
+    if (!a) return;
+    const st = a.getAppState();
+    const pts = cornersOf(g, c);
+    const w = st.width / st.zoom.value;
+    const h = st.height / st.zoom.value;
+    const room = Math.min(w, h) * 0.15;
+    const x = [Math.min(...pts.map((p) => p[0])) + s.box.x - room, Math.max(...pts.map((p) => p[0])) + s.box.x + room] as const;
+    const y = [Math.min(...pts.map((p) => p[1])) + s.box.y - room, Math.max(...pts.map((p) => p[1])) + s.box.y + room] as const;
+    const fit = (scroll: number, [lo, hi]: readonly [number, number], size: number): number => (lo + scroll < 0 ? -lo : hi + scroll > size ? size - hi : scroll);
+    const scrollX = fit(st.scrollX, x, w);
+    const scrollY = fit(st.scrollY, y, h);
+    if (scrollX !== st.scrollX || scrollY !== st.scrollY) a.updateScene({ appState: { scrollX, scrollY } as never });
+  };
+  /** The arrows' cell when *Células* is picked: the one in the middle of
+   *  what is seen, inside the scene (it began at A1, often out of sight). */
+  const startCell = (): void => {
+    const a = api.current;
+    if (!a || !grid || !scene) return;
+    const st = a.getAppState();
+    const b = scene.box;
+    const inside = (v: number, lo: number, size: number): number => Math.max(1, Math.min(size - 1, v - lo));
+    setCell(cellAt(grid, [inside(st.width / 2 / st.zoom.value - st.scrollX, b.x, b.width), inside(st.height / 2 / st.zoom.value - st.scrollY, b.y, b.height)]));
+  };
 
   const onDown = (e: ReactPointer): void => {
     const p = at(e);
@@ -549,8 +591,12 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
       return;
     }
     if (shape === "cells") {
+      // Painted by a drag, written as one act when it ends (one undo).
       const g = s.scene.grid as Grid | null;
-      if (g) commit(s, cellOp(s, g, cellAt(g, rel(s, p))));
+      if (!g) return;
+      const t = new CellTrail(g, rel(s, p));
+      trail.current = { s, g, t };
+      setPreview(s, cellOp(g, t.cells[0]!));
       return;
     }
     const r = rel(s, p);
@@ -564,6 +610,17 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     if (shape === "poly") {
       const p = e.pointerType === "touch" ? null : at(e);
       if (p && scene && poly.length > 0) setPreview(scene, ["poly", sense, [...poly.flat(), ...rel(scene, p)]], poly.length);
+      return;
+    }
+    const cells = trail.current;
+    if (cells) {
+      const p = at(e);
+      // The scene's own cells alone: off its edge there is nothing to paint.
+      const inside = p && p[0] >= cells.s.box.x && p[0] < cells.s.box.x + cells.s.box.width && p[1] >= cells.s.box.y && p[1] < cells.s.box.y + cells.s.box.height;
+      if (p && inside && cells.t.to(rel(cells.s, p))) {
+        const [one, ...rest] = trailOps(cells.t, cells.g);
+        if (one) setPreview(cells.s, one, 0, rest);
+      }
       return;
     }
     const d = drag.current;
@@ -583,6 +640,14 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     // A polygon's point is placed as the pointer comes down: its preview
     // stays when it goes up (it was taken away at every point).
     if (shape === "poly") return;
+    const cells = trail.current;
+    if (cells) {
+      trail.current = null;
+      const [one, ...rest] = trailOps(cells.t, cells.g);
+      if (one) commit(cells.s, one, rest);
+      setCell(cells.t.cells[cells.t.cells.length - 1]!);
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     const p = at(e);
@@ -613,7 +678,13 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   const onKey = (e: ReactKey): void => {
     if (e.key === "Escape") {
       e.preventDefault();
-      if (poly.length) setPoly([]);
+      // Only one thing at a time: the question, the cells or the points in
+      // hand, then the tool.
+      if (ask) setAsk(null);
+      else if (trail.current) {
+        trail.current = null;
+        setPreview(undefined, null);
+      } else if (poly.length) setPoly([]);
       // On the rail Esc never leaves the mode (ADR 0124 item 6).
       else if (!railedNow.on) onDone();
       return;
@@ -628,14 +699,16 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     const m = moves[e.key];
     if (m) {
       e.preventDefault();
-      setCell(([q, r]) => [q + m[0], r + m[1]]);
+      const next: Pt = [cell[0] + m[0], cell[1] + m[1]];
+      setCell(next);
+      intoView(scene, grid, next);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      commit(scene, cellOp(scene, grid, cell));
+      commit(scene, cellOp(grid, cell));
     }
   };
   useEffect(() => {
-    if (shape === "cells" && grid && scene) setPreview(scene, cellOp(scene, grid, cell));
+    if (shape === "cells" && grid && scene) setPreview(scene, cellOp(grid, cell));
     else if (shape !== "cells") setPreview(undefined, null);
   }, [cell, shape, grid, scene, sense]);
   useEffect(() => {
@@ -726,6 +799,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
       onPointerCancel={() => {
         if (shape === "poly") return;
         drag.current = null;
+        trail.current = null;
         setPreview(undefined, null);
       }}
       onKeyDown={onKey}
@@ -758,7 +832,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
       >
         {scenes.length > 1 && <EditChoice label={fs.group} value={scene?.id ?? ""} options={scenes} onPick={setTarget} testId="board-fog-scene" d={ICO.map} />}
         <Segmented label={fs.sense} items={senses} value={sense} onPick={setSense} className="board-edit-sense" />
-        <Segmented label={fs.shape} items={shapes} value={shape} onPick={(x) => (setShape(x), setPoly([]), root.current?.focus({ preventScroll: true }))} className="board-edit-shapes" />
+        <Segmented label={fs.shape} items={shapes} value={shape} onPick={(x) => (setShape(x), setPoly([]), x === "cells" && startCell(), root.current?.focus({ preventScroll: true }))} className="board-edit-shapes" />
         {shape === "brush" && <EditRange label={fs.size} value={size} min={8} max={200} step={4} onChange={setSize} testId="board-fog-size" />}
       </EditBar>
     </div>

@@ -44,6 +44,7 @@ import { type RailStrings } from "./railStrings";
 import { contextClick, dropAt } from "./tokenMove";
 import { MAC } from "../platform";
 import { tokenNote, tokensOf } from "./token";
+import { tellHand } from "./tokenHand";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -172,7 +173,11 @@ export function TokensMode(p: Props): JSX.Element {
    *  came first (the drop lost, or a cell short). */
   const dragNow = useRef<Drag | null>(null);
   const putDrag = (d: Drag | null): void => {
+    const was = dragNow.current;
     dragNow.current = d;
+    // Who follows the hand (the sight of a scene that is live).
+    if (d && (!was || was.to.x !== d.to.x || was.to.y !== d.to.y)) tellHand(p.api, { kind: "drag", id: d.id, x: d.to.x, y: d.to.y });
+    else if (!d && was) tellHand(p.api, { kind: "end" });
     setDrag(d);
   };
   const live = useRef(p);
@@ -182,6 +187,7 @@ export function TokensMode(p: Props): JSX.Element {
     () => () => {
       window.clearTimeout(hold.current);
       pressHeld.now = false;
+      if (dragNow.current) tellHand(live.current.api, { kind: "end" });
     },
     [],
   );
@@ -502,6 +508,7 @@ export function TokensMode(p: Props): JSX.Element {
       p.walkOff?.();
       if (p.hud !== g.token) p.setHud(null);
       p.select(g.token);
+      tellHand(p.api, { kind: "click", id: g.token });
       return;
     }
     if (g.door && p.flip) {

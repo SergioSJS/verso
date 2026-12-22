@@ -36,7 +36,7 @@ const pt = {
     const what = cover ? "cobrir" : "revelar";
     if (shape === "rect") return `Arraste sobre a cena para ${what} um retângulo.`;
     if (shape === "brush") return `Arraste sobre a cena para ${what} pintando.`;
-    if (shape === "cells") return tap ? `${v} numa célula para ${what}. ${cell}.` : `${v} numa célula para ${what}, ou mova com as setas e use Enter. ${cell}.`;
+    if (shape === "cells") return tap ? `${v} numa célula, ou arraste por várias, para ${what}. ${cell}.` : `${v} numa célula, ou arraste por várias, para ${what}; ou mova com as setas e use Enter. ${cell}.`;
     if (points === 0) return `${v} para pôr o primeiro ponto do polígono.`;
     if (tap) return points < 3 ? `${v} para pôr mais pontos.` : `${v} para pôr mais pontos, ou feche o polígono.`;
     return points < 3 ? `${v} para pôr mais pontos. Esc desiste.` : `${v} para pôr mais pontos; Enter fecha o polígono. Esc desiste.`;
@@ -115,7 +115,7 @@ const en: typeof pt = {
     const what = cover ? "cover" : "reveal";
     if (shape === "rect") return `Drag over the scene to ${what} a rectangle.`;
     if (shape === "brush") return `Drag over the scene to ${what} by painting.`;
-    if (shape === "cells") return tap ? `${v} a cell to ${what} it. ${cell}.` : `${v} a cell to ${what} it, or move with the arrows and press Enter. ${cell}.`;
+    if (shape === "cells") return tap ? `${v} a cell, or drag over several, to ${what}. ${cell}.` : `${v} a cell, or drag over several, to ${what}; or move with the arrows and press Enter. ${cell}.`;
     if (points === 0) return `${v} to place the polygon's first point.`;
     if (tap) return points < 3 ? `${v} to place more points.` : `${v} to place more points, or close the polygon.`;
     return points < 3 ? `${v} to place more points. Esc gives it up.` : `${v} to place more points; Enter closes the polygon. Esc gives it up.`;

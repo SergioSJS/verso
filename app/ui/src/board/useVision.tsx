@@ -49,6 +49,7 @@ import type { GmVeil } from "./fogDraw";
 import { FOGGED } from "./fog";
 import { partyOf, sceneTokens, soloElements } from "./solo";
 import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShape";
+import { onHand } from "./tokenHand";
 import { type Ghost, CLEAR, COVERED, Pace, ghostsOf, layerOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { type ShapeSet, answeredRound, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
 import { onCanvasesLost } from "./canvasLoss";
@@ -247,6 +248,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   useEffect(() => {
     if (!tok) setDismissed(null);
   }, [tok?.id]);
+  // A click on the token whose view was put away (Esc, a tool opened) shows
+  // it again: it stayed selected, so nothing else would (2026-12-22).
+  useEffect(() => onHand(api, (n) => n.kind === "click" && setDismissed((d) => (d === n.id ? null : d))), [api]);
   const inScene = tok ? seeing.find((s) => centreIn(tok, s.box)) : undefined;
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
   viewingNow.current = viewing?.token ?? null;
@@ -430,40 +434,41 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       .join(" ");
   }, [gm, served, players, seeing, vs, api]);
 
-  // A player's live drag on the board (a scene whose sight follows it).
+  // A player's live drag on the board (a scene whose sight follows it): the
+  // Tokens mode's own hand, whose element stays put until the drop.
   const liveScenes = useRef<readonly VisionScene[]>([]);
   liveScenes.current = seeing.filter((s) => visionOf(s.scene.rest)?.live === true);
   useEffect(() => {
-    const a = api.current;
-    if (!ready || !a || gm || !sight || !there) return;
+    if (!ready || gm || !sight || !there) return;
     let pace: Pace | null = null;
     let id: string | null = null;
+    let ending = 0;
     const stop = (): void => {
+      window.clearTimeout(ending);
       pace?.end();
       pace = null;
       id = null;
     };
-    const off = a.onChange((els, st) => {
-      if (!st.selectedElementsAreBeingDragged) return stop();
-      const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
-      const el = picked.length === 1 ? (els.find((e) => e.id === picked[0]) as unknown as El | undefined) : undefined;
-      if (!el) return;
-      if (id !== el.id) {
+    const off = onHand(api, (n) => {
+      window.clearTimeout(ending);
+      // A moment after the drop: the move itself reaches the server first,
+      // and her sight never goes back to where she came from in between.
+      if (n.kind === "end") ending = window.setTimeout(stop, 250);
+      if (n.kind !== "drag") return;
+      if (id !== n.id) {
         stop();
-        id = el.id;
-        const node = nodeData(el);
+        id = n.id;
+        const el = sceneEls().find((e) => e.id === n.id && !e.isDeleted);
+        const node = el ? nodeData(el) : null;
         const note = node && tokenOf(node) ? tokenNote(node) : null;
-        if (note && host.tokens?.movable?.(note) && liveScenes.current.some((s) => centreIn(el, s.box))) {
-          const token = el.id;
-          pace = new Pace((x, y, end) => sight.drag(token, x, y, end));
+        if (el && note && host.tokens?.movable?.(note) && liveScenes.current.some((s) => centreIn(el, s.box))) {
+          pace = new Pace((x, y, end) => sight.drag(n.id, x, y, end));
         }
       }
-      pace?.feed(el.x, el.y);
+      pace?.feed(n.x, n.y);
     });
-    const offUp = a.onPointerUp(() => stop());
     return () => {
       off();
-      offUp();
       stop();
     };
   }, [ready, api, host, gm, sight, there]);
@@ -494,12 +499,18 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     }
     const q = asking;
     const ask = q ? (
-      <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={q.kind === "reset" ? vs.reset : vs.forget} data-testid="board-fog-clear-ask">
+      <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={q.kind === "reset" ? vs.reset : vs.forget} data-testid="board-fog-clear-ask" onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        // The question alone, not the tool under it.
+        e.preventDefault();
+        e.stopPropagation();
+        setAsking(null);
+      }}>
         <span className="board-edit-hint-text">{q.kind === "reset" ? vs.resetAsk(q.name) : vs.forgetAsk(q.name)}</span>
         <button type="button" className="board-edit-chip" onClick={() => clear(q)} data-testid="board-fog-clear-yes">
           {q.kind === "reset" ? vs.resetYes : vs.forgetYes}
         </button>
-        <button type="button" className="board-edit-chip" onClick={() => setAsking(null)} data-testid="board-fog-clear-no">
+        <button type="button" className="board-edit-chip" autoFocus onClick={() => setAsking(null)} data-testid="board-fog-clear-no">
           {vs.no}
         </button>
       </div>

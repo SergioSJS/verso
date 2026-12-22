@@ -175,6 +175,20 @@ describe("a live drag's pace", () => {
     assert.equal(p.dragging, false);
   });
 
+  test("a token held still is told again before its place lapses at the server, and never after its end", async () => {
+    const sent = [];
+    const p = new v.Pace((x, y, end) => sent.push([x, y, end]), 10, () => Date.now(), 40);
+    p.feed(1, 1);
+    await new Promise((r) => setTimeout(r, 110));
+    assert.ok(sent.length >= 2, "told again");
+    assert.ok(sent.every(([x, y, end]) => x === 1 && y === 1 && !end));
+    p.end();
+    const n = sent.length;
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(sent.length, n, "nothing after the end");
+    assert.equal(sent.at(-1)[2], true);
+  });
+
   test("an end drops what waits", async () => {
     let now = 0;
     const sent = [];

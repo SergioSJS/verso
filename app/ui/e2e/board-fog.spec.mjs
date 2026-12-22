@@ -36,7 +36,7 @@ function layout(value, depth = 0) {
 }
 
 const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
-const scene = (map) => ({ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1000, height: 1000, verso: { scene: { version: 1, grid: GRID, ...(map ? { map: "mapa" } : {}) } } });
+const scene = (map, extra = {}) => ({ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1000, height: 1000, verso: { scene: { version: 1, grid: GRID, ...(map ? { map: "mapa" } : {}), ...extra } } });
 const MAP = { id: "mapa", type: "file", file: "Anexos/mapa.png", x: 0, y: 0, width: 1000, height: 1000 };
 
 /** The scene's live fog items as the file keeps them, in their order; and
@@ -69,9 +69,9 @@ async function mode(page, id) {
   await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", id);
 }
 
-async function openBoard(app, path, map) {
+async function openBoard(app, path, map, extra = {}) {
   await app.open("");
-  await app.writeOutside(path, layout({ nodes: map ? [scene(true), MAP] : [scene(false)], edges: [] }));
+  await app.writeOutside(path, layout({ nodes: map ? [scene(true, extra), MAP] : [scene(false)], edges: [] }));
   await app.folderChanged([path], true);
   await app.quickOpen("Cena");
   await app.boardReady();
@@ -112,6 +112,46 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
   await expect(page.getByTestId("board-fog-done")).toHaveCount(0);
   await mode(page, "tokens");
   await expect(page.getByTestId("board-fog")).toHaveCount(0);
+});
+
+test("@layout cells are painted by a drag as one act, and what is revealed in a scene with vision is drawn for the game master (2026-12-22)", async ({ app, page }, info) => {
+  const path = "Cena.canvas";
+  await openBoard(app, path, true, { vision: {} });
+  await mode(page, "fog");
+  await page.getByTestId("board-fog-reveal").click();
+  await page.getByTestId("board-fog-shape-cells").click();
+  const a = await onPage(page, 60, 110);
+  const b = await onPage(page, 330, 110);
+  const c = await onPage(page, 330, 260);
+  // The map as it is before: the middle of what is about to be revealed.
+  const light = (x, y) => page.evaluate(([bx, by]) => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const k = document.querySelector('[data-testid="board-scene-grid"]');
+    const z = s.zoom.value * (window.devicePixelRatio || 1);
+    const d = k.getContext("2d").getImageData(Math.round((bx + s.scrollX) * z) - 2, Math.round((by + s.scrollY) * z) - 2, 4, 4).data;
+    let sum = 0;
+    for (let i = 3; i < d.length; i += 4) sum += d[i];
+    return sum / (d.length / 4);
+  }, [x, y]);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 2 });
+  await page.mouse.move(c.x, c.y, { steps: 2 });
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/fog-cells-drag.png` });
+  expect((await fogOf(app, path)).ops.length).toBe(0);
+  await page.mouse.up();
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(1);
+  const [[kind, sense, points]] = (await fogOf(app, path)).ops;
+  expect([kind, sense]).toEqual(["poly", "reveal"]);
+  // An L is six points, however many cells it holds.
+  expect(points.length).toBe(12);
+  // Drawn for him: a light tint inside, nothing where he revealed nothing.
+  await expect.poll(() => light(225, 110), { timeout: 4000 }).toBeGreaterThan(20);
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/fog-given.png` });
+  // One act, one undo.
+  await page.getByTestId("board-fog").focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(0);
 });
 
 // Was "in Play: Névoa paints, cover and reveal all behind ⋯ …; painting
