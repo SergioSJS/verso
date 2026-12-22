@@ -240,7 +240,6 @@ test("a synced folder's board is live: what is drawn goes to the room, which wri
 // boards too (the live review of 2026-12-22): it goes after half a minute,
 // unless something else was said meanwhile.
 test("who left is said in the status line for a while only", async ({ app, page }) => {
-  await page.clock.install();
   await app.open();
   await link(app, true);
   await say(app, SYNCED);
@@ -248,6 +247,9 @@ test("who left is said in the status line for a while only", async ({ app, page 
   await expect(page.locator(".live-mark:visible")).toHaveText("ao vivo, só você");
   await page.evaluate((n) => window.__harness.rooms.present(n, "Bia"), NOTE);
   await expect(page.locator(".live-mark:visible")).toHaveText("ao vivo, com Bia");
+  // The clock is the test's only from here: over the window's whole start it
+  // now and then left the note out of the quick list.
+  await page.clock.install();
   await page.evaluate((n) => window.__harness.rooms.absent(n, "Bia"), NOTE);
   const line = page.locator("#status");
   await expect(line).toHaveText("Bia saiu da nota.");

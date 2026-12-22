@@ -258,9 +258,23 @@ html.block-handles :is(.note-sheet, .note-head) { padding-left: calc(clamp(.7rem
    on its line, a short title keeps its tools beside it, and a long one
    wraps its own words with the tools under it. */
 .note-head > .title-row { flex: 1 1 0; min-width: min-content; }
-/* A note narrower than its title and tools: the tools wrap under the title. */
+/* The title is never narrower than its longest word ("Crip-ta", "Mun-do"
+   in a pane of two, 2026-12-22): the modes go under for it. A word with no
+   end leaves the tools their room and breaks. */
 .note-head { container: notehead / inline-size; }
-@container notehead (max-width: 320px) { .note-head .title-row, .note-head .title-tools { flex-wrap: wrap; } .note-head .title-row > .note-title { min-width: 0; } }
+.note-head .title-row > .note-title { min-width: auto; max-width: calc(100cqi - 12rem); overflow-wrap: break-word; }
+/* A narrow note: a smaller title with the star and the modes on its first
+   line, never a stair of them under it (the maintainer, 2026-12-22). What
+   only shows under the pointer, or for a second before the note saves by
+   itself, gives its room to the words: the note's menu and ⌘S have them. */
+@container notehead (max-width: 480px) {
+  .note-head > :is(.title-row, .modes) { align-self: flex-start; }
+  .note-head .title-row { align-items: flex-start; }
+  .note-head .title-tools { min-height: 1.8rem; }
+  .note-head .title-row > .note-title { font-size: clamp(1.25rem, 6.4cqi, 1.9rem); max-width: calc(100cqi - 4.5rem); }
+  .note-head .title-tools > :is(.note-add-cover-btn, .note-add-prop-btn), .note-head .note-sticker-btn:not(:has(.entry-sticker-emoji, .entry-sticker-icon, img)) { display: none; }
+}
+@container notehead (max-width: 480px) { @media (pointer: fine) { .note-head .title-row > .save { display: none; } } }
 /* The modes and the pane's tools at the right of the same row, together
    (the real-Mac review of 2026-11-23: the tools fell under the title, the
    pane's ⋯ on a line of its own). */

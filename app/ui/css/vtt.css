@@ -24,7 +24,10 @@
 .vtt-pill-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.13 150 / .55); }
 .vtt-pill-num { position: relative; font: 650 .85rem var(--ui); font-variant-numeric: tabular-nums; color: var(--ink); }
 .vtt-menu-wrap { position: relative; display: inline-flex; }
-.vtt-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); display: flex; flex-direction: column; padding: .3rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 14px 36px -14px oklch(0% 0 0 / .5); }
+/* As wide as its longest row, on one line (ADR 0126): hung from a small
+   button, it took that button's room and broke “Recomeçar a exploração…”
+   in two (2026-12-22). A sentence among its rows wraps to their width. */
+.vtt-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: max-content; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); display: flex; flex-direction: column; padding: .3rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 14px 36px -14px oklch(0% 0 0 / .5); }
 .vtt-menu-item { display: flex; align-items: center; gap: .55rem; min-height: 2.25rem; padding: .3rem .6rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font: .85rem var(--ui); text-align: left; cursor: pointer; }
 .vtt-menu-item:hover, .vtt-menu-item:focus-visible { background: var(--paper-3, var(--paper-2)); outline: none; }
 .vtt-menu-item[aria-pressed="true"] { color: var(--seal); }
@@ -37,6 +40,7 @@
 /* A scene kept from the players, in the scenes' menu: the eye struck through after its name. */
 .vtt-menu-hidden { display: inline-flex; color: var(--ink-3); }
 .vtt-menu-hidden .vtt-ico { width: 15px; height: 15px; }
+.vtt-menu > .vtt-menu-note { width: 0; min-width: 100%; box-sizing: border-box; }
 .vtt-menu-note { margin: 0; padding: .35rem .6rem .45rem; color: var(--ink-3); font: .78rem var(--ui); border-bottom: 1px solid var(--hair); margin-bottom: .2rem; }
 @media (pointer: coarse) {
   .vtt-btn { min-height: var(--touch); min-width: var(--touch); }

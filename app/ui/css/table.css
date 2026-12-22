@@ -282,7 +282,7 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 .table-initiative-check { width: 18px; height: 18px; }
 .table-initiative-meta { font-size: 0.8em; opacity: 0.75; }
 .table-initiative-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
-.table-initiative-add-field { flex: 1 1 8em; min-width: 0; }
+.table-initiative-add-field { flex: 1 1 8em; min-width: 0; font: inherit; font-size: .88rem; padding: .3rem .55rem; border: 1px solid var(--control-line); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .table-initiative-keys { flex-basis: 100%; margin: 0; font-size: 0.78em; opacity: 0.7; }
 .table-initiative-empty { margin: 0; font-size: 0.85em; opacity: 0.75; }
 @media (max-width: 700px) {

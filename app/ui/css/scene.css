@@ -328,7 +328,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 @container board-grid (min-width: 641px) {
   /* The column: a thing on each line, its name before it, the fields one under the other. */
   .board-grid-field { width: 100%; }
-  .board-grid-field:not(.board-grid-suggest) > .board-grid-label { flex: none; width: 5.6rem; margin: 0; white-space: normal; }
+  .board-grid-field:not(.board-grid-suggest) > .board-grid-label { flex: none; min-width: 6.6rem; margin: 0; }
   .board-grid-strip .board-grid-types { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; width: 100%; background: var(--hair); }
   .board-grid-strip .board-grid-types button { border-right: 0; padding: 0 .3rem; }
   .board-grid-row > .board-edit-btn { flex: 1 1 auto; }
