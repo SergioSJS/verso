@@ -107,6 +107,33 @@ fn a_card_of_a_file_not_seen_is_a_marker_with_the_same_id_and_nothing_else() {
     assert_eq!(s.shown["c2\n3\n9"], r["c2\n3\n9"]);
 }
 
+/// The pin of a file they do not see is still a pin, whose box shows
+/// nothing, and says nothing else of the node (its room's key, its colour).
+#[test]
+fn a_pin_of_a_file_not_seen_is_a_locked_pin_and_nothing_else() {
+    let mut pin = card("p", "Cripta Zq.md");
+    pin["customData"]["canvas"]["verso"] = json!({ "pin": true, "key": "Zq7", "groups": ["zqg"] });
+    let r = room(&[pin.clone()]);
+    let s = see(&r, &hides_file);
+    let all = s.shown["p\n3\n9"].as_str();
+    let m: Value = serde_json::from_str(all).unwrap();
+    assert_eq!(m["customData"]["canvas"]["verso"], json!({ "pin": true }));
+    assert_eq!(m["strokeColor"], "transparent");
+    for leak in ["Cripta", "file", "Zq7", "zqg", "#ff0000", "\"color\""] {
+        assert!(!all.contains(leak), "{leak} in {all}");
+    }
+    // The same of a board's file.
+    let mut n = pin["customData"]["canvas"].clone();
+    n["x"] = json!(1);
+    let c =
+        verso_core::board_sight::shape_canvas(&json!({ "nodes": [n], "edges": [] }), &hides_file);
+    assert_eq!(
+        c["nodes"][0]["verso"],
+        json!({ "locked": true, "pin": true })
+    );
+    assert_eq!(c["nodes"][0]["text"], LOCKED_WORDS);
+}
+
 #[test]
 fn a_secret_pin_is_not_there_nor_what_belongs_to_it() {
     let pin = text_card("pin", "zqpintext", true);

@@ -320,15 +320,9 @@ fn veil_board(
                         }
                         continue;
                     }
-                    let text = campaign_text::locked_card(lang);
-                    let (id, x, y, w, h) = (
-                        n["id"].clone(),
-                        n["x"].clone(),
-                        n["y"].clone(),
-                        n["width"].clone(),
-                        n["height"].clone(),
-                    );
-                    *n = json!({ "id": id, "type": "text", "x": x, "y": y, "width": w, "height": h, "text": text });
+                    // A pin says it is one, and no more: her window draws a
+                    // pin with a lock.
+                    *n = verso_core::board_sight::locked_node(n, &campaign_text::locked_card(lang));
                     continue;
                 }
             }

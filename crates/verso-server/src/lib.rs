@@ -594,6 +594,8 @@ mod tests_campaign_blocks;
 #[cfg(test)]
 mod tests_campaign_grants;
 #[cfg(test)]
+mod tests_campaign_pins;
+#[cfg(test)]
 mod tests_campaign_search;
 #[cfg(test)]
 mod tests_co_master;

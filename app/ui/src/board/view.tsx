@@ -52,7 +52,7 @@ import { useTokenGuard } from "./tokenGuard";
 import { useRailState } from "./railState";
 import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
-import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
+import { blinkPin, PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
 import { useRevealed } from "./revealed";
 import { CropDialog, ExportDialog } from "./dialogs";
 import { DrawingPreview, DrawingView } from "./drawing";
@@ -65,6 +65,7 @@ import {
   backgroundOf,
   BOARD_VERSION,
   fromElements,
+  isLockedPin,
   isNode,
   isSecret,
   MARKER,
@@ -741,9 +742,14 @@ function Board({
   const openNode = (e: El, aside: boolean): boolean => {
     const n = nodeData(e);
     if (!n) return false;
-    if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside);
+    // A pin of a note she is not served says so; it never opens an editor.
+    if (isLockedPin(n)) {
+      host.status(ms.lockedPinSaid);
+      blinkPin(container.current, e.id);
+    }
+    else if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside);
     else if (n.type === "link" && typeof n.url === "string") host.openUrl(n.url);
-    else if (n.type === "text") void editText(e, n);
+    else if (n.type === "text" && !readOnly && asReader === null) void editText(e, n);
     else return false;
     return true;
   };
@@ -906,7 +912,7 @@ function Board({
     if (data && kind === "file" && typeof data.file === "string" && !host.exists(data.file)) {
       ev.stopPropagation();
       ev.preventDefault();
-      void relink(hit, data);
+      if (!readOnly && asReader === null) void relink(hit, data);
       return;
     }
     if (kind === "file" && !(ev.metaKey || ev.ctrlKey)) return;

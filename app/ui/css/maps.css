@@ -31,6 +31,9 @@
 .board-pin.is-missing .board-pin-mark { background: var(--ink-3); }
 .board-pin.is-missing .board-pin-label { text-decoration: line-through; }
 .board-pin.is-secret .board-pin-mark { border-style: dashed; }
+/* A pin whose note she is not served: a lock, and its words quieter. */
+.board-pin.is-locked .board-pin-mark { background: var(--paper); color: var(--ink-2); border-color: var(--ink-3); }
+.board-pin.is-locked .board-pin-label { color: var(--ink-2); font-weight: 500; }
 .board-pin:focus-visible { outline: none; }
 .board-pin:focus-visible .board-pin-mark { outline: 3px solid var(--brass); outline-offset: 2px; }
 .board-canvas.is-over-pin .excalidraw canvas.interactive { cursor: pointer !important; }

@@ -15,9 +15,10 @@ import { type View } from "./cards";
 import { fitted, levelFor, nearestFirst, pinPoint, TILE, tilesIn, TileCache, type TileRef } from "./maps";
 import { coarseLevel } from "./pictureCut";
 import { type MapStrings } from "./mapStrings";
-import { type CanvasNode, type El, isSecret, nodeData, nodeName, pinKey } from "./model";
+import { type CanvasNode, type El, isLockedPin, isSecret, nodeData, nodeName, pinKey } from "./model";
 import { BoardHost } from "./types";
 import { spaceHeld } from "./boardNav";
+import { pathOf } from "../icons";
 
 /** The board's view as it moves: a function that calls back with each new
  *  view (not only the settled one) and returns the way to stop. */
@@ -201,6 +202,23 @@ function PinIcon(): JSX.Element {
   );
 }
 
+/** The words of the pin `id` blink twice: a tap on a locked one answers where
+ *  it was tapped (a phone and a popped-out board show no status line). */
+export function blinkPin(root: HTMLElement | null, id: string): void {
+  for (const mark of root?.querySelectorAll<HTMLElement>(".board-pin") ?? []) {
+    if (mark.dataset["pin"] === id) mark.querySelector(".board-pin-label")?.animate?.([{ opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }], { duration: 400, iterations: 2 });
+  }
+}
+
+/** The lock of a pin whose note this window is not served. */
+function LockIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d={pathOf("lock")} />
+    </svg>
+  );
+}
+
 /** The pins of the board — file cards marked `pin` — each a mark of one
  *  size on the screen, centred on its point at any zoom (ADR 0090 item 3).
  *  Their places follow the live view through `place`, which the board
@@ -257,21 +275,23 @@ export function PinLayer({
         const node = nodeData(p);
         if (!node) return null;
         const file = typeof node.file === "string" ? node.file : "";
-        const missing = !host.exists(file);
-        const name = nodeName(node, host.strings);
-        const sticker = host.sticker !== undefined && !missing;
+        // Its note is not served to this window: a lock, and that alone.
+        const locked = isLockedPin(node);
+        const missing = !locked && !host.exists(file);
+        const name = locked ? strings.lockedPin : nodeName(node, host.strings);
+        const sticker = host.sticker !== undefined && !missing && !locked;
         const secret = isSecret(node);
         // A room's key of an imported map (ADR 0120): its number, on the
         // picture's own number, and no name beside it.
-        const key = pinKey(node);
+        const key = locked ? null : pinKey(node);
         return (
           <button
             key={p.id}
             type="button"
-            className={`board-pin${key !== null ? " is-key" : ""}${selected.includes(p.id) ? " is-selected" : ""}${secret ? " is-secret" : ""}${missing ? " is-missing" : ""}`}
+            className={`board-pin${key !== null ? " is-key" : ""}${selected.includes(p.id) ? " is-selected" : ""}${secret ? " is-secret" : ""}${missing ? " is-missing" : ""}${locked ? " is-locked" : ""}`}
             data-pin={p.id}
-            data-preview-path={missing ? undefined : file}
-            aria-label={(key !== null ? strings.pinKey(name, key) : strings.pinOpen(name)) + (secret ? ` (${strings.secretCard})` : "")}
+            data-preview-path={missing || locked ? undefined : file}
+            aria-label={(locked ? strings.lockedPinOpen : key !== null ? strings.pinKey(name, key) : strings.pinOpen(name)) + (secret ? ` (${strings.secretCard})` : "")}
             onClick={(e) => open(p.id, e.metaKey || e.ctrlKey)}
             onKeyDown={(e) => {
               if (remove && (e.key === "Delete" || e.key === "Backspace")) {
@@ -282,7 +302,7 @@ export function PinLayer({
             }}
           >
             <span className="board-pin-mark" aria-hidden="true">
-              {key !== null ? key : sticker ? <Sticker host={host} file={file} /> : <PinIcon />}
+              {key !== null ? key : sticker ? <Sticker host={host} file={file} /> : locked ? <LockIcon /> : <PinIcon />}
             </span>
             {key === null && <span className="board-pin-label">{name}</span>}
             {secret && <SecretBadge node={node} strings={strings} served={served} />}

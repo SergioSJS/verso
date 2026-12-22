@@ -17,6 +17,12 @@ const pt = {
   pinNoteTitle: "Escolhe uma nota e a fixa no mapa, no meio do que se vê",
   pinNeedsMap: "Nenhuma cena deste board tem um mapa ainda: selecione uma imagem e use “Fazer uma cena”.",
   pinned: (name: string) => `Nota “${name}” fixada no mapa.`,
+  /** Pinned, but the table does not see the note yet. */
+  pinnedHidden: (name: string) => `Nota “${name}” fixada no mapa, ainda não liberada: use Liberar.`,
+  /** The pin of a note the player is not served. */
+  lockedPin: "ainda não revelado",
+  lockedPinOpen: "Alfinete trancado: ainda não revelado",
+  lockedPinSaid: "O mestre ainda não revelou este alfinete.",
   pinOpen: (name: string) => `Abrir ${name}`,
   pinRemoved: (name: string) => `Alfinete de “${name}” removido do mapa (${prettyKeys("Mod-z")} desfaz).`,
   pinsHeading: "Alfinetes do mapa",
@@ -64,6 +70,10 @@ const en: typeof pt = {
   pinNoteTitle: "Choose a note and pin it on the map, in the middle of what is in view",
   pinNeedsMap: "No scene on this board has a map yet: select a picture and use “Make a scene”.",
   pinned: (name) => `Note “${name}” pinned on the map.`,
+  pinnedHidden: (name) => `Note “${name}” pinned on the map, not released yet: use Release.`,
+  lockedPin: "not revealed yet",
+  lockedPinOpen: "Locked pin: not revealed yet",
+  lockedPinSaid: "The game master has not revealed this pin yet.",
   pinOpen: (name) => `Open ${name}`,
   pinRemoved: (name) => `Pin of “${name}” removed from the map (${prettyKeys("Mod-z")} undoes it).`,
   pinsHeading: "Pins on the map",

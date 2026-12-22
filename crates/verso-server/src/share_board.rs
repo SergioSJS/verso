@@ -112,16 +112,6 @@ pub fn element_in(scope: &Scope, json: &str) -> Result<String, ContractError> {
     Ok(v.to_string())
 }
 
-/// The locked text card standing for `node`, a card of a file outside the
-/// share: its id, place and size, the words, nothing else.
-fn locked(node: &Value, words: &str) -> Value {
-    json!({
-        "id": node["id"], "type": "text",
-        "x": node["x"], "y": node["y"], "width": node["width"], "height": node["height"],
-        "text": words, "verso": { "locked": true },
-    })
-}
-
 /// The `file` of `node`, if it is a string.
 fn file_of(node: &Value) -> Option<&str> {
     node.get("file").and_then(Value::as_str)
@@ -150,7 +140,7 @@ pub fn canvas_out(scope: &Scope, canvas: &mut Value, words: &str) {
                     }
                 }
             }
-            None => *n = locked(n, words),
+            None => *n = verso_core::board_sight::locked_node(n, words),
         }
         true
     });
