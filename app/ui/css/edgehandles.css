@@ -32,6 +32,12 @@
   .edge-handle .icon { position: absolute; top: 25px; width: 14px; height: 14px; opacity: .8; }
   .edge-left .icon { left: 3px; }
   .edge-right .icon { right: 3px; }
+  /* What came to the table (ADR 0107 item 13), on the tab's corner towards the board. */
+  body[data-table-unread] .edge-right::before { opacity: 1; }
+  body[data-table-unread] .edge-right::after {
+    content: var(--table-unread); position: absolute; top: -3px; right: 11px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+    border-radius: 999px; background: var(--seal); color: var(--paper); font: 700 11px/18px var(--ui); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none;
+  }
   .edge-handle:active::before, .edge-handle:focus-visible::before { opacity: 1; background: var(--paper-2); }
   .edge-handle:active .icon, .edge-handle:focus-visible .icon { opacity: 1; color: var(--ink); }
   .edge-handle:focus-visible { outline: none; }

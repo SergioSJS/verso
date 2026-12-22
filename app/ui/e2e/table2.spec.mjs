@@ -484,6 +484,31 @@ test("add to note: a message is a line of text, an image an embed of its file, w
   await expect.poll(async () => await app.file("Diario.md")).toMatch(/^# Diário\n\nTexto\.\n\n- \*\*Bia\*\* · \d\d:\d\d:\d\d — !\[\[attachments\/mapa\.png\]\]\n$/);
 });
 
+test("a phone on a board counts what came to the table on its right tab, which opens the panel at the table", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serve(app, page);
+  const right = page.locator(".edge-right");
+  await page.locator(".bar-right").click();
+  await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
+  await expect(page.locator(".table-view .table-roster-button")).toHaveText("3");
+  // The panel left on another tab, as it is most of the time.
+  await page.locator("#right-tabs").getByRole("tab", { name: "Estrutura" }).click();
+  await page.evaluate(() => document.body.classList.remove("right-open"));
+  await app.writeOutside("Sala.canvas", '{"nodes":[{"id":"a","type":"text","text":"Alfa","x":0,"y":0,"width":300,"height":120}],"edges":[]}');
+  await app.folderChanged(["Sala.canvas"], true);
+  await app.quickOpen("Sala");
+  await app.boardReady();
+  await expect(right).toHaveAccessibleName("Abrir o painel da direita");
+  await page.evaluate(() => window.__harness.table.say("Bia", "Abro a porta."));
+  await expect(right).toHaveAccessibleName("Abrir a mesa, 1 novidade na mesa");
+  expect(await right.evaluate((b) => getComputedStyle(b, "::after").content)).toBe('"1"');
+  await shot(page, "phone-board-unread");
+  await right.click();
+  await expect(page.locator(".table-view")).toBeVisible();
+  await expect(log(page.locator(".table-view")).last()).toContainText("Abro a porta.");
+  await expect(right).toHaveAttribute("title", "Abrir o painel da direita");
+});
+
 test("the Mesa notification is off until turned on; then another's message, with the panel closed, is a toast", async ({ app, page }) => {
   await serve(app, page, "owner");
   const toasts = page.locator("#notify-toasts .notify-toast");

@@ -20,6 +20,7 @@ export type ScreenStrings = {
   /** The side panels' handles over a canvas (edgeHandles.ts). */
   edgeFiles: string;
   edgePanel: string;
+  edgeTable: string;
   /** The phone's one top bar (2026-11-14): the open tabs behind a count,
    *  the note's name and folder, a mode button; the rest in a sheet. */
   openTabs: (n: number) => string;
@@ -149,6 +150,7 @@ const pt: ScreenStrings = {
   barPanel: "Painel",
   edgeFiles: "Abrir os arquivos",
   edgePanel: "Abrir o painel da direita",
+  edgeTable: "Abrir a mesa",
   openTabs: (n) => (n === 1 ? "1 aba aberta" : `${n} abas abertas`),
   headTitle: (name) => `${name} — abas, caminho e modo`,
   backMap: "Mapa",
@@ -248,6 +250,7 @@ const en: ScreenStrings = {
   barPanel: "Panel",
   edgeFiles: "Open the files",
   edgePanel: "Open the right panel",
+  edgeTable: "Open the table",
   openTabs: (n) => (n === 1 ? "1 open tab" : `${n} open tabs`),
   headTitle: (name) => `${name} — tabs, path and mode`,
   backMap: "Map",
