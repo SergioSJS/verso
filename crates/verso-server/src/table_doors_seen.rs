@@ -240,8 +240,8 @@ pub async fn command(
 }
 
 /// The windows of the table's folder but the asker's own, and whether each
-/// runs the play.
-fn windows(server: &Server, place: &At, asker: &str) -> Vec<Window> {
+/// runs the play, and makes the players' tiles.
+pub(crate) fn windows(server: &Server, place: &At, asker: &str) -> Vec<Window> {
     lock(&server.clients)
         .iter()
         .filter(|(id, _)| id.as_str() != asker)
@@ -258,15 +258,44 @@ fn windows(server: &Server, place: &At, asker: &str) -> Vec<Window> {
                     &place.root,
                     crate::access::Kind::Table,
                 ),
+            cuts: c.scope.is_none()
+                && crate::access::may_client(
+                    server,
+                    c,
+                    crate::access::Action::FogTiles,
+                    &place.root,
+                    crate::access::Kind::Table,
+                ),
         })
         .collect()
 }
 
-struct Window {
-    id: String,
+pub(crate) struct Window {
+    pub(crate) id: String,
     account: String,
     scope: Option<crate::scope::Scope>,
-    runs: bool,
+    pub(crate) runs: bool,
+    /// Cuts and uploads a map's tiles (`Action::FogTiles`).
+    pub(crate) cuts: bool,
+}
+
+/// The place of the player's window `w`, at the table of `place`, and the
+/// window's id.
+pub(crate) fn hers(place: &At, w: Window) -> (String, At) {
+    let at = At {
+        folder: place.folder.clone(),
+        key: place.key.clone(),
+        root: place.root.clone(),
+        scope: w.scope,
+        master: false,
+        runs: false,
+        pauses: false,
+        fog_tiles: false,
+        account: w.account,
+        name: String::new(),
+        veil: Arc::clone(&place.veil),
+    };
+    (w.id, at)
 }
 
 /// The players who see the door `which` of `board` (a path of the folder)
@@ -286,19 +315,7 @@ pub(crate) fn tell_players(
         if w.runs {
             continue;
         }
-        let hers = At {
-            folder: place.folder.clone(),
-            key: place.key.clone(),
-            root: place.root.clone(),
-            scope: w.scope,
-            master: false,
-            runs: false,
-            pauses: false,
-            fog_tiles: false,
-            account: w.account,
-            name: String::new(),
-            veil: Arc::clone(&place.veil),
-        };
+        let (id, hers) = hers(place, w);
         let Some(named) = hers.rel(board) else {
             continue;
         };
@@ -312,7 +329,7 @@ pub(crate) fn tell_players(
         });
         if told {
             server.push(
-                &[w.id],
+                &[id],
                 &json!({ "event": "table-doors-seen", "payload": { "table": hers.table_name(), "board": named } }),
             );
         }

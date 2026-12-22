@@ -7,6 +7,7 @@
 // the server); the game master asks which picture to cut and uploads the
 // tiles his device cut. A table's on a server; outside one there is none.
 
+import { listen } from "@tauri-apps/api/event";
 import { type FogTile, type FogTileAt, type FogTilesState, type FogUpload, commands } from "../bindings";
 import type { BoardHost } from "../board/types";
 import { tableFor } from "../campaign";
@@ -33,5 +34,19 @@ export function boardFogTiles(path: string): NonNullable<BoardHost["fogTiles"]> 
     tiles: async (scene, at: FogTileAt[]): Promise<FogTile[]> => ok(await commands.tableFogTilesGet(table(), path, scene, at)),
     state: async (scene): Promise<FogTilesState> => ok(await commands.tableFogTiles(table(), path, scene)),
     put: async (scene, upload: FogUpload): Promise<FogTilesState> => ok(await commands.tableFogTilesPut(table(), path, scene, upload)),
+    heard: (run) => {
+      let stop: (() => void) | null = null;
+      let gone = false;
+      void listen<{ table: string; board: string }>("table-fog-map", (e) => {
+        if (e.payload.board === path) run();
+      }).then((un) => (gone ? un() : (stop = un)));
+      // A picture hidden or shown: a map comes as tiles, or as its card.
+      addEventListener("verso:campaign-status", run);
+      return () => {
+        gone = true;
+        stop?.();
+        removeEventListener("verso:campaign-status", run);
+      };
+    },
   };
 }

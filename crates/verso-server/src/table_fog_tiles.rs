@@ -266,10 +266,13 @@ impl Source {
 /// The scene `scene` of the board's elements and its map; `None` when it
 /// is no scene or names no picture map. A scene or a map card deleted in
 /// the open room (a tombstone) is none (Fable 2026-11-22 server B1).
+/// `hidden`: whether the asker does not see a file of the folder. A map
+/// picture they do not see is served as tiles, fog or none (2026-12-22).
 fn scene_of(
     els: &[(String, Value)],
     scene: &str,
     eyes: &verso_core::board_vision::Eyes,
+    hidden: &dyn Fn(&str) -> bool,
 ) -> Option<Scene> {
     let alive = |v: &Value| !crate::table_scene_seen::deleted(v);
     let node = els
@@ -313,7 +316,11 @@ fn scene_of(
     // her nothing (fails closed).
     let crop = verso_core::scene_anchor::card_crop(&map.1);
     let cropped = verso_core::scene_anchor::has_crop(&map.1);
-    let needed = fog.is_some() || cropped || fogs.withheld.iter().any(|m| m == map_id);
+    let needed = fog.is_some()
+        || cropped
+        || fogs.withheld.iter().any(|m| m == map_id)
+        // Her card of it is not on her board (`board_sight::hidden_maps`).
+        || (!verso_core::video_map::is_video(file) && hidden(file));
     // The map card no longer where the scene's record says (dragged and its
     // scene not yet following it, moved in Obsidian): the fog and the
     // memories lie over other pixels of it, so no tile is served (ADR 0121
@@ -442,7 +449,8 @@ pub async fn command(
         } else {
             crate::table_sight_cmds::eyes_of_place(&s, &place, &board)
         };
-        let found = scene_of(&els, &scene, &eyes).map(|f| old_poster(&s, &place.key, f));
+        let hidden = |f: &str| map_hidden(&s, &place, f);
+        let found = scene_of(&els, &scene, &eyes, &hidden).map(|f| old_poster(&s, &place.key, f));
         let found = as_served(&s, &place, (&board, &scene), found);
         match cmd.as_str() {
             "table_fog_map" => {
@@ -479,12 +487,37 @@ pub(crate) fn scene_video(
     let board = board_of(server, place, given)?;
     let els = board_now(server, &place.key, &board)?;
     let eyes = crate::table_sight_cmds::eyes_of_place(server, place, &board);
-    match as_served(server, place, (&board, scene), scene_of(&els, scene, &eyes)) {
+    let hidden = |f: &str| map_hidden(server, place, f);
+    let found = scene_of(&els, scene, &eyes, &hidden);
+    match as_served(server, place, (&board, scene), found) {
         Some(sc) if !whole(place) && !sc.needed => sc
             .video
             .ok_or_else(|| refused("this scene's map is no video")),
         _ => Err(refused("this scene hides something from you now")),
     }
+}
+
+/// Whether a player is kept from the picture file `file` of a scene's map:
+/// hidden from her, outside the share she opened, or not there (one answer
+/// for all three, `collab_players::Locks`). Of the game master nothing is
+/// hidden. A picture with no access of its own is whoever's sees the board
+/// that shows it (ADR 0113 K.3) — hers already, though the room has not
+/// written the board's file yet: no tile of it is made for that moment.
+fn map_hidden(server: &Server, place: &At, file: &str) -> bool {
+    if whole(place) {
+        return false;
+    }
+    let named = file.to_owned();
+    let reached = server
+        .service
+        .with_key(&place.key, move |ws| Ok(ws.reached_exact(&named)))
+        .ok()
+        .flatten();
+    let view = campaign::viewer_of(server, &place.key, &place.account, false);
+    let (Some(r), Some(view)) = (reached, view) else {
+        return true;
+    };
+    place.rel(file).is_none() || view.hides(&r, &|| true)
 }
 
 /// The scene as a player is served it (Fable 2026-11-22 server B1): none
@@ -587,8 +620,10 @@ fn map(
     if sc.bad_crop {
         return Ok(empty(FogMapState::Missing));
     }
-    let (hash, row) = ready_row(server, &place.key, at, &sc.source)?;
-    let Some(row) = row else {
+    // A picture that cannot be read is told her as tiles not there: never
+    // the error, which may name the file.
+    let Ok((hash, Some(row))) = ready_row(server, &place.key, at, &sc.source) else {
+        crate::table_fog_tell::wanted(server, place, at);
         return Ok(empty(FogMapState::Missing));
     };
     let Some(p) = Placed::fitted(sc.node, row.width, row.height) else {
@@ -705,8 +740,8 @@ fn get(
     let Some(sc) = found else {
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
-    let (hash, row) = ready_row(server, &place.key, (board, scene), &sc.source)?;
-    let Some(row) = row else {
+    // Never the error of a picture that cannot be read: it may name it.
+    let Ok((hash, Some(row))) = ready_row(server, &place.key, (board, scene), &sc.source) else {
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
     let Some(placed) = Placed::fitted(sc.node, row.width, row.height) else {
@@ -807,7 +842,16 @@ fn state(
         let hash = src.hash(ws)?;
         Ok((hash, ws.fog_tiles_row(&b, &s)?))
     })?;
+    let kept = row.is_some();
     let row = row.filter(|r| r.hash == hash);
+    // A player waits for them, whatever the reason (`table_fog_tell`).
+    let needed = sc.needed || crate::table_fog_tell::is_wanted(place, (board, scene));
+    if kept && row.is_none() && !needed {
+        // Of a picture that is not the scene's any more, and nothing seen
+        // here asks for the new one: a player who was served the old one
+        // says whether she needs it.
+        crate::table_fog_tell::changed(server, place, board);
+    }
     Ok(FogTilesState {
         // A drawn scene names no picture: the window cuts its drawing.
         picture: sc
@@ -816,7 +860,7 @@ fn state(
             .and_then(|p| place.rel(p))
             .unwrap_or_default(),
         hash,
-        needed: sc.needed,
+        needed,
         ready: row.as_ref().is_some_and(|r| r.ready),
         have: row
             .as_ref()
@@ -923,5 +967,9 @@ fn put(
             .map_err(Into::into)
     })?;
     kept.map_err(|e| refused(&e))?;
-    state(server, place, (board, scene), found)
+    let now = state(server, place, (board, scene), found)?;
+    if up.last && now.ready {
+        crate::table_fog_tell::changed(server, place, board);
+    }
+    Ok(now)
 }

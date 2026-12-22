@@ -609,6 +609,10 @@ pub struct Eyes {
     /// (T13, rule A of 2026-11-20: visual only), by scene id: the same for
     /// every viewer, cut to what the painted fog leaves her when served.
     pub glows: BTreeMap<String, Arc<(Raster, crate::board_light::Lit)>>,
+    /// The viewer's window is at no table (a share of a plain folder): no
+    /// map is served it as tiles, so the map card of a scene whose picture
+    /// it is not told stays the locked card (`board_sight::hidden_maps`).
+    pub no_table: bool,
 }
 
 impl Eyes {

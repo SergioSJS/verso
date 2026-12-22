@@ -91,6 +91,7 @@ pub mod table;
 pub mod table_doors;
 pub mod table_doors_seen;
 pub mod table_fog;
+pub(crate) mod table_fog_tell;
 pub mod table_fog_tiles;
 mod table_hear;
 pub mod table_image;
@@ -710,6 +711,8 @@ mod tests_table_ambience;
 mod tests_table_doors;
 #[cfg(test)]
 mod tests_table_doors_seen;
+#[cfg(test)]
+mod tests_table_fog_tell;
 #[cfg(test)]
 mod tests_table_images;
 #[cfg(test)]

@@ -410,6 +410,11 @@ export abstract class RoomSession {
     );
   }
 
+  /** Every update sent so far was answered. */
+  protected rested(): Promise<void> {
+    return this.outbox.rest();
+  }
+
   /** An update goes now: everything this window put since the last one
    *  is in it (the queue merges what waited). */
   protected sending(): void {}

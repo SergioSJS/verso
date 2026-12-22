@@ -809,7 +809,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </>
     );
   };
-  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [fogStrings(host.lang).missing(sc.name)] : [])).join(" ");
+  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [sc.squares ? fogStrings(host.lang).missing(sc.name) : fogStrings(host.lang).missingOpen(sc.name)] : [])).join(" ");
   fogDraw.current = fog.draw;
 
   // The scene chip's "Clima ›" (UX 4 of the real-app test of 2026-11-21):
@@ -1075,7 +1075,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             )}
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
-                {fogStrings(host.lang).waiting}
+                {fogScenes.find((f) => f.id === s.id)?.squares ? fogStrings(host.lang).waiting : fogStrings(host.lang).waitingOpen}
               </div>
             )}
             {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
