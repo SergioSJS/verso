@@ -35,6 +35,7 @@ import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { lostGeneration, onCanvasesLost } from "./canvasLoss";
 import { servedRound } from "./lightEdge";
+import type { Veil } from "./lightGlow";
 import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
 import { drawDrawing } from "./drawnRender";
@@ -86,6 +87,9 @@ export type Fog_ = {
   said: string;
   /** A player's squares of each fogged scene, as the tiles need them. */
   squares: ReadonlyMap<string, Squares>;
+  /** The veil her squares of a scene with vision are drawn with now (the
+   *  light's darkness is lifted by it, `lightGlow.ts`). */
+  veilOf: (scene: string) => Veil | null;
   /** The play view's quick fog (ADR 0121 P0, the game master's): a scene's
    *  painted fog (a token under it is dimmed), its count in words, cover
    *  or reveal it all, and the full editor (on the board). */
@@ -302,6 +306,12 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   // A co-game-master's window is refused by the server (item 22): told by the seat itself.
   const upload = useFogUpload(host, uploads, gm && (host.tokens?.seat ? host.tokens.seat() === "master" : true), fs);
 
+  const veilOf: Fog_["veilOf"] = (id) => {
+    const f = fogs.find(({ s }) => s.id === id);
+    if (f?.fog?.kind !== "served" || visionOf(f.s.scene.rest) === null) return null;
+    return shownOf(f.s, f.fog);
+  };
+
   const draw: Fog_["draw"] = (ctx, v, dpr, gm) => {
     const p = preview.current;
     const ids = drawnOf.current;
@@ -428,7 +438,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   /** A scene just made of a video covered whole, as a Watabou import is
    *  (UX 3 of 2026-11-21): the players see nothing of it until he reveals. */
   const cover = (s: FogSource): boolean => put(s, ["all", "cover"]) !== "full";
-  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, play, cover };
+  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, veilOf, play, cover };
 }
 
 type LayerProps = {

@@ -52,6 +52,7 @@ import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShap
 import { type Ghost, CLEAR, COVERED, Pace, ghostsOf, layerOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { type ShapeSet, answeredRound, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
 import { onCanvasesLost } from "./canvasLoss";
+import type { Veil } from "./lightGlow";
 import { REACH, SHADE } from "./softMask";
 import { whoOf } from "./visionWho";
 import { type Sees } from "./seeingAs";
@@ -96,6 +97,9 @@ export type Vision_ = {
   again: () => void;
   /** What the token view shows: Jogar draws only the tokens it sees. */
   sees: Sees | null;
+  /** The veil a token view in fog mode draws over its scene, as its player's
+   *  own (the light's darkness is lifted by it, `lightGlow.ts`). */
+  veilOf: (scene: string) => Veil | null;
   /** The players' fog (no token view): the board draws it over the walls'
    *  lines, where its sight's edge mostly runs (the UX review of
    *  2026-11-19, I7); a token view's mask stays under them. */
@@ -577,7 +581,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // the token itself).
   const sees: Sees | null = fogOn && viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
   const veil = (): GmVeil => ({ mode: fogOn && !view ? "players" : "none", vision: seeing.map((s) => s.box) });
-  return { draw, layer, said, extra, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil };
+  // Only a view made in fog mode (`sees`): its explored part is `DIM`.
+  const veilOf = (scene: string): Veil | null => (view?.scene === scene && view.sees ? view.pic : null);
+  return { draw, layer, said, extra, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil, veilOf };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen" at its corner,
