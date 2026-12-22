@@ -42,7 +42,7 @@ import { rgba } from "./auraLayer";
 import { tokenOf } from "./token";
 import { followMapCard } from "./sceneFollow";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, anchorNow, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
-import { type AlignPreview, useGridAlign } from "./useGridAlign";
+import { type AlignLive, type AlignPreview, useGridAlign } from "./useGridAlign";
 import { type MapLock, useMapFollow } from "./useMapFollow";
 import { mapLocked, withMapLock } from "./mapLock";
 import { mapFollowStrings } from "./mapFollowStrings";
@@ -657,6 +657,33 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   // The grid aligner (decisions of 2026-11-19): its strip, its preview
   // drawn by `paint`, one write at *Pronto*.
+  /** *Seguir o mapa*: the grid lies on the map again, and all that stands
+   *  on it follows; the aligner's button and the scene settings' alike. */
+  const followNow = (s: AlignLive): void => {
+    const m = s.map;
+    void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => {
+      const a = api.current;
+      // The map moved outside the board's own drag: all that stands on
+      // it follows, as a drag's does (sceneFollow.ts), from where the
+      // anchor says it lay.
+      const was = s.scene.anchor?.box;
+      const out =
+        a && m && was
+          ? followMapCard({ els: a.getSceneElements() as unknown as El[], scene: s.id, frame: s.box, record: s.scene, map: m.id, from: { x: s.box.x + was[0], y: s.box.y + was[1], width: was[2], height: was[3] }, to: m.box, lang: host.lang })
+          : null;
+      if (!a || !m || !out) return write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h));
+      const frame = out.patches.get(s.id);
+      const canvas = (frame?.["customData"] as { canvas?: CanvasNode } | undefined)?.canvas;
+      if (frame && canvas) frame["customData"] = { ...(frame["customData"] as object), canvas: withScene(canvas, { ...out.scene, anchor: anchorNow(out.frame, m, h) }) };
+      a.updateScene({
+        elements: a.getSceneElementsIncludingDeleted().map((e) => {
+          const p = out.patches.get(e.id);
+          return p && !e.isDeleted ? newElementWith(e, p as never) : e;
+        }),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+    });
+  };
   const align = useGridAlign({
     api,
     host,
@@ -668,31 +695,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     hashOf,
     save: (s, grid) => void anchored(s as Live, { ...s.scene, grid }).then((sc) => write(s.id, sc)),
     more: (id) => setOpen({ id }),
-    follow: (s) => {
-      const m = s.map;
-      void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => {
-        const a = api.current;
-        // The map moved outside the board's own drag: all that stands on
-        // it follows, as a drag's does (sceneFollow.ts), from where the
-        // anchor says it lay.
-        const was = s.scene.anchor?.box;
-        const out =
-          a && m && was
-            ? followMapCard({ els: a.getSceneElements() as unknown as El[], scene: s.id, frame: s.box, record: s.scene, map: m.id, from: { x: s.box.x + was[0], y: s.box.y + was[1], width: was[2], height: was[3] }, to: m.box, lang: host.lang })
-            : null;
-        if (!a || !m || !out) return write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h));
-        const frame = out.patches.get(s.id);
-        const canvas = (frame?.["customData"] as { canvas?: CanvasNode } | undefined)?.canvas;
-        if (frame && canvas) frame["customData"] = { ...(frame["customData"] as object), canvas: withScene(canvas, { ...out.scene, anchor: anchorNow(out.frame, m, h) }) };
-        a.updateScene({
-          elements: a.getSceneElementsIncludingDeleted().map((e) => {
-            const p = out.patches.get(e.id);
-            return p && !e.isDeleted ? newElementWith(e, p as never) : e;
-          }),
-          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-        });
-      });
-    },
+    follow: followNow,
     keep: (s) => void anchored(s as Live, s.scene).then((sc) => write(s.id, sc)),
   });
   alignPreview.current = align.preview;
@@ -1192,8 +1195,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }}
         onFollow={() => {
           setOpen(null);
-          const m = shown.map;
-          void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(shown.id, followMap(shown.scene, shown.box, m ? { id: m.id, box: m.box } : null, h)));
+          followNow(shown);
         }}
         onKeep={() => {
           setOpen(null);
