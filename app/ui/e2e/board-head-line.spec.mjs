@@ -186,20 +186,17 @@ test("@layout at every width of its pane nothing of the row is cut or over anoth
   const whole = Math.round((await pane.boundingBox()).width);
   const bar = page.getByTestId("board-scene-bar");
   const head = page.locator(".leaf-head", { has: bar });
-  // The circles of who is here, in the board's own top row.
-  const circlesWhole = async (when) => {
-    const seen = page.locator(".App-menu_top .UserList .Avatar");
-    const edge = await pane.boundingBox();
-    for (const c of await seen.all()) {
-      const r = await c.boundingBox();
-      if (r) expect(r.x + r.width, `${when}: who is here, uncut`).toBeLessThanOrEqual(edge.x + edge.width + 0.5);
-    }
+  // Who is here is said once, in the tab's row: the drawing's own circles
+  // over the map said it a second time (the review of 2026-12-22).
+  const saidOnce = async (when) => {
+    await expect(page.locator(".App-menu_top .UserList"), `${when}: no second row of circles`).toBeHidden();
   };
+  await expect(head.locator(".live-who-chip")).toHaveCount(3);
   // Desenho has Excalidraw's own tools in that row as well.
   await page.getByTestId("board-rail").locator('[data-mode="draw"]').click();
   await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "draw");
   if (OUT) await page.screenshot({ path: `${OUT}/head-draw-${info.project.name}.png` });
-  await circlesWhole("Desenho");
+  await saidOnce("Desenho");
   await page.getByTestId("board-rail").locator('[data-mode="tokens"]').click();
   for (const width of [whole, 1000, 900, 820, 760, 700, 640, 600, 520, 440, 384].filter((w) => w <= whole)) {
     await pane.evaluate((p, w) => ((p.style.flex = "none"), (p.style.width = `${w}px`)), width);
@@ -212,7 +209,7 @@ test("@layout at every width of its pane nothing of the row is cut or over anoth
     await painted(page, await head.locator(".tbar-btn:visible, .modes button:visible, .crumbs .crumb:visible").all());
     const cut = await head.locator(".crumbs").evaluate((c) => ({ mask: getComputedStyle(c).maskImage, right: [...c.querySelectorAll(".crumb")].filter((e) => e.offsetWidth > 0).every((e) => e.getBoundingClientRect().left >= c.getBoundingClientRect().left - 0.5) }));
     expect(cut, `${width}: the path`).toEqual({ mask: "none", right: true });
-    await circlesWhole(`${width}`);
+    await saidOnce(`${width}`);
     if (OUT && [whole, 820, 600, 384].includes(width)) await page.screenshot({ path: `${OUT}/head-width-${width}-${info.project.name}.png`, clip: { ...(await pane.boundingBox()), height: 220 } });
   }
 });
