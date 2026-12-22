@@ -43,6 +43,8 @@ use verso_service::{OpError, Service, lock, no_folder, ops, refused};
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "macos")]
+mod as_typed;
 mod audio_share;
 mod background;
 mod boards;
@@ -1241,6 +1243,8 @@ pub fn run(initial_folder: Option<PathBuf>) -> Result<(), Box<dyn std::error::Er
             android::setup(app);
             #[cfg(target_os = "ios")]
             ios::setup(app);
+            #[cfg(target_os = "macos")]
+            as_typed::settle();
             // Serving to a phone is off at every start unless the person
             // asked it to keep on (ADR 0096 item 1).
             local_server::auto_start(app.handle());
