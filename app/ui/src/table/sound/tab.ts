@@ -400,7 +400,8 @@ class MusicView {
     const key = `${currentFolder}\u0000${sound().controls()}\u0000${audio.join("\u0000")}`;
     if (!force && key === this.libraryKey) return;
     this.libraryKey = key;
-    this.none.hidden = audio.length > 0;
+    // Where to put files is for who can: a player is told nothing of it.
+    this.none.hidden = audio.length > 0 || !sound().controls();
     this.none.textContent = st.emptyFolder;
     this.filter.hidden = audio.length === 0;
     this.section(this.folders, st.folders, folderLists(audio), query);

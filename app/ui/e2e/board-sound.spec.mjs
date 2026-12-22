@@ -145,7 +145,7 @@ for (const size of [null, { width: 390, height: 844 }])
         // Tocar: the window's ambience element plays it (solo: this window's own).
         await page.getByTestId("board-sound-play").click();
         await expect.poll(() => page.evaluate(() => document.querySelector("audio.table-ambience-audio")?.dataset.path ?? null)).toBe("Sons/vento.wav");
-        await expect(page.getByTestId("board-sound-play")).toHaveAttribute("aria-pressed", "true");
+        await expect(page.getByTestId("board-sound-play")).toHaveText("Parar");
         // The pop-out inside the screen, off the rail, painted.
         const pb = await box(pop);
         expect(inside(pb, { x: 0, y: 0, ...screen }), "the pop-out inside the screen").toBe(true);

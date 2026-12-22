@@ -376,7 +376,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
               <PickedButton icon="music" label={rec ? label(rec.src) : ss.pick} title={ss.pickTitle} onClick={() => void choose()} testId="board-sound-file" />
               {rec && (
                 <>
-                  <PickedButton icon={playing ? "stop" : "play"} label={playing ? ss.stop : ss.play} title={playing ? ss.stopTitle : ss.playTitle} pressed={playing} disabled={!runs || !where} onClick={toggle} testId="board-sound-play" />
+                  <PickedButton icon={playing ? "stop" : "play"} label={playing ? ss.stop : ss.play} title={playing ? ss.stopTitle : ss.playTitle} disabled={!runs || !where} onClick={toggle} testId="board-sound-play" />
                   <PickedField icon="volume" label={ss.volume}>
                     <CommitInput type="range" min={0} max={100} step={1} value={rec.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => volume(Number(v))} data-testid="board-sound-volume" />
                   </PickedField>

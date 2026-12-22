@@ -27,13 +27,14 @@ import { menu } from "./menu";
 import { placeInView } from "./screen/viewport";
 import { LANG } from "./strings";
 
-const WORDS: Words = {
-  ownerName: cp.accessOwnerName,
-  playerTable: cp.accessPlayerTable,
-  playerOnlyYou: cp.accessPlayerOnlyYou,
-  playerNames: cp.accessPlayerNames,
+const itOf = (path: string): string => (/\.canvas$/i.test(path) ? cp.accessIt.board : cp.accessIt.note);
+const wordsOf = (it: string): Words => ({
+  ownerName: (seeing, total) => cp.accessOwnerName(it, seeing, total),
+  playerTable: cp.accessPlayerTable(it),
+  playerOnlyYou: cp.accessPlayerOnlyYou(it),
+  playerNames: (list) => cp.accessPlayerNames(it, list),
   you: cp.accessYou,
-};
+});
 
 /** The title row is this narrow (px) or less: the count gives way and the
  *  icon and its name stay. */
@@ -232,7 +233,8 @@ export class NoteAccess {
     }
     const v = this.view(path);
     const t = tally(v.people);
-    const label = v.viewer === "owner" ? ownerLabel(t, WORDS) : playerLabel(v.audience, v.people, cp.theMaster, WORDS, LANG);
+    const words = wordsOf(itOf(path));
+    const label = v.viewer === "owner" ? ownerLabel(t, words) : playerLabel(v.audience, v.people, cp.theMaster, words, LANG);
     // Its name is the accessible one; the popover is what hovering shows, so
     // no native tooltip says the same a second time beside it.
     this.btn.setAttribute("aria-label", label);
@@ -255,8 +257,9 @@ export class NoteAccess {
 
   private fill(path: string): void {
     const v = this.view(path);
+    const it = itOf(path);
     const head = h("div", "na-head");
-    head.append(h("strong", "na-title", cp.accessWho));
+    head.append(h("strong", "na-title", cp.accessWho(it)));
     const close = h("button", "na-close");
     close.type = "button";
     close.setAttribute("aria-label", cp.accessClose);
@@ -265,7 +268,7 @@ export class NoteAccess {
     head.append(close);
     const body: HTMLElement[] = [head];
     if (v.viewer === "owner") {
-      if (v.audience.kind === "hidden") body.push(h("p", "na-line", cp.accessHidden));
+      if (v.audience.kind === "hidden") body.push(h("p", "na-line", cp.accessHidden(it)));
       const list = h("ul", "na-list");
       list.setAttribute("aria-label", cp.accessPlayersList);
       for (const p of v.people) {
@@ -287,9 +290,9 @@ export class NoteAccess {
       });
       body.push(change);
     } else {
-      if (v.audience.kind === "table") body.push(h("p", "na-line", cp.accessTableLine));
+      if (v.audience.kind === "table") body.push(h("p", "na-line", cp.accessTableLine(it)));
       else {
-        body.push(h("p", "na-line", cp.accessPeopleLine));
+        body.push(h("p", "na-line", cp.accessPeopleLine(it)));
         const list = h("ul", "na-list");
         for (const p of yourFirst(v.people)) {
           const li = h("li", "na-row is-sees");

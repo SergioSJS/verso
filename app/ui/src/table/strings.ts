@@ -103,6 +103,8 @@ type Words = {
   notSent: string;
   secretRollStatus: string;
   emptyServer: string;
+  /** The same for who may not send a file. */
+  emptyServerNoFile: string;
   addImageAsk: string;
   offline: string;
   rollKey: string;
@@ -208,6 +210,7 @@ const pt: Words = {
   notSent: "Não foi enviada: sem conexão. Enter envia de novo.",
   secretRollStatus: "Rolagem secreta: só você e os donos da pasta veem o resultado.",
   emptyServer: "A mesa está vazia. Escreva algo, role dados com /r 1d20+3 ou envie um arquivo.",
+  emptyServerNoFile: "A mesa está vazia. Escreva algo ou role dados com /r 1d20+3.",
   addImageAsk: "Será incorporada a imagem",
   offline: "A mesa não respondeu.",
   rollKey: "Rolar com /r",
@@ -312,6 +315,7 @@ const en: Words = {
   notSent: "Not sent: no connection. Enter sends it again.",
   secretRollStatus: "Secret roll: only you and the folder's owners see the result.",
   emptyServer: "The table is empty. Write something, roll dice with /r 1d20+3 or send a file.",
+  emptyServerNoFile: "The table is empty. Write something or roll dice with /r 1d20+3.",
   addImageAsk: "The image will be embedded",
   offline: "The table did not answer.",
   rollKey: "Roll with /r",

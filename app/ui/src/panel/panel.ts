@@ -413,7 +413,7 @@ export class Panel {
             li.querySelector("button")?.classList.add(`level-${hd.level}`);
             return li;
           }),
-          t.noOutline,
+          /\.canvas$/i.test(leaf?.path ?? "") ? t.noOutlineBoard : t.noOutline,
         );
         break;
       }
