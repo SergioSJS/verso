@@ -20,6 +20,7 @@ import { api, ApiError, byApp, pageContract, signedIn } from "./api";
 import { noNetwork, offline } from "./offline/manager";
 import { o } from "./offline/strings";
 import { notice } from "./notice";
+import { helloOf } from "./staleBuild";
 import { pickFiles } from "./pickFiles";
 import { readLinkCall } from "./readLinkOwner";
 import { folderBinCall } from "./folderBinCall";
@@ -285,7 +286,7 @@ function onMessage(data: string): void {
     return;
   }
   if (m.hello) {
-    const hello = m.hello as { contract: string };
+    const hello = m.hello as { contract: string; commit?: string };
     if (pageContract() && hello.contract !== pageContract()) {
       // A server updated under an open page: the page that matches it
       // is one reload away — once; a second mismatch is said, not looped.
@@ -299,6 +300,7 @@ function onMessage(data: string): void {
       return;
     }
     sessionStorage.removeItem("verso.reloadedFor");
+    helloOf(hello.commit);
     return;
   }
   if (m.folder) {

@@ -1006,3 +1006,5 @@ export { allFiles, allNotes } from "./folder";
 export { installPageBack } from "./screen/back";
 // The window's toast, for web.ts (its plain-HTTP notice) without an entry of its own.
 export { flash } from "./notify";
+// A server updated under the page (web/staleBuild.ts), said by the window.
+export { serverUpdate } from "./notify/serverUpdate";

@@ -31,6 +31,7 @@ import { pictureCopy } from "../board/pictureCopy";
 import { openStep } from "../board/openTimes";
 import { linkTo, withRelation } from "../board/relation";
 import { type BoardHandle, type BoardHost, type CardEditing, type SavedView } from "../board/types";
+import { boardMissing } from "./boardMissing";
 import { boardPoster } from "./boardPoster";
 import { afterFileChange } from "../changes";
 import { promptText } from "../dialog";
@@ -321,6 +322,8 @@ export class BoardLeaf extends TextLeaf {
   declare overwriteInRoom: typeof boardLive.overwriteInRoom;
   declare overwriteLocal: typeof boardLive.overwriteLocal;
   declare applyCanvas: typeof boardLive.applyCanvas;
+  /** Times in a row the board's own code did not come. */
+  private missed = 0;
   /** Draw the editor's text as the board: a first mount, or the new text
    *  over the board already there. Not JSON: said, and the text shown. */
   private async showBoard(): Promise<void> {
@@ -331,7 +334,9 @@ export class BoardLeaf extends TextLeaf {
       if (this.board.load(text)) return;
     } else {
       this.boardHost.replaceChildren(h("p", "board-loading", boardText.loading));
-      const mod = await loadBoardModule();
+      const mod = await loadBoardModule().catch(() => null);
+      if (!mod) return this.boardHost.replaceChildren(boardMissing(++this.missed, () => void this.showBoard()));
+      this.missed = 0;
       openStep("module");
       if (this.board) return void this.showBoard();
       const mount = h("div", "board-mount");
@@ -1393,6 +1398,8 @@ export function loadBoardModule(): Promise<typeof import("../board/view")> {
     // Excalidraw's words and the board's module downloaded together: the
     // words no longer wait for the module to have run.
     boardModule = Promise.all([import("../board/view"), import("../board/boardLocale").then((l) => l.completeLocale(LANG))]).then(([mod]) => mod);
+    // One that did not come is asked for again the next time.
+    boardModule.catch(() => (boardModule = null));
   }
   return boardModule;
 }

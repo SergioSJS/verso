@@ -27,6 +27,7 @@ import { watchDeskOnPhone } from "./deskOnPhone";
 import { localSignInNotes, watchIfLocal, watchTableOffline } from "./web/localTable";
 import { setPasskeysOffered } from "./web/passkeys";
 import { afterFailedStart } from "./web/openingRefused";
+import { tellStale } from "./web/staleBuild";
 
 // A page passed through (the sign-in, an invitation taken) is replaced by
 // the one it leads to: Back never comes to it again, spent.
@@ -68,7 +69,9 @@ async function visitor(token: string): Promise<void> {
     },
     { once: true },
   );
-  (await loaded).installPageBack(() => location.href);
+  const window_ = await loaded;
+  window_.installPageBack(() => location.href);
+  tellStale(window_.serverUpdate);
   openHeld();
 }
 
@@ -112,7 +115,7 @@ async function start(): Promise<void> {
       const loaded = import("./main");
       // The player window opens the board it was asked for once the folder is shown (ADR 0121 T7b').
       if (board) addEventListener("verso:folder-shown", () => void loaded.then((m) => m.openNote(board, false)), { once: true });
-      await loaded;
+      tellStale((await loaded).serverUpdate);
       openHeld();
     });
   }
@@ -249,6 +252,7 @@ async function start(): Promise<void> {
   const window_ = await import("./main");
   // Back on a phone goes back inside the window (screen/browserBack.ts).
   window_.installPageBack(folderAddress);
+  tellStale(window_.serverUpdate);
   // The file list's foot is the window's (screen/frame.ts): its mark now.
   plainHttpMark();
   openHeld();

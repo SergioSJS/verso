@@ -195,18 +195,25 @@ export async function closeSpace(s: Space): Promise<void> {
 export let persistTimer: number | undefined;
 export function persistSoon(): void {
   window.clearTimeout(persistTimer);
-  persistTimer = window.setTimeout(() => {
-    try {
-      if (!currentFolder || popout || secondary) return;
-      localStorage.setItem(
-        `verso.spaces:${currentFolder}`,
-        JSON.stringify({ current: current ? spaces.indexOf(current) : 0, spaces: spaces.map((s) => ({ label: s.label, layout: s.layout.serialize() })) }),
-      );
-    } catch {
-      // No storage: nothing remembered.
-    }
-  }, 300);
+  persistTimer = window.setTimeout(persistNow, 300);
 }
+function persistNow(): void {
+  window.clearTimeout(persistTimer);
+  persistTimer = 0;
+  try {
+    if (!currentFolder || popout || secondary) return;
+    localStorage.setItem(
+      `verso.spaces:${currentFolder}`,
+      JSON.stringify({ current: current ? spaces.indexOf(current) : 0, spaces: spaces.map((s) => ({ label: s.label, layout: s.layout.serialize() })) }),
+    );
+  } catch {
+    // No storage: nothing remembered.
+  }
+}
+// A page left or reloaded within the wait keeps the tab just opened.
+addEventListener("pagehide", () => {
+  if (persistTimer) persistNow();
+});
 
 /* ---------- Opening things ---------- */
 export function openIn(pane: Pane, path: string): Leaf {
