@@ -6,7 +6,7 @@
  *  `play/lensPage.ts` marks it: only for looking. The server refuses
  *  whatever it would write or say (`crates/verso-server/src/lens.rs`); asked
  *  here so that the window does not offer, nor send, what is refused. */
-export const lensOn = (): boolean => typeof document !== "undefined" && document.documentElement.dataset["visitor"] === "lens";
+export const lensOn = (): boolean => typeof document !== "undefined" && document.documentElement?.dataset?.["visitor"] === "lens";
 
 let account = "";
 

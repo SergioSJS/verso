@@ -30,7 +30,7 @@ test("a token not hers, a stroke not hers: one line each, in both languages, nev
 test("the drag and the eraser say it", () => {
   const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
   assert.match(read("board/tokensMode.tsx"), /if \(el\) live\.current\.notMine\?\.\(\);/);
-  assert.match(read("board/railLayer.tsx"), /notMine=\{kind === "tokens" \? \(\) => d\.mv\.tell\(d\.mv\.ms\.notYours\)/);
+  assert.match(read("board/railLayer.tsx"), /notMine=\{kind === "tokens" \? \(\) => d\.mv\.tell\(host\.looks\?\.said \?\? d\.mv\.ms\.notYours\)/);
   const room = read("boardRoom.ts");
   assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_TOKEN\)/);
   assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_STROKE\)/);
