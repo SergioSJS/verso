@@ -3319,7 +3319,7 @@ Level: S = server, U = unit, E = harness spec, H = harness by hand, A = app. A t
 8. *Bloqueia* reads *Tudo*, *Movimento e visão*, *Movimento e luz*, *Só movimento (meia parede)*; a door drawn over a wall cuts it and lets a token through; a door locked by the game master changes on the player's icon at once. Level: U, E, S.
 9. A dark scene: what the player explored reads, darker than sight; a token with no light and no darkvision shows *Está escuro: …*. Level: E (`board-dark-scene`), H.
 10. Untick *Visão dos tokens* at a table with something uncovered: *Desligar a visão dos tokens?* with *Cobrir tudo e desligar* first. *Deixar de ser cena* asks too. Level: E (`board-vision`).
-11. The scene chip's menu › *Esconder esta cena dos jogadores*: marks by the name, in the list and on the frame; the player's file, search and first opening carry nothing of it. Level: S (`board_secret_scene.rs`), E.
+11. The scene chip's menu › *Esconder esta cena dos jogadores*: marks by the name, in the list and on the frame; the player's file, search and first opening carry nothing of it. The board's only scene: the player reads *Nada para ver neste board por enquanto*. Level: S (`board_secret_scene.rs`), E.
 12. A scene whose map picture is hidden, no vision, no fog: the game master has *Mostrar o mapa*, the player reads that the map has not arrived; turn vision on: the player gets it with nothing else done. Level: S (`tests_table_fog_tell.rs`), E (`e2e-server/board-import-to-players.spec.mjs`).
 13. *Ver como jogador*: the player's board live, on their token; an act answers *Esta janela é só para olhar*. Level: E (`board-lens`), S.
 14. A server folder that is not a table: the scene's settings offer *Aplicar e tornar a pasta uma mesa*. Level: E (`board-no-table`).

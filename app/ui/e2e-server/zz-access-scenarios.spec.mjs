@@ -462,7 +462,8 @@ test("g. a board and a picture Ana has open drop their content when the game mas
     // A double click keeps the board's tab (a preview tab is replaced by the
     // next file opened); with the bar of a single tab hidden, its menu,
     // from the tab's header row, keeps it.
-    const tab = ana.page.locator(".tab-list .tab").first();
+    // (By its name: a player with no tab open lands on the table's page, a tab before it.)
+    const tab = ana.page.locator(".tab-list .tab", { hasText: "Zqquadro" });
     if (await tab.isVisible()) await tab.dblclick();
     else {
       await ana.page.locator(".pane.one-tab .leaf:not([hidden]) .leaf-head").first().click({ button: "right", position: { x: 12, y: 3 } });

@@ -1086,8 +1086,16 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const weathers = useMemo(() => scenes.map((s) => ({ id: s.id, box: s.box, weather: weatherOf(s.scene.rest) })), [scenes]);
   const as = ambienceStrings(host.lang);
   const weatherSaid = (name: string, w: ReturnType<typeof weatherOf>): string => (w ? as.weatherOf(name, as.kinds[w.kind], as.strengths[w.strength]) : "");
+  // A player's board with nothing on it (its one scene hidden from them) was
+  // a white sheet with no word (2026-12-22). Said without what is missing.
+  const bare = ready && !writable && host.room?.reader === true && (api.current?.getSceneElements().length ?? 1) === 0;
   const layer = ready ? (
     <Railed.Provider value={railedAs}>
+      {bare && (
+        <p className="board-nothing" role="status" data-testid="board-nothing">
+          {ss.nothingSeen}
+        </p>
+      )}
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
         {othersSaid}
       </div>
