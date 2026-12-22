@@ -127,3 +127,19 @@ test("a sheet's controls reach 44 px round a finger @layout", async ({ app, page
   }
   await shoot(page, info, "phone-sheet-roll");
 });
+
+test("another's token dragged says so on the board, as Bloqueado is @layout", async ({ app, page }, info) => {
+  phoneOnly(info);
+  await furnish(app, { seat: "player", mine: false });
+  await app.settledView();
+  const c = await app.centerOf("t1");
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 60, c.y + 6, { steps: 6 });
+  await page.mouse.up();
+  const said = page.getByTestId("board-move-said");
+  await expect(said).toHaveText("Esse token não é seu.");
+  await expect(said).toBeVisible();
+  await expect(said).toHaveAttribute("data-shown", "1");
+  await shoot(page, info, "phone-not-mine");
+});

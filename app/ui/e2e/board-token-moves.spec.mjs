@@ -158,7 +158,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
     });
 
     // The real-app test of 2026-11-21, I5: a drag of a token not hers was
-    // taken back in silence. One status line says it, never whose it is.
+    // taken back in silence. One line says it, never whose it is: over the
+    // board, as "Bloqueado" is (a phone draws no status bar, 2026-12-22).
     test("a player's drag of a token not hers is said in one line, and the map pans as before", async ({ app, page }) => {
       await furnishTable(app, "?vault=empty&table=player");
       await page.evaluate(() => {
@@ -173,7 +174,10 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.mouse.down();
       await page.mouse.move(c.x + 60, c.y + 10, { steps: 6 });
       await page.mouse.up();
-      await expect(page.locator("#status")).toHaveText("Esse token não é seu.");
+      const said = page.getByTestId("board-move-said");
+      await expect(said).toHaveText("Esse token não é seu.");
+      await expect(said).toHaveAttribute("data-shown", "1");
+      await expect(said).toBeVisible();
       expect(await tokenX(page)).toBe(140);
     });
 
