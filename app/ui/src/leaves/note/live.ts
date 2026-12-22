@@ -149,12 +149,19 @@ export async function readAnew(this: NoteLeaf): Promise<void> {
   if (this.editorText() !== before) say(liveWords(lang()).anew);
 }
 
-// The status bar follows the note that is active.
-addEventListener("verso:leaf-active", (e) => {
-  const leaf = (e as CustomEvent<{ paintLive?: () => void } | null>).detail;
-  if (leaf?.paintLive) return leaf.paintLive();
+const noBar = (): void => {
   const b = document.getElementById("live-state");
   if (b) b.hidden = true;
+};
+// The status bar follows the note that is active; a tab whose file is no
+// longer shared says nothing of a room.
+addEventListener("verso:leaf-active", (e) => {
+  const leaf = (e as CustomEvent<{ paintLive?: () => void; unshared?: boolean } | null>).detail;
+  if (leaf?.paintLive && !leaf.unshared) return leaf.paintLive();
+  noBar();
+});
+addEventListener("verso:leaf-unshared", (e) => {
+  if ((e as CustomEvent).detail === layout().focused) noBar();
 });
 
 // Editing together turned on again for the folder (item 15): a note open

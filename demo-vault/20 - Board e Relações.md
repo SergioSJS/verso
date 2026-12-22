@@ -36,6 +36,8 @@ Um **board** é um arquivo `.canvas` — o mesmo formato do canvas do Obsidian �
 
 > [!NOTE]
 > Abrir um board nunca reescreve o arquivo. Ao salvar, o Verso muda só o que você mudou e mantém o layout em que o Obsidian escreve — um `git diff` mostra só a linha do cartão que você arrastou.
+>
+> Um board que **outra ferramenta escreveu em outro layout** não fica ao vivo enquanto estiver assim: aberto num UniVerso, ele avisa que ninguém vê o que você muda ali. **Pôr ao vivo…**, no aviso, mostra o arquivo antes e depois; aceitando, ele é reescrito uma vez e passa a ser editado junto.
 
 ---
 

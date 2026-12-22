@@ -110,7 +110,7 @@ test("a map imported, the board shown, vision turned on: she sees the map with n
     // A token of hers put in, then vision: he does nothing else.
     await gm.getByTestId("board-rail-tokens").click();
     await gm.getByTestId("board-rail-add-token").click();
-    const field = gm.getByRole("combobox", { name: "Abrir…" });
+    const field = gm.getByRole("combobox", { name: "Token de qual nota?" });
     await field.fill("Ficha");
     await expect(gm.locator(".quick:not([hidden]) .quick-list li").first()).toContainText("Ficha");
     await field.press("Enter");

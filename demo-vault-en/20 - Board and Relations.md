@@ -36,6 +36,8 @@ A **board** is a `.canvas` file — the same format as Obsidian's canvas — dra
 
 > [!NOTE]
 > Opening a board never rewrites the file. When saving, Verso changes only what you changed and keeps the layout Obsidian writes in — a `git diff` shows only the line of the card you dragged.
+>
+> A board that **another tool wrote in another layout** is not live while it stays that way: opened on a UniVerso, it says that nobody sees what you change there. **Make it live…**, in the notice, shows the file before and after; if you accept, it is rewritten once and is edited together from then on.
 
 ---
 

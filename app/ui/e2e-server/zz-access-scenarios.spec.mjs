@@ -204,6 +204,7 @@ test("c. a folder set, then an exception on one file, then back to the folder: w
     }
     await openNoteBy(ana.page, "Zqtaverna");
     await expect(ana.page.locator(".leaf:not([hidden])")).toContainText("zqmarcatav", { timeout: 30_000 });
+    await expect(ana.page.locator("#live-state")).toBeVisible({ timeout: 30_000 });
 
     // An exception on one file, from the file's own dialog: Ana does not see it, Bruno does.
     const file = await accessDialog(gm, "Cenas/Zqtaverna.md");
@@ -228,6 +229,8 @@ test("c. a folder set, then an exception on one file, then back to the folder: w
     await expect(dead).toContainText("Este arquivo não é mais compartilhado com você");
     await expect(ana.page.locator(".tab-list .tab", { hasText: "Sem acesso" })).toHaveCount(1);
     await expect(ana.page.locator("#status")).not.toContainText("Zqtaverna");
+    // Nor does the bar go on saying the note is live (2026-12-22).
+    await expect(ana.page.locator("#live-state")).toBeHidden();
     expect(await traces(ana.page, ["Zqtaverna", "zqmarcatav"]), await where(ana.page, "Zqtaverna")).toEqual([]);
     expect((await switcher(ana.page, "")).join("|")).not.toContain("Zqtaverna");
     expect((await switcher(ana.page, "Zqtaverna")).join("|")).not.toContain("Zqtaverna");

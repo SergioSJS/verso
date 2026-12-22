@@ -52,6 +52,12 @@ export async function canCollab(): Promise<boolean> {
   return (await sideCan())?.can.includes("collab") ?? false;
 }
 
+/** Whether a file opened here now would go into a room: the side keeps
+ *  them, and a synced folder's are not kept local by the person. */
+export async function roomsHere(): Promise<boolean> {
+  return (await canCollab()) && (!(await syncedSide()) || liveAllowed());
+}
+
 /** Why a synced folder's note is local now (ADR 0082 item 14). */
 export type LocalWhy = "offline" | "paused" | "off" | "setting";
 

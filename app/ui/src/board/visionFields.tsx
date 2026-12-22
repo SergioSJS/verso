@@ -12,13 +12,13 @@
 // darkvision); an old one the file holds is kept and said. Every field a
 // real control with its label, for the keyboard and a screen reader.
 
-import { type JSX, useState } from "react";
+import { type JSX, useRef, useState } from "react";
 import { darkvisionOf, withDarkvision } from "./lights";
 import { numberText } from "./scene";
 import type { Token } from "./token";
 import { type SceneVision, type Scope, DEFAULT_VISION, SCOPES, darkvisionText, fieldNumber, heavy, tokenVisionOf, withTokenCone } from "./vision";
 import { type VisionStrings } from "./visionStrings";
-import { type Who, WHO_KINDS, chosenOf, sightOn, toggled, whoOf, withSight, withWho } from "./visionWho";
+import { type Who, WHO_KINDS, sightOn, toggled, whoOf, withSight, withWho } from "./visionWho";
 
 export type SceneVisionProps = {
   vs: VisionStrings;
@@ -150,6 +150,10 @@ export function TokenVisionFields({ vs, lang, token, onChange, unit, walls, play
     const r = tokenVisionOf(token).range;
     return r !== null && r > 0 ? r : null;
   });
+  // The players ticked, kept while the dialog is open: another choice looked
+  // at and left does not empty the list (2026-12-22).
+  const chosen = useRef<readonly string[]>([]);
+  if (who.kind === "chosen") chosen.current = who.ids;
   return (
     <fieldset className="board-scene-look" data-testid="board-token-vision">
       <legend>{vs.tokenVision}</legend>
@@ -173,7 +177,7 @@ export function TokenVisionFields({ vs, lang, token, onChange, unit, walls, play
                   name="token-vision-who"
                   value={k}
                   checked={who.kind === k}
-                  onChange={() => onChange(withWho(token, k === "chosen" ? { kind: "chosen", ids: chosenOf(who) } : ({ kind: k } as Who)))}
+                  onChange={() => onChange(withWho(token, k === "chosen" ? { kind: "chosen", ids: [...chosen.current] } : ({ kind: k } as Who)))}
                   data-testid={`board-token-vision-who-${k}`}
                 />{" "}
                 {vs.whos[k]}

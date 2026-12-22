@@ -51,6 +51,8 @@ versão de teste.
 - **Corrigido: o que se digitava enquanto o servidor reiniciava se perdia,** e uma mensagem não enviada dizia para sempre que estava tentando: agora diz **Não foi enviada: sem conexão. Enter envia de novo.**
 - **Notas reveladas uma atrás da outra viram um aviso só para o jogador,** e uma nota mostrada à mesa é só o cartão, sem aviso por cima. Na iniciativa, o jogador vê quem já agiu como uma marca, não como caixa de marcar.
 - **A aba Música diz o nome do som da cena que se ouve,** em vez de dizer que não há nada tocando.
+- **Um board que veio de outra ferramenta diz que não está ao vivo:** um `.canvas` escrito por outro programa abria numa mesa sem dizer que ninguém via o que você mudava nele. Agora um aviso sobre o board diz isso, com **Pôr ao vivo…**, que mostra como o arquivo vai ficar antes de escrever. E uma aba que perdeu o acesso não diz mais *ao vivo* no rodapé da janela.
+- **Corrigido: os jogadores escolhidos para ver por um token eram esquecidos** quando você olhava outra opção no mesmo diálogo e voltava.
 - **A sua própria outra janela não conta mais como outra pessoa** numa nota ou board ao vivo: a linha diz *ao vivo, só você (também em outra janela)*.
 - **Transformar uma figura em cena ficou mais curto:** a figura recém-solta mostra **Fazer uma cena** ao lado, **Pronto** deixa a cena nova inteira à vista, e um board com uma cena que nenhum jogador vê diz isso, com um botão para o acesso.
 - **Corrigido: cenas cortadas, coladas ou movidas:** recortar uma cena leva tudo, um mapa destravado arrastado leva a moldura junto, **Seguir o mapa** leva as paredes, os tokens e as áreas além da grade, e os menus de uma cena pausada dizem **Continuar a cena**.

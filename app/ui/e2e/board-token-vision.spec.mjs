@@ -144,6 +144,12 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(chosen.getByRole("note")).toBeVisible();
       await d.getByTestId("board-token-vision-chosen-acc-bia").check();
       await expect(chosen.getByRole("note")).toHaveCount(0);
+      // Another choice looked at and left: the players ticked are still
+      // ticked (2026-12-22; the list came back empty).
+      await d.getByTestId("board-token-vision-who-gm").check();
+      await expect(chosen).toHaveCount(0);
+      await d.getByTestId("board-token-vision-who-chosen").check();
+      await expect(d.getByTestId("board-token-vision-chosen-acc-bia")).toBeChecked();
       await apply(app, page, { range: 30, who: ["acc-bia"] });
       d = await dialogOf(app, page);
       await expect(d.getByTestId("board-token-vision-who-chosen")).toBeChecked();

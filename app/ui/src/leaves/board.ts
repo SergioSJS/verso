@@ -91,6 +91,7 @@ import { type CollabHandlers, type CollabSession, joinCollab, ySyncAnnotation } 
 import { ordered } from "../board/roomModel";
 import * as boardLive from "./boardLive";
 import { boardReadsOnly, cardTypedCopy, DownBanner, downText, guardDown } from "./boardDown";
+import { RelayoutBar } from "./boardRelayout";
 import { preview } from "../preview/install";
 import { defaultImportFolder, showWatabouImport } from "../watabou/dialog";
 
@@ -157,6 +158,9 @@ export class BoardLeaf extends TextLeaf {
   declare holdRevision: typeof boardLive.holdRevision;
   /** Whether no room takes this board by what it is (see `roomsBack`). */
   roomless = false;
+  /** Kept out of its room by its layout alone (boardRelayout.ts). */
+  byLayout = false;
+  readonly relayoutBar = new RelayoutBar(this);
   /** A rejoin by `roomsBack` is on its way: no second load beside it. */
   joining = false;
   /** A synced folder's board out of its room: its save on this computer. */
@@ -183,7 +187,7 @@ export class BoardLeaf extends TextLeaf {
     // the bar, then Board | Texto and who is here (board/tableLayer.tsx).
     this.el.querySelector(".leaf-head")?.append(this.headBar, this.boardModes, this.access.el);
     this.host.before(this.boardHost);
-    this.boardHost.before(this.downBanner.el);
+    this.boardHost.before(this.downBanner.el, this.relayoutBar.el);
     guardDown(this.boardHost, () => this.room?.down === true, () => this.room?.downTried());
     // Excalidraw opens its search on ⌘F with Shift too: the window's ⌘⇧F
     // (focus mode, or whatever the person bound to it) never ran on a
@@ -302,6 +306,8 @@ export class BoardLeaf extends TextLeaf {
   declare followSaved: typeof boardLive.followSaved;
   declare takeOutsideIn: typeof boardLive.takeOutsideIn;
   declare roomsBack: typeof boardLive.roomsBack;
+  declare laidOut: typeof boardLive.laidOut;
+  declare relayoutNow: typeof boardLive.relayoutNow;
   declare joinRetried: typeof boardLive.joinRetried;
   /** A link of a rolled table's row, followed from a die on a card. */
   followDice(target: string, from: string): void {
@@ -648,13 +654,14 @@ export class BoardLeaf extends TextLeaf {
       }
       if (r.data.warnings.length > 0) ui.status.textContent = r.data.warnings.join(" · ");
       else flashSaved(ui.status, t.saved);
+      this.laidOut();
     });
     this.saving = run.catch(() => undefined);
     return run;
   }
   /** The diff of rewriting a canvas in another layout, and the user's
    *  answer: true once, for this tab, when they agree. */
-  private async agreeRelayout(mine: string): Promise<boolean> {
+  async agreeRelayout(mine: string): Promise<boolean> {
     const after = await commands.boardPreview(this.path, mine);
     const now = await opening.readText(this.path);
     if (after.status !== "ok" || now.status !== "ok") return false;

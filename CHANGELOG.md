@@ -51,6 +51,8 @@ test release.
 - **Fixed: text typed while the server restarted was lost,** and a chat message not sent said “trying again” for ever: it now says **Not sent: no connection. Enter sends it again.**
 - **Notes revealed one after another are one notice to a player,** and a note shown to the table is just its card, with no notice over it. In the initiative, a player sees who already acted as a mark, not a checkbox.
 - **The Music tab names the scene's sound being heard,** instead of saying nothing is playing over it.
+- **A board that came from another tool says it is not live:** a `.canvas` another program wrote opened at a table with no word that nobody saw what you changed there. It now says so over the board, with **Make it live…**, which shows what the file will become before it writes. And a tab that lost its access no longer says *live* at the window's foot.
+- **Fixed: the players chosen to see through a token were forgotten** when you looked at another choice in the same dialog and came back.
 - **Your own other window is not counted as another person** in a live note or board: it says *live, alone (in another window too)*.
 - **Turning a picture into a scene is shorter:** a picture just dropped shows **Make a scene** beside it, **Done** leaves the new scene whole in view, and a board with a scene no player sees says so, with a button to its access.
 - **Fixed: scenes cut, pasted or moved:** cutting a scene takes everything with it, a dragged unlocked map takes the frame along, **Follow the map** takes walls, tokens and areas as well as the grid, and a paused scene's menus read **Go on with the scene**.

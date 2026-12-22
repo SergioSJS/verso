@@ -202,6 +202,8 @@ export abstract class Leaf {
     close.addEventListener("click", () => void this.close(true));
     box.append(h("p", "load-failure-title", t.unsharedTitle), h("p", "", t.unsharedBody), close);
     this.el.replaceChildren(box);
+    // The status bar follows (note/live.ts): it went on saying "ao vivo".
+    if (this.pane.active === this) dispatchEvent(new CustomEvent("verso:leaf-unshared", { detail: this.pane }));
   }
   /** A player at a table whose read of a file failed because it is gone or
    *  refused: the file may be one the game master just stopped sharing, so

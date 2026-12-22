@@ -41,16 +41,19 @@ const NEVER = ["zqlamp", "a1b2c3", "zqescuro"];
 /** And no key of the lighting on the wire (her page may say "light" of its theme). */
 const KEYS = ['"lights"', '"light":"dark"', '"darkvision"', '"flicker"', '"bright"'];
 
-/** Her light canvas's alpha at a board point (B and C of 2026-11-20: the
- *  darkness drawn over her map, lifted where she is served a glow). */
-const alphaAt = (page, x, y) =>
+/** How bright her light canvas is at a board point (0 to 255): the dark
+ *  over her board, and the glow where she is served one. Not its alpha:
+ *  the glow is laid with one of its own since the darkness is lifted by
+ *  the veil's picture (2026-12-22). */
+const lightAt = (page, x, y) =>
   page.evaluate(([bx, by]) => {
     const s = window.__VERSO_TEST__.board.getAppState();
     const c = document.querySelector('[data-testid="board-scene-light"]');
-    if (!c || c.width === 0) return -1;
+    if (!c || c.width === 0) return 255;
     const dpr = c.width / c.getBoundingClientRect().width;
     const z = s.zoom.value;
-    return c.getContext("2d").getImageData(Math.round((bx + s.scrollX) * z * dpr), Math.round((by + s.scrollY) * z * dpr), 1, 1).data[3];
+    const [r, g, b] = c.getContext("2d").getImageData(Math.round((bx + s.scrollX) * z * dpr), Math.round((by + s.scrollY) * z * dpr), 1, 1).data;
+    return (r + g + b) / 3;
   }, [x, y]);
 
 async function openBoard(page, folder, least) {
@@ -108,8 +111,8 @@ test.describe("a player in a dark scene", () => {
     // lit; the unlit corner stays dark. Drawn from her served squares only.
     await ana.page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.6 }, scrollX: 20, scrollY: 20 } }));
     await expect.poll(() => ana.page.getByTestId("board-scene-light").getAttribute("data-lit"), { timeout: 15_000 }).toBe("1");
-    await expect.poll(() => alphaAt(ana.page, 525, 525), { timeout: 15_000 }).toBeGreaterThan(180);
-    await expect.poll(async () => (await alphaAt(ana.page, 525, 525)) - (await alphaAt(ana.page, 105, 525)), { timeout: 15_000 }).toBeGreaterThan(60);
+    await expect.poll(() => lightAt(ana.page, 525, 525), { timeout: 15_000 }).toBeLessThan(60);
+    await expect.poll(async () => (await lightAt(ana.page, 105, 525)) - (await lightAt(ana.page, 525, 525)), { timeout: 15_000 }).toBeGreaterThan(60);
     // A picture of her window for the maintainer, when run by scripts/check-e2e.sh.
     if (fs.existsSync("/out/e2e-server")) {
       fs.mkdirSync("/out/e2e-server/lighting-visual-shots", { recursive: true });
