@@ -22,7 +22,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
+use yrs::Any;
 
+use super::Shadow;
 use crate::board_sight::{self, Class, Entries, Sight};
 use crate::collab_board::parse_key;
 
@@ -118,6 +120,81 @@ pub(super) fn over_untold(
     let mut out = super::read::outrank(over, room);
     out.extend(rest);
     out
+}
+
+impl Shadow {
+    /// The file a window that joins this shadow draws first.
+    pub(super) fn base(&self) -> &str {
+        match self.told.1.get("base") {
+            Some(Any::String(b)) => b.as_ref(),
+            _ => "",
+        }
+    }
+
+    /// The file a window that joins this shadow draws first, made again as
+    /// the room is to the account now ([`base_now`]): the update that
+    /// says so, for the windows already in it, when it changed.
+    pub(super) fn base_again(&mut self) -> Option<Vec<u8>> {
+        if !self.told.1.contains_key("seeded") {
+            return None;
+        }
+        let mut base: Value = serde_json::from_str(self.base()).ok()?;
+        let old = base.clone();
+        base_now(&mut base, &self.sight);
+        if base == old {
+            return None;
+        }
+        let fact = ("base".to_owned(), Any::String(base.to_string().into()));
+        self.told.1.insert(fact.0.clone(), fact.1.clone());
+        self.now.1.insert(fact.0.clone(), fact.1.clone());
+        super::apply_ops(&self.doc, (&[], &[]), &[fact])
+    }
+}
+
+/// `sight` without the tombstones of what the window was never told of: the
+/// room keeps the last version of what was removed, whole, and a creature
+/// the game master took away behind a wall was told her, name and place,
+/// once she saw where it had been (2026-12-22). One of an element she holds
+/// (`told`, or drawn from one of the files `bases` she is given) goes, for it
+/// is what takes it off her board.
+pub(super) fn no_untold_tombstones(told: &Entries, bases: &[&str], sight: &mut Sight) {
+    let held: BTreeSet<&str> = told
+        .keys()
+        .filter_map(|k| parse_key(k).map(|(id, _, _)| id))
+        .collect();
+    let untold: Vec<(String, String)> = sight
+        .shown
+        .iter()
+        .filter(|(_, j)| j.contains("\"isDeleted\":true"))
+        .filter_map(|(k, j)| Some((k, parse_key(k)?.0, j)))
+        .filter(|(_, id, _)| !held.contains(id))
+        .filter(|(_, _, j)| {
+            serde_json::from_str::<Value>(j).is_ok_and(|v| board_sight::is_deleted(&v))
+        })
+        .map(|(k, id, _)| (k.clone(), id.to_owned()))
+        .collect();
+    if untold.is_empty() {
+        return;
+    }
+    let drawn: Vec<Value> = bases
+        .iter()
+        .filter_map(|b| serde_json::from_str(b).ok())
+        .collect();
+    for (key, id) in untold {
+        if !drawn.iter().any(|b| draws(b, &id)) {
+            sight.shown.remove(&key);
+        }
+    }
+}
+
+/// Whether the board file `base` has an element of the id `id`.
+fn draws(base: &Value, id: &str) -> bool {
+    ["/nodes", "/edges", "/verso/drawing"].iter().any(|at| {
+        base.pointer(at).and_then(Value::as_array).is_some_and(|a| {
+            a.iter()
+                .any(|v| v.get("id").and_then(Value::as_str) == Some(id))
+        })
+    })
 }
 
 /// `base`, the file a room was made from as a player is served it, as the

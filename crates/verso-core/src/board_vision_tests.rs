@@ -637,3 +637,71 @@ fn a_shown_point_is_served_only_in_sight_or_explored() {
         "{text}"
     );
 }
+
+/// The doors one standing at `at` sees of a scene of cells of `cell`: a wall
+/// from top to bottom after ten columns with the door `near` in its sixth
+/// row; on its right a wall that meets it, with the door `far` in its first
+/// cell; and a cell beyond the first wall one more, with the door `behind`.
+fn doors_seen(cell: f64, at: [f64; 2], open: &[&str]) -> Vec<&'static str> {
+    let c = |n: f64| n * cell;
+    let doors = [
+        ("near", [c(10.0), c(5.0), c(10.0), c(6.0)]),
+        ("far", [c(10.0), c(4.0), c(11.0), c(4.0)]),
+        ("behind", [c(11.0), c(7.0), c(11.0), c(8.0)]),
+    ];
+    let mut segs = vec![
+        json!({ "id": "w1", "line": [c(10.0), 0, c(10.0), c(5.0)] }),
+        json!({ "id": "w2", "line": [c(10.0), c(6.0), c(10.0), c(12.0)] }),
+        json!({ "id": "w3", "line": [c(11.0), c(4.0), c(20.0), c(4.0)] }),
+        json!({ "id": "w4", "line": [c(11.0), c(8.0), c(11.0), c(12.0)] }),
+    ];
+    segs.extend(
+        doors
+            .iter()
+            .map(|(id, line)| json!({ "id": id, "line": line, "door": {} })),
+    );
+    let rect = (0.0, 0.0, c(20.0), c(12.0));
+    let played = Scene::of("s", rect, Some(&json!({ "walls": { "segments": segs } })));
+    let ra = Raster::of(&[0.0, 0.0, c(20.0), c(12.0)]).unwrap();
+    let walls = Walls::of(&played);
+    let opened = |id: &str, _: bool| open.contains(&id);
+    let names: Vec<String> = played
+        .walls
+        .iter()
+        .filter(|w| w.door.is_some())
+        .map(|w| w.id.clone())
+        .collect();
+    let (p, _) = compute(&walls, &ra, &whole([c(at[0]), c(at[1])]), &|i| {
+        opened(&names[i as usize], false)
+    });
+    let mut b = Bits::new(ra.cols, ra.rows, false);
+    if let Some(p) = p {
+        p.or_into(&mut b);
+    }
+    doors
+        .iter()
+        .filter(|(_, line)| faces(&played, line, (&ra, &b), &opened))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+/// The play test of 2026-12-22: on a map of small cells a door was told, and
+/// opened, on the other side of a wall.
+#[test]
+fn a_door_is_seen_from_its_own_sides_and_never_through_a_wall_at_any_cell() {
+    for cell in 16..=64 {
+        let cell = f64::from(cell);
+        let seen = |at, open: &[&str]| doors_seen(cell, at, open);
+        // From the left, near and far, straight and aslant: her own door.
+        for at in [[9.5, 5.5], [2.5, 5.5], [9.5, 3.5], [9.5, 8.5], [1.5, 1.5]] {
+            assert_eq!(seen(at, &[]), ["near"], "cells of {cell}, from {at:?}");
+        }
+        // Hers still once it stands open.
+        assert!(seen([9.5, 5.5], &["near"]).contains(&"near"), "{cell}");
+        // From the room on the right, its three doors; from above the wall,
+        // the door in it alone.
+        assert_eq!(seen([10.5, 5.5], &[]), ["near", "far", "behind"], "{cell}");
+        assert_eq!(seen([10.5, 3.5], &[]), ["far"], "cells of {cell}");
+        assert_eq!(seen([15.5, 2.5], &[]), ["far"], "cells of {cell}");
+    }
+}

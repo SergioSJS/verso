@@ -13,7 +13,7 @@
 //! | The file a player's window made of its shadow (`collab_canvas`) | `board_sight::lay_over_with` judges each token whose place changed, from the place the room last accepted |
 //! | The file of a window that only sees the board | [`lay_moves`]: the tokens' places only, judged, the rest the disk's |
 //! | A device's move that arrives late | the room's path, judged at arrival |
-//! | A move onto a teleport point (ADR 0121 T14) | the room's alone: `check_with` refuses it plainly when the far end is paused or unseen, `collab_players_moves::teleported` puts the token at the far end; [`file_move`] never takes it from a file |
+//! | A move onto a teleport point (ADR 0121 T14) | the room's alone: `check_with` refuses it when the far end is paused or has no room for the token, `collab_players_moves::teleported` puts the token at the far end; [`file_move`] never takes it from a file |
 //!
 //! **What a move is** (N-B2): a put of a token's element that changes only
 //! its `x` and `y` (and the versions Excalidraw keeps), of a token whose
@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use verso_core::board_move::{Play, Rect, Scene, judge_move, rect_of};
 
-use crate::board_sight::{Entries, key_of, latest_of, node};
+use crate::board_sight::{Entries, is_deleted, key_of, latest_of, node};
 
 /// What a move may change of a token's element beside its place (its box's
 /// size only as [`token_move`] judges it).
@@ -116,15 +116,12 @@ fn num(v: &Value, k: &str) -> Option<f64> {
     v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
-/// An element's or a node's box.
+/// An element's or a node's box; an element's made of a file's node (a room
+/// only players opened), its node's.
 #[must_use]
 pub fn rect(v: &Value) -> Option<Rect> {
-    Some(rect_of(
-        num(v, "x")?,
-        num(v, "y")?,
-        num(v, "width").unwrap_or(0.0),
-        num(v, "height").unwrap_or(0.0),
-    ))
+    let [x, y, w, h] = verso_core::board_fog::place_of(v)?;
+    Some(rect_of(x, y, w, h))
 }
 
 /// The token's note: the file its card shows (a face-only token has none,
@@ -142,7 +139,9 @@ fn note_of(token: &Value) -> Option<&str> {
 #[must_use]
 pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect, Rect)> {
     let (id, _, _) = key_of(key)?;
-    let was = latest_of(room, id)?;
+    // A token off the board is moved by nobody: nor taken to another by a
+    // teleport, which would bring it back.
+    let was = latest_of(room, id).filter(|v| !is_deleted(v))?;
     let token = node(&was).filter(|n| verso_core::canvas_token::is_token_value(n))?;
     let note = note_of(token)?.to_owned();
     let now: Value =
@@ -185,7 +184,8 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
 }
 
 /// The scenes of a room as the judge needs them: each scene node's latest
-/// entry, its box as its element stands now, its walls relative to it —
+/// entry (none of a scene taken off the board: its walls and points went
+/// with it), its box as its element stands now, its walls relative to it —
 /// read once per text of the scene (`verso_core::scene_cache`, ADR 0121
 /// T11a: the 0.28 MB of a scene at 4,000 walls is no longer parsed per
 /// move).
@@ -194,13 +194,19 @@ pub fn scenes_of_room(room: &Entries) -> Vec<std::sync::Arc<Scene>> {
     let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
     for (k, e) in room {
         if let Some((id, v, n)) = key_of(k)
-            && latest.get(id).is_none_or(|(lv, ln, _)| (v, n) > (*lv, *ln))
+            && latest
+                .get(id)
+                .is_none_or(|(lv, ln, _)| (v, -n) > (*lv, -*ln))
         {
             latest.insert(id, (v, n, e));
         }
     }
     latest
         .into_values()
+        .filter(|(_, _, json)| {
+            !json.contains("\"scene\"")
+                || !verso_core::scene_cache::parsed(json).is_some_and(|v| is_deleted(&v))
+        })
         .filter_map(|(_, _, json)| verso_core::scene_cache::scene_of_entry(json))
         .collect()
 }
@@ -242,7 +248,8 @@ pub fn file_move(
     // A move onto a teleport point is the room's to make (ADR 0121 T14):
     // never taken from a file, which would leave the token on the point.
     let cells = verso_core::board_teleport::token_cells(disk_node);
-    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells).is_some()
+    let bare = &verso_core::board_landing::Ground::BARE;
+    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells, bare).is_some()
         || verso_core::board_teleport_far::far_after(scenes, &from, &to).is_some()
     {
         return None;

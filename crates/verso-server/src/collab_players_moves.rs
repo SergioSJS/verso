@@ -167,7 +167,7 @@ impl Judge {
             };
             let cells = crate::board_moves::cells_in(room, id);
             let at = (self.at.0.as_str(), self.at.1.as_str());
-            let end = far::end_of(server, at, &self.view, &f, cells);
+            let end = far::end_of(server, at, &self.view, &f, (id, cells));
             out.insert(id.to_owned(), (f, end));
         }
         out
@@ -380,7 +380,7 @@ pub(super) fn landed(
     judge: Option<&Judge>,
     ops: &[crate::board_sight::Op],
     room: &Entries,
-    unseen: &dyn Fn(&str) -> bool,
+    (unseen, sight): (&dyn Fn(&str) -> bool, &crate::board_sight::Sight),
 ) -> Result<Landed, ContractError> {
     let mut out = BTreeMap::new();
     let Some(j) = judge else {
@@ -396,22 +396,31 @@ pub(super) fn landed(
             continue;
         };
         // Her undo never fires a point (`board_undo`).
-        if crate::board_sight::key_of(k)
-            .is_some_and(|(id, _, _)| judge.is_some_and(|j| j.undoes(id, (&from, &to))))
-        {
+        if crate::board_sight::key_of(k).is_some_and(|(id, _, _)| j.undoes(id, (&from, &to))) {
             continue;
         }
         let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
         let cells = crate::board_sight::key_of(k)
             .map_or(1.0, |(id, _, _)| crate::board_moves::cells_in(room, id));
-        if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to, cells)
-            // Its teleport cannot happen (a hidden point; a shown one was
-            // refused by the check): the token stands on the point.
-            && !judge.is_some_and(|j| j.paused(&l.scene))
-            && !unseen(&l.scene)
-            && let Some((id, _, _)) = crate::board_sight::key_of(k)
-        {
-            out.insert(id.to_owned(), l.rect);
+        let Some((id, _, _)) = key_of(k) else {
+            continue;
+        };
+        // Whether it lands at all is asked first, of nobody standing there
+        // (the room is not read for every step).
+        let land = |taken: &[Rect]| {
+            let door = |s: &str, w: &str| j.door(s, w);
+            let ground = verso_core::board_landing::Ground { taken, door: &door };
+            verso_core::board_teleport::landing_after(s, &from, &to, cells, &ground)
+        };
+        // Its teleport cannot happen (a hidden point; a shown one was
+        // refused by the check): the token stands on the point.
+        if land(&[]).is_none_or(|l| j.paused(&l.scene) || unseen(&l.scene) || l.rect.is_none()) {
+            continue;
+        }
+        let party = |n: &str| j.view.party_moves(n);
+        let there = crate::board_ground::taken(room, id, sight, &party);
+        if let Some(r) = land(&there).and_then(|l| l.rect) {
+            out.insert(id.to_owned(), r);
         }
     }
     Ok(Landed { here: out, far })
@@ -478,7 +487,8 @@ pub(super) fn paused_there(
         let (_, from, to) = token_move(room, k, json)?;
         let (id, _, _) = crate::board_sight::key_of(k)?;
         let cells = crate::board_moves::cells_in(room, id);
-        verso_core::board_teleport::landing_after(&s, &from, &to, cells)
+        let bare = &verso_core::board_landing::Ground::BARE;
+        verso_core::board_teleport::landing_after(&s, &from, &to, cells, bare)
             .filter(|l| l.shown && judge.paused(&l.scene))
             .map(|l| l.scene)
     })

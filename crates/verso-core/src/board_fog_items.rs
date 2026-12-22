@@ -194,7 +194,11 @@ impl super::Fogs {
                         }
                     }
                 }
-            } else if let Some(s) = scene_of(v) {
+            } else if let Some(s) = scene_of(v)
+                // A scene taken off the board is none, as in the file: with
+                // vision it went on covering what stands where it was.
+                && !crate::board_sight::is_deleted(v)
+            {
                 scenes.push((id, v, s));
             }
         }

@@ -16,6 +16,7 @@ pub mod audio_relay;
 pub mod audit;
 pub mod auth;
 pub mod board_annotate;
+pub mod board_ground;
 pub mod board_moves;
 pub mod board_scene;
 pub mod board_sight;
@@ -532,13 +533,21 @@ mod tests_board_fog;
 #[cfg(test)]
 mod tests_board_fog_tiles;
 #[cfg(test)]
+mod tests_board_gone;
+#[cfg(test)]
 mod tests_board_hidden;
 #[cfg(test)]
+mod tests_board_joins;
+#[cfg(test)]
 mod tests_board_keys;
+#[cfg(test)]
+mod tests_board_landing;
 #[cfg(test)]
 mod tests_board_leaks;
 #[cfg(test)]
 mod tests_board_light;
+#[cfg(test)]
+mod tests_board_memory;
 #[cfg(test)]
 mod tests_board_moves;
 #[cfg(test)]

@@ -11,8 +11,8 @@
 use serde_json::{Value, json};
 
 use crate::collab_board::tests::put;
-use crate::tests_board_players::{PATH, edited, hear, send};
-use crate::tests_board_two_players::{board, staged_dark};
+use crate::tests_board_players::{PATH, edited, hear, join, send};
+use crate::tests_board_two_players::{board, staged_alone, staged_dark};
 use crate::tests_board_vision::element;
 use crate::tests_table_play::events;
 
@@ -166,5 +166,122 @@ fn the_game_masters_lock_unlock_and_reset_are_told_to_who_sees_the_door_alone() 
         assert!(r.get("ok").is_some(), "{r}");
         let heard = hear(&mut m.bia, 400, &["zqnone"]).await;
         assert!(events(&heard, "table-doors-seen").is_empty(), "{heard:?}");
+    });
+}
+
+async fn turn(c: &mut crate::tests_campaign::Win, wall: &str) -> Value {
+    c.call(
+        "table_door_turn",
+        json!({ "board": PATH, "scene": "s", "wall": wall }),
+    )
+    .await
+}
+
+/// A door on the other side of a wall is neither told her nor hers to open,
+/// however small the map's cells (the play test of 2026-12-22: with cells of
+/// 40 or less it lay three squares off, and "near" was all that was asked).
+#[test]
+fn a_door_past_a_wall_is_never_told_nor_turned_at_any_cell() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_vision::staged(json!({})).await;
+        for (i, cell) in [16, 24, 30, 35, 40, 48, 64].into_iter().enumerate() {
+            // The wall whole; on its other side one that meets it, with a
+            // door in its first cell; a door of her own side for measure.
+            let mut sc = crate::tests_board_vision::nodes(&json!({})).remove(0);
+            sc["verso"]["scene"]["grid"]["size"] = json!(cell);
+            sc["verso"]["scene"]["walls"]["segments"] = json!([
+                { "id": "zqwall1", "line": [400, 0, 400, 400] },
+                { "id": "zqfar", "line": [400, 200, 400 + cell, 200], "door": {} },
+                { "id": "zqwall2", "line": [400 + cell, 200, 800, 200] },
+                { "id": "hers", "line": [300, 100, 300 + cell, 100], "door": {} },
+            ]);
+            let u = put(&gm, "s", 2 + i as i64, 9, &element(&sc, "a0"));
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            for win in [&mut m.ana, &mut m.bia] {
+                let doors = seen(win).await;
+                assert_eq!(doors.as_array().map(Vec::len), Some(1), "{cell}: {doors}");
+                assert_eq!(doors[0]["wall"], "hers", "cells of {cell}");
+                let r = turn(win, "zqfar").await;
+                assert!(r.get("err").is_some(), "cells of {cell}: {r}");
+                assert!(!r.to_string().contains("zqfar"), "{r}");
+                hear(win, 50, &["zqfar"]).await;
+            }
+            let kept = m.owner.call("table_doors", json!({ "board": PATH })).await;
+            assert!(!kept.to_string().contains("zqfar"), "opened: {kept}");
+        }
+    });
+}
+
+/// Players who open the board before the game master have its doors, its
+/// pauses, its ambience and their way round a wall, as when he is there (the
+/// play test of 2026-12-22: the file's scene, in a room only they are in, was
+/// read with no place, and every door of it was none).
+#[test]
+fn players_alone_on_the_board_have_its_doors_and_the_rest_of_the_scene() {
+    crate::tests::block_on(async {
+        let mut m = staged_alone().await;
+        // Nobody in the room yet, then Bia alone.
+        assert_eq!(seen(&mut m.bia).await[0]["wall"], "d1");
+        let words = &["zqwall", "\"segments\"", "zqlamp"];
+        join(&mut m.bia, words).await;
+        join(&mut m.ana, words).await;
+        let doors = seen(&mut m.bia).await;
+        assert_eq!(doors.as_array().map(Vec::len), Some(1), "{doors}");
+        assert_eq!(
+            (doors[0]["wall"].as_str(), doors[0]["x"].as_f64()),
+            (Some("d1"), Some(400.0))
+        );
+        assert_eq!(seen(&mut m.ana).await, json!([]), "past her torch");
+        assert!(turn(&mut m.ana, "d1").await.get("err").is_some());
+        // It opens for her, and her token's way across the room is found.
+        let r = turn(&mut m.bia, "d1").await;
+        assert_eq!(r["ok"]["doors"][0]["open"], true, "{r}");
+        let way = json!({ "board": PATH, "token": "t-bia", "x": 340, "y": 200 });
+        let r = m.bia.call("table_sight_route", way).await;
+        assert_eq!(r["ok"]["found"], true, "{r}");
+        // The game master's token view, his window on no board of theirs.
+        let r = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-bia" }),
+            )
+            .await;
+        assert!(r["ok"]["sight"].is_string(), "{r}");
+        // The scene's sound and its pause: told them, and in force.
+        for win in [&mut m.owner, &mut m.bia] {
+            let r = win
+                .call("table_join", json!({ "color": null, "styles": null }))
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        let here = json!({ "board": PATH, "scene": "s" });
+        let r = m.bia.call("table_here", here).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        hear(&mut m.bia, 200, words).await;
+        let at = json!({ "at": { "board": PATH, "scene": "s" }, "path": "verso:sound/fogueira", "looping": true });
+        let r = m.owner.call("table_play_scene", at).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.bia, 400, words).await;
+        assert!(
+            !crate::tests_table_ambience::ambiences(&heard).is_empty(),
+            "{heard:?}"
+        );
+        let r = m
+            .owner
+            .call(
+                "table_pause_set",
+                json!({ "board": PATH, "scene": "s", "paused": true }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.bia, 500, words).await;
+        assert_eq!(events(&heard, "table-pause").len(), 1, "{heard:?}");
+        let r = m.bia.call("table_pauses", json!({ "board": PATH })).await;
+        assert_eq!(r["ok"]["scenes"], json!(["s"]), "{r}");
+        let way = json!({ "board": PATH, "token": "t-bia", "x": 200, "y": 280 });
+        let r = m.bia.call("table_sight_route", way).await;
+        assert_eq!(r["ok"]["paused"], true, "{r}");
     });
 }

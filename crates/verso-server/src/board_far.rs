@@ -88,6 +88,8 @@ pub enum End {
     Lands { scene: String, rect: Rect },
     /// The far scene is paused: its id and its name, as she is served it.
     Paused { scene: String, name: String },
+    /// No room there for the token (`verso_core::board_landing`).
+    Full,
     /// Not hers to reach: a board or a scene she is not served, one not
     /// there, one of another table. Never told apart.
     Unseen,
@@ -109,17 +111,18 @@ pub struct Going {
 
 /// What [`end_of`] reads of the far board, in one pass of the folder: the
 /// scene, the box, the scene's name, whether she sees the scene.
-type Found = Option<(String, Rect, String, bool)>;
+type Found = Option<(String, Option<Rect>, String, bool)>;
 
 /// The far end of `far` for the player whose view is `veil`, on the board
-/// `here`, for a token of `cells` cells: read from the far board's file,
-/// with her eyes (her veil, her locks), and the table's pauses.
+/// `here`, for the token `token` of `cells` cells: read from the far board's
+/// file, with her eyes (her veil, her locks), and the table's pauses and
+/// doors.
 pub fn end_of(
     server: &Server,
     (key, here): (&str, &str),
     veil: &Arc<Veil>,
     far: &Far,
-    cells: f64,
+    (token, cells): (&str, f64),
 ) -> End {
     let there = far.board.clone();
     let root = |path: &str| veil.table(path).map(|t| t.root.clone());
@@ -130,7 +133,17 @@ pub fn end_of(
         return End::Unseen;
     }
     let v = Arc::clone(veil);
-    let to = far.to.clone();
+    let (to, token) = (far.to.clone(), token.to_owned());
+    // The doors there as the table keeps them; unread, every one is shut.
+    let doors: Option<std::collections::BTreeMap<(String, String), bool>> = server
+        .db
+        .doors_of(&veil.folder, &root, &there)
+        .ok()
+        .map(|rows| {
+            rows.into_iter()
+                .map(|d| ((d.scene, d.wall), d.open))
+                .collect()
+        });
     // The far board as it is now: its room when one is open (a scene the
     // game master just made secret there, unsaved, is secret already:
     // Fable 2026-11-21 server M3), else its file. The room only tried, as
@@ -161,12 +174,21 @@ pub fn end_of(
                 }
             };
             let scenes = crate::board_moves::scenes_of_room(&entries);
-            let Some((scene, rect)) = landing_there(&scenes, &to, cells) else {
-                return Ok(None);
-            };
             let locks = super::super::Locks::new(ws, &v);
             let own = |n: &str| v.moves_token(n);
             let sight = crate::board_sight::classes_of_own(&entries, &|f| locks.text(f), &own);
+            let taken = crate::board_ground::taken(&entries, &token, &sight, &|n| v.party_moves(n));
+            let door = |s: &str, w: &str| match &doors {
+                Some(d) => d.get(&(s.to_owned(), w.to_owned())).copied(),
+                None => Some(false),
+            };
+            let ground = verso_core::board_landing::Ground {
+                taken: &taken,
+                door: &door,
+            };
+            let Some((scene, rect)) = landing_there(&scenes, &to, cells, &ground) else {
+                return Ok(None);
+            };
             let name = latest_of(&entries, &scene)
                 .and_then(|n| {
                     crate::board_sight::node(&n)
@@ -186,7 +208,10 @@ pub fn end_of(
     if paused.is_none_or(|p| p.contains(&scene)) {
         return End::Paused { scene, name };
     }
-    End::Lands { scene, rect }
+    match rect {
+        Some(rect) => End::Lands { scene, rect },
+        None => End::Full,
+    }
 }
 
 /// The refusal a shown point's far end makes of her move (a hidden one
@@ -199,6 +224,7 @@ pub fn refusal(far: &Far, end: &End) -> Option<String> {
     match end {
         End::Lands { .. } => None,
         End::Unseen => Some(verso_core::board_move::BLOCKED.to_owned()),
+        End::Full => Some(verso_core::board_move::NO_ROOM.to_owned()),
         End::Paused { scene, name } => Some(format!(
             "{}{scene}\n{name}",
             verso_core::board_move::PAUSED_THERE

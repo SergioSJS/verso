@@ -14,6 +14,12 @@ use crate::board_move::{Play, judge_move, rect_of};
 
 const VECTORS: &str = include_str!("board_teleport_vectors.json");
 
+/// The landing of a move that comes from off the board, nobody at the far
+/// end.
+fn landing(s: &[Scene], to: &Rect, cells: f64) -> Option<Landing> {
+    landing_after(s, &[-9e6, -9e6, -8e6, -8e6], to, cells, &Ground::BARE)
+}
+
 fn vectors() -> Value {
     serde_json::from_str(VECTORS).unwrap()
 }
@@ -62,8 +68,9 @@ fn the_shared_vectors_land_where_they_say() {
                 assert_eq!(got.scene, want["scene"], "{name}");
                 assert_eq!(got.shown, want["shown"], "{name}");
                 let r = rect(&want["rect"]);
-                for (g, w) in got.rect.iter().zip(r) {
-                    assert!((g - w).abs() < 1e-9, "{name}: {:?}", got.rect);
+                let rect = got.rect.unwrap_or_else(|| panic!("{name}: no room"));
+                for (g, w) in rect.iter().zip(r) {
+                    assert!((g - w).abs() < 1e-9, "{name}: {rect:?}");
                 }
             }
         }
@@ -122,8 +129,9 @@ fn a_move_taken_then_landed_never_lands_again_on_arrival() {
     let l = landing(&s, &to, 1.0).unwrap();
     assert_eq!(l.to, "tp-b1");
     // The arrival is no move: standing on tp-b1, nothing fires.
-    assert_eq!(landing_after(&s, &l.rect, &l.rect, 1.0), None);
-    assert_eq!(landing_after(&s, &from, &to, 1.0), Some(l));
+    let (at, bare) = (l.rect.unwrap(), &Ground::BARE);
+    assert_eq!(landing_after(&s, &at, &at, 1.0, bare), None);
+    assert_eq!(landing_after(&s, &from, &to, 1.0, bare), Some(l));
 }
 
 /// The maintainer's case of 2026-11-19: his own scene of small cells, a
@@ -144,22 +152,23 @@ fn a_teleport_into_bigger_cells_lands_the_token_bigger_centred_on_the_point() {
     // One cell, 50 × 50, stepped onto tp-s.
     let from = rect_of(150.0, 200.0, 50.0, 50.0);
     let to = rect_of(200.0, 200.0, 50.0, 50.0);
-    let l = landing_after(&s, &from, &to, 1.0).unwrap();
+    let l = landing_after(&s, &from, &to, 1.0, &Ground::BARE).unwrap();
     assert_eq!(l.scene, "s-torre");
-    assert_eq!(l.rect, [1900.0, 900.0, 2050.0, 1050.0]);
-    let (w, h) = (l.rect[2] - l.rect[0], l.rect[3] - l.rect[1]);
+    let r = l.rect.unwrap();
+    assert_eq!(r, [1900.0, 900.0, 2050.0, 1050.0]);
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
     assert_eq!((w, h), (150.0, 150.0), "three times its 50 × 50");
     assert_eq!(
-        [(l.rect[0] + l.rect[2]) / 2.0, (l.rect[1] + l.rect[3]) / 2.0],
+        [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0],
         [1975.0, 975.0],
         "centred on the far point"
     );
     // A token of two cells: 300 × 300 there, its corner on a cell's corner.
     let two = landing(&s, &rect_of(175.0, 175.0, 100.0, 100.0), 2.0).unwrap();
-    assert_eq!(two.rect, [1900.0, 900.0, 2200.0, 1200.0]);
+    assert_eq!(two.rect, Some([1900.0, 900.0, 2200.0, 1200.0]));
     // Back from the Torre: one cell of 50 again, on tp-s.
     let back = landing(&s, &rect_of(1900.0, 900.0, 150.0, 150.0), 1.0).unwrap();
-    assert_eq!(back.rect, [200.0, 200.0, 250.0, 250.0]);
+    assert_eq!(back.rect, Some([200.0, 200.0, 250.0, 250.0]));
 }
 
 /// A scene's cell as a token reads it: *Sem grade* keeps its scale and

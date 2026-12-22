@@ -184,7 +184,7 @@ export class Rooms {
       const [bx, by, ex, ey, w, h] = [num(b["x"]), num(b["y"]), num(e["x"]), num(e["y"]), num(e["width"]), num(e["height"])];
       const node = (e["customData"] as { canvas?: unknown } | undefined)?.canvas;
       const l = landingAfter(scenes, [bx, by, bx + w, by + h], [ex, ey, ex + w, ey + h], tokenCells(node));
-      if (!l) continue;
+      if (!l?.rect) continue;
       // A player's shadow counts versions of its own (`renumber`): the
       // landing reaches her window at the version her own put had, one
       // above the shadow's last of it — never above it (her move's ask

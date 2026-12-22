@@ -90,7 +90,7 @@ async fn gm_draws(m: &mut Mesa) -> Doc {
 /// (`t-ana`), Bia `Aberta.md` (`t-bia`); the game master draws the board
 /// into its room (`staged_dark`), or keeps it on a synced copy of his own
 /// and never joins it (`staged_alone`).
-async fn staged_alone() -> Mesa {
+pub(crate) async fn staged_alone() -> Mesa {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[]);
