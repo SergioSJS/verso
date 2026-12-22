@@ -1277,8 +1277,10 @@ pub(super) fn update(
                 .collect::<Result<Vec<_>, _>>()?;
             (puts, ops)
         }
-        _ if reads => read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, room_now)
-            .map_err(refused)?,
+        _ if reads => {
+            read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, room_now, account)
+                .map_err(refused)?
+        }
         _ => (puts.clone(), ops.clone()),
     };
     // A table player's token moves, the pause and her annotations (ADR 0121
