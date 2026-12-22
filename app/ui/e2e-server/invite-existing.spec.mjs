@@ -55,8 +55,8 @@ test("an account joins a second invitation, signed in or signing in on the page"
   const ana = await browser.newContext({ locale: "pt-BR" });
   const page = await ana.newPage();
   await page.goto(first);
-  // Both paths are offered to someone not signed in.
-  await expect(page.getByRole("button", { name: "Já tenho conta — entrar e aceitar" })).toBeVisible();
+  // Both paths are offered to someone not signed in: a new account's form, the other a link.
+  await expect(page.getByRole("button", { name: "Já tenho conta: entrar com ela" })).toBeVisible();
   await page.getByLabel("Nome").fill(name);
   await page.getByLabel("Senha nova").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
@@ -79,10 +79,11 @@ test("an account joins a second invitation, signed in or signing in on the page"
   const guest = await browser.newContext({ locale: "pt-BR" });
   const g = await guest.newPage();
   await g.goto(third);
-  const block = g.locator(".web-block", { hasText: "Já tenho conta neste servidor" });
+  await g.getByRole("button", { name: "Já tenho conta: entrar com ela" }).click();
+  const block = g.locator(".web-ways");
   await block.getByLabel("E-mail").fill(email);
   await block.getByLabel("Senha").fill(PASSWORD);
-  await block.getByRole("button", { name: "Já tenho conta — entrar e aceitar" }).click();
+  await block.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(g).not.toHaveURL(/invite/, { timeout: 30_000 });
   await expect(g.locator("#folder")).toHaveText("Demo", { timeout: 30_000 });
 
@@ -111,7 +112,9 @@ test("an invitation made for another e-mail is not taken by a signed-in account"
   await expect(page.getByText("Este convite é para", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: `Entrar na mesa como ${name}` })).toHaveCount(0);
   await page.getByRole("button", { name: "Não sou eu" }).click();
-  await expect(page.getByRole("button", { name: "Já tenho conta — entrar e aceitar" })).toBeVisible();
+  // This browser has had an account: signing in comes first, a new account a link.
+  await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Criar uma conta nova" })).toBeVisible();
   await admin.context().close();
   await bia.close();
 });

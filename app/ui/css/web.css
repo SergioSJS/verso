@@ -47,6 +47,14 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
 .web-primary:focus-visible, .web-secondary:focus-visible, .web-link:focus-visible { outline: 2px solid var(--brass-ink); outline-offset: 2px; }
 .web-link { align-self: flex-end; font-size: .8rem; color: var(--seal); padding: .1rem 0; }
 .web-link:hover { text-decoration: underline; }
+/* An invitation's two ways in: the form, and the other way a link under it. */
+.web-ways { display: flex; flex-direction: column; gap: 1rem; }
+.web-ways > .web-way { align-self: center; font-size: .9rem; }
+a.web-primary { box-sizing: border-box; text-decoration: none; }
+@media (pointer: coarse) {
+  .web-auth :is(.web-field input, .web-field select, .web-primary, .web-secondary) { min-height: 44px; }
+  .web-auth .web-link { min-height: 44px; padding-inline: .5rem; }
+}
 .web-others { display: flex; flex-direction: column; gap: .55rem; }
 .web-others:not(:has(> :not([hidden]))) { display: none; }
 .web-or { display: flex; align-items: center; gap: .8rem; margin: 1.1rem 0 .9rem; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }

@@ -291,3 +291,25 @@ fn accepting_the_tables_invitation_is_told_to_the_game_masters_window() {
         assert!(told(&heard), "the window was told nothing: {heard:?}");
     });
 }
+
+/// The page of an invitation to a table says so ("join the table", the VTT
+/// review of 2026-12-22); a folder with no table is a folder's.
+#[test]
+fn an_invitation_says_whether_it_is_to_a_table() {
+    block_on(async {
+        let r = start().await;
+        let admin = sign_in(&r, "admin@casa.lan", "senha muito longa").await;
+        let id = folder_id(&r, &admin).await;
+        let offer = async |body: Value| {
+            let token = link(&r, &admin, body).await;
+            let (status, said) = get(&r, &format!("/api/invite/{token}"), None).await;
+            assert_eq!(status, 200, "{said}");
+            said["table"].clone()
+        };
+        let to_folder = json!({ "folder": id, "role": "reader" });
+        assert_eq!(offer(to_folder.clone()).await, json!(false));
+        assert_eq!(offer(json!({})).await, json!(false));
+        assert!(r.server.db.campaign_make(&id, "Mundo").unwrap());
+        assert_eq!(offer(to_folder).await, json!(true));
+    });
+}
