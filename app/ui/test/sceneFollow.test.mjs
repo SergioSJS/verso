@@ -185,9 +185,8 @@ describe("The map card stretched unevenly and moved out of its frame", () => {
     near(out.scene.grid.sizeY, 50);
     samePixels(s.grid, out.scene.grid, out.frame, to);
   });
-  test("the frame grows to the left; scene-relative data rebased on its new corner", () => {
-    near(out.frame.x, -100);
-    assert.ok(out.frame.width >= 1100);
+  test("the frame goes with the map, its margins stretched; scene-relative data rebased on its new corner", () => {
+    assert.deepEqual([out.frame.x, out.frame.y, out.frame.width, out.frame.height], [-250, 0, 1500, 800]);
     const l = out.scene.rest.walls.segments[0].line;
     // (100, 100) → −100 + (100 − 100) × 1.5 = −100 on the board.
     near(l[0] + out.frame.x, -100);
@@ -220,8 +219,18 @@ describe("The map card moved, not resized", () => {
     const n = after(els, out, "n1");
     assert.deepEqual([n.x, n.y], [760, 540]);
   });
-  test("the frame stays as it was while everything still lies in it", () => {
-    assert.deepEqual([out.frame.x, out.frame.y, out.frame.width, out.frame.height], [0, 0, 1000, 800]);
+  // It kept its corner and grew, a band of grid over nothing left behind (2026-12-22).
+  test("the frame goes with it, whichever way: no empty band left behind", () => {
+    assert.deepEqual([out.frame.x, out.frame.y, out.frame.width, out.frame.height], [60, 40, 1000, 800]);
+    for (const [dx, dy] of [[900, 0], [0, 700], [-900, -700]]) {
+      const f = follow({ ...MAP, x: MAP.x + dx, y: MAP.y + dy }).out.frame;
+      assert.deepEqual([f.x, f.y, f.width, f.height], [dx, dy, 1000, 800]);
+    }
+  });
+  test("a frame inside it, which does not move, stays held", () => {
+    const els = [...board(), { id: "in", type: "frame", x: 20, y: 700, width: 60, height: 60 }];
+    const f = follow(to, { els }).out.frame;
+    assert.deepEqual([f.x, f.y, f.width, f.height], [20, 40, 1040, 800]);
   });
 });
 

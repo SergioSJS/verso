@@ -364,7 +364,7 @@ test.describe("the grid aligner over the map @layout", () => {
     await expect.poll(async () => (await app.view()).scrollX).not.toBe(v0.scrollX);
     // Escala: 3 m a cell, typed.
     const distance = page.getByTestId("board-grid-distance");
-    await expect(distance).toHaveValue("1.5");
+    await expect(distance).toHaveValue("1,5"); // as Portuguese writes it (2026-12-22)
     await distance.fill("3");
     await expect(page.getByTestId("board-grid-unit")).toHaveValue("m");
     await page.getByTestId("board-grid-diagonals").selectOption("euclid");
