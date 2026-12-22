@@ -35,6 +35,15 @@ test("one note released is one notice by its name; several are one notice that o
   assert.doesNotMatch(many.sentence, /A|B\.md/);
 });
 
+test("releases one after another are one notice of them all; another table's, or a late one, is its own", () => {
+  const last = { table: "Mesa", at: 1000, key: "k", paths: ["Goblin 1.md"] };
+  assert.deepEqual(m.newsJoined(null, "Mesa", ["Goblin 1.md"], 1000), ["Goblin 1.md"]);
+  assert.deepEqual(m.newsJoined(last, "Mesa", ["Goblin 2.md"], 2000), ["Goblin 1.md", "Goblin 2.md"]);
+  assert.deepEqual(m.newsJoined(last, "Mesa", ["Goblin 1.md"], 2000), ["Goblin 1.md"], "the same note twice is one");
+  assert.deepEqual(m.newsJoined(last, "Outra", ["X.md"], 2000), ["X.md"]);
+  assert.deepEqual(m.newsJoined(last, "Mesa", ["X.md"], 1000 + m.NEWS_JOIN), ["X.md"]);
+});
+
 test("the session line: none yet, under way, the last one", () => {
   assert.match(m.sessionLine({ last: null, in_session: false }), /Nenhuma|No session/);
   const now = { last: { n: 3, path: null, opened: "2026-11-15T20:00:00Z", closed: null }, in_session: true };
