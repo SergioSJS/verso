@@ -7,7 +7,8 @@
 // The page's board is hers, live, and only for looking: the camera lands on
 // her token, no line says she has none, no tip teaches how to move, and an
 // act is answered with why nothing happens. What the server serves it is
-// `crates/verso-server/src/tests_lens_play.rs`.
+// `crates/verso-server/src/tests_lens_play.rs`. And the window that opens it
+// says so, not that the browser blocked it.
 
 import { test, expect } from "./fixtures.mjs";
 import { boardOf, furnish, shoot } from "./board-rail-kit.mjs";
@@ -44,4 +45,35 @@ test("@layout her board as she sees it: on her token, no line that she has none,
   expect(await place(page)).toEqual(before);
   // No one in the room, and nothing sent: not even its pointer.
   for (const cmd of ["collab_awareness", "collab_update", "collab_canvas", "collab_save", "table_here"]) expect(await app.calls(cmd), cmd).toEqual([]);
+});
+
+test("her window that opens is said opened; one the browser kept shut is said blocked", async ({ app, page }) => {
+  await app.open("?vault=empty&table=owner&page=web");
+  await app.writeOutside("Mundo/Abertura.md", "# Abertura\n");
+  await app.folderChanged(["Mundo/Abertura.md"], true);
+  await page.evaluate(() => {
+    window.__harness.campaign.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    window.__harness.emit("campaign-changed", { paths: [] });
+    // What `window.open` answers, by the standard: null when `noopener` is
+    // asked for, and when the browser keeps the window shut.
+    window.__opened = [];
+    window.__blocks = false;
+    window.open = (url, _name, features = "") => {
+      const w = { opener: window };
+      window.__opened.push(w);
+      return window.__blocks || /noopener|noreferrer/.test(features) ? null : w;
+    };
+  });
+  await page.locator('#notes summary[data-folder="Mundo"] button.folder-page').click();
+  const dash = page.getByRole("region", { name: "Painel da mesa" });
+  const see = async () => {
+    await dash.getByRole("button", { name: "Ver como jogador" }).click();
+    await page.getByRole("menuitem", { name: "Bia" }).click();
+  };
+  await see();
+  await expect(page.locator("#status")).toHaveText("A mesa como Bia vê abriu em outra janela.");
+  expect(await page.evaluate(() => window.__opened[0].opener), "no way back to this page").toBeNull();
+  await page.evaluate(() => (window.__blocks = true));
+  await see();
+  await expect(page.locator("#status")).toHaveText("O navegador não abriu a janela: permita janelas deste endereço.");
 });
