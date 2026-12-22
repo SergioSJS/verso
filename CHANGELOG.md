@@ -62,6 +62,9 @@ test release.
 - **A light with a colour says whether the players see it:** **Players see colours**, in the light's menu, turns on **Each light in its own colour** for the scene. Before, a green lamp was green for the game master alone, with nothing said.
 - **Words are no longer squeezed or broken in half:** a note's title in a narrow pane kept its size and read “Mark-down”; it is now smaller there, with the star and the modes on its first line. A co-game master's name in the table's window stood one letter to a line, the rail's names took three lines, the board's search field cut its own words, and long rows of the scene's menus broke in two.
 - **Fixed: the file list's search field stayed blank after a lost connection came back.**
+- **Fixed: a door the game master puts in a wall, or a secret door made plain, shows at once to the players in front of it.** It stayed a bare wall on their board until a token moved.
+- **Fixed: after a click on Drawing, the letter of a tool (P, R, T…) did nothing** until you clicked the board.
+- **Fixed: on a phone, the touch that picked a light could also press a line of the menu that opened under the finger.**
 - **Fixed: the player's window kept the size it opened in.** In full screen, or dragged larger, the map stayed small in a corner; the scene now fits the window again, and a place you were brought to stays in the middle.
 - **Fixed: with two boards open in tabs, the menu of players of the second one opened in the window's corner,** away from its button.
 - **The grid is aligned from a panel at the side:** its controls lay in a strip across the very map being aligned. On a phone it is still a sheet at the bottom.

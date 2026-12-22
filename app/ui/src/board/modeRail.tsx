@@ -48,7 +48,8 @@ type Props = {
   rs: RailStrings;
   modes: readonly RailMode[];
   mode: ModeId;
-  choose: (m: ModeId) => void;
+  /** `clicked`: by a mouse, not by a key on its button. */
+  choose: (m: ModeId, clicked?: boolean) => void;
   /** Desenho: the letters are Excalidraw's, the tooltips say Alt + the letter. */
   foot?: RailFoot | undefined;
   phone: boolean;
@@ -106,9 +107,9 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
     return () => document.removeEventListener("pointerdown", away, true);
   }, [menu]);
   const alt = mode === "draw";
-  const pick = (m: RailMode): void => {
+  const pick = (m: RailMode, clicked = false): void => {
     if (m.off !== null) return;
-    choose(m.id);
+    choose(m.id, clicked);
   };
   const onKey = (e: ReactKey<HTMLButtonElement>, i: number): void => {
     // Into the mode's sub-rail: → or ← beside it (↑ to a phone's row above).
@@ -146,7 +147,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
         tabIndex={i === focus ? 0 : -1}
         data-mode={m.id}
         data-testid={`board-rail-${m.id}`}
-        onClick={() => pick(m)}
+        onClick={(e) => pick(m, e.detail > 0 && !phone)}
         onKeyDown={(e) => onKey(e, i)}
         {...tipOf}
         onFocus={(e) => {

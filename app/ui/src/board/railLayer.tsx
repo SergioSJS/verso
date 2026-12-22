@@ -197,6 +197,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // the board's: `focusOnWay` (2026-11-22: J then X left Notas chosen).
   const refocus = useRef(false);
   const focusOnWay = useRef(false);
+  // Desenho clicked: its tools' letters (P, R, T…) are Excalidraw's, heard
+  // only on the drawing; they did nothing from the rail's button (2026-12-22).
+  const toDrawing = useRef(false);
   useEffect(() => {
     if (!refocus.current) {
       focusOnWay.current = false;
@@ -206,18 +209,21 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const t = window.setTimeout(() => {
       focusOnWay.current = false;
       const ae = document.activeElement;
-      if (ae && ae !== document.body) return;
+      const clicked = toDrawing.current;
+      toDrawing.current = false;
+      if (!clicked && ae && ae !== document.body) return;
       const root = d.container?.current?.querySelector<HTMLElement>(".excalidraw");
       const to = mode === "draw" ? root : root?.querySelector<HTMLElement>(".board-tokens-mode, .board-ruler, .board-walls, .board-fog, [data-board-tool]");
       to?.focus({ preventScroll: true });
     }, 0);
     return () => window.clearTimeout(t);
   }, [mode]);
-  const choose = (m: ModeId): void => {
+  const choose = (m: ModeId, clicked = false): void => {
     if (m === "tokens" || !isEditor(m) || tools[m]) {
       const root = d.container?.current?.closest(".board-root");
       refocus.current = (root !== null && root !== undefined && root.contains(document.activeElement)) || (focusOnWay.current && document.activeElement === document.body);
       focusOnWay.current = refocus.current;
+      toDrawing.current = clicked && m === "draw" && mode !== "draw";
       rail.setMode(m);
       setSaid(rs.said(m));
       if (master) rememberMode(host.path(), m);

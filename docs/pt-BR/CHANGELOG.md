@@ -62,6 +62,9 @@ versão de teste.
 - **Uma luz com cor diz se os jogadores a veem:** **Jogadores veem cores**, no menu da luz, liga **Cada luz na sua cor** para a cena. Antes, um lampião verde era verde só para o mestre, sem nada dito.
 - **Palavras não ficam mais espremidas nem quebradas ao meio:** o título de uma nota num painel estreito mantinha o tamanho e virava “Mark-down”; agora fica menor ali, com a estrela e os modos na primeira linha. O nome de um co-mestre na janela da mesa ficava com uma letra por linha, os nomes do trilho ocupavam três linhas, o campo de busca do board cortava as próprias palavras, e linhas longas dos menus da cena quebravam em duas.
 - **Corrigido: o campo de busca da lista de arquivos ficava em branco depois que uma conexão perdida voltava.**
+- **Corrigido: uma porta que o mestre põe numa parede, ou uma porta secreta que deixa de ser secreta, aparece na hora para os jogadores diante dela.** Ficava uma parede lisa no board deles até um token se mover.
+- **Corrigido: depois de um clique em Desenho, a letra de uma ferramenta (P, R, T…) não fazia nada** até você clicar no board.
+- **Corrigido: no celular, o toque que escolhia uma luz podia também apertar uma linha do menu que abria debaixo do dedo.**
 - **Corrigido: a janela do jogador ficava com o tamanho em que abriu.** Em tela cheia, ou com a janela aumentada, o mapa ficava pequeno num canto; agora a cena se encaixa de novo na janela, e um lugar para onde você foi trazido continua no meio.
 - **Corrigido: com dois boards abertos em abas, o menu de jogadores do segundo abria no canto da janela,** longe do botão dele.
 - **A grade é alinhada num painel ao lado:** os controles ficavam numa faixa por cima do próprio mapa que se alinhava. No celular continua sendo uma folha embaixo.

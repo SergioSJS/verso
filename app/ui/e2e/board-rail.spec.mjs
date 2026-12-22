@@ -212,6 +212,22 @@ test("a mode's letter typed while the focus goes to the mode before it is still 
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest(".excalidraw") !== null)).toBe(true);
 });
 
+test("Desenho clicked with the mouse: a tool's letter typed next picks the tool; chosen by a key, the focus stays on its button", async ({ app, page }, info) => {
+  test.skip(info.project.name.startsWith("phone") || info.project.name.startsWith("tablet"), "a mouse and a keyboard");
+  await furnish(app);
+  const tool = () => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type);
+  await page.getByTestId("board-rail-draw").click();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains("excalidraw"))).toBe(true);
+  await page.keyboard.press("p");
+  await expect.poll(tool).toBe("freedraw");
+  await page.getByTestId("board-rail-tokens").click();
+  await page.getByTestId("board-rail-draw").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("board-rail-draw")).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId("board-rail-draw")).toBeFocused();
+});
+
 test("Tokens mode: a click selects, the right button opens its buttons, a drag shows the way and moves it", async ({ app, page }, info) => {
   await furnish(app);
   const at = await app.centerOf("t1");

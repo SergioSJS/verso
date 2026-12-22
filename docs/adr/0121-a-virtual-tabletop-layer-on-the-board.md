@@ -7019,6 +7019,10 @@ waits for his word is at the end.
 - **The colour of a light, and who sees it**: the scene's switch *Cada luz na sua
   cor* (item 11) is also in the menu of a light that has a colour (*Jogadores
   veem cores*), for all of the scene's lights; it is still off by default.
+- **A door put, revealed or taken away by an edit of the board** is told to the
+  windows of the players who face it (`table-doors-seen`, as a lock's change):
+  what they are served does not change by it, so they never asked again. Who does
+  not face it hears nothing.
 - **Notes mode opens a pin's note beside**, as it does a card's, so that what is
   done with the pin picked (*Esconder*, *Revelar…*, *Liberar*) can be pressed; the
   note took the board's own tab. What a board opens beside goes to one pane kept
