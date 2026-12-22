@@ -106,7 +106,7 @@ export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true)
 }
 
 /** The file's state now; null when it is in no room, or alone in one on
- *  a server. */
+ *  a server within reach. */
 export function liveState(this: TextLeaf): LiveState | null {
   if (this.catching) return { kind: "catching" };
   const c = this.liveSession();
@@ -116,6 +116,7 @@ export function liveState(this: TextLeaf): LiveState | null {
   // with "reading only" for one who follows it without editing (a table's
   // player who only sees a board, ADR 0121 T2).
   if (!c.synced) {
+    if (c.down) return { kind: "down" };
     const others = c.others();
     return others.length > 0 ? { kind: "live", others, reader: c.reader } : null;
   }
@@ -150,7 +151,7 @@ export function presenceChanged(this: TextLeaf): void {
   }
   this.liveOthers = now;
   this.paintLive();
-  paintWho(this, this.liveMark, now, fresh);
+  paintWho(this, this.liveMark, s?.down ? [] : now, fresh);
 }
 
 /** Out of the room, the text kept (ADR 0082 item 8): the revision is the

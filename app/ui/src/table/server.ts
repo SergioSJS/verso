@@ -46,7 +46,8 @@ export type Deps = {
   colorFor(name: string): string | null;
   oracleWords: OracleWords;
   /** A refusal or failure in the person's words. */
-  explain(e: ContractError): string;
+  /** `sending`: of what the person sent from the box, still in it. */
+  explain(e: ContractError, sending?: boolean): string;
   /** A random table's row for a table roll, read from its note; null when unknown. */
   rowOf?(e: TableEntry): Promise<string | null>;
   /** News heard live: another person's entry, or the same account's from another device (the dice fall, a sound, a notification). */
@@ -255,7 +256,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
 
   const said = async (call: Promise<R<Wire | null>>): Promise<string | null> => {
     const r = await making(call, byId);
-    if (r.status !== "ok") return deps.explain(r.error);
+    if (r.status !== "ok") return deps.explain(r.error, true);
     if (r.data) ingest(r.data, false);
     return null;
   };
@@ -319,7 +320,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     say: (text) => said(api.say(text, where)),
     async roll(notation, opts) {
       const r = await making(api.roll(notation, opts?.source ?? null, opts?.path ?? null, opts?.secret ? true : null, deps.styles(), opts?.occurrence ?? null, where), (a) => byId(a) ?? (a.status === "error" && a.error.kind === "unavailable" ? (e) => (e.kind === "roll" || e.kind === "table") && e.notation === notation : null));
-      if (r.status !== "ok") return { error: deps.explain(r.error), unavailable: r.error.kind === "unavailable" };
+      if (r.status !== "ok") return { error: deps.explain(r.error, true), unavailable: r.error.kind === "unavailable" };
       ingest(r.data, false);
       return { entry: r.data };
     },

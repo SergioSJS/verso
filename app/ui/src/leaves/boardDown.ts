@@ -69,10 +69,12 @@ export class DownBanner {
     this.el.hidden = !on;
     this.el.textContent = on ? t.boardDown : "";
   }
-  /** An edit tried meanwhile: the banner says it was not made, and pulses. */
-  pulse(): void {
+  /** An edit tried meanwhile: the banner says it was not made, and pulses.
+   *  A save asked for only pulses it: what was changed before the drop is
+   *  in the board still, and goes to the room when it is back. */
+  pulse(tried = true): void {
     if (this.el.hidden) return;
-    this.el.textContent = `${t.boardDownTried} ${t.boardDown}`;
+    if (tried) this.el.textContent = t.boardDownTried;
     this.el.classList.remove("pulse");
     // Read again, so that the class added anew runs its animation again.
     void this.el.offsetWidth;

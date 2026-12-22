@@ -168,7 +168,10 @@ async function rejoinNow(): Promise<void> {
     styles: () => wireStyles(),
     colorFor: presenceColor,
     oracleWords: (d: OracleDraw) => drawWords(d),
-    explain: (e) => {
+    explain: (e, sending) => {
+      // Nothing is tried again for a message: said as what it is (the
+      // review of 2026-12-22: "Tentando de novo…" over one that never went).
+      if (sending && e.kind === "unavailable") return tt.notSent;
       const wait = paceWait(e.message);
       if (wait !== null) return tt.slowDown(wait);
       return e.kind === "refused" ? e.message : errorSentence(e);

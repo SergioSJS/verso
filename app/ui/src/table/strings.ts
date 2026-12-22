@@ -99,6 +99,8 @@ type Words = {
   tooLong: (n: number, max: number) => string;
   badRoll: (typed: string) => string;
   slowDown: (s: number) => string;
+  /** What was sent from the box with no connection: kept there, never sent by itself. */
+  notSent: string;
   secretRollStatus: string;
   emptyServer: string;
   addImageAsk: string;
@@ -203,6 +205,7 @@ const pt: Words = {
   tooLong: (n, max) => `A mensagem tem ${n} caracteres; o máximo é ${max}.`,
   badRoll: (typed) => (typed ? `Não entendi “${typed}” como rolagem. Exemplo: /r 1d20+3` : "Diga o que rolar. Exemplo: /r 1d20+3"),
   slowDown: (s) => `Devagar: espere ${s} s para enviar de novo.`,
+  notSent: "Não foi enviada: sem conexão. Enter envia de novo.",
   secretRollStatus: "Rolagem secreta: só você e os donos da pasta veem o resultado.",
   emptyServer: "A mesa está vazia. Escreva algo, role dados com /r 1d20+3 ou envie um arquivo.",
   addImageAsk: "Será incorporada a imagem",
@@ -306,6 +309,7 @@ const en: Words = {
   tooLong: (n, max) => `The message is ${n} characters; the most is ${max}.`,
   badRoll: (typed) => (typed ? `I could not read “${typed}” as a roll. Example: /r 1d20+3` : "Say what to roll. Example: /r 1d20+3"),
   slowDown: (s) => `Slow down: wait ${s} s to send again.`,
+  notSent: "Not sent: no connection. Enter sends it again.",
   secretRollStatus: "Secret roll: only you and the folder's owners see the result.",
   emptyServer: "The table is empty. Write something, roll dice with /r 1d20+3 or send a file.",
   addImageAsk: "The image will be embedded",

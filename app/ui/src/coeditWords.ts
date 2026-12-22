@@ -16,7 +16,7 @@ export type Why = "offline" | "paused" | "off" | "setting";
 export type What = "note" | "board" | "file";
 
 /** A note's state, as the tab and the status bar say it. */
-export type LiveState = { kind: "live"; others: string[]; reader: boolean } | { kind: "local"; why: Why } | { kind: "catching" };
+export type LiveState = { kind: "live"; others: string[]; reader: boolean } | { kind: "local"; why: Why } | { kind: "catching" } | { kind: "down" };
 
 const pt = {
   and: "e",
@@ -30,6 +30,8 @@ const pt = {
     setting: "local — edição junto desligada",
   } as Record<Why, string>,
   catching: "pondo em dia…",
+  // A server's window whose link dropped: nothing of it is local.
+  down: "sem conexão",
   joined: (name: string) => `${name} entrou na nota.`,
   left: (name: string) => `${name} saiu da nota.`,
   because: {
@@ -77,6 +79,7 @@ const en: typeof pt = {
     setting: "local — editing together off",
   },
   catching: "catching up…",
+  down: "offline",
   joined: (name) => `${name} joined the note.`,
   left: (name) => `${name} left the note.`,
   because: {
@@ -131,6 +134,7 @@ export function names(list: readonly string[], lang: string): string {
 export function liveLine(state: LiveState, lang: string): string {
   const w = liveWords(lang);
   if (state.kind === "catching") return w.catching;
+  if (state.kind === "down") return w.down;
   if (state.kind === "local") return w.local[state.why];
   const line = state.others.length ? w.with(names(state.others, lang)) : w.alone;
   return state.reader ? `${line} (${w.reading})` : line;
