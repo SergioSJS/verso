@@ -28,6 +28,9 @@ export type BarEntry = {
   desc?: string | undefined;
   run: () => void;
   pressed?: boolean | undefined;
+  /** Behind ⋯, where its words are read: what a press does now, in place
+   *  of the name and the pressed look. */
+  inMenu?: { label: string; d: string } | undefined;
   /** A state to see at once (the scene paused). */
   alert?: boolean;
   /** Shown, not usable now (nothing to undo): the bar keeps its order. */
@@ -60,7 +63,7 @@ export function dividers(row: readonly BarEntry[]): Set<string> {
 }
 
 /** An entry put away behind ⋯, as a menu item. */
-export const asItem = (e: BarEntry): MenuItem => ({ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, desc: e.desc, run: e.run, pressed: e.pressed, disabled: e.disabled, testId: e.testId, group: e.group });
+export const asItem = (e: BarEntry): MenuItem => ({ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, desc: e.desc, run: e.run, pressed: e.inMenu ? undefined : e.pressed, disabled: e.disabled, testId: e.testId, group: e.group, ...(e.inMenu ?? {}) });
 
 /** The tools are one at a time: given which were on and which are on now,
  *  the ones to close — every other one, when one was just opened (the

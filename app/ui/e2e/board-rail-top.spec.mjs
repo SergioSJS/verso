@@ -80,10 +80,11 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   // Pausar esta cena: the scene named, the bar's switch pressed too.
   await chip(page).click();
   await chipMenu(page).getByTestId("board-scene-bar-scene-pause").click();
-  await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada: só você move: Torre");
+  await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada, só você move: Torre");
   await expect(page.getByTestId("board-scene-bar-pause")).toHaveAttribute("aria-pressed", "true");
   await chip(page).click();
-  await expect(chipMenu(page).getByTestId("board-scene-bar-scene-pause")).toHaveAttribute("aria-pressed", "true");
+  // Paused, the menu says what a press does now (2026-12-22: it still said "Pausar").
+  await expect(chipMenu(page).getByTestId("board-scene-bar-scene-pause")).toHaveText("Continuar a cena");
   await chipMenu(page).getByTestId("board-scene-bar-scene-pause").click();
   await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
   // Ajustes da cena…: the scene's dialog.
