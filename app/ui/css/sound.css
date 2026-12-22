@@ -70,8 +70,18 @@
 /* "Play a file…": the folder's sound files. */
 .table-sound-pick { max-height: min(70vh, 32rem); display: flex; flex-direction: column; }
 .table-sound-pick h2 { margin: 0 0 .5rem; font-size: 1rem; }
-.table-sound-pick-list { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
-.table-sound-pick-item { display: block; width: 100%; text-align: left; padding: .45rem .6rem; }
+.table-sound-pick-list { flex: 1; list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
+.table-sound-pick-row { display: flex; align-items: stretch; gap: .15rem; }
+.table-sound-pick-row[hidden], .table-sound-pick-group[hidden] { display: none; }
+.table-sound-pick-item { flex: 1; min-width: 0; text-align: left; padding: .45rem .6rem; }
+.table-sound-pick-hear { flex: none; display: grid; place-items: center; width: 2.1rem; padding: 0; color: var(--ink-2); }
+.table-sound-pick .table-sound-pick-hear.is-on { color: var(--seal); background: var(--seal-wash); }
+.table-sound-pick-find { flex: none; min-height: 32px; margin: 0 0 .5rem; padding: .2rem .6rem; font: inherit; font-size: .88rem; color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 7px; }
+.table-sound-pick .table-sound-pick-said { flex: none; margin: .6rem 0 0; font-size: .8rem; color: var(--ink-2); }
+@media (pointer: coarse) {
+  .table-sound-pick-hear { width: 44px; }
+  .table-sound-pick-item, .table-sound-pick-find { min-height: 44px; }
+}
 .table-sound-pick-group { margin: .6rem 0 .2rem; padding: 0 .6rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
 .table-sound-pick-group:first-child { margin-top: 0; }
 /* The status bar's item while the Table and Music tabs are closed. */

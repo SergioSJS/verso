@@ -38,6 +38,7 @@ import { allFiles } from "../folder";
 import { askUnheard, pickSound } from "../table/sound/ask";
 import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience, soundingAt, whenAmbienceStarts } from "../table/sound/ambience";
 import { isAudio } from "../table/sound/scene";
+import { tryout } from "../table/sound/tryout";
 import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builtin";
 import { LANG } from "../strings";
 import { onSound, ownSound, setOwn } from "../table/sound/run";
@@ -131,7 +132,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
    *  loops: Verso's ambiences and the folder's files, no effect). */
   const fileFor = async (): Promise<string | null> => {
     if (lastSrc && (allFiles.includes(lastSrc) || isBuiltin(lastSrc))) return lastSrc;
-    const p = await pickSound(allFiles.filter(isAudio), true);
+    const p = await pickSound(allFiles.filter(isAudio), true, tryout());
     if (p) lastSrc = p;
     return p;
   };
@@ -298,7 +299,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
     edit((all) => setSound(all, id, to));
   };
   const choose = async (): Promise<void> => {
-    const p = await pickSound(allFiles.filter(isAudio));
+    const p = await pickSound(allFiles.filter(isAudio), false, tryout());
     if (!p) return;
     // One of Verso's own: an ambience loops, an effect plays once.
     const own = builtinOf(p);
@@ -402,7 +403,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
             label={label(sel.src)}
             title={ss.pickTitle}
             onClick={() =>
-              void pickSound(allFiles.filter(isAudio), true).then((p) => {
+              void pickSound(allFiles.filter(isAudio), true, tryout()).then((p) => {
                 if (!p) return;
                 lastSrc = p;
                 edit((all) => setSoundSource(all, sel.id, { src: p }));

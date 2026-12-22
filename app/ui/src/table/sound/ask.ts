@@ -7,14 +7,27 @@
 // them, or cancel, never silent (Q3 a) — and "Play a file…", the folder's
 // sound files as a list. Both are the page's own dialog (`dialog.ts`'s
 // look): focus inside, Escape and a click outside cancel, the safe button
-// first.
+// first. A list has a button per sound that plays it in this window alone,
+// before it is chosen, and a field that finds one by its name (2026-12-22).
 
+import { icon } from "../../icons";
+import { fold } from "../../text";
 import { builtinName, builtinSrc, builtinsFor } from "./builtin";
 import { trackName } from "./scene";
 import { LANG } from "../../strings";
 import { st } from "./strings";
 
 type Choice<T> = { label: string; value: T; primary?: boolean; desc?: string; group?: string };
+
+/** Plays a sound of the list in this window alone (`tryout.ts`). */
+export type Hear = {
+  /** Plays `path` in place of any other; `over` when it came to its end or cannot play here. */
+  play: (path: string, over: (why: "ended" | "failed") => void) => void;
+  stop: () => void;
+};
+
+/** From how many sounds on the list has a field to find one. */
+const FIND_FROM = 8;
 
 /** How long after the dialog opens a click with no press in it is taken
  *  for the ghost of the tap that opened it. */
@@ -29,7 +42,7 @@ export function clickCounts(e: { detail: number }, pressed: boolean, openFor: nu
   return e.detail === 0 || pressed || openFor >= GHOST_MS;
 }
 
-function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false): Promise<T> {
+function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false, hear?: Hear): Promise<T> {
   return new Promise<T>((resolve) => {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const shade = document.createElement("div");
@@ -62,6 +75,7 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
     const finish = (v: T) => {
       if (done) return;
       done = true;
+      hear?.stop();
       document.removeEventListener("keydown", onKey, true);
       shade.remove();
       if (back?.isConnected) back.focus();
@@ -74,11 +88,29 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
       actions.append(cancelButton);
       buttons.push(cancelButton);
     }
+    // What the list's buttons say while a sound plays, and what the field found.
+    const said = document.createElement("p");
+    said.className = "table-sound-pick-said";
+    said.setAttribute("role", "status");
+    said.textContent = hear ? st.hearHint : "";
+    let playing: { button: HTMLButtonElement; label: string } | null = null;
+    const face = (b: HTMLButtonElement, label: string, on: boolean): void => {
+      b.replaceChildren(icon(on ? "stop" : "play", ""));
+      b.setAttribute("aria-label", on ? st.hearStop(label) : st.hearItem(label));
+      b.title = on ? st.hearStop(label) : st.hearItem(label);
+      b.classList.toggle("is-on", on);
+    };
+    const quiet = (): void => {
+      if (playing) face(playing.button, playing.label, false);
+      playing = null;
+    };
+    const rows: { li: HTMLLIElement; head: HTMLLIElement | null; name: string; item: HTMLButtonElement; hear: HTMLButtonElement | null }[] = [];
+    let head: HTMLLIElement | null = null;
     let group: string | undefined;
     for (const c of choices) {
       if (list && c.group !== undefined && c.group !== group) {
         group = c.group;
-        const head = document.createElement("li");
+        head = document.createElement("li");
         head.className = "table-sound-pick-group";
         head.setAttribute("role", "presentation");
         head.textContent = c.group;
@@ -95,12 +127,52 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
       buttons.push(b);
       if (list) {
         const li = document.createElement("li");
+        li.className = "table-sound-pick-row";
+        let ear: HTMLButtonElement | null = null;
+        if (hear) {
+          const e = (ear = document.createElement("button"));
+          e.type = "button";
+          e.className = "ghost table-sound-pick-hear";
+          face(e, c.label, false);
+          e.addEventListener("click", (ev) => {
+            if (!ours(ev)) return;
+            const on = playing?.button === e;
+            quiet();
+            said.textContent = st.hearHint;
+            if (on) return hear.stop();
+            playing = { button: e, label: c.label };
+            face(e, c.label, true);
+            hear.play(c.value as string, (why) => {
+              quiet();
+              if (why === "failed") said.textContent = st.hearFailed(c.label);
+            });
+          });
+          li.append(e);
+        }
         li.append(b);
         actions.append(li);
+        rows.push({ li, head, name: fold(c.label), item: b, hear: ear });
       } else actions.append(b);
     }
-    box.append(text, actions);
+    let find: HTMLInputElement | null = null;
+    if (list && rows.length >= FIND_FROM) {
+      const field = (find = document.createElement("input"));
+      field.type = "search";
+      field.className = "table-sound-pick-find";
+      field.placeholder = st.pickFind;
+      field.setAttribute("aria-label", st.pickFind);
+      field.addEventListener("input", () => {
+        const wanted = fold(field.value.trim());
+        for (const r of rows) r.li.hidden = !r.name.includes(wanted);
+        for (const r of rows) if (r.head) r.head.hidden = rows.every((o) => o.head !== r.head || o.li.hidden);
+        const left = rows.filter((r) => !r.li.hidden).length;
+        said.textContent = left === 0 ? st.pickNoMatch : hear ? st.hearHint : "";
+        actions.scrollTop = 0;
+      });
+    }
+    box.append(text, ...(find ? [find] : []), actions);
     if (list) {
+      if (hear || find) box.append(said);
       const foot = document.createElement("div");
       foot.className = "confirm-actions";
       foot.append(cancelButton);
@@ -115,10 +187,29 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
         finish(cancel);
       } else if (e.key === "Tab" || ((e.key === "ArrowDown" || e.key === "ArrowUp") && list)) {
         e.preventDefault();
-        const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const at = document.activeElement as HTMLElement | null;
+        const seen = rows.filter((r) => !r.li.hidden);
         const back = e.shiftKey || e.key === "ArrowUp";
-        const next = (i + (back ? -1 : 1) + buttons.length) % buttons.length;
-        buttons[next]?.focus();
+        // The arrows walk the names, or the hearing buttons from one of them; Tab stops at every one.
+        const ears = e.key !== "Tab" && seen.some((r) => r.hear === at);
+        const stops: HTMLElement[] = list
+          ? [...(find ? [find] : []), ...seen.flatMap((r) => (e.key !== "Tab" ? [ears && r.hear ? r.hear : r.item] : r.hear ? [r.hear, r.item] : [r.item])), cancelButton]
+          : buttons;
+        const i = stops.indexOf(at as HTMLElement);
+        const next = (i + (back ? -1 : 1) + stops.length) % stops.length;
+        stops[next]?.focus();
+      } else if (list && (e.key === "ArrowLeft" || e.key === "ArrowRight") && document.activeElement !== find) {
+        const row = rows.find((r) => r.item === document.activeElement || r.hear === document.activeElement);
+        if (row?.hear) {
+          e.preventDefault();
+          (e.key === "ArrowLeft" ? row.hear : row.item).focus();
+        }
+      } else if (find && document.activeElement === find && e.key === "Enter") {
+        e.preventDefault();
+        if (find.value.trim() !== "") rows.find((r) => !r.li.hidden)?.item.focus();
+      } else if (find && document.activeElement !== find && e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        // A letter begins the search, wherever the keys are: the field takes it.
+        find.focus();
       }
     };
     shade.addEventListener("mousedown", (e) => {
@@ -129,7 +220,10 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
     });
     document.addEventListener("keydown", onKey, true);
     document.body.append(shade);
-    (list ? buttons[0] : cancelButton)?.focus();
+    // It keeps its height as the search narrows the list (the style's
+    // maximum still holds), so nothing moves under the pointer.
+    if (find) box.style.height = `${box.offsetHeight}px`;
+    (list ? (rows[0]?.item ?? cancelButton) : cancelButton).focus();
   });
 }
 
@@ -146,7 +240,7 @@ export function askUnheard(names: string[]): Promise<"release" | "without" | "ca
 }
 
 /** "Play a file…": one of the folder's sound files, or none. */
-export function pickTrack(files: readonly string[]): Promise<string | null> {
+export function pickTrack(files: readonly string[], hear?: Hear): Promise<string | null> {
   if (files.length === 0) {
     return modal<string | null>(st.pickNone, [], null);
   }
@@ -155,13 +249,14 @@ export function pickTrack(files: readonly string[]): Promise<string | null> {
     files.map((f) => ({ label: trackName(f), value: f, desc: f })),
     null,
     true,
+    hear,
   );
 }
 
 /** A scene's sound or a source's (ADR 0124 item 11): one of Verso's own
  *  sounds — ambiences, then effects (`ambiencesOnly`: a source, which
  *  loops, offers no effect) — or one of the folder's sound files; none. */
-export function pickSound(files: readonly string[], ambiencesOnly = false): Promise<string | null> {
+export function pickSound(files: readonly string[], ambiencesOnly = false, hear?: Hear): Promise<string | null> {
   const own = builtinsFor(ambiencesOnly);
   const choices: Choice<string>[] = [
     ...own.map((s) => ({
@@ -176,5 +271,5 @@ export function pickSound(files: readonly string[], ambiencesOnly = false): Prom
     })),
     ...files.map((f) => ({ label: trackName(f), value: f, desc: f, group: st.pickFolder })),
   ];
-  return modal<string | null>(st.pickSoundTitle, choices, null, true);
+  return modal<string | null>(st.pickSoundTitle, choices, null, true, hear);
 }

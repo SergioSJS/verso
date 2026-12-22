@@ -29,6 +29,13 @@ type Words = {
   pickOnceDesc: string;
   pickOnce: string;
   pickBy: (author: string) => string;
+  /** The list's own button: a sound heard in this window alone, before it is chosen. */
+  hearItem: (name: string) => string;
+  hearStop: (name: string) => string;
+  hearHint: string;
+  hearFailed: (name: string) => string;
+  pickFind: string;
+  pickNoMatch: string;
   play: (name: string) => string;
   pause: string;
   resume: string;
@@ -123,6 +130,12 @@ const pt: Words = {
   pickOnceDesc: "Toca uma vez como som da cena; ligue Repetir para repetir",
   pickOnce: "toca uma vez",
   pickBy: (author) => `de ${author}, domínio público (CC0)`,
+  hearItem: (name) => `Ouvir só aqui: ${name}`,
+  hearStop: (name) => `Parar: ${name}`,
+  hearHint: "O botão ao lado do nome toca só para você.",
+  hearFailed: (name) => `${name}: não dá para tocar neste aparelho.`,
+  pickFind: "Buscar som",
+  pickNoMatch: "Nenhum som com esse nome.",
   play: (name) => `Tocar “${name}”`,
   pause: "Pausar",
   resume: "Continuar",
@@ -213,6 +226,12 @@ const en: Words = {
   pickOnceDesc: "Plays once as the scene's sound; turn on Loop to repeat it",
   pickOnce: "plays once",
   pickBy: (author) => `by ${author}, public domain (CC0)`,
+  hearItem: (name) => `Hear it here only: ${name}`,
+  hearStop: (name) => `Stop: ${name}`,
+  hearHint: "The button beside a name plays it for you alone.",
+  hearFailed: (name) => `${name}: this device cannot play it.`,
+  pickFind: "Find a sound",
+  pickNoMatch: "No sound with that name.",
   play: (name) => `Play “${name}”`,
   pause: "Pause",
   resume: "Resume",

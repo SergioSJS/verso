@@ -224,3 +224,95 @@ test("the Música tab says the scene's sound that is heard, not \"Nada tocando\"
   await expect(now.locator(".music-scene")).toBeHidden();
   await expect(now.locator(".music-empty")).toBeVisible();
 });
+
+// The list to choose from (2026-12-22): more than fifty sounds, chosen by
+// name alone, were first heard with the whole table. Each has a button that
+// plays it in this window only, and a field finds one by its name.
+for (const phone of [false, true])
+  test.describe(`the list of sounds, ${phone ? "on a phone" : "on a desktop"}`, () => {
+    if (phone) test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test("a sound is heard here alone before it is chosen, and found by its name", async ({ app, page }) => {
+      await openBoard(app, page);
+      await page.evaluate(() => {
+        window.__quiet = 0;
+        HTMLMediaElement.prototype.pause = function () {
+          window.__quiet++;
+        };
+      });
+      await mode(page, "sound");
+      await page.getByTestId("board-sound-scene").click();
+      await page.getByTestId("board-sound-file").click();
+      const list = page.locator(".table-sound-pick");
+      const rows = list.locator(".table-sound-pick-row:visible");
+      const all = await rows.count();
+      expect(all).toBeGreaterThan(20);
+      const said = list.locator(".table-sound-pick-said");
+      await expect(said).toHaveText("O botão ao lado do nome toca só para você.");
+
+      // Found without its accents; a group with none of it goes.
+      const find = list.getByLabel("Buscar som");
+      const tall = (await list.boundingBox()).height;
+      await find.fill("FLORESTA");
+      await expect(rows).toHaveCount(2);
+      expect((await list.boundingBox()).height, "the box keeps its height").toBe(tall);
+      await expect(list.locator(".table-sound-pick-group:visible")).toHaveCount(1);
+      await find.fill("agua corrente");
+      await expect(rows).toHaveCount(1);
+      await find.fill("xyz");
+      await expect(rows).toHaveCount(0);
+      await expect(said).toHaveText("Nenhum som com esse nome.");
+      await find.fill("floresta");
+
+      // Heard here: one at a time, its button stops it, the list stays open.
+      const plays = () => page.evaluate(() => window.__plays);
+      const before = (await plays()).length;
+      const first = rows.nth(0).locator(".table-sound-pick-hear");
+      const second = rows.nth(1).locator(".table-sound-pick-hear");
+      if (phone) {
+        const b = await first.boundingBox();
+        expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+      }
+      await first.click();
+      await expect(first).toHaveAccessibleName(/^Parar: Floresta/);
+      await second.click();
+      await expect(first).toHaveAccessibleName(/^Ouvir só aqui: Floresta/);
+      await expect(second).toHaveAccessibleName(/^Parar: Floresta/);
+      expect((await plays()).length).toBe(before + 2);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-sound-pick-${phone ? "phone" : "desk"}-${test.info().project.name}.png` });
+      const quiet = await page.evaluate(() => window.__quiet);
+      await second.click();
+      await expect(second).toHaveAccessibleName(/^Ouvir só aqui: Floresta/);
+      expect(await page.evaluate(() => window.__quiet)).toBeGreaterThan(quiet);
+      // Nothing of it is the scene's.
+      expect((await scene(app)).sound).toBeUndefined();
+
+      // The keys: the arrows walk the names, left is the row's hearing button,
+      // a letter begins the search.
+      if (!phone) {
+        await find.fill("floresta");
+        await find.press("ArrowDown");
+        await expect(rows.nth(0).locator(".table-sound-pick-item")).toBeFocused();
+        await page.keyboard.press("ArrowLeft");
+        await expect(first).toBeFocused();
+        await page.keyboard.press("ArrowDown");
+        await expect(second).toBeFocused();
+        await page.keyboard.press("ArrowRight");
+        await expect(rows.nth(1).locator(".table-sound-pick-item")).toBeFocused();
+        await find.fill("");
+        await list.locator(".table-sound-pick-item").first().focus();
+        await page.keyboard.type("chuva");
+        await expect(find).toHaveValue("chuva");
+        await expect(rows).not.toHaveCount(all);
+        await find.fill("floresta");
+      }
+
+      // Chosen while it plays here: it stops, and the scene has it.
+      await first.click();
+      const then = await page.evaluate(() => window.__quiet);
+      await rows.nth(0).locator(".table-sound-pick-item").click();
+      await expect(list).toHaveCount(0);
+      expect(await page.evaluate(() => window.__quiet)).toBeGreaterThan(then);
+      await expect.poll(async () => (await scene(app)).sound).toBeTruthy();
+    });
+  });

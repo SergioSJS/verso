@@ -7031,6 +7031,11 @@ waits for his word is at the end.
 - **A press is a pin's only on the board itself:** an editor's tool, a pen or a
   button that stands over a pin keeps its press. With the hand tool a click opens
   the pin and a drag moves the board.
+- **A sound is heard before it is chosen:** the lists of sounds play one in this
+  window alone, at the person's own volume of the scenes' sound (nothing is
+  sent), and find one by its name.
+- **A token with no name served** is said *Token sem nome* to a screen reader and
+  in the outline, not *Token token*.
 - **Exportar imagem** draws the map, the tokens round and a video's still; a
   player's has only what she is served.
 

@@ -23,6 +23,7 @@ import { panel } from "../../main";
 import { resolveFileByName } from "../../resolve";
 import { LANG } from "../../strings";
 import { askUnheard } from "./ask";
+import { tryout } from "./tryout";
 import { iconButton, labeled, range, relabel, said } from "./controls";
 import { mine as sharing } from "./mine";
 import { liveShare } from "./share";
@@ -161,7 +162,7 @@ class MusicView {
     this.next.addEventListener("click", () => void step(1, askUnheard).then(said));
     this.loop.addEventListener("click", () => void cycleLoop().then(said));
     this.pick.addEventListener("click", () => {
-      void import("./ask").then(({ pickTrack }) => pickTrack(allFiles.filter(isAudio))).then((p) => (p ? playTrack(p, null, askUnheard).then(said) : undefined));
+      void import("./ask").then(({ pickTrack }) => pickTrack(allFiles.filter(isAudio), tryout())).then((p) => (p ? playTrack(p, null, askUnheard).then(said) : undefined));
     });
     this.bar.addEventListener("input", () => {
       this.seeking = true;
