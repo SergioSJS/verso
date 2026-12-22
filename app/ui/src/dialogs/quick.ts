@@ -35,6 +35,8 @@ export class QuickSwitcher {
   readonly box = h("div", "quick-box");
   readonly input = h("input");
   readonly list = h("ul", "quick-list");
+  /** Nothing has what was typed: said, never an empty box. */
+  private readonly none = h("p", "quick-none", t.noMatches);
   private items: string[] = [];
   private sel = 0;
   /** A board asked for a file (`pick`): the choice goes there, nothing opens. */
@@ -48,7 +50,9 @@ export class QuickSwitcher {
     this.input.setAttribute("aria-label", t.quick);
     asCombobox(this.input, this.list, "quick-list");
     asDialog(this.el, t.quick, () => this.hide());
-    this.box.append(this.input, this.list);
+    this.none.setAttribute("role", "status");
+    this.none.hidden = true;
+    this.box.append(this.input, this.list, this.none);
     this.el.append(this.box);
     document.body.append(this.el);
     this.input.addEventListener("input", () => this.update());
@@ -70,12 +74,27 @@ export class QuickSwitcher {
     this.el.addEventListener("mousedown", (e) => {
       if (e.target === this.el) this.hide();
     });
+    addEventListener("verso:files-listed", () => this.refresh());
   }
   /** What was listed last is forgotten: it is drawn again when the switcher
-   *  opens (a file the person lost sight of is not left in the page). */
+   *  opens (a file the person lost sight of is not left in the page), or
+   *  now, when it is open. */
   forget(): void {
     this.items = [];
     this.list.replaceChildren();
+    this.refresh();
+  }
+  /** The folder's files were listed again under the open switcher: its own
+   *  list too, the chosen line still chosen. One opened before the files
+   *  came stayed empty until another letter was typed (2026-12-22). */
+  private refresh(): void {
+    if (this.el.hidden) return;
+    const chosen = this.items[this.sel];
+    this.update();
+    const at = chosen === undefined ? -1 : this.items.indexOf(chosen);
+    if (at <= 0) return;
+    this.sel = at;
+    this.paint();
   }
   show(query = ""): void {
     opened(this.el);
@@ -156,6 +175,7 @@ export class QuickSwitcher {
   }
   private paint(): void {
     this.input.removeAttribute("aria-activedescendant");
+    this.none.hidden = this.items.length > 0 || this.input.value.trim() === "";
     this.list.replaceChildren(
       ...this.items.map((p, i) => {
         const li = h("li", i === this.sel ? "selected" : "");
