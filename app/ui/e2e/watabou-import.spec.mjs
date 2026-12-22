@@ -23,6 +23,30 @@ async function importDialog(app, page) {
   return dialog;
 }
 
+test("a file chosen by mistake is taken out again, and does not go with the map", async ({ app, page }) => {
+  await app.open("?vault=empty");
+  const dialog = await importDialog(app, page);
+  const input = dialog.locator('input[type="file"]');
+  await input.setInputFiles([{ name: "errado.txt", mimeType: "text/plain", buffer: Buffer.from("nada") }]);
+  await expect(dialog.locator(".wb-import-files li")).toHaveText(["errado.txt"]);
+  await expect(dialog.getByRole("button", { name: "Importar", exact: true })).toBeDisabled();
+  await input.setInputFiles([
+    { name: "swamp_citadel_of_uadjed.json", mimeType: "application/json", buffer: sample("swamp_citadel_of_uadjed.json") },
+    { name: "Vila.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") },
+  ]);
+  await dialog.getByRole("button", { name: "Tirar errado.txt" }).click();
+  await expect(dialog.locator(".wb-import-makes")).toContainText("Vila.png");
+  await dialog.getByRole("button", { name: "Tirar Vila.png" }).click();
+  await expect(dialog.locator(".wb-import-files li")).toHaveText(["swamp_citadel_of_uadjed.json"]);
+  await expect(dialog.locator(".wb-import-makes")).not.toContainText("Vila.png");
+  await expect(dialog.locator(".wb-import-seen")).not.toContainText(/imagem|errado/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-watabou.png` });
+  await dialog.getByRole("button", { name: "Importar", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => app.files()).toEqual(expect.arrayContaining([`${DIR}/${DIR}.md`]));
+  expect((await app.files()).filter((f) => /Vila|errado/.test(f))).toEqual([]);
+});
+
 test("a dungeon's JSON and Markdown: a folder with the note, the export and a board drawn by Verso", async ({ app, page }) => {
   await app.open("?vault=empty");
   const before = await app.files();
