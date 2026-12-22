@@ -356,11 +356,12 @@ export const test = base.extend({
     // request (ADR 0058 point 11; review `board.md`, reading 4, finding 6).
     // A sound file's element that read what it needed (the length, with
     // `preload="metadata"`) and let the rest go is the engine's, not a fault:
-    // Chromium reports it as an aborted request (ADR 0116, audio embeds).
+    // Chromium reports it as an aborted request (ADR 0116, audio embeds),
+    // WebKit as a cancelled one, not always said to be media.
     page.on("requestfailed", (r) => {
       const path = decodeURIComponent(new URL(r.url()).pathname);
       const why = r.failure()?.errorText ?? "?";
-      if (r.resourceType() === "media" && /ERR_ABORTED|cancelled/i.test(why)) return;
+      if ((r.resourceType() === "media" || /\.(wav|mp3|ogg|flac|m4a)$/i.test(path)) && /ERR_ABORTED|cancelled/i.test(why)) return;
       problems.push(`request failed: ${path} (${why})`);
     });
     // The `verso:` protocol of the harness, from the folder in memory: what

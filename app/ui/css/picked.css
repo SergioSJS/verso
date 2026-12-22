@@ -11,14 +11,19 @@
 .board-picked-line::first-letter { text-transform: uppercase; }
 .board-picked-row { display: flex; align-items: center; gap: .55rem; width: 100%; box-sizing: border-box; min-height: 2.1rem; padding: .25rem .6rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; flex: none; }
 .board-picked button.board-picked-row, .board-sound-pop button.board-picked-row { font: inherit; }
-.board-picked-row.is-field { cursor: default; }
 .board-picked-row:not(.is-field):hover, button.board-picked-row:focus-visible, .board-picked-row:not(.is-field):has(> input:focus-visible) { background: var(--paper-3, var(--paper-2)); }
 .board-picked button.board-picked-row:focus-visible, .board-sound-pop button.board-picked-row:focus-visible { outline: 2px solid var(--seal); outline-offset: -2px; }
 .board-picked-row:disabled { opacity: .5; cursor: default; }
 .board-picked-ico { display: inline-flex; flex: none; width: 16px; justify-content: center; color: var(--ink-2); }
 .board-picked-word { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-/* A field gives way before its words do: a phone cut "Bloqueia" in two. */
-.board-picked-row.is-field .board-picked-word { min-width: min-content; overflow-wrap: normal; }
+/* A value beside its words, or under them when the two do not fit on one
+   line: a phone cut "Bloqueia" in two and stood "Meu volume do ambiente" in
+   three lines beside its slider. The words take what is spare on a shared
+   line (1000 to 1); alone on its line, the value does. */
+.board-picked-row.is-field { cursor: default; flex-wrap: wrap; row-gap: .3rem; }
+.board-picked-lead { display: flex; align-items: center; gap: .55rem; flex: 1000 1 auto; min-width: 0; }
+.board-picked-lead > .board-picked-word { overflow-wrap: normal; }
+.board-picked-value { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; flex: 1 1 auto; min-width: 0; max-width: 100%; }
 .board-picked-row[aria-pressed="true"] { color: var(--seal); }
 .board-picked-row[aria-pressed="true"] .board-picked-ico { color: inherit; }
 /* On, said by more than its colour, as a checked line of the other menus. */
@@ -28,9 +33,9 @@
 .board-picked-row input[type="checkbox"] { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--seal); }
 .board-picked-row input[type="number"], .board-picked-row select { flex: none; height: 28px; box-sizing: border-box; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; padding: 0 .35rem; }
 .board-picked-row input[type="number"] { width: 4.2rem; text-align: right; font-variant-numeric: tabular-nums; }
-.board-picked-row select { flex: 0 1 auto; min-width: 0; max-width: 10rem; }
+.board-picked-row select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 .board-picked-row input[type="color"] { flex: none; width: 2.6rem; height: 26px; padding: 0 2px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); }
-.board-picked-row input[type="range"] { flex: none; width: 7.5rem; margin: 0; accent-color: var(--seal); }
+.board-picked-row input[type="range"] { flex: 1 1 7.5rem; min-width: 7.5rem; width: 7.5rem; margin: 0; accent-color: var(--seal); }
 .board-picked-unit { flex: none; min-width: 1.4em; color: var(--ink-3); }
 .board-picked-note { margin: 0; padding: .3rem .6rem .4rem; max-width: 16rem; color: var(--ink-2); font-size: .78rem; line-height: 1.35; }
 .board-picked-sep { width: calc(100% - .4rem); margin: .25rem .2rem; border: 0; border-top: 1px solid var(--hair); flex: none; }

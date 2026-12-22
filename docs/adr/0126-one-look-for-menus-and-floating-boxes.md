@@ -61,6 +61,10 @@ shared piece and does not draw its own.
 - The name of what it is about on top, when the menu is of a picked thing.
 - What removes or destroys is the last row, after a line, in red.
 - On or off, or the one chosen, is said by a tick as well as the colour.
+- A row's words stay on one line. A value that does not fit beside them goes
+  under them, over the row's whole width; it never squeezes them into a
+  narrow column (`PickedField`; the maintainer on 2026-12-22, of *Meu /
+  volume do / ambiente* beside its slider: *"isso não ficou bom"*).
 - It opens beside the thing and over no token while there is room.
 - On a phone the order is the same and each row has 44 px; the arrows go from
   row to row, Esc closes it and the focus goes back.

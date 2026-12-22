@@ -72,6 +72,24 @@ async function iconed(rows, word = ":scope > .vtt-ico + span, :scope > .board-to
   return got.map((r) => r.text);
 }
 
+/** A field's words stand on one line, its value beside them or under them:
+ *  never squeezed into a narrow column ("Bloqu-eia", "Meu / volume do /
+ *  ambiente", 2026-12-22). Answers the fields whose value is under. */
+async function unsqueezed(menu) {
+  const got = await menu.locator(".board-picked-row.is-field").evaluateAll((els) =>
+    els.map((e) => {
+      const word = e.querySelector(".board-picked-word");
+      const r = document.createRange();
+      r.selectNodeContents(word);
+      const lines = new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size;
+      const [row, w, v] = [e, word, e.querySelector("input, select")].map((x) => x.getBoundingClientRect());
+      return { text: word.textContent, lines, out: v.right > row.right + 0.5 || v.left < row.left - 0.5, over: v.left < w.right - 0.5 && v.top < w.bottom - 0.5, under: v.top >= w.bottom - 0.5 };
+    }),
+  );
+  expect(got.filter((g) => g.lines !== 1 || g.out || g.over), "words squeezed by their value").toEqual([]);
+  return got.filter((g) => g.under).map((g) => g.text);
+}
+
 /** The menu is one column, inside the screen, over no `clear` box (the board's units). */
 async function column(app, page, menu, clear, phone) {
   await expect(menu).toBeVisible();
@@ -88,14 +106,7 @@ async function column(app, page, menu, clear, phone) {
     if (phone) expect(Math.round(r.height)).toBeGreaterThanOrEqual(44);
   });
   await iconed(menu.locator(".board-picked-row"), ".board-picked-word");
-  // No word is cut in the middle to fit its line.
-  const cut = await menu.locator(".board-picked-row.is-field .board-picked-word").evaluateAll((els) =>
-    els.filter((e) => {
-      const r = document.createRange();
-      return [...e.firstChild.data.matchAll(/\S+/g)].some((m) => (r.setStart(e.firstChild, m.index), r.setEnd(e.firstChild, m.index + m[0].length), r.getClientRects().length > 1));
-    }).map((e) => e.textContent),
-  );
-  expect(cut, "words cut in two").toEqual([]);
+  await unsqueezed(menu);
   // What removes it is the last line.
   await expect(menu.locator(".board-picked-row").last()).toHaveClass(/is-danger/);
   for (const [x, y, w, h] of clear) {
@@ -154,6 +165,7 @@ for (const phone of [false, true]) {
       await shot(page, "sound", info);
       await page.getByTestId("board-sound-scene").click();
       await expect(page.getByTestId("board-sound-scene-pop")).toBeVisible();
+      expect(await unsqueezed(page.getByTestId("board-sound-scene-pop"))).toEqual(["Meu volume do ambiente"]);
       await shot(page, "sound-scene", info);
       await page.keyboard.press("Escape");
 

@@ -100,14 +100,20 @@ export function PickedCheck({ label, title, checked, onChange, testId, ...look }
   );
 }
 
-/** A line with a value: its words, then the field at the end. */
+/** A line with a value: its words, then the field at the end. Words and
+ *  field that do not fit on one line make two, the field under the words:
+ *  the words are never squeezed into a narrow column. */
 export function PickedField({ label, title, unit, children, ...look }: RowIcon & { label: string; title?: string; unit?: string | undefined; children: ReactNode }): JSX.Element {
   return (
     <label className="board-picked-row is-field" title={title}>
-      <Look {...look} />
-      <span className="board-picked-word">{label}</span>
-      {children}
-      {unit ? <span className="board-picked-unit">{unit}</span> : null}
+      <span className="board-picked-lead">
+        <Look {...look} />
+        <span className="board-picked-word">{label}</span>
+      </span>
+      <span className="board-picked-value">
+        {children}
+        {unit ? <span className="board-picked-unit">{unit}</span> : null}
+      </span>
     </label>
   );
 }
