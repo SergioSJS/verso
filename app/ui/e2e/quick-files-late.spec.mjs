@@ -28,3 +28,12 @@ test("a file that comes while the switcher is open is listed, and the choice sta
   await page.keyboard.press("Enter");
   await expect(page.locator(".tab[aria-selected='true']")).toContainText("Zqfarol velho");
 });
+
+test("a folder with no note says so until its first one comes", async ({ app, page }) => {
+  await app.open("?vault=empty");
+  await expect(page.locator("#status")).toHaveText("Nenhuma nota");
+  await app.writeOutside("Zqfarol.md", "# Zqfarol\n");
+  await app.folderChanged(["Zqfarol.md"], true);
+  // A player given their first files read "Nenhuma nota" for good (2026-12-22).
+  await expect(page.locator("#status")).toHaveText("1 nota em dia");
+});

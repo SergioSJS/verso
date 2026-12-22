@@ -17,7 +17,7 @@ import { forgetFiles, forgetMoves } from "./files";
 import { loadFolderLayer } from "./folderLayer";
 import { openingAnswered, refusedJustNow } from "./folderPermission";
 import { loadFocuses } from "./focuses";
-import { allFiles, currentFolder, LAST_FOLDER, nameFolderButton, secondary, setCurrentFolder, setFolderName } from "./folder";
+import { allNotes, currentFolder, LAST_FOLDER, nameFolderButton, secondary, setCurrentFolder, setFolderName } from "./folder";
 import { layout, newSpace, openIn, setCurrent, showSpace, Space, spaces } from "./layout/spaces";
 import { beginRestore, endRestore } from "./layout/restoring";
 import { askDiscard } from "./leaves/leaf";
@@ -138,7 +138,7 @@ function tellVolume(info: FolderInfo): void {
  *  files since reads how many there are, not that there are none. */
 addEventListener("verso:files-listed", () => {
   if (ui.status.textContent !== t.indexed(0, 0, 0)) return;
-  const n = allFiles.filter((f) => /\.md$/i.test(f)).length;
+  const n = allNotes.filter((f) => /\.md$/i.test(f)).length;
   if (n > 0) ui.status.textContent = t.indexed(0, n, 0);
 });
 export async function showFolder(info: FolderInfo): Promise<void> {
