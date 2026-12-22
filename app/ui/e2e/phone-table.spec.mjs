@@ -69,3 +69,34 @@ test("from her sheet back to the map: Mapa beside its name, and the browser's Ba
   await expect(page.locator(".phone-sheet")).toHaveCount(0);
   await expect(board(page)).toBeVisible();
 });
+
+test("a sheet's controls reach 44 px round a finger @layout", async ({ app, page }, info) => {
+  phoneOnly(info);
+  await app.open("?vault=empty");
+  const sample = readFileSync(new URL("../src/statblock/builtin/samples/dnd5e-character.yaml", import.meta.url), "utf8").replace("death_successes: 0", "death_successes: 1");
+  await app.writeOutside("Mira.md", `# Mira\n\n\`\`\`statblock\nlayout: dnd5e-character\n${sample}\`\`\`\n`);
+  await app.folderChanged(["Mira.md"], true);
+  await app.quickOpen("Mira");
+  const card = page.locator(".preview:visible .statblock-card");
+  await expect(card).toBeVisible();
+  const small = [];
+  for (const [what, one] of [["PV − +", ".statblock-step:not(:disabled)"], ["a save's box", "button.statblock-box"], ["a score's die", ".statblock-score .dice-button"], ["Rolar", ".statblock-roll-go"], ["Normal", ".statblock-roll-input"], ["the card's tools", ".statblock-tools button"]]) {
+    const all = await card.locator(one).all();
+    expect(all.length, what).toBeGreaterThan(0);
+    for (const b of all) {
+      const r = await reach(b);
+      if (r.x < 42 || r.y < 42) small.push(`${what} ${JSON.stringify(r)}`);
+    }
+  }
+  expect(small).toEqual([]);
+  await page.evaluate(() => document.querySelector(".statblock-card").scrollIntoView());
+  await shoot(page, info, "phone-sheet");
+  await card.locator("button.statblock-box").first().scrollIntoViewIfNeeded();
+  await shoot(page, info, "phone-sheet-saves");
+  await card.locator(".statblock-score .dice-button").first().tap();
+  for (const id of [".dice-again", ".dice-close"]) {
+    const b = await card.locator(`.dice-pop ${id}`).first().boundingBox();
+    expect(Math.min(b.width, b.height), id).toBeGreaterThanOrEqual(43.5);
+  }
+  await shoot(page, info, "phone-sheet-roll");
+});
