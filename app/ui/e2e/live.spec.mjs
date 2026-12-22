@@ -235,3 +235,24 @@ test("a synced folder's board is live: what is drawn goes to the room, which wri
   expect(await cardY(app, saved, "a")).toBeGreaterThan(200);
   expect(await cardY(app, saved, "b")).toBeGreaterThan(50);
 });
+
+// "Bia left the note" stood in the status line for good, over other notes and
+// boards too (the live review of 2026-12-22): it goes after half a minute,
+// unless something else was said meanwhile.
+test("who left is said in the status line for a while only", async ({ app, page }) => {
+  await page.clock.install();
+  await app.open();
+  await link(app, true);
+  await say(app, SYNCED);
+  await openNote(app);
+  await expect(page.locator(".live-mark:visible")).toHaveText("ao vivo, só você");
+  await page.evaluate((n) => window.__harness.rooms.present(n, "Bia"), NOTE);
+  await expect(page.locator(".live-mark:visible")).toHaveText("ao vivo, com Bia");
+  await page.evaluate((n) => window.__harness.rooms.absent(n, "Bia"), NOTE);
+  const line = page.locator("#status");
+  await expect(line).toHaveText("Bia saiu da nota.");
+  await page.clock.fastForward(20_000);
+  await expect(line).toHaveText("Bia saiu da nota.");
+  await page.clock.fastForward(11_000);
+  await expect(line).not.toContainText("Bia");
+});

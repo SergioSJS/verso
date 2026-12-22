@@ -57,6 +57,7 @@ test release.
 - **What you pick on the map has a proper menu:** a wall, a door, a light, a sound source and a teleport point showed a wide strip of buttons that wrapped over the tokens. Each now has the same narrow menu beside it, one thing on each line, and a teleport point's says where it leads.
 - **The grid is aligned from a panel at the side:** its controls lay in a strip across the very map being aligned. On a phone it is still a sheet at the bottom.
 - **Fixed: a notice over the board could cover the grid aligner's buttons** when the players do not see the scene's map.
+- **Fixed: “Bia left the board” stayed in the status line** long after, over other boards too. It now goes after half a minute.
 - **Fixed: the grid had a gap round every token:** the lines of the cell a token stands in went with it. Only the token's own disc is left out now.
 - **In Portuguese a board is always “board”:** some messages called it “quadro”, which is also a frame, a video's still and a conflict box.
 - **Fixed: renaming, moving or deleting a board during play threw the players off it,** with the new name nowhere. Every window follows now; a deleted file says so in plain words, and the question before deleting says who has it open. Its map no longer goes black for the players for some seconds after a rename either: the parts already prepared go with the new name.
