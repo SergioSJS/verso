@@ -90,6 +90,10 @@ fn slid(r: &Rect, scene: &Rect) -> Rect {
     [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
 }
 
+/// A box's place in the order they are tried: whether it is off the point,
+/// how far (in hundredths), how many steps, and the step itself.
+type Order = (bool, i64, i32, i32, i32);
+
 /// The boxes of a token of `n` cells in `scene`, in the order they are
 /// tried (the module's rule 1).
 fn boxes(scene: &Scene, at: [f64; 2], n: f64) -> Vec<Rect> {
@@ -127,7 +131,7 @@ fn boxes(scene: &Scene, at: [f64; 2], n: f64) -> Vec<Rect> {
         }
     };
     let most = ((n.max(1.0) - 1.0 + REACH) / part).round() as i32;
-    let mut out: Vec<((bool, i64, i32, i32, i32), Rect)> = Vec::new();
+    let mut out: Vec<(Order, Rect)> = Vec::new();
     for j in -most..=most {
         for i in -most..=most {
             let r = if (i, j) == (0, 0) {

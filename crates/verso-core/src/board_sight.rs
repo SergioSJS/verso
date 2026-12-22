@@ -1091,11 +1091,12 @@ mod cursor_tests {
     }
 
     #[test]
-    fn a_secret_scenes_map_stays_locked_and_a_window_at_no_table_keeps_its_card() {
-        // Not served the scene, she is served no map of it.
+    fn a_secret_scenes_map_goes_with_it_and_a_window_at_no_table_keeps_its_card() {
+        // Not served the scene, she is served nothing that stands in it
+        // (`secret_scene`), its map with it, and no tiles of it.
         let sight = see(&entries_of_canvas(&hidden_map(true)), &lock);
         assert_eq!(sight.class["s"], Class::Gone);
-        assert_eq!(sight.class["m"], Class::Locked);
+        assert_eq!(sight.class["m"], Class::Gone);
         assert!(sight.fogged.is_empty());
         // At no table nothing is served as tiles.
         let eyes = Arc::new(crate::board_vision::Eyes {
