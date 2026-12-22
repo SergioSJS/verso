@@ -88,6 +88,8 @@ test("the Mesa log shows at least 7 entries on a phone, the header is one row, n
     expect(Math.abs(b.y + b.height / 2 - (f.y + f.height / 2))).toBeLessThan(30);
   }
   expect(f.height).toBeLessThan(50);
+  // Empty, its words stand on the one line it has: none cut below it.
+  expect(await field.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
 });
 
 test("the composer grows with its text up to four lines and keeps line breaks @layout", async ({ app, page }) => {
