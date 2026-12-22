@@ -44,6 +44,9 @@ export type PlayBarProps = {
   ps: PlayStrings;
   title: string;
   scenes: readonly { id: string; name: string }[];
+  /** The scenes hidden from the players, marked beside their names. */
+  hiddenScenes?: ReadonlySet<string> | undefined;
+  hiddenWord?: string | undefined;
   scene: string;
   onScene: (id: string) => void;
   /** The bar's own name for the tests and its extra classes. */
@@ -195,7 +198,8 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   // The scenes' menu: each a choice, the one shown checked.
   const sceneId = "board-scene-bar-scene";
   const sceneName = p.scenes.find((s) => s.id === p.scene)?.name ?? p.title;
-  const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, label: s.name, run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
+  const kept = (id: string): string | undefined => (p.hiddenScenes?.has(id) ? p.hiddenWord : undefined);
+  const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, label: s.name, hidden: kept(s.id), run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
   const sceneActs = p.sceneActs ?? [];
   if (sceneActs.length > 0) sceneItems.push(sep("scene-acts-sep"), ...sceneActs);
 
@@ -228,13 +232,14 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
           sheet={p.sheet === true}
           testId={sceneId}
           tip={bind("scene", ps.scene, sceneName)}
-          label={`${ps.scene}: ${sceneName}`}
+          label={`${ps.scene}: ${sceneName}${kept(p.scene) ? `, ${kept(p.scene)}` : ""}`}
           menuLabel={ps.scene}
           className="board-play-scenes"
           divider={false}
           value={p.scene}
           trigger={
             <>
+              {kept(p.scene) && <Ico name="eyeOff" />}
               <span className="board-play-scene-name">{sceneName}</span>
               <Ico name="chevronDown" />
             </>
@@ -384,6 +389,12 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
             >
               {(it.icon || it.d) && <Ico {...(it.icon ? { name: it.icon } : {})} {...(it.d ? { d: it.d } : {})} />}
               <span>{it.label}</span>
+              {it.hidden && (
+                <span className="vtt-menu-hidden" title={it.hidden}>
+                  <Ico name="eyeOff" />
+                  <span className="sr-only">, {it.hidden}</span>
+                </span>
+              )}
             </button>
           ),
         )}

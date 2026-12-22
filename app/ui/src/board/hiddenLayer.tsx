@@ -11,10 +11,10 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { type JSX, type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { canHide, hiddenCount, hiddenData, isHidden, newBorn, pass, seenFromRoom, withHidden } from "./hidden";
+import { canHide, hiddenCount, hiddenData, isHidden, isScene, newBorn, pass, seenFromRoom, withHidden } from "./hidden";
 import { hiddenStrings } from "./hiddenStrings";
 import { drawnIsSecret } from "./maps";
-import { type El, isNode } from "./model";
+import { type El, isNode, nodeData, nodeName } from "./model";
 import { boardNumbering } from "./token";
 import { heardFromRoom, newNumberMemory, numberPass, withOwed } from "./tokenNumbers";
 import { type ViewNow } from "./sceneDraw";
@@ -185,7 +185,9 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
         elements: everything().map((e) => (ids.has(e.id) ? newElementWith(e, { customData: hiddenData(asEl(e), on) } as never) : e)),
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       });
-      host.status(on ? s.hiddenNow(ids.size) : s.shownNow(ids.size));
+      const only = targets.length === 1 ? asEl(targets[0]!) : null;
+      if (only && isScene(only)) host.status((on ? s.sceneHidden : s.sceneShown)(sceneName(only)));
+      else host.status((on ? s.hiddenNow : s.shownNow)(ids.size));
     },
     [api, born.memory, everything, host, s, touched],
   );
@@ -194,7 +196,7 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
    *  opens before this component has drawn again). */
   const targets = useCallback((): ExcalidrawElement[] => {
     const ids = api.current?.getAppState().selectedElementIds ?? {};
-    return everything().filter((e) => ids[e.id] === true && canHide(asEl(e)));
+    return everything().filter((e) => ids[e.id] === true && (canHide(asEl(e)) || isScene(asEl(e))));
   }, [api, everything]);
   const toggleSelection = (): void => {
     const t = targets();
@@ -280,9 +282,14 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
     return () => mo.disconnect();
   }, [container, api]);
 
-  // The mark on a hidden drawn element: the eye struck through and a dashed
-  // outline (not colour alone), and the words for a screen reader.
-  const lockedOnes = useMemo(() => (can ? elements.filter((e) => !e.isDeleted && !isNode(e) && canHide(e) && (isHidden(e) || drawnIsSecret(e) || born.memory.born.has(e.id))) : []), [can, elements, born.memory]);
+  const sceneName = (e: El): string => {
+    const n = nodeData(e);
+    return n ? nodeName(n, host.strings) : "";
+  };
+  // The mark on a hidden drawn element, and on a hidden scene's frame: the
+  // eye struck through and a dashed outline (not colour alone), and the
+  // words for a screen reader.
+  const lockedOnes = useMemo(() => (can ? elements.filter((e) => !e.isDeleted && ((isScene(e) && isHidden(e)) || (!isNode(e) && canHide(e) && (isHidden(e) || drawnIsSecret(e) || born.memory.born.has(e.id))))) : []), [can, elements, born.memory]);
   const place = useCallback(
     (v: ViewNow): void => {
       for (const m of Array.from(marks.current?.children ?? []) as HTMLElement[]) {
@@ -310,7 +317,7 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
 <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
               <path d="M3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8" />
             </svg>
-            <span className="sr-only">{s.mark(e.type === "arrow" || e.type === "line" ? s.things.edge : s.things.drawn)}</span>
+            <span className="sr-only">{s.mark(isScene(e) ? s.things.scene(sceneName(e)) : e.type === "arrow" || e.type === "line" ? s.things.edge : s.things.drawn)}</span>
           </div>
         ))}
       </div>

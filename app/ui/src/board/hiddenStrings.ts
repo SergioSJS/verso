@@ -23,7 +23,15 @@ const pt = {
   markTitle: "Escondido dos jogadores",
   menuHide: "Esconder dos jogadores",
   menuShow: "Mostrar aos jogadores",
-  things: { drawn: "desenho", edge: "seta" },
+  things: { drawn: "desenho", edge: "seta", scene: (name: string) => `a cena ${name}` },
+  // A whole scene, from its chip's menu.
+  sceneHide: "Esconder esta cena dos jogadores",
+  sceneHideTitle: "Os jogadores deixam de receber a cena e tudo o que há nela, até você mostrar",
+  sceneShow: "Mostrar esta cena aos jogadores",
+  sceneShowTitle: "Os jogadores passam a receber a cena, como a névoa e a visão dela deixam",
+  sceneHidden: (name: string) => `A cena “${name}” está escondida dos jogadores, com tudo o que há nela.`,
+  sceneShown: (name: string) => `A cena “${name}” aparece para os jogadores.`,
+  sceneMark: "escondida dos jogadores",
 };
 
 export type HiddenStrings = typeof pt;
@@ -46,7 +54,14 @@ const en: HiddenStrings = {
   markTitle: "Hidden from players",
   menuHide: "Hide from players",
   menuShow: "Show to players",
-  things: { drawn: "drawing", edge: "arrow" },
+  things: { drawn: "drawing", edge: "arrow", scene: (name) => `the scene ${name}` },
+  sceneHide: "Hide this scene from players",
+  sceneHideTitle: "The players no longer receive the scene nor anything in it, until you show it",
+  sceneShow: "Show this scene to players",
+  sceneShowTitle: "The players receive the scene, as its fog and vision let them",
+  sceneHidden: (name) => `The scene “${name}” is hidden from the players, with everything in it.`,
+  sceneShown: (name) => `The scene “${name}” is shown to the players.`,
+  sceneMark: "hidden from players",
 };
 
 /** The words for the interface's language (`pt…` or anything else). */

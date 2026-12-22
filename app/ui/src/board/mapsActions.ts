@@ -12,6 +12,7 @@ import { CaptureUpdateAction, newElementWith, restoreElements } from "@excalidra
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { flagged, keptIds, mapGroup, pinMapAt, pinMaps, pinNode } from "./maps";
+import { hiddenStrings } from "./hiddenStrings";
 import { mapStrings } from "./mapStrings";
 import { type CanvasDoc, type CanvasNode, type El, fromElements, isSecret, nodeData, nodeName, parseCanvas, toElements } from "./model";
 import { allHidden, isTraced, type ShownTracing, tracingLook } from "./tracing";
@@ -76,9 +77,16 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
   return {
     toBack: (id: string): void => change(id, (x) => x, "back"),
     toFront: (id: string): void => change(id, (x) => x, "front"),
-    /** A card is secret, or is not (ADR 0090 item 5). */
+    /** A card is secret, or is not (ADR 0090 item 5), and said; a scene's
+     *  frame with everything in it. */
     toggleSecret(id: string): void {
-      change(id, (x, n) => withNode(x, flagged(n, { secret: !isSecret(n) })));
+      const e = find(id);
+      const node = e ? nodeData(e as unknown as El) : null;
+      if (!node) return;
+      const on = !isSecret(node);
+      change(id, (x, n) => withNode(x, flagged(n, { secret: on })));
+      const hs = hiddenStrings(host.lang);
+      host.status(node.type === "group" ? (on ? hs.sceneHidden : hs.sceneShown)(nodeName(node, host.strings)) : (on ? hs.hiddenNow : hs.shownNow)(1));
     },
     pin,
     /** A pin taken off the board, one step of the history. */

@@ -31,6 +31,9 @@
 /* A choice of a menu (the scene shown): checked, with its mark at the end. */
 .vtt-menu-item[aria-checked="true"] { color: var(--seal); font-weight: 600; }
 .vtt-menu-item[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: .6rem; }
+/* A scene kept from the players, in the scenes' menu: the eye struck through after its name. */
+.vtt-menu-hidden { display: inline-flex; color: var(--ink-3); }
+.vtt-menu-hidden .vtt-ico { width: 15px; height: 15px; }
 .vtt-menu-note { margin: 0; padding: .35rem .6rem .45rem; color: var(--ink-3); font: .78rem var(--ui); border-bottom: 1px solid var(--hair); margin-bottom: .2rem; }
 @media (pointer: coarse) {
   .vtt-btn { min-height: var(--touch); min-width: var(--touch); }
