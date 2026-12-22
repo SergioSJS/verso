@@ -219,7 +219,9 @@ export function openNote(path: string, aside: boolean, fresh = false, preview = 
   if (afterRestore(() => void openNote(path, aside, fresh, preview))) return null;
   document.body.classList.remove("side-open");
   let pane = paneToOpenIn();
-  if (aside) pane = layout().split(pane, "row");
+  // Beside what is open; a pane with nothing open is where it goes (an
+  // imported map opened in a new split beside an empty pane, 2026-12-22).
+  if (aside && pane.leaves.length > 0) pane = layout().panes().find((p) => p.leaves.length === 0) ?? layout().split(pane, "row");
   return pane.open(path, false, fresh, preview && !aside && !fresh);
 }
 export function openFolder(path: string, preview = false): void {

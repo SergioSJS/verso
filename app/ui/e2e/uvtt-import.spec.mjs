@@ -94,6 +94,8 @@ test("a map: the dialog says what it is and what it makes, then a folder with th
   expect(group.verso.scene.lights).toEqual([{ id: "uv-l1", x: 200, y: 200, bright: 4.5, dim: 9, color: "#ffffff", intensity: 1 }]);
   await app.boardReady();
   await expect(page.locator("#status")).toContainText("Mapa importado em “gruta”.");
+  // In the pane that had nothing open, not in a split beside it (2026-12-22).
+  await expect(page.locator(".pane").filter({ visible: true })).toHaveCount(1);
 
   // The same file again: a folder of its own, never over the first.
   const again = await importDialog(app, page);
