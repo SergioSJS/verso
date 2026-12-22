@@ -39,6 +39,7 @@ pub mod db;
 pub mod device;
 pub mod dice;
 pub mod discovery;
+mod faces;
 pub mod fair;
 pub mod files;
 pub mod folder_bin;
@@ -606,6 +607,8 @@ mod tests_console;
 mod tests_dice;
 #[cfg(test)]
 mod tests_display_names;
+#[cfg(test)]
+mod tests_faces;
 #[cfg(test)]
 mod tests_folder_bin;
 #[cfg(test)]

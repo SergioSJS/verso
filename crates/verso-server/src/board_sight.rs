@@ -87,22 +87,27 @@ pub fn writes_a_key_twice(text: &str) -> bool {
 /// ([`player_reads`]) is served as an empty board.
 #[must_use]
 pub fn shaped_text(whole: &str, lock: &dyn Fn(&str) -> Option<String>) -> String {
-    shaped_text_own(whole, lock, &|_| false)
+    shaped_text_own(whole, lock, &|_| false, None)
 }
 
 /// [`shaped_text`] for a player whose own tokens the fog never hides
-/// (`own`, ADR 0121 T11a).
+/// (`own`, ADR 0121 T11a), a token's picture whose file is locked to her by
+/// its name when she is a player of `veil`'s table (`faces`).
 #[must_use]
 pub fn shaped_text_own(
     whole: &str,
     lock: &dyn Fn(&str) -> Option<String>,
     own: &dyn Fn(&str) -> bool,
+    veil: Option<&crate::campaign::Veil>,
 ) -> String {
     use verso_core::canvas::Canvas;
     let (Ok(canvas), Some(value)) = (Canvas::parse(whole), player_reads(whole)) else {
         return EMPTY.to_owned();
     };
-    laid_over(&canvas, &shape_canvas_own(&value, lock, own))
+    let mut shaped = shape_canvas_own(&value, lock, own);
+    let mut told = crate::faces::Told::new();
+    crate::faces::canvas_out(veil, &|f| lock(f).is_some(), &mut shaped, &mut told);
+    laid_over(&canvas, &shaped)
 }
 
 /// [`shaped_text`] for a canvas already shaped: `shaped` is

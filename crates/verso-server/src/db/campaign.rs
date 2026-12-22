@@ -239,6 +239,25 @@ fn campaign(r: &rusqlite::Row<'_>) -> rusqlite::Result<Campaign> {
 }
 
 impl Db {
+    /// The key the names of the tokens' pictures are made with for the
+    /// players (`faces`), made the first time it is asked for and kept: the
+    /// names stay the same across restarts, as a device's copy of a board
+    /// holds them.
+    pub fn face_key(&self) -> R<String> {
+        const KEY: &str = "players.face_key";
+        if let Some(k) = self.setting(KEY)? {
+            return Ok(k);
+        }
+        let made = crate::crypto::token()?;
+        self.conn()
+            .execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+                params![KEY, made],
+            )
+            .map_err(e)?;
+        Ok(self.setting(KEY)?.unwrap_or_default())
+    }
+
     /// The tables of `folder`, the shortest root first.
     pub fn campaigns_of(&self, folder: &str) -> R<Vec<Campaign>> {
         let conn = self.reader();

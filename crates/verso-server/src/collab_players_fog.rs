@@ -232,8 +232,8 @@ pub(super) fn dels_of(told: &Entries, now: &Entries, shown: &Entries) -> Vec<Str
     out.into_iter().collect()
 }
 
-/// Every string under a `file` key in `json`, wherever it is: the names a
-/// card may name. More than the cards' is harmless (each is only asked of
+/// Every string under a `file` or an `image` key in `json`, wherever it is:
+/// the names a card, or the face of its token (`faces`), may name. More than the cards' is harmless (each is only asked of
 /// the folder); fewer would lock the card.
 pub(super) fn file_names_in(json: &str, out: &mut BTreeSet<String>) {
     fn walk(v: &Value, out: &mut BTreeSet<String>) {
@@ -241,7 +241,7 @@ pub(super) fn file_names_in(json: &str, out: &mut BTreeSet<String>) {
             Value::Object(m) => {
                 for (k, x) in m {
                     match (k.as_str(), x) {
-                        ("file", Value::String(s)) => {
+                        ("file" | "image", Value::String(s)) => {
                             out.insert(s.clone());
                         }
                         _ => walk(x, out),

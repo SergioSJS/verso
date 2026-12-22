@@ -48,12 +48,18 @@ pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> Api
     let (found, path, role, scope) = match crate::shares::opening(&ctx.server, who, &folder)? {
         crate::shares::Opening::Folder(found, role) => (found, path, role, None),
         crate::shares::Opening::Share(found, scope, role) => {
-            let full = scope.to_full(&path).map_err(|_| ApiError::not_found())?;
+            // The name a token's picture is told by is of no share (`faces`).
+            let full = if path.starts_with(crate::faces::PREFIX) {
+                path
+            } else {
+                scope.to_full(&path).map_err(|_| ApiError::not_found())?
+            };
             (found, full, role, Some(scope))
         }
     };
     let owner =
         scope.is_none() && crate::campaign::is_master(&ctx.server, &found.id, &who.account.id);
+    let share = scope.clone();
     let door = crate::access::Door::build(
         &ctx.server,
         who,
@@ -68,6 +74,12 @@ pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> Api
     // see) and a note veiled, which the bytes on disk are not (fix of
     // 2026-11-15: a folder's editor at a table was sent a board whole).
     let reads_only = door.projects() || door.veiled();
+    // The picture a token wears, by the name a player was told it by.
+    if door.veiled() && path.starts_with(crate::faces::PREFIX) {
+        let path =
+            crate::faces::real(&ctx.server, &found, &who.account.id, share.as_ref(), path).await?;
+        return send(&ctx.server, &ctx.headers, found, path, reads_only).await;
+    }
     // A file a table's game master has not released is not there to a
     // player: not found, as a file that does not exist (ADR 0110 item 4).
     if door.veiled() {
@@ -78,7 +90,7 @@ pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> Api
             who.account.id.clone(),
         );
         let hidden = tokio::task::spawn_blocking(move || {
-            crate::campaign_serve::is_hidden_file(&s, &key, Some(&who_is), &p)
+            crate::campaign_serve::is_hidden(&s, &key, Some(&who_is), &p)
         })
         .await
         .map_err(|e| e.to_string())?;

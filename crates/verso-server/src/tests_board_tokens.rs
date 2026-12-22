@@ -535,9 +535,18 @@ fn the_picture_a_token_wears_for_the_players_reaches_them_and_is_listed_nowhere(
             .await;
         assert!(made.get("ok").is_some(), "{made}");
         let b = crate::tests::sign_in(&m.r, "ana@casa.lan", "a senha da ana").await;
-        for (name, want) in [("zqrosto", 200), ("zqoculto", 404), ("zqsolto", 404)] {
+        // By the name she is told it by (`tests_faces.rs`); by its path, no
+        // more than any file she does not see.
+        let read = m.ana.call("read_text", json!({ "path": PATH })).await;
+        let named = text_of(&read)["nodes"][0]["verso"]["token"]["image"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (status, _) = get(&m.r, &format!("/f/{}/{named}", m.id), Some(&b)).await;
+        assert_eq!(status, 200, "{named}");
+        for name in ["zqrosto", "zqoculto", "zqsolto"] {
             let (status, _) = get(&m.r, &format!("/f/{}/Anexos/{name}.png", m.id), Some(&b)).await;
-            assert_eq!(status, want, "{name}");
+            assert_eq!(status, 404, "{name}");
         }
         for cmd in ["list_files", "list_notes", "list_folders"] {
             let r = m.ana.call(cmd, json!({})).await;
