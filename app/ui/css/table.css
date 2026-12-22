@@ -255,6 +255,8 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 .table-initiative-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 32px; }
 .table-initiative-row.is-acted .table-initiative-text { text-decoration: line-through; opacity: 0.65; }
 .table-initiative-name { display: flex; align-items: center; gap: 6px; flex: 1 1 8em; cursor: pointer; }
+.table-initiative-name.is-read { cursor: default; }
+.table-initiative-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; color: var(--ink-3); }
 .table-initiative-check { width: 18px; height: 18px; }
 .table-initiative-meta { font-size: 0.8em; opacity: 0.75; }
 .table-initiative-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
