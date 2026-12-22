@@ -397,6 +397,22 @@ export function bareRuns(was: Squares | null, now: Squares | null, box: TileOnBo
   return out;
 }
 
+/** `box` less the `holes` in it, as a CSS clip: the coarse tile beneath, left
+ *  out where the zoom's own tile lies over it. A tile is transparent where
+ *  nothing is drawn (a drawn scene, a picture with no paper of its own), so
+ *  the coarse one stretched beneath showed through as a dark smudge along
+ *  every line (the review of 2026-12-22). Undefined with no hole in it. */
+export function lessHoles(box: TileOnBoard["box"], holes: readonly TileOnBoard["box"][]): string | undefined {
+  const pct = (n: number, of: number): string => `${Math.min(100, Math.max(0, (n / of) * 100))}%`;
+  const ring = (b: TileOnBoard["box"]): string => {
+    const [x0, y0, x1, y1] = [pct(b.x - box.x, box.w), pct(b.y - box.y, box.h), pct(b.x + b.w - box.x, box.w), pct(b.y + b.h - box.y, box.h)];
+    return `${x0} ${y0},${x1} ${y0},${x1} ${y1},${x0} ${y1},${x0} ${y0}`;
+  };
+  const inside = holes.filter((h) => h.x < box.x + box.w && h.x + h.w > box.x && h.y < box.y + box.h && h.y + h.h > box.y);
+  // Each hole is reached from the corner and left the same way, so the way there encloses nothing.
+  return inside.length === 0 ? undefined : `polygon(evenodd,${[ring(box), ...inside.map((h) => `${ring(h)},0% 0%`)].join(",")})`;
+}
+
 /** Tiles the server did not serve though this window's own squares leave
  *  some of them open (the real-app test of 2026-11-21, I2: a player's map
  *  went white for good after "Trazer todos" and a change of scene — her
