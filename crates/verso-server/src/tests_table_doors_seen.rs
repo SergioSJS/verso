@@ -11,9 +11,10 @@
 use serde_json::{Value, json};
 
 use crate::collab_board::tests::put;
-use crate::tests_board_players::{PATH, edited, send};
+use crate::tests_board_players::{PATH, edited, hear, send};
 use crate::tests_board_two_players::{board, staged_dark};
 use crate::tests_board_vision::element;
+use crate::tests_table_play::events;
 
 async fn seen(c: &mut crate::tests_campaign::Win) -> Value {
     let r = c.call("table_doors_seen", json!({ "board": PATH })).await;
@@ -106,5 +107,64 @@ fn a_player_sees_a_door_she_has_in_sight_and_turns_it_unless_locked_or_secret() 
             .call("table_doors_seen", json!({ "board": PATH }))
             .await;
         assert_eq!(all["ok"]["doors"][0]["wall"], "d1", "{all}");
+    });
+}
+
+/// The game master's change of a door reaches the icon of the player who
+/// sees it, and nobody else (the review of 2026-12-22: the lock he took off
+/// stayed red on her board, and she was told "trancada" of an open one).
+#[test]
+fn the_game_masters_lock_unlock_and_reset_are_told_to_who_sees_the_door_alone() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged_dark().await;
+        assert_eq!(seen(&mut m.bia).await[0]["wall"], "d1");
+        assert_eq!(seen(&mut m.ana).await, json!([]));
+        let _ = (
+            hear(&mut m.bia, 400, &[]).await,
+            hear(&mut m.ana, 300, &[]).await,
+        );
+        let set = |open: bool, locked: bool| json!({ "kind": "set", "scene": "s", "wall": "d1", "open": open, "locked": locked });
+        // (Locked, unlocked, and as the file has it: no square she sees
+        // changes by any of the three.)
+        for (change, locked) in [
+            (set(false, true), true),
+            (set(false, false), false),
+            (json!({ "kind": "reset" }), false),
+        ] {
+            let r = m
+                .owner
+                .call(
+                    "table_doors_edit",
+                    json!({ "board": PATH, "change": change }),
+                )
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+            let heard = hear(&mut m.bia, 500, &[]).await;
+            let told = events(&heard, "table-doors-seen");
+            assert_eq!(told.len(), 1, "{change}: {heard:?}");
+            // That they changed, and nothing of which, nor how.
+            assert_eq!(told[0]["payload"], json!({ "table": "", "board": PATH }));
+            assert!(events(&heard, "table-doors").is_empty(), "{heard:?}");
+            assert_eq!(seen(&mut m.bia).await[0]["locked"], locked);
+            let ana = hear(&mut m.ana, 300, &[]).await;
+            assert!(
+                ana.iter().all(|e| !e["event"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .starts_with("table-doors")),
+                "told of a door she does not see: {ana:?}"
+            );
+        }
+        // A door nobody sees is told to nobody: a wall of no door.
+        let r = m
+            .owner
+            .call(
+                "table_doors_edit",
+                json!({ "board": PATH, "change": { "kind": "set", "scene": "s", "wall": "zqnone", "open": true, "locked": false } }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.bia, 400, &["zqnone"]).await;
+        assert!(events(&heard, "table-doors-seen").is_empty(), "{heard:?}");
     });
 }

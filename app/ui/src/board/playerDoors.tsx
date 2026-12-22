@@ -86,12 +86,13 @@ export function usePlayerDoors({ host, ws, watch, changed, cellOf }: { host: Boa
 
   const turn = (d: Seen): void => {
     if (!doors?.turn) return;
-    if (d.locked && !d.open) {
-      host.status(ws.doorIsLocked);
-      return;
-    }
+    // Asked of the server whatever the icon says: it may have been unlocked
+    // a moment ago, and the server's word on a locked one is the same.
     void doors.turn(d.scene, d.wall).then((r) => {
-      if (r === "locked") host.status(ws.doorIsLocked);
+      if (r === "locked") {
+        host.status(ws.doorIsLocked);
+        ask();
+      }
       else if (r === null) host.status(ws.doorNotTurned);
       else {
         setList(r);

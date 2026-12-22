@@ -53,6 +53,16 @@ test("a player sees the doors she is told of, opens and shuts one, and is told a
   await page.mouse.click(lk.x, lk.y);
   await expect(page.getByText(/Esta porta está trancada|This door is locked/).first()).toBeVisible();
   await expect(d2).toHaveAttribute("data-state", "locked");
+  // Unlocked a moment ago, her icon not told yet: her click is the server's to
+  // answer, and opens it (the review of 2026-12-22).
+  await page.evaluate((path) => {
+    const h = window.__harness.doors;
+    h.seen.set(path, h.seen.get(path).map((d) => (d.wall === "d2" ? { ...d, locked: false } : d)));
+  }, PATH);
+  await page.mouse.click(lk.x, lk.y);
+  await expect(d2).toHaveAttribute("data-state", "open");
+  await page.mouse.click(lk.x, lk.y);
+  await expect(d2).toHaveAttribute("data-state", "shut");
   // The game master opened it: the table says the doors changed, she asks again.
   await page.evaluate((path) => {
     const h = window.__harness.doors;
