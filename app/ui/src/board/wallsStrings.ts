@@ -50,7 +50,9 @@ const pt = {
   done: "Concluir",
   selected: "Escolhida",
   kind: "Bloqueia",
-  blocks: { "sight+light": "Visão e luz", sight: "Só visão", light: "Só luz", move: "Só movimento (meia parede)" } satisfies Record<Blocks, string>,
+  /** Every wall stops a move (ADR 0121): the words say it (they said "Só
+   *  luz" of one that stops a token too, 2026-12-22). */
+  blocks: { "sight+light": "Tudo", sight: "Movimento e visão", light: "Movimento e luz", move: "Só movimento (meia parede)" } satisfies Record<Blocks, string>,
   /** Several picked (Selecionar's box, Shift and a click). */
   pickedMany: (n: number) => `${n} escolhidas`,
   mixed: "Misto",
@@ -152,7 +154,7 @@ const en: typeof pt = {
   done: "Done",
   selected: "Picked",
   kind: "Blocks",
-  blocks: { "sight+light": "Sight and light", sight: "Sight only", light: "Light only", move: "Movement only (half wall)" },
+  blocks: { "sight+light": "Everything", sight: "Movement and sight", light: "Movement and light", move: "Movement only (half wall)" },
   pickedMany: (n) => `${n} selected`,
   mixed: "Mixed",
   manyKindTitle: (walls) => (walls === 1 ? "Changes the picked wall" : `Changes the ${walls} picked walls`),

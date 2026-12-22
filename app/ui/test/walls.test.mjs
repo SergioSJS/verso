@@ -274,6 +274,30 @@ describe("The words and the drawing", () => {
     }
   });
 
+  // The review of 2026-12-22: a secret door was the same violet dashes with a
+  // ring open, shut or locked, and a picked door one blue line.
+  test("a door's state is told whatever its kind: dashed only when open, the ring and the lock's bar both, the picked one too", () => {
+    const seen = (door, picked) => {
+      const out = { dashed: false, ring: 0, bar: 0 };
+      let cur = [];
+      const calls = { setLineDash: (d) => (cur = d), stroke: () => (out.dashed ||= cur.length > 0), arc: () => out.ring++, rect: () => out.bar++ };
+      const ctx = new Proxy({ canvas: { dataset: {} } }, { get: (t, k) => (k in t ? t[k] : (calls[k] ?? (() => undefined))), set: () => true });
+      const list = [{ id: "x", line: [10, 10, 200, 10], blocks: "sight+light", door: { open: false, locked: false, secret: false, ...door } }];
+      // Picked with others: no handles on its ends, which are rings too.
+      const look = picked ? { ...NO_LOOK, scene: "s", many: new Set(["x"]) } : NO_LOOK;
+      drawWalls(ctx, [{ id: "s", box: { x: 0, y: 0, width: 1000, height: 1000 }, list }], look, { scrollX: 0, scrollY: 0, zoom: 1, width: 1000, height: 800 }, 1);
+      return out;
+    };
+    for (const picked of [false, true]) {
+      assert.deepEqual(seen({}, picked), { dashed: false, ring: 0, bar: 0 });
+      assert.deepEqual(seen({ open: true }, picked), { dashed: true, ring: 0, bar: 0 });
+      assert.deepEqual(seen({ locked: true }, picked), { dashed: false, ring: 0, bar: 1 });
+      assert.deepEqual(seen({ secret: true }, picked), { dashed: false, ring: 1, bar: 0 });
+      assert.deepEqual(seen({ secret: true, open: true }, picked), { dashed: true, ring: 1, bar: 0 });
+      assert.deepEqual(seen({ secret: true, locked: true }, picked), { dashed: false, ring: 1, bar: 1 });
+    }
+  });
+
   test("the box drawn to pick several and the several picked are drawn", () => {
     let rects = 0;
     let strokes = 0;
