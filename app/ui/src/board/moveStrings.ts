@@ -8,6 +8,9 @@
 
 const pt = {
   blocked: "Bloqueado: o token não pode ir até lá.",
+  /** Who runs the scene is told how to pass. */
+  blockedMaster: "Há uma parede no caminho. Para passar, segure Alt ao soltar ou ligue Mover livre.",
+  blockedMasterTouch: "Há uma parede no caminho. Para passar, ligue Mover livre.",
   paused: "O mestre pausou a cena: nada se move agora.",
   pausedThere: (scene: string) => `${scene} está pausada pelo mestre.`,
   pausedThereUnknown: "A cena",
@@ -57,6 +60,8 @@ const pt = {
 
 const en: typeof pt = {
   blocked: "Blocked: the token cannot go there.",
+  blockedMaster: "There is a wall in the way. To pass it, hold Alt on the drop or turn Free move on.",
+  blockedMasterTouch: "There is a wall in the way. To pass it, turn Free move on.",
   paused: "The game master paused the scene: nothing moves now.",
   pausedThere: (scene) => `${scene} is paused by the game master.`,
   pausedThereUnknown: "The scene",
@@ -127,5 +132,5 @@ export function isRefusedMoveLine(text: string): boolean {
   const there = (f: (scene: string) => string): boolean => text.endsWith(f("")) && text.length > f("").length;
   // "Not your token" too: it stayed after her own move went through (the
   // scenario test of 2026-11-22).
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || text === s.notYours || text === s.noWay || there(s.pausedThere) || there(s.solo.pausedThere));
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.blockedMaster || text === s.blockedMasterTouch || text === s.paused || text === s.refused || text === s.notYours || text === s.noWay || there(s.pausedThere) || there(s.solo.pausedThere));
 }

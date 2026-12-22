@@ -20,6 +20,7 @@
 //!   written inside the token (the maintainer's decision of 2026-11-24,
 //!   ADR 0121's revision of that day) — never a name of its own;
 //! - `state` one of [`STATES`], and only while `bar` is `true`;
+//! - `marks` a list of the states he marked on it, each one of [`MARKS`];
 //! - anything else, or a key of the wrong type, left out; a `token` that
 //!   is no object is left out whole.
 //!
@@ -37,7 +38,16 @@ use serde_json::{Map, Value, json};
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.token` a player is served.
-pub const PUBLIC_TOKEN_KEYS: [&str; 6] = ["size", "name", "image", "bar", "state", "label"];
+pub const PUBLIC_TOKEN_KEYS: [&str; 7] =
+    ["size", "name", "image", "bar", "state", "label", "marks"];
+
+/// The states the game master marks on a token (`marks`), whoever sees the
+/// token sees them: put by hand, never worked out from a number (ADR 0121
+/// item 4, built 2026-12-22). The window's list is the same
+/// (`tokenState.ts`); a list with any other word in it is left out whole.
+pub const MARKS: [&str; 9] = [
+    "dead", "prone", "asleep", "stunned", "bound", "afraid", "poisoned", "focus", "marked",
+];
 
 /// The keys of a node's `verso.token` the board writes that **no one but the
 /// game master is served** (ADR 0121 item 1, the T0 rule: every key the
@@ -86,12 +96,18 @@ fn values<'a>(of: &'a Json, key: &'a str) -> impl Iterator<Item = &'a Json> {
         .map(|(_, v)| v)
 }
 
+/// Whether a token's `marks` are all words of [`MARKS`].
+fn marks_ok<'a>(mut said: impl ExactSizeIterator<Item = Option<&'a str>>) -> bool {
+    said.len() <= MARKS.len() && said.all(|m| m.is_some_and(|m| MARKS.contains(&m)))
+}
+
 /// Whether one value of a token's key is one a player may be served.
 fn json_ok(token: &Json, key: &str, v: &Json) -> bool {
     match key {
         "size" => matches!(v, Json::Number(_)),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
         "bar" | "label" => matches!(v, Json::Bool(_)),
+        "marks" => matches!(v, Json::Array(l) if marks_ok(l.iter().map(Json::as_str))),
         crate::token_aura::KEY => crate::token_aura::json_whole(v),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
@@ -160,6 +176,9 @@ fn value_ok(token: &Map<String, Value>, key: &str, v: &Value) -> bool {
         "size" => v.is_number(),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
         "bar" | "label" => v.is_boolean(),
+        "marks" => v
+            .as_array()
+            .is_some_and(|l| marks_ok(l.iter().map(Value::as_str))),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
                 && token.get("bar") == Some(&Value::Bool(true))
@@ -295,6 +314,32 @@ mod tests {
             nodes[0] = n;
         }
         c.write()
+    }
+
+    #[test]
+    fn the_marks_of_a_token_are_served_and_only_the_words_known() {
+        let served = |marks: &str| {
+            let token = format!(
+                r#"{{"id":"t","verso":{{"token":{{"size":1,"name":"Vulto","marks":{marks}}}}}}}"#
+            );
+            let mut v: Value = serde_json::from_str(&token).unwrap();
+            cut_value(&mut v);
+            let face = face_value(&v).unwrap();
+            assert_eq!(face.get("marks"), v.pointer("/verso/token/marks"));
+            v.pointer("/verso/token/marks").cloned()
+        };
+        assert_eq!(
+            served(r#"["dead","prone"]"#),
+            Some(json!(["dead", "prone"]))
+        );
+        for refused in [
+            r#"["dead","zqsegredo"]"#,
+            r#""dead""#,
+            "[1]",
+            r#"["dead","dead","dead","dead","dead","dead","dead","dead","dead","dead"]"#,
+        ] {
+            assert_eq!(served(refused), None, "{refused}");
+        }
     }
 
     #[test]

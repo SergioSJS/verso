@@ -18,8 +18,8 @@ import { type El, newNode, toElements } from "./model";
 import { type Cam, type PlayScene, tokensIn } from "./play";
 import { spotFor, viewMiddle } from "./playCards";
 import { type PlayStrings } from "./playStrings";
-import { noteName, tokenDims, withToken } from "./token";
-import { asNewToken, NEW_TOKEN } from "./tokenPlace";
+import { noFace, noteName, tokenDims, withToken } from "./token";
+import { asNewToken, NEW_TOKEN, tokenBox } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
@@ -36,7 +36,7 @@ type Deps = {
 
 /** "＋ Token": a note picked, its token at the middle of the board's view. */
 export function addTokenFromPicker({ api, host, ps, touched, focus }: Deps, scene: PlayScene, cam: Cam, w: number, h: number): void {
-  void host.pickFile().then(async (path) => {
+  void host.pickFile("", { notes: true, title: ps.addTokenPick }).then(async (path) => {
     if (!path) return;
     if (ext(path) !== "md") {
       host.status(ps.addTokenNote);
@@ -50,13 +50,19 @@ export function addTokenFromPicker({ api, host, ps, touched, focus }: Deps, scen
     const dims = tokenDims(NEW_TOKEN.size, scene.grid);
     const side = Math.max(dims.width, dims.height);
     const taken = tokensIn(els, scene).map((t) => ({ x: t.el.x, y: t.el.y, width: t.el.width, height: t.el.height }));
-    const at = spotFor(viewMiddle(cam, w, h), side, scene.box, taken);
+    const middle = (p: { x: number; y: number }): { x: number; y: number } => {
+      const b = tokenBox(els, p, NEW_TOKEN.size, host.lang);
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const at = spotFor(viewMiddle(cam, w, h), side, scene.box, taken, middle);
     const node = withToken(asNewToken(newNode("file", path, [at.x, at.y], randomId()), els, host.lang), face);
     const made = restoreElements(toElements({ nodes: [node], edges: [] }) as never, null, { refreshDimensions: false });
     if (made.length === 0) return;
     if (touched) touched.current = true;
-    a.updateScene({ elements: [...a.getSceneElementsIncludingDeleted(), ...made], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-    sayDone(host.status, tokenStrings(host.lang).tokenMade(noteName(path)));
+    // Selected, so it is the one told from its neighbours of the same face.
+    a.updateScene({ elements: [...a.getSceneElementsIncludingDeleted(), ...made], appState: { selectedElementIds: { [made[0]!.id]: true } } as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    const unseen = noFace(face) && (host.tokens?.unseen?.(path) ?? false);
+    sayDone(host.status, unseen ? ps.addTokenUnseen(noteName(path)) : tokenStrings(host.lang).tokenMade(noteName(path)));
     focus?.();
   });
 }

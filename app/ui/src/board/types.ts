@@ -162,7 +162,7 @@ export type BoardHost = {
   pictureCopy: (src: string) => Promise<string | null>;
   exists: (path: string) => boolean;
   /** Choose a file of the folder; `query` fills the search first. */
-  pickFile: (query?: string) => Promise<string | null>;
+  pickFile: (query?: string, only?: { notes?: boolean; title?: string }) => Promise<string | null>;
   /** A note made beside the board (its folder) by its name, or the one of
    *  that name already there: its path; null when not made (said). */
   newNote?: (name: string) => Promise<string | null>;
@@ -266,6 +266,13 @@ export type BoardHost = {
      *  of it takes the note's name as its public face (ADR 0121 Q12,
      *  decided 2026-11-18). Absent, or false where the window cannot tell. */
     playerEdits?: (note: string) => boolean;
+    /** Whether the note `note` is a creature's: at a table this window runs,
+     *  one no player edits, whose tokens keep their damage on themselves
+     *  (2026-12-22). Undefined where the window cannot tell. */
+    creature?: (note: string) => boolean | undefined;
+    /** Whether no player of the table sees the note `note`, as the table
+     *  told the game master; false where the window cannot tell. */
+    unseen?: (note: string) => boolean;
     /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
      *  server's table adds this board's token to the end of it. Absent outside one. */
     initiative?: { add: (token: string) => Promise<boolean> };

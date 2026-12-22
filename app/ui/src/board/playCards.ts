@@ -51,16 +51,19 @@ export const viewMiddle = (cam: Cam, w: number, h: number): { x: number; y: numb
 
 /** Where a new token of `side` units goes for a wanted centre: held inside
  *  the scene's box (its whole box when the scene is large enough), and on
- *  the nearest spot a cell's step away — ring by ring, up to four — whose
+ *  the nearest spot a cell's step away — ring by ring, up to eight — whose
  *  centre no token's centre is within half a side of; the held centre when
- *  every spot is taken. */
-export function spotFor(want: { x: number; y: number }, side: number, scene: Box, taken: readonly Box[]): { x: number; y: number } {
+ *  every spot is taken. `snap`: each spot as the scene snaps a token there,
+ *  before it is judged free (the play test of 2026-12-22: the wanted middle
+ *  lay on a crossing of the grid, was free, and snapped onto the token
+ *  before it: four goblins on one cell). */
+export function spotFor(want: { x: number; y: number }, side: number, scene: Box, taken: readonly Box[], snap: (p: { x: number; y: number }) => { x: number; y: number } = (p) => p): { x: number; y: number } {
   const hold = (v: number, lo: number, len: number): number => (len <= side ? lo + len / 2 : Math.min(lo + len - side / 2, Math.max(lo + side / 2, v)));
-  const at = { x: hold(want.x, scene.x, scene.width), y: hold(want.y, scene.y, scene.height) };
+  const at = snap({ x: hold(want.x, scene.x, scene.width), y: hold(want.y, scene.y, scene.height) });
   const inside = (p: { x: number; y: number }): boolean => p.x - side / 2 >= scene.x - 0.5 && p.y - side / 2 >= scene.y - 0.5 && p.x + side / 2 <= scene.x + scene.width + 0.5 && p.y + side / 2 <= scene.y + scene.height + 0.5;
   const free = (p: { x: number; y: number }): boolean => !taken.some((b) => Math.abs(b.x + b.width / 2 - p.x) < side / 2 && Math.abs(b.y + b.height / 2 - p.y) < side / 2);
   if (free(at)) return at;
-  for (let ring = 1; ring <= 4; ring++) {
+  for (let ring = 1; ring <= 8; ring++) {
     const spots: { x: number; y: number; d: number }[] = [];
     for (let i = -ring; i <= ring; i++) {
       for (let j = -ring; j <= ring; j++) {
@@ -70,8 +73,10 @@ export function spotFor(want: { x: number; y: number }, side: number, scene: Box
     }
     // The nearest first; among equals, the upper, then the left (a steady order).
     spots.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
-    const hit = spots.find((p) => inside(p) && free(p));
-    if (hit) return { x: hit.x, y: hit.y };
+    for (const s of spots) {
+      const p = snap({ x: s.x, y: s.y });
+      if (inside(p) && free(p)) return p;
+    }
   }
   return at;
 }

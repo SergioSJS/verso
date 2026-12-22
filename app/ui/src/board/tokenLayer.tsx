@@ -11,7 +11,7 @@
 // returns. Only the game master's window makes or changes a token: the
 // server refuses anyone else's (`board_sight::check`).
 
-import { newTokenFor } from "./tokenFace";
+import { faceOf, newTokenFor } from "./tokenFace";
 import { boardApp, takeLastStep } from "./boardHistory";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -21,7 +21,7 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, type Grid, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, boardNumbering, canBeToken, labelsOf, noteName, settle, storedNumber, tokenNote, tokenOf, tokensOf, withHpHeld, withOwnHp, withToken } from "./token";
+import { type BarState, type Token, boardNumbering, canBeToken, labelsOf, noFace, noteName, settle, storedNumber, tokenNote, tokenOf, tokensOf, withHpHeld, withOwnHp, withToken } from "./token";
 import { withStoredNumber } from "./tokenNumbers";
 import { hearBarStates } from "./tokenCard";
 import { sayDone } from "./doneLine";
@@ -35,6 +35,9 @@ import { isHidden } from "./hidden";
 import { makerStrings } from "./tokenMakerStrings";
 import { tokenStrings } from "./tokenStrings";
 import { TokenDialog } from "./tokenDialog";
+import { withMark } from "./tokenState";
+import { duplicateTokens } from "./tokenAdd";
+import { type TokenGroup } from "./tokenGroup";
 import { TokenFlames, flamesOf } from "./tokenFlames";
 import { withTokenLightOn } from "./lights";
 import { lightStrings } from "./lightStrings";
@@ -106,7 +109,7 @@ type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () 
  *  now (after it drew). */
 type PanelExtra = { onClose?: () => void; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null; group: TokenGroup | undefined } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -224,18 +227,56 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const ps = useMemo(() => tokenPanelStrings(host.lang), [host.lang]);
   // A token taken off the board, by whatever means: said, with its Desfazer.
   const gone = useTokenGone({ api, elements, nameOf: (id) => labels.own.get(id) || ts.hiddenToken, master, lang: host.lang, status: host.status, touched });
-  /** The token's node changed by `f`, one step of the history. */
-  const flag = (id: string, f: (n: CanvasNode) => CanvasNode): void => {
+  /** The nodes of the tokens `ids` changed by `f`, one step of the history. */
+  const flag = (ids: readonly string[], f: (n: CanvasNode, id: string) => CanvasNode): void => {
     const a = api.current;
     if (!a) return;
     touched.current = true;
     a.updateScene({
       elements: a.getSceneElementsIncludingDeleted().map((e) => {
-        const n = e.id === id && !e.isDeleted ? nodeData(asEl(e)) : null;
-        return n ? newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: f(n) } } as never) : e;
+        const n = ids.includes(e.id) && !e.isDeleted ? nodeData(asEl(e)) : null;
+        return n ? newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: f(n, e.id) } } as never) : e;
       }),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+  };
+  /** A token no player is served though it is not hidden: no face, and its
+   *  note seen by none of them (the play test of 2026-12-22). */
+  const unseen = (node: CanvasNode, t: Token): boolean => {
+    const note = tokenNote(node);
+    return master && noFace(t) && note !== null && (host.tokens?.unseen?.(note) ?? false);
+  };
+  /** Such a token shown to the players: by the picture its note names, or,
+   *  with none, by a name that says nothing (the note's own is his to give,
+   *  in Ajustes). One step of the history, with a hidden token's sign. */
+  const showFaces = async (ids: readonly string[]): Promise<void> => {
+    const pictures = new Map<string, string | null>();
+    await Promise.all(
+      ids.map(async (id) => {
+        const el = api.current?.getSceneElements().find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
+        const node = el ? nodeData(el) : null;
+        const t = tokenOf(node);
+        const file = node && t && unseen(node, t) ? tokenNote(node) : null;
+        if (file) pictures.set(id, await faceOf(host, file));
+      }),
+    );
+    flag(ids, (n, id) => {
+      const t = tokenOf(n);
+      const picture = pictures.get(id);
+      const faced = t && picture !== undefined && noFace(t) ? withToken(n, picture ? { ...t, image: picture } : { ...t, name: ps.unseenName }) : n;
+      return flagged(faced, { secret: false });
+    });
+    if (ids.length > 1) return host.status(ps.shownMany(ids.length));
+    const picture = pictures.get(ids[0] ?? "");
+    if (picture !== undefined) host.status(picture ? ps.shownPicture : ps.shownAs(ps.unseenName));
+  };
+  /** Whether a token's damage is its own from the first: a creature's, a
+   *  note no player edits; in solo play, one not of the party where a party
+   *  is marked. The note keeps the creature as it was written. */
+  const ownsHp = (note: string, t: Token): boolean => {
+    const said = host.tokens?.creature?.(note);
+    if (said !== undefined) return said;
+    return host.solo?.there() === true && t.rest["party"] !== true && tokensOf(elements).some((x) => x.token.rest["party"] === true);
   };
   /** Hit points of `id`'s note about to change (ADR 0121, several tokens of
    *  one note): every other token of it holding none takes its own
@@ -265,7 +306,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
    *  it first when it has none (decided 2026-12-06): the list reads the
    *  number on the token, as the board does, and hears the board written
    *  (`table_initiative::board_saved`). */
-  const addInitiative = (id: string, name: string): void => {
+  const addInitiative = (id: string, name: string, quiet = false): Promise<boolean> => {
     const a = api.current;
     const el = a?.getSceneElements().find((e) => e.id === id && !e.isDeleted);
     const t = el ? tokenOf(nodeData(asEl(el))) : null;
@@ -277,16 +318,19 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         captureUpdate: CaptureUpdateAction.NEVER,
       });
     }
-    void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot));
+    return host.tokens?.initiative?.add(id).then((ok) => {
+      if (!quiet) host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot);
+      return ok;
+    }) ?? Promise.resolve(false);
   };
-  /** A token off the board, one step; said by the line with its Desfazer
+  /** Tokens off the board, one step; said by the line with its Desfazer
    *  (tokenGone.tsx), as a token deleted by the Delete key is. */
-  const remove = (id: string): void => {
+  const remove = (ids: readonly string[]): void => {
     const a = api.current;
     if (!a) return;
     touched.current = true;
     a.updateScene({
-      elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { isDeleted: true }) : e)),
+      elements: a.getSceneElementsIncludingDeleted().map((e) => (ids.includes(e.id) ? newElementWith(e, { isDeleted: true }) : e)),
       appState: { selectedElementIds: {} } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
@@ -320,14 +364,26 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onAuras={master ? () => setAuraOpen(id) : null}
         targetId={id}
         onMaker={node.type === "file" && host.tokens?.maker ? () => setMaking(id) : null}
-        onInitiative={host.tokens?.initiative ? () => addInitiative(id, name) : null}
+        onInitiative={host.tokens?.initiative ? () => void addInitiative(id, name) : null}
         onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
-        onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
+        onHide={host.secret ? () => (unseen(node, token) ? void showFaces([id]) : flag([id], (n) => flagged(n, { secret: !isSecret(n) }))) : null}
+        onCopy={
+          master && node.type === "file"
+            ? () => {
+                if (!api.current) return;
+                touched.current = true;
+                duplicateTokens(api.current, [id], host.lang);
+              }
+            : null
+        }
+        unseen={unseen(node, token)}
+        onMark={master ? (m) => write(id, { ...token, marks: withMark(token.marks ?? [], m) }, false) : undefined}
+        creature={note !== null && ownsHp(note, token)}
         shared={labels.shared.has(id)}
         onOwnHp={master ? (current, max) => settleHp(id, { current, max }) : undefined}
         onSheetStep={master ? () => settleHp(id, null) : undefined}
         onRemove={() => {
-          remove(id);
+          remove([id]);
           extra.onClose?.();
         }}
         onClose={extra.onClose}
@@ -346,10 +402,16 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   selBoxRef.current = selBox;
   /** The other tokens' boxes (board units): the HUD never lies over one. */
   const othersRef = useRef<readonly { x: number; y: number; width: number; height: number }[]>([]);
+  const placedView = useRef("");
   const placeAt = (v: View): void => {
     const el = panelEl.current;
     const b = selBoxRef.current;
     if (!b || v.width <= 0) return;
+    // Its menu's size − / + pressed: the token grows and the buttons stay
+    // under the pointer, until the menu closes or the view moves.
+    const now = [v.scrollX, v.scrollY, v.zoom, v.width, v.height].join();
+    if (el?.dataset["hold"] !== undefined && placedView.current === now) return;
+    placedView.current = now;
     const on = (o: { x: number; y: number; width: number; height: number }) => ({ left: (o.x + v.scrollX) * v.zoom, top: (o.y + v.scrollY) * v.zoom, width: o.width * v.zoom, height: o.height * v.zoom });
     applyHud(el, on(b), v.width, v.height, othersRef.current.map(on));
   };
@@ -394,7 +456,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
                     className="board-outline-act"
                     title={ts.addInitiativeTitle}
                     data-testid="board-token-initiative"
-                    onClick={() => addInitiative(el.id, own)}
+                    onClick={() => void addInitiative(el.id, own)}
                   >
                     {ts.addInitiative}
                   </button>
@@ -507,5 +569,22 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         }}
       />
     ) : null;
-  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), ask: master ? asker.ask : null, flames };
+  // Several tokens selected in Tokens mode (tokenGroup.ts).
+  const group: TokenGroup | undefined = master
+    ? {
+        show: (ids) => void showFaces(ids),
+        hide: (ids) => {
+          flag(ids, (n) => flagged(n, { secret: true }));
+          host.status(ps.hiddenMany(ids.length));
+        },
+        initiative: (ids) =>
+          void (async () => {
+            let added = 0;
+            for (const id of ids) if (await addInitiative(id, labels.own.get(id) || ts.hiddenToken, true)) added += 1;
+            host.status(added > 0 ? ps.initiativeMany(added) : ts.initiativeNot);
+          })(),
+        remove,
+      }
+    : undefined;
+  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), ask: master ? asker.ask : null, flames, group };
 }

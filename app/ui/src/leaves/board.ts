@@ -392,7 +392,7 @@ export class BoardLeaf extends TextLeaf {
       fileSrc: (path) => convertFileSrc(listed(path), "verso"),
       pictureCopy: (src) => pictureCopy(src),
       exists: (path) => listedPath(path, [allNotes, allFiles]) !== undefined,
-      pickFile: (query) => quick.pick(query),
+      pickFile: (query, only) => quick.pick(query, only),
       // Notas mode's "Nova nota aqui" (ADR 0124 R8): a note beside the board.
       newNote: async (name) => {
         const clean = name.trim().replace(/\.md$/i, "");

@@ -18,10 +18,11 @@ import { createContext } from "react";
 import { type Held, type Holder, PictureCache, smallDevice } from "./pictureCache";
 import { pictureBlob } from "./pictureBlob";
 import { fitName, nameStrip, stripBox } from "./tokenName";
+import { drawMarks } from "./tokenState";
 
 /** What a token shows, as its card works it out (tokenCard.tsx): `name`
  *  the name written inside it, as this viewer reads it (null: none). */
-export type TokenFace = { picture: string | null; initials: string; hidden: boolean; selected: boolean; name: string | null };
+export type TokenFace = { picture: string | null; initials: string; hidden: boolean; selected: boolean; name: string | null; /** The states marked on it (tokenState.ts). */ marks?: readonly string[] | undefined };
 
 /** Where the cards tell their tokens' faces (the board's scene layer). */
 export type TokenFaces = { set: (id: string, face: TokenFace | null) => void };
@@ -159,6 +160,8 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
   ctx.lineWidth = rw;
   ctx.strokeStyle = ink.ring;
   ctx.stroke();
+  // The states marked on it, inside its square, its name over them.
+  if (face.marks && face.marks.length > 0) drawMarks(ctx, face.marks, cx - side / 2, cy - side / 2, side, strip ? strip.height * dpr + inset : 0, dpr);
   // The name, inside the token's square, on a strip at its foot over a
   // scrim of the theme's paper (tokenName.ts); none on a token too small.
   if (face.name && strip) {

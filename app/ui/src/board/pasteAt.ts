@@ -18,13 +18,14 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type El } from "./model";
 import { newSelection } from "./tokenSelection";
+import { pasteTokens, tokensInClipboard } from "./tokenAdd";
 
 export type Pasted = "pasted" | "empty" | "refused";
 
 /** The longest a paste is waited for before its selection is left alone. */
 const PASTE_WAIT_MS = 2000;
 
-export async function pasteAt(container: HTMLElement | null, client: { x: number; y: number }, api?: ExcalidrawImperativeAPI | null): Promise<Pasted> {
+export async function pasteAt(container: HTMLElement | null, client: { x: number; y: number }, api?: ExcalidrawImperativeAPI | null, tokens?: { at: { x: number; y: number }; lang: string }): Promise<Pasted> {
   const canvas = container?.querySelector<HTMLCanvasElement>(".excalidraw canvas.interactive") ?? container?.querySelector<HTMLCanvasElement>(".excalidraw canvas");
   if (!canvas || typeof DataTransfer !== "function" || typeof ClipboardEvent !== "function") return "refused";
   canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: client.x, clientY: client.y, bubbles: true, pointerType: "mouse", isPrimary: true }));
@@ -35,6 +36,12 @@ export async function pasteAt(container: HTMLElement | null, client: { x: number
     return "refused";
   }
   if (!text) return "empty";
+  // Tokens: put by the board itself, on the cells clicked (tokenAdd.ts).
+  const copied = api && tokens ? tokensInClipboard(text) : null;
+  if (api && tokens && copied) {
+    pasteTokens(api, copied, tokens.at, tokens.lang);
+    return "pasted";
+  }
   if (api) tokensOnlyAfterPaste(api);
   const data = new DataTransfer();
   data.setData("text/plain", text);

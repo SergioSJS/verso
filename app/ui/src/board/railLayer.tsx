@@ -57,7 +57,9 @@ import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
 import { useWalk } from "./useWalk";
 import { WalkLayer, padToken } from "./walkLayer";
+import { duplicateTokens, pasteTokens, tokensInClipboard } from "./tokenAdd";
 import { type NotesActs, noteOf } from "./railNotes";
+import { type TokenGroup } from "./tokenGroup";
 import { hitToken } from "./playHit";
 import { boardNumbering, labelsOf, tokensOf } from "./token";
 import { myTargets, onBoard, retarget, targetForKey, targetOf } from "./targets";
@@ -114,6 +116,8 @@ type Deps = {
   bringHere?: (() => void) | undefined;
   /** Notas mode's acts (R8): pin, new note, card, hide. */
   notes?: NotesActs | undefined;
+  /** What is done to several tokens at once (tokenLayer.tsx). */
+  group?: TokenGroup | undefined;
   /** C: the selected token's sheet (a player's own, with none selected). */
   sheet?: (() => void) | undefined;
 };
@@ -488,6 +492,34 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
   };
 
+  const selectMany = (ids: readonly string[]): void => {
+    api.current?.updateScene({ appState: { selectedElementIds: Object.fromEntries(ids.map((id) => [id, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  // Tokens pasted in Tokens mode (⌘V): on the cells under the pointer, one
+  // step, never at the middle of a narrow pane (tokenAdd.ts).
+  const pasteRef = useRef<(text: string) => boolean>(() => false);
+  pasteRef.current = (text) => {
+    const a = api.current;
+    const copied = master && d.writable && a ? tokensInClipboard(text) : null;
+    const v = view();
+    const at = pointNow() ?? (v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null);
+    if (!a || !copied || !at) return false;
+    pasteTokens(a, copied, at, host.lang);
+    return true;
+  };
+  useEffect(() => {
+    if (!active || mode !== "tokens") return;
+    const root = d.container?.current;
+    const onPaste = (e: ClipboardEvent): void => {
+      if (!root || typing(e.target) || !(e.target === document.body || (e.target instanceof Node && root.contains(e.target)))) return;
+      if (root.offsetParent === null || !pasteRef.current(e.clipboardData?.getData("text/plain") ?? "")) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("paste", onPaste, true);
+    return () => document.removeEventListener("paste", onPaste, true);
+  }, [active, mode, d.container]);
+
   // Space tapped: the game master pauses the scene in view, or it goes on
   // (ADR 0124 item 8; solo play too, answer B2).
   const pauseNow = master && d.mv.canPause
@@ -597,7 +629,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     // On a scene's map: *Mover mapa* and its lock first (mapMoveLayer.tsx, 2026-11-22).
     const out: EmptyItem[] = [...(sp?.mapItems(at) ?? [])];
     if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
-    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
+    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current, { at, lang: host.lang }).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
     if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
     return out;
   };
@@ -620,6 +652,21 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     walk.stop();
     return on;
   };
+  // Several tokens selected: what is done to all of them at once.
+  const groupItems = (ids: readonly string[]): EmptyItem[] => {
+    const a = api.current;
+    if (!a || !master || !d.writable) return [];
+    const n = ids.length;
+    return [
+      ...(d.group ? [
+        { id: "group-show", label: rs.groupShow(n), title: rs.groupShowTitle, run: () => d.group?.show(ids) },
+        { id: "group-hide", label: rs.groupHide(n), title: rs.groupHideTitle, run: () => d.group?.hide(ids) },
+        ...(host.tokens?.initiative ? [{ id: "group-initiative", label: rs.groupInitiative(n), title: rs.groupInitiativeTitle, run: () => d.group?.initiative(ids) }] : []),
+      ] : []),
+      { id: "group-copy", label: rs.groupCopy(n), title: rs.groupCopyTitle, run: () => void duplicateTokens(a, ids, host.lang) },
+      ...(d.group ? [{ id: "group-remove", label: rs.groupRemove(n), title: rs.groupRemoveTitle, run: () => d.group?.remove(ids) }] : []),
+    ];
+  };
   const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (
     <TokensMode
       key={kind}
@@ -633,6 +680,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}
+      moveMany={kind === "tokens" ? d.mv.moveMany : undefined}
+      selectMany={kind === "tokens" ? selectMany : undefined}
+      groupItems={kind === "tokens" ? groupItems : undefined}
       doors={kind === "tokens" ? doors : () => []}
       flip={master ? walls?.flip : sp?.playerDoors?.turn}
       selected={kind === "tokens" ? (d.selected?.id ?? null) : null}

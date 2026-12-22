@@ -31,6 +31,7 @@
 
 import { type CanvasNode, type El, isSecret, nodeData } from "./model";
 import { type Grid } from "./scene";
+import { marksOf } from "./tokenState";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -40,7 +41,7 @@ export const STATES = ["unhurt", "hurt", "badly", "down"] as const;
 export type BarState = (typeof STATES)[number];
 
 /** The keys of `verso.token` the board writes (each served by the core). */
-export const TOKEN_KEYS = ["size", "name", "image", "bar", "state", "label"] as const;
+export const TOKEN_KEYS = ["size", "name", "image", "bar", "state", "label", "marks"] as const;
 
 /** The keys of `verso.token` the board writes that no one but the game
  *  master is served (the core's `canvas_token::HELD_TOKEN_KEYS`), kept in
@@ -101,6 +102,8 @@ export type Token = {
   state?: BarState;
   /** The name written inside the token, on a strip at its foot (tokenName.ts). */
   label?: boolean;
+  /** The states the game master marked on it (tokenState.ts). */
+  marks?: string[];
   /** Keys of a later step, kept as read. */
   rest: Record<string, unknown>;
 };
@@ -118,6 +121,8 @@ export function tokenOf(node: CanvasNode | null | undefined): Token | null {
   if (v["bar"] === true) t.bar = true;
   if (typeof v["state"] === "string" && (STATES as readonly string[]).includes(v["state"])) t.state = v["state"] as BarState;
   if (v["label"] === true) t.label = true;
+  const marks = marksOf(v["marks"]);
+  if (marks.length > 0) t.marks = marks;
   return t;
 }
 
@@ -127,6 +132,10 @@ export const isToken = (node: CanvasNode | null | undefined): boolean => tokenOf
 export function canBeToken(node: CanvasNode | null | undefined): boolean {
   return !!node && node.type === "file" && typeof node.file === "string" && /\.md$/i.test(node.file) && !isToken(node);
 }
+
+/** Whether a token has no public face: a player who does not see its note
+ *  is served nothing of it (the core's `face_value`). */
+export const noFace = (t: Token): boolean => !t.name?.trim() && !t.image?.trim();
 
 /** The token's data as written: empty fields left out. */
 export function tokenData(t: Token): Record<string, unknown> {
@@ -138,6 +147,7 @@ export function tokenData(t: Token): Record<string, unknown> {
     if (t.state) out["state"] = t.state;
   }
   if (t.label) out["label"] = true;
+  if (t.marks && t.marks.length > 0) out["marks"] = marksOf(t.marks);
   return out;
 }
 

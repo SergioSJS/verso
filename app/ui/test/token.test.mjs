@@ -57,16 +57,16 @@ describe("A token's data", () => {
 
   test("every key the board writes under verso.token is one the core serves", () => {
     const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_token.rs", import.meta.url), "utf8");
-    const m = /pub const PUBLIC_TOKEN_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+    const m = /pub const PUBLIC_TOKEN_KEYS: \[&str; \d+\]\s*=\s*\[([^\]]*)\]/.exec(rust);
     const served = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
     assert.deepEqual([...tk.TOKEN_KEYS].sort(), [...served].sort());
-    const states = /pub const STATES: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+    const states = /pub const STATES: \[&str; \d+\]\s*=\s*\[([^\]]*)\]/.exec(rust);
     assert.deepEqual([...states[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]), [...tk.STATES]);
   });
 
   test("every other key it writes there is one the core classes as the game master's alone", () => {
     const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_token.rs", import.meta.url), "utf8");
-    const listOf = (name) => [...new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    const listOf = (name) => [...new RegExp(`pub const ${name}: \\[&str; \\d+\\]\\s*=\\s*\\[([^\\]]*)\\]`).exec(rust)[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
     const held = listOf("HELD_TOKEN_KEYS");
     assert.deepEqual([...tk.HELD_KEYS].sort(), [...held].sort());
     for (const k of held) assert.ok(!listOf("PUBLIC_TOKEN_KEYS").includes(k), `${k} both served and held`);

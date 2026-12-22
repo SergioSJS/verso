@@ -8,7 +8,7 @@ import { recents } from "../history";
 import { icon } from "../icons";
 import { renderSticker, resolveColor } from "../labels";
 import { openNote } from "../layout/spaces";
-import { dirOf, iconFor, kindOf, name } from "../paths";
+import { dirOf, ext, iconFor, kindOf, name } from "../paths";
 import { settings } from "../settings";
 import { t } from "../strings";
 import { asCombobox, asDialog, closed, opened } from "./a11y";
@@ -39,6 +39,8 @@ export class QuickSwitcher {
   private sel = 0;
   /** A board asked for a file (`pick`): the choice goes there, nothing opens. */
   private picking: ((path: string | null) => void) | null = null;
+  /** What a pick asks for: the folder's notes alone, and its own words. */
+  private only: { notes?: boolean; title?: string } | null = null;
   constructor() {
     this.el.hidden = true;
     this.input.type = "text";
@@ -86,14 +88,24 @@ export class QuickSwitcher {
   hide(restore = true): void {
     this.el.hidden = true;
     closed(this.el, restore);
+    if (this.only) this.words(t.quick);
+    this.only = null;
     const picking = this.picking;
     this.picking = null;
     picking?.(null);
   }
-  /** Choose a note or file of the folder, and wait: its path, or null. */
-  pick(query = ""): Promise<string | null> {
+  private words(title: string): void {
+    this.input.placeholder = title;
+    this.input.setAttribute("aria-label", title);
+    this.el.setAttribute("aria-label", title);
+  }
+  /** Choose a note or file of the folder, and wait: its path, or null.
+   *  `only`: its notes alone, asked for in the asker's words. */
+  pick(query = "", only: { notes?: boolean; title?: string } | null = null): Promise<string | null> {
     this.hide();
     return new Promise<string | null>((resolve) => {
+      this.only = only;
+      if (only?.title) this.words(only.title);
       this.show(query);
       this.picking = resolve;
     });
@@ -133,7 +145,7 @@ export class QuickSwitcher {
       if (base.includes(q)) return 6;
       return Math.max(sub(base) * 2, sub(full));
     };
-    this.items = [...allNotes, ...allFiles]
+    this.items = (this.only?.notes ? allNotes.filter((p) => ext(p) === "md") : [...allNotes, ...allFiles])
       .map((p) => [p, score(p)] as const)
       .filter(([, sc]) => sc > 0)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

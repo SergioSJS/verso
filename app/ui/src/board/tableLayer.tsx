@@ -22,7 +22,7 @@
 // question and no way back (`tvLayer.tsx`). The board (`view.tsx`) only
 // places what this returns.
 
-import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -59,6 +59,7 @@ import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
 import { useRailPlay } from "./railPlay";
 import { type NotesActs } from "./railNotes";
+import { type TokenGroup } from "./tokenGroup";
 import { whereStrings } from "../play/whereStrings";
 import { railStrings } from "./railStrings";
 import { answersNo, askLeft, PING } from "./ping";
@@ -94,6 +95,8 @@ type Deps = {
   rail: RailState;
   /** Notas mode's acts (R8), the board's. */
   notes?: NotesActs | undefined;
+  /** What is done to several tokens at once (tokenLayer.tsx). */
+  group?: TokenGroup | undefined;
 };
 
 /** Excalidraw's own zoom range. */
@@ -111,7 +114,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, sp, watch, rail, notes }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
+export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, sp, watch, rail, notes, group }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const tv = useMemo(tvOf, []);
@@ -505,7 +508,17 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         if (v && v.width > 0) addTokenFromPicker({ api, host, ps, touched, focus: () => container?.current?.querySelector<HTMLElement>(".board-tokens-mode")?.focus({ preventScroll: true }) }, sc, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom }, v.width, v.height);
       }
     : undefined;
-  const railed = useRail({ rail, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: false, tv: tv !== null, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet, notes });
+  const railed = useRail({ rail, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: false, tv: tv !== null, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet, notes, group });
+  // A scene's name is its frame's: asked, and written as a double click on
+  // the frame's own title writes it, one step of the history.
+  const renameScene = async (sc: PlayScene): Promise<void> => {
+    const said = await host.prompt(rs.sceneRenameAsk, sc.name === host.strings.untitledGroup ? "" : sc.name, false);
+    const name = said?.trim();
+    const a = api.current;
+    if (!a || !name || name === sc.name) return;
+    if (touched) touched.current = true;
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === sc.id && !e.isDeleted ? newElementWith(e, { name } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  };
   // The scene chip's acts (ADR 0124 item 10), for the scene it names: bring
   // everyone (Foundry's Activate), pause it, its grid (the aligner) and its
   // settings — who runs the table only.
@@ -542,6 +555,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     // The map lock (mapLock.ts, the maintainer's 2026-11-20): pressed while locked.
     const lk = sp.mapLock(sc.id);
     if (lk) out.push({ id: "scene-map-lock", icon: lk.locked ? "lock" : "unlock", label: lk.label, title: lk.title, run: lk.run, testId: "board-scene-bar-map-lock" });
+    if (writable) out.push({ id: "scene-rename", d: "M11.2 2.6l2.2 2.2L5.6 12.6l-3 .8.8-3z", label: rs.sceneRename, title: rs.sceneRenameTitle, run: () => void renameScene(sc), testId: "board-scene-bar-scene-rename" });
     out.push({ id: "scene-settings", icon: "gear", label: rs.sceneSettings, title: rs.sceneSettingsTitle, run: () => sp.settings(sc.id), testId: "board-scene-bar-scene-settings" });
     return out;
   };

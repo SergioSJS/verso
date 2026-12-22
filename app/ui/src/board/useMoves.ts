@@ -84,6 +84,9 @@ export type Moves = {
   /** A drop in Jogar: the token `id` to (x, y); `free` (Alt held) lets
    *  the game master's drop pass the walls. */
   moveTo: (id: string, x: number, y: number, free?: boolean) => void;
+  /** A drop of several tokens dragged together (Tokens mode): each judged
+   *  as its own, all of them one step to take back. */
+  moveMany: (to: readonly { id: string; x: number; y: number }[], free?: boolean) => void;
   /** One move of a walk (useWalk.ts), judged as a drop: what the room, or
    *  the walls here, answered of it; null when nothing was asked. */
   hop: (id: string, x: number, y: number) => Promise<MoveAnswer | null>;
@@ -343,7 +346,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const [id = "", far = ""] = a.slice("there:".length).split("\n");
       return say(ms.pausedThere(scenesRef.current.find((x) => x.id === id)?.name ?? (far || ms.pausedThereUnknown)));
     }
-    say(a === "blocked" ? ms.blocked : a === "paused" ? ms.paused : ms.refused);
+    const wall = !master ? ms.blocked : window.matchMedia?.("(pointer: coarse)").matches ? ms.blockedMasterTouch : ms.blockedMaster;
+    say(a === "blocked" ? wall : a === "paused" ? ms.paused : ms.refused);
   };
   const last = useRef<{ id: string; at: number } | null>(null);
   const queue = useRef<MoveQueue | null>(null);
@@ -569,30 +573,32 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (!d) return false;
       plan.push({ id, d });
     }
-    queue.current?.push(() => {
-      const g = ++groups.current;
-      groupNow.current = g;
-      const asked: Promise<MoveAnswer>[] = [];
-      try {
-        for (const { id, d } of plan) {
-          const p = send(
-            id,
-            (e) => {
-              const scene = sceneOfEl(e);
-              return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null, tokenCells(nodeData(e)));
-            },
-            play && judging(false),
-          );
-          if (p) asked.push(p);
-        }
-      } finally {
-        groupNow.current = null;
-      }
-      if (asked.length === 0) return null;
-      return Promise.all(asked).then((rs) => rs.find((r) => r !== "ok") ?? "ok");
-    }, held ? { held } : {});
+    const steps = plan.map(({ id, d }) => ({
+      id,
+      at: (e: El) => {
+        const scene = sceneOfEl(e);
+        return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null, tokenCells(nodeData(e)));
+      },
+    }));
+    queue.current?.push(() => together(steps, play && judging(false)), held ? { held } : {});
     return true;
   };
+  /** Several moves asked at once, one group of the order of undo. */
+  const together = (moves: readonly { id: string; at: (e: El) => { x: number; y: number } | null }[], judged: boolean): Promise<MoveAnswer> | null => {
+    groupNow.current = ++groups.current;
+    const asked: Promise<MoveAnswer>[] = [];
+    try {
+      for (const m of moves) {
+        const p = send(m.id, m.at, judged);
+        if (p) asked.push(p);
+      }
+    } finally {
+      groupNow.current = null;
+    }
+    if (asked.length === 0) return null;
+    return Promise.all(asked).then((rs) => rs.find((r) => r !== "ok") ?? "ok");
+  };
+  const moveMany = (to: readonly { id: string; x: number; y: number }[], free = false): void => queue.current?.push(() => together(to.map(({ id, x, y }) => ({ id, at: () => ({ x, y }) })), judging(free)));
   /** The group the moves sent now belong to (one press of the arrows on a
    *  selection), or none. */
   const groupNow = useRef<number | null>(null);
@@ -775,6 +781,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     said,
     movable,
     moveTo,
+    moveMany,
     hop,
     nudge,
     letGo: (key) => queue.current?.letGo(key),

@@ -11,7 +11,7 @@
 // is the text it replaces, or nothing is written.
 
 import { may, seat, tableViewer } from "../access";
-import { coMasterAt, noteState, tableFor } from "../campaign";
+import { coMasterAt, noteAudience, noteState, tableFor } from "../campaign";
 import { runsAt } from "../play/runs";
 import { commands } from "../bindings";
 import { afterFileChange, flushed, stopped } from "../changes";
@@ -84,6 +84,8 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
     // only or an older server's, fills nothing (the gate of 2026-11-18).
     // Any other window cannot tell: no.
     playerEdits: (note) => tableViewer() === "owner" && playerEditsNote(noteState(listed(note))),
+    creature: (note) => (tableViewer() === "owner" && tableFor(board()) ? !playerEditsNote(noteState(listed(note))) : undefined),
+    unseen: (note) => tableViewer() === "owner" && tableFor(board()) !== undefined && noteAudience(listed(note)).kind === "hidden",
     // Only who runs a server's table (the game master, a co-game-master): the list is that table's, kept on its server.
     initiative: {
       add: async (token) => {

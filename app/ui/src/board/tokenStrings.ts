@@ -5,6 +5,7 @@
 // The words of tokens on a board (ADR 0121 step T4), in both languages.
 
 import { type BarState } from "./token";
+import { type Mark } from "./tokenState";
 
 export type TokenStrings = {
   makeToken: string;
@@ -37,6 +38,9 @@ export type TokenStrings = {
   noTrackers: string;
   /** A token hidden from the players, said to the game master. */
   hiddenBadge: string;
+  /** Not hidden, but no player is served it: no face, its note unseen. */
+  unseenBadge: string;
+  marks: Record<Mark, string>;
   barShown: string;
   barHint: string;
   apply: string;
@@ -93,6 +97,8 @@ const pt: TokenStrings = {
   barMissing: (k) => `${k} (não está mais na ficha)`,
   noTrackers: "A ficha desta nota não tem contador: o token não mostra barra.",
   hiddenBadge: "escondido dos jogadores",
+  unseenBadge: "os jogadores não o veem: não tem rosto e a nota é só sua",
+  marks: { dead: "Morto", prone: "Caído", asleep: "Inconsciente", stunned: "Atordoado", bound: "Preso", afraid: "Amedrontado", poisoned: "Envenenado", focus: "Concentrado", marked: "Marcado" },
   barShown: "Mostrar aos jogadores que não veem a nota o estado da barra",
   barHint: "Em quatro passos (ileso, ferido, muito ferido, caído), nunca o número. Desligado: só o mestre e quem move o token veem a barra.",
   apply: "Aplicar",
@@ -146,6 +152,8 @@ const en: TokenStrings = {
   barMissing: (k) => `${k} (no longer in the sheet)`,
   noTrackers: "This note's sheet has no tracker: the token shows no bar.",
   hiddenBadge: "hidden from the players",
+  unseenBadge: "the players do not see it: it has no face and its note is yours alone",
+  marks: { dead: "Dead", prone: "Prone", asleep: "Unconscious", stunned: "Stunned", bound: "Restrained", afraid: "Frightened", poisoned: "Poisoned", focus: "Concentrating", marked: "Marked" },
   barShown: "Show the players who do not see the note the bar's state",
   barHint: "In four steps (unhurt, hurt, badly hurt, down), never the number. Off: only the game master and whoever moves the token see the bar.",
   apply: "Apply",

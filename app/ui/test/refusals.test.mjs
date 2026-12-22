@@ -108,7 +108,7 @@ test("the phone: one undo on a board with a scene; no Trocar arquivo where the c
   assert.match(css, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) \.board-table-bar\) \.phone-head \.phone-undo \{ display: none; \}/);
   assert.doesNotMatch(css, /\.board-table-bar\) \.phone-head \.phone-(hist|redo) \{ display: none; \}/);
   const view = readFileSync(new URL("../src/board/view.tsx", import.meta.url), "utf8");
-  assert.match(view, /relink=\{mayRelink\(selectedData\) \? relink : undefined\}/);
+  assert.match(view, /relink=\{!tokenInPlay && mayRelink\(selectedData\) \? relink : undefined\}/);
   assert.match(view, /if \(readOnly \|\| asReader !== null \|\| host\.room\?\.reader === true\) return false;/);
 });
 

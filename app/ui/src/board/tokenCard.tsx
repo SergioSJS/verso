@@ -24,9 +24,10 @@ import { type JSX, memo, useContext, useEffect, useMemo, useState } from "react"
 import { TokenFacesCtx } from "./tokenDraw";
 import { useFileText } from "./dataCard";
 import { type CanvasNode, isSecret } from "./model";
-import { type BarState, STATE_FILL, barChoice, barMax, barState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
+import { type BarState, STATE_FILL, barChoice, barMax, barState, initials, isFaceOnly, noFace, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
 import { noteBar } from "./tokenBar";
 import { tokenStrings } from "./tokenStrings";
+import { isMark } from "./tokenState";
 import { type BoardHost } from "./types";
 import { Ico } from "./vttUi";
 
@@ -75,7 +76,11 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   const bar = useMemo(() => (!sheet || !shared ? sheet : master && own !== null ? { ...sheet, current: own } : null), [sheet, shared, master, own]);
   // Hidden from the players: told to the game master only (a player's
   // window is never served a hidden token, and shows no badge whatever).
-  const hidden = master && isSecret(node);
+  // So is one no player is served because it has no face of its own and
+  // none of them sees its note (the play test of 2026-12-22: a creature put
+  // on the map looked like any token, and the table saw nothing).
+  const unseen = master && !isSecret(node) && noFace(token) && note !== null && (host.tokens?.unseen?.(note) ?? false);
+  const hidden = master && (isSecret(node) || unseen);
   const picture = pictureOf(token, seen ? fromNote : null);
   const [broken, setBroken] = useState<string | null>(null);
   const shownPicture = picture && broken !== picture ? picture : null;
@@ -90,7 +95,7 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   const name = label || (isFaceOnly(node) ? ts.hiddenToken : "");
   const barText = bar ? ts.barOf(bar.label, bar.current, barMax(bar)) : state ? ts.barState(ts.state[state]) : null;
   const bar2Text = bar2 ? ts.barOf(bar2.label, bar2.current, barMax(bar2)) : null;
-  const said = [ts.token(name), hidden ? ts.hiddenBadge : null, players ? ts.players(players) : null, barText, bar2Text].filter(Boolean).join(", ");
+  const said = [ts.token(name), hidden ? (unseen ? ts.unseenBadge : ts.hiddenBadge) : null, ...(token.marks ?? []).filter(isMark).map((m) => ts.marks[m]), players ? ts.players(players) : null, barText, bar2Text].filter(Boolean).join(", ");
   const fill2 = bar2 ? (bar2.max > 0 && !bar2.noMax ? bar2.current / bar2.max : 0) : null;
   return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 && !bar.noMax ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
@@ -99,19 +104,20 @@ function TokenCardOf({ id, node, host, tick, label, players, shared, selected = 
   // The face: the picture, or the initials when there is none, the
   // eye-slash badge, and the name's strip when it is on; the bars are the
   // HUD's (tokenPanel.tsx), never drawn at rest (2026-11-24).
-  const { bar, bar2, hidden, picture: shownPicture, setBroken, state, name, said } = useTokenFace(id, node, host, tick, label, players, shared);
+  const { token, bar, bar2, hidden, picture: shownPicture, setBroken, state, name, said } = useTokenFace(id, node, host, tick, label, players, shared);
   // The strip says the name this viewer was served, never the placeholder.
   const strip = named && label.trim() !== "" ? label : null;
   // On the board, the face is drawn on the table's canvas (tokenDraw.ts):
   // told there, this card left unpainted.
   const faces = useContext(TokenFacesCtx);
   const initialsOf = initials(name || "?");
+  const marks = (token.marks ?? []).join(" ");
   useEffect(() => {
-    faces?.set(id, { picture: shownPicture, initials: initialsOf, hidden, selected, name: strip });
-  }, [faces, id, shownPicture, initialsOf, hidden, selected, strip]);
+    faces?.set(id, { picture: shownPicture, initials: initialsOf, hidden, selected, name: strip, marks: marks === "" ? undefined : marks.split(" ") });
+  }, [faces, id, shownPicture, initialsOf, hidden, selected, strip, marks]);
   useEffect(() => () => faces?.set(id, null), [faces, id]);
   return (
-    <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}${selected ? " is-selected" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key}>
+    <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}${selected ? " is-selected" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key} data-marks={marks === "" ? undefined : marks}>
       {shownPicture ? (
         <img className="board-token-picture" src={host.fileSrc(shownPicture)} alt="" draggable={false} decoding="async" onError={() => setBroken(shownPicture)} />
       ) : (

@@ -147,6 +147,20 @@
 .board-token-hud-val.is-state.is-hurt .vtt-pill-fill { background: oklch(72% 0.14 85 / .6); }
 .board-token-hud-val.is-state.is-badly .vtt-pill-fill { background: oklch(60% 0.17 35 / .6); }
 .board-token-hud-close { display: none !important; }
+/* The number as a field (tokenHpField.tsx): a click on it writes in it. */
+.board-token-hud-pill button.board-token-hud-val { width: auto; height: calc(var(--hud) - 10px); border-radius: 999px; background: color-mix(in oklch, var(--ink) 12%, transparent); font: inherit; cursor: text; }
+.board-token-hud-pill button.board-token-hud-val:hover { background: color-mix(in oklch, var(--ink) 20%, transparent); }
+.board-token-hud-field { width: 4.4rem; height: calc(var(--hud) - 8px); padding: 0 .4rem; border: 1px solid var(--seal); border-radius: 999px; background: var(--paper); color: var(--ink); font: 650 .84rem var(--ui); text-align: center; outline: none; }
+.board-token-hud-field[aria-invalid="true"] { border-style: dashed; }
+@media (pointer: coarse) { .board-token-hud-field { font-size: 16px; } }
+.board-token-hud-pill button.board-token-hud-dead[aria-pressed="true"] { color: var(--paper); background: var(--ink); }
+/* The states marked on it (tokenState.ts). */
+.board-token-hud-marks { display: inline-flex; gap: 2px; padding: 0 3px; }
+.board-token-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; color: #fff; }
+.board-token-mark .vtt-ico { width: 14px; height: 14px; }
+.board-token-hud-states { display: grid; grid-template-columns: 1fr 1fr; }
+.board-token-hud .vtt-menu.board-token-hud-menu.is-states { width: 19.5rem; }
+.board-token-hud-states .vtt-menu-item[aria-checked="true"] { background: var(--seal-wash); font-weight: 650; }
 /* The bar's tracker named in its pill (2026-11-18). */
 .board-token-hud-label { max-width: 4.5rem; padding: 0 .1rem 0 .3rem; overflow: hidden; text-overflow: ellipsis; font: 650 .74rem var(--ui); color: var(--ink-2); }
 /* In a crowd the pill is made narrow where the whole one would cover a
