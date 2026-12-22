@@ -170,8 +170,10 @@ test.describe("the editor links a point to another board", () => {
 });
 
 test.describe("a player's window follows her token to another board", () => {
-  for (const size of [null, { width: 390, height: 844 }]) {
-    test(`told by the room, the Torre opens on her token${size ? " (phone)" : ""}`, async ({ app, page }) => {
+  // `late`: her window is told, and the Torre open, before its file holds
+  // her token (its box, fitted to the screen, stood at 1162 %, 2026-12-22).
+  for (const [size, late] of [[null, false], [{ width: 390, height: 844 }, false], [null, true], [{ width: 390, height: 844 }, true]]) {
+    test(`told by the room, the Torre opens on her token${late ? " not there yet" : ""}${size ? " (phone)" : ""}`, async ({ app, page }) => {
       if (size) await page.setViewportSize(size);
       await app.open("?vault=empty&table=player");
       await page.evaluate(([a, b]) => {
@@ -182,11 +184,18 @@ test.describe("a player's window follows her token to another board", () => {
         window.__harness.emit("campaign-changed", { paths: [] });
       }, [A, B]);
       // What the server left: the token on the Torre, gone from the Cripta.
-      await folder(app, page, [cripta([{ id: "tp-aaaaaaaa", at: [245, 105], shown: true }])], [torre([ARRIVE]), tok("t1", 210, 210, 210)]);
+      const there = tok("t1", 210, 210, 210);
+      await folder(app, page, [cripta([{ id: "tp-aaaaaaaa", at: [245, 105], shown: true }])], [torre([ARRIVE]), ...(late ? [] : [there])]);
       await app.quickOpen("Cripta");
       await app.boardReady();
       // `[x, y, width, height]`, as the contract has it (the server since 2026-11-20).
       await app.emit("board-teleport", { table: "Mundo", board: B, scene: "torre", rect: [210, 210, 210, 210], n: 1 });
+      if (late) {
+        const cell = async () => ((await app.scene()).some((e) => e.id === "torre") ? 210 * (await app.view()).zoom : null);
+        await expect.poll(cell, { timeout: 10000 }).toBeLessThanOrEqual(97);
+        await app.writeOutside(B, layout({ nodes: [torre([ARRIVE]), there], edges: [] }));
+        await app.folderChanged([B], true);
+      }
       await landedOnBoard(app, page);
     });
   }

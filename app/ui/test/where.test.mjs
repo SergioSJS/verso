@@ -145,8 +145,15 @@ describe("where a call lands (the maintainer, 2026-11-20: where the game master 
   });
   test("off the rail (Jogar) and for any other request, the tokens first, then the place", () => {
     assert.deepEqual(m.landingOf({ called: true, rect }, false, mine), mine);
+    assert.deepEqual(m.landingOf({ called: true, rect }, false, null), place);
     assert.deepEqual(m.landingOf({ called: false, rect }, true, mine), mine);
-    assert.deepEqual(m.landingOf({ called: false, rect }, true, null), place);
+  });
+  // A board just opened may not hold her token yet: its box, taken for a
+  // place to fit, filled the screen with her face (1162 %, 2026-12-22).
+  test("a teleport's place is her token's box, landed on as a token before the board holds it", () => {
+    const box = [1216, 1088, 64, 64];
+    assert.deepEqual(m.landingOf({ called: false, rect: box }, true, null), { kind: "token", box: { x: 1216, y: 1088, width: 64, height: 64 }, side: 64 });
+    assert.equal(m.landingOf({ called: false, rect: null }, true, null), null);
   });
   test("a scene is served when her copy of the board names it; a hidden one is not", () => {
     const text = JSON.stringify({ nodes: [{ id: "cena", type: "group", label: "Cripta", verso: { scene: { version: 1 } } }] });
