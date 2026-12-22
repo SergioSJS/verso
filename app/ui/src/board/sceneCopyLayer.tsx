@@ -34,6 +34,8 @@ type Deps = {
   touched: RefObject<boolean>;
   /** Whether this window may set the board's elements right (who runs it). */
   may?: () => boolean;
+  /** Whether a note is a player's character (`Duplication.character`). */
+  character?: ((note: string) => boolean) | undefined;
 };
 
 /** How long the line stays (ms), held while the pointer or focus is on it. */
@@ -89,7 +91,7 @@ export async function duplicateScene(a: ExcalidrawImperativeAPI, root: Element |
   return frames().find((f) => !before.has(f)) ?? null;
 }
 
-export function useSceneCopy({ api, container, lang, touched, may = () => true }: Deps): {
+export function useSceneCopy({ api, container, lang, touched, may = () => true, character }: Deps): {
   onDuplicate: (next: readonly unknown[], prev: readonly unknown[], data: { duplicateIdToOrigId: Map<string, string>; originalElements: Map<string, unknown> }) => unknown[] | void;
   notice: JSX.Element | null;
 } {
@@ -102,6 +104,8 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
 
   const mayRef = useRef(may);
   mayRef.current = may;
+  const characterRef = useRef(character);
+  characterRef.current = character;
   const touchedRef = useRef(touched);
   touchedRef.current = touched;
 
@@ -211,6 +215,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
         lang: langRef.current,
         dragging: down.current,
         hide: hiding,
+        ...(characterRef.current ? { character: characterRef.current } : {}),
       });
       if (!fixed) return;
       const fresh = fixed.fresh.length > 0 ? (restoreElements(fixed.fresh as never, null, { refreshDimensions: false }) as unknown as El[]) : [];
@@ -234,7 +239,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
     touched.current = true;
     a.updateScene({ elements: els.map((e) => (e === frame ? newElementWith(e, { customData: cd } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     const name = frame.type === "frame" && typeof frame.name === "string" ? frame.name : "";
-    window.setTimeout(() => setSaid({ unlinked: 0, covered: [], refused: 0, offers: [], scenes: [], brought: [], done: cs.usedAsMap(name) }), 0);
+    window.setTimeout(() => setSaid({ unlinked: 0, covered: [], refused: 0, offers: [], scenes: [], brought: [], stayed: [], done: cs.usedAsMap(name) }), 0);
   };
 
   const held = useRef(false);
@@ -261,6 +266,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
     said.done ?? "",
     said.scenes.length > 0 && said.covered.length === 0 ? (said.duplicated ? cs.duplicated(said.scenes, said.brought, said.hidden === true) : cs.copied(said.scenes, said.brought)) : "",
     said.covered.length > 0 ? cs.covered(said.covered) : "",
+    said.stayed.length > 0 ? cs.stayed(said.stayed) : "",
     said.unlinked > 0 ? cs.unlinked(said.unlinked) : "",
     said.refused > 0 ? cs.refused : "",
     ...said.offers.map((o) => cs.offer(o.name)),

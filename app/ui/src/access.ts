@@ -112,7 +112,37 @@ async function pull(attempt: number): Promise<void> {
 /** Keep what the server said of a file. */
 export function remember(path: string, access: FileAccess | null | undefined): void {
   if (!access) return;
-  told.set(norm(path), access);
+  const p = norm(path);
+  told.set(p, access);
+  const waits = waiting.get(p);
+  if (!waits) return;
+  waiting.delete(p);
+  for (const go of waits) go(true);
+}
+
+/** Who waits for the word on a file, after what was said of it was forgotten. */
+const waiting = new Map<string, ((heard: boolean) => void)[]>();
+/** How long the word on a file is waited for: the listing that follows every change of access brings it. */
+const WORD_MS = 3000;
+
+/** Resolves when the word on `path` is in: at once if it is already, or if no
+ *  side says any (a folder of this computer alone); false when none came. */
+export function heardOf(path: string): Promise<boolean> {
+  const p = norm(path);
+  if (told.has(p) || (folderAccessNow() === null && !syncedRole)) return Promise.resolve(true);
+  return new Promise((done) => {
+    const go = (heard: boolean): void => {
+      clearTimeout(late);
+      done(heard);
+    };
+    const late = setTimeout(() => {
+      const left = (waiting.get(p) ?? []).filter((x) => x !== go);
+      if (left.length > 0) waiting.set(p, left);
+      else waiting.delete(p);
+      done(false);
+    }, WORD_MS);
+    waiting.set(p, [...(waiting.get(p) ?? []), go]);
+  });
 }
 
 /** What the server last said of `path`, if it did. */

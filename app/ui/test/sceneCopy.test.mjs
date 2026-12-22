@@ -139,6 +139,29 @@ describe("a scene duplicated on its board (⌘D)", () => {
     assert.equal(h.said.hidden, true);
   });
 
+  // The play test of 2026-12-22: "Bia" read "Bia 1" on every screen, and her
+  // second token kept hit points apart from her sheet's.
+  test("a player's character stays where it stands; a creature is copied with the scene", () => {
+    const token = (id, file, frameId, name) => card(id, 10, frameId, file, { token: { size: 1, ...(name ? { name } : {}) } });
+    const all = [...prev, token("t-bia", "Personagens/Bia.md", "wb-scene", "Bia"), token("t-gob", "Criaturas/Goblin.md", "wb-scene")];
+    const ids = ["wb-scene", "wb-map", "t-bia", "t-gob"];
+    const character = (note) => note.startsWith("Personagens/");
+    const c = sc.fixDuplicates({ ...duplicate(all, ids, 10, 10), newId, random: seq(), character });
+    assert.equal(byId(c.elements, "t-bia-copy"), undefined);
+    assert.ok(byId(c.elements, "t-gob-copy"));
+    assert.ok(byId(c.elements, "t-bia"));
+    assert.deepEqual(c.said.stayed, ["Bia"]);
+    // Cut, or another board's: it is not on this one, and comes.
+    const cut = all.map((e) => (ids.includes(e.id) ? { ...e, isDeleted: true } : e));
+    const p = sc.fixDuplicates({ ...duplicate(cut, ids, 900, 0, all), newId, random: seq(), character });
+    assert.ok(byId(p.elements, "t-bia-copy"));
+    assert.deepEqual(p.said.stayed, []);
+    // A window that cannot tell copies it all, as before.
+    assert.ok(byId(sc.fixDuplicates({ ...duplicate(all, ids, 10, 10), newId, random: seq() }).elements, "t-bia-copy"));
+    assert.equal(words.sceneCopyStrings("pt-BR").stayed(["Ana", "Bia"]), "Ana e Bia ficaram na cena de antes: o personagem de um jogador está no board uma vez só.");
+    assert.equal(words.sceneCopyStrings("en").stayed(["Bia"]), "Bia stayed in the scene before: a player's character stands on the board once.");
+  });
+
   test("what is said to have come with it is what came (2026-12-22: walls and teleports of a scene with none)", () => {
     assert.deepEqual(r.said.brought, ["fog", "teleports"]);
     const bare = [frame("nua", 0, { version: 1, grid: GRID, walls: { version: 1, segments: [] }, teleports: [] })];

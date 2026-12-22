@@ -6958,6 +6958,17 @@ waits for his word is at the end.
   hidden from the players; by ⌘D, Alt-drag or a paste it is as visible as its
   original, as before. Every copy whose name is taken on the board gets the next
   number (*Cripta 2*).
+- **A copy of a scene leaves out a player's character whose token stays on the
+  board** (a note a player edits), and says so by name. Copied, its number
+  appeared on every screen (*Bia 1*), the second token kept hit points apart
+  from the sheet's, and the player would have seen from both places. A scene cut,
+  or pasted into another board, takes the character along.
+- **An access that changes is followed file by file** (`accessFollow.ts`): each
+  window reads an open file again only when what the person may do with it
+  changed. Every open file was read again on any change, so a note revealed took
+  every window's board off the screen for up to a second, with the token picked,
+  what could be undone and the seat in its room; and a person joining within
+  those seconds was not announced.
 - **Tiles are shared by picture**: a scene whose picture another scene of the
   same table has whole takes a copy of those tiles (`fog_tiles_row_of`), so a
   copied scene is never covered for want of them. Never across tables of one
