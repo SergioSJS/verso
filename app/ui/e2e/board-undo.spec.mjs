@@ -459,6 +459,9 @@ test.describe("Tokens mode", () => {
     await page.waitForTimeout(600);
     // The audit before: [140, 280], his x put back onto her y (a square nobody chose).
     expect(await at(page)).toEqual([210, 280]);
+    // And it says why nothing went back (2026-12-22); once more, that there is nothing.
+    await expect(page.getByTestId("board-move-said")).toHaveText("Outra pessoa mexeu no token depois: nada a desfazer.");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-undo-none.png` });
     // His own next move is his to take back.
     await app.pickToken("t1");
     await page.keyboard.press("ArrowDown");

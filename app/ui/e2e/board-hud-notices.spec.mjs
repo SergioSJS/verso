@@ -24,7 +24,7 @@ const WALLS = { version: 1, segments: [{ id: "parede", line: [210, 0, 210, 1000]
 const SCENE = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID, walls: WALLS } } };
 const TOKEN = { id: "t1", type: "file", file: "Goblin.md", x: 140, y: 140, width: 70, height: 70, verso: { token: { size: 1 } } };
 const NOTE = "---\ntipo: criatura\n---\n# Goblin\n\n```statblock\nlayout: cairn-monster\nname: Goblin\nhp: 12\nhp_current: 7\n```\n";
-const BLOCKED = "Bloqueado: o token não pode ir até lá.";
+const BLOCKED = "Há uma parede no caminho. Para passar, segure Alt ao soltar ou ligue Mover livre."; // the game master's words since 2026-12-22
 
 function layout(value, depth = 0) {
   const scalar = (v) => v === null || typeof v !== "object";
