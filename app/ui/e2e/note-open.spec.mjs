@@ -69,3 +69,23 @@ test("a reader's tab is not unsaved", async ({ app, page }) => {
   await expect(page.locator(".cm-content").first()).toContainText("um");
   await expect(page.getByRole("tab", { name: /Bem-vindos/, includeHidden: true })).not.toHaveAccessibleName(/unsaved|salv/i);
 });
+
+test("on a server, who else is in the note stays in its header through a press on it, and is said in words", async ({ app, page }) => {
+  await server(app, page, 0);
+  await app.quickOpen("Bem-vindos");
+  await expect.poll(() => app.calls("collab_join")).toHaveLength(1);
+  const chips = page.locator(".live-who-chip:visible");
+  await expect(chips).toHaveCount(0);
+  await page.evaluate((n) => window.__harness.rooms.present(n, "Bia"), NOTE);
+  await expect(chips).toHaveCount(1);
+  await expect(page.locator(".live-mark:visible")).toHaveText("ao vivo, com Bia");
+  // A press anywhere in the pane redrew the state, took Bia's mark off and
+  // moved the modes from under the pointer (2026-12-22).
+  await modeOn(page, "Fonte");
+  await expect(chips).toHaveCount(1);
+  await modeOn(page, "Leitura");
+  await expect(chips).toHaveCount(1);
+  await page.evaluate((n) => window.__harness.rooms.absent(n, "Bia"), NOTE);
+  await expect(chips).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(".live-mark:visible")).toHaveCount(0);
+});

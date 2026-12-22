@@ -49,11 +49,20 @@ export function bar(): HTMLElement {
   return b;
 }
 
-/** The note's state now; null when it is not a synced folder's. */
+/** The note's state now; null when it is in no room, or alone in one on a
+ *  server within reach. On a server the words are the same a board and a text
+ *  file say (`textLive.ts`): the marks of who is in the note are for the eyes
+ *  only, and a screen reader had nothing here (2026-12-22). */
 export function liveState(this: NoteLeaf): LiveState | null {
   if (this.catching) return { kind: "catching" };
   const c = this.collab;
-  if (!c?.synced) return null;
+  if (!c) return null;
+  if (!c.synced) {
+    if (c.down) return { kind: "down" };
+    const others = c.others();
+    const mine = c.elsewhere();
+    return others.length > 0 || mine ? { kind: "live", others, reader: c.reader, mine } : null;
+  }
   if (!c.live) return { kind: "local", why: c.why ?? "offline" };
   return { kind: "live", others: c.others(), reader: c.reader, mine: c.elsewhere() };
 }
