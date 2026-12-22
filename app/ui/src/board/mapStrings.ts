@@ -15,6 +15,7 @@ const pt = {
   toFrontTitle: "Põe o cartão na frente de todos os outros",
   pinNote: "Fixar uma nota aqui…",
   pinNoteTitle: "Escolhe uma nota e a fixa no mapa, no meio do que se vê",
+  pinAsk: "O que fixar no mapa?",
   pinNeedsMap: "Nenhuma cena deste board tem um mapa ainda: selecione uma imagem e use “Fazer uma cena”.",
   pinned: (name: string) => `Nota “${name}” fixada no mapa.`,
   /** Pinned, but the table does not see the note yet. */
@@ -68,6 +69,7 @@ const en: typeof pt = {
   toFrontTitle: "Puts the card in front of all the others",
   pinNote: "Pin a note here…",
   pinNoteTitle: "Choose a note and pin it on the map, in the middle of what is in view",
+  pinAsk: "What to pin on the map?",
   pinNeedsMap: "No scene on this board has a map yet: select a picture and use “Make a scene”.",
   pinned: (name) => `Note “${name}” pinned on the map.`,
   pinnedHidden: (name) => `Note “${name}” pinned on the map, not released yet: use Release.`,

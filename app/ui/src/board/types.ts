@@ -168,8 +168,9 @@ export type BoardHost = {
   /** A copy of a picture at the size a card shows it (null: none made). */
   pictureCopy: (src: string) => Promise<string | null>;
   exists: (path: string) => boolean;
-  /** Choose a file of the folder; `query` fills the search first. */
-  pickFile: (query?: string, only?: { notes?: boolean; title?: string }) => Promise<string | null>;
+  /** Choose a file of the folder; `query` fills the search first; `only`:
+   *  its notes or its pictures alone, and what is asked, in words. */
+  pickFile: (query?: string, only?: { notes?: boolean; pictures?: boolean; title?: string; near?: string }) => Promise<string | null>;
   /** A note made beside the board (its folder) by its name, or the one of
    *  that name already there: its path; null when not made (said). */
   newNote?: (name: string) => Promise<string | null>;

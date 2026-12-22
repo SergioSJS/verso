@@ -48,7 +48,7 @@ export function notesActs(d: Deps): NotesActs {
   return {
     pin: () => d.maps.pinHere(),
     card: async () => {
-      const path = await d.host.pickFile();
+      const path = await d.host.pickFile("", { title: railStrings(d.host.lang).notesCardAsk });
       if (path) d.add(newNode("file", path, d.center(), randomId()));
     },
     create: async () => {

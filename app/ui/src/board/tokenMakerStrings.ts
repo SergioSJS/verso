@@ -10,6 +10,7 @@ export type MakerStrings = {
   title: (name: string) => string;
   source: string;
   fromFolder: string;
+  fromFolderAsk: string;
   fromComputer: string;
   dropHint: string;
   noSource: string;
@@ -45,6 +46,7 @@ const pt: MakerStrings = {
   title: (n) => `Imagem do token: ${n}`,
   source: "Imagem de origem",
   fromFolder: "Escolher da pasta…",
+  fromFolderAsk: "Que figura recortar?",
   fromComputer: "Do computador…",
   dropHint: "Ou solte uma imagem aqui.",
   noSource: "Nenhuma imagem escolhida.",
@@ -80,6 +82,7 @@ const en: MakerStrings = {
   title: (n) => `Token picture: ${n}`,
   source: "Source picture",
   fromFolder: "Choose from the folder…",
+  fromFolderAsk: "Which picture to cut?",
   fromComputer: "From this computer…",
   dropHint: "Or drop a picture here.",
   noSource: "No picture chosen.",

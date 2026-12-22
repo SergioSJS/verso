@@ -6,6 +6,9 @@
   /* The bar: the name over its folder, the mode, ⋯, and the tabs behind
      their count at the right end, under the thumb. */
   .pane .tab-list { display: none; }
+  /* No room kept above the tabs a phone does not show: the title and the
+     marks of the row stand on one middle line. */
+  .pane .tabs { padding-top: 0; }
   .phone-head { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 2px; align-self: stretch; }
   .pane .tabs > .phone-tabs, .phone-mode { flex: none; min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); border-radius: 8px; }
   /* One weight for the row's marks: each 20px, the line of a 20px icon,

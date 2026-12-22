@@ -749,7 +749,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
           label: fs.players,
           title: fs.playersTitle,
           run: () =>
-            void host.pickFile("png").then((p) => {
+            void host.pickFile("", { pictures: true, title: fs.playersAsk, near: scene.map?.file ?? "" }).then((p) => {
               if (!p) return;
               setPlayers(scene, p);
               askIfShown(scene, p);

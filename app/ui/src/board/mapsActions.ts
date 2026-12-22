@@ -111,7 +111,7 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
         host.status(ms.pinNeedsMap);
         return;
       }
-      const path = await host.pickFile();
+      const path = await host.pickFile("", { title: ms.pinAsk });
       if (!path) return;
       const [cx, cy] = center();
       const under = pinMapAt(scene() as unknown as El[], cx, cy);

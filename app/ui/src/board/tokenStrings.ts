@@ -27,6 +27,7 @@ export type TokenStrings = {
   labelHint: string;
   facePicture: string;
   pickPicture: string;
+  pickPictureAsk: string;
   clearPicture: string;
   noPicture: string;
   barHeading: string;
@@ -88,6 +89,7 @@ const pt: TokenStrings = {
   labelHint: "Escrito dentro do token, numa faixa ao pé dele. Desligado, o nome aparece só quando alguém age sobre o token. Cada um lê o nome que pode ler.",
   facePicture: "Imagem para os jogadores",
   pickPicture: "Escolher imagem…",
+  pickPictureAsk: "Que figura usar no token?",
   clearPicture: "Sem imagem",
   noPicture: "Nenhuma (as iniciais)",
   barHeading: "A barra",
@@ -147,6 +149,7 @@ const en: TokenStrings = {
   labelHint: "Written inside the token, on a strip at its foot. Off, the name shows only when someone acts on the token. Each person reads the name they may read.",
   facePicture: "Picture for the players",
   pickPicture: "Choose a picture…",
+  pickPictureAsk: "Which picture for the token?",
   clearPicture: "No picture",
   noPicture: "None (the initials)",
   barHeading: "The bar",

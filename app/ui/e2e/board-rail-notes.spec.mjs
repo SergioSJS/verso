@@ -17,7 +17,8 @@ const subTools = (page) => page.getByTestId("board-rail-sub").locator("[data-sub
 const nodes = async (app) => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes;
 const live = (page) => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => !e.isDeleted).map((e) => ({ id: e.id, node: e.customData?.canvas ?? null })));
 const pick = async (page, name) => {
-  const field = page.getByRole("combobox", { name: "Abrir…" });
+  // Asked in the mode's own words: a card's, or a pin's.
+  const field = page.locator(".quick:not([hidden])").getByRole("combobox", { name: /Que nota ou arquivo pôr no board\?|O que fixar no mapa\?/ });
   await field.fill(name);
   await expect(page.locator(".quick:not([hidden]) .quick-list li").first()).toContainText(name);
   await field.press("Enter");

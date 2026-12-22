@@ -142,8 +142,8 @@ export function TokenMaker({ ms, host, note, name, onClose, onDone }: { ms: Make
     setSaid("");
   };
   const fromFolder = async (): Promise<void> => {
-    const got = await host.pickFile();
-    if (!got || !IMAGE_FILE.test(got)) return;
+    const got = await host.pickFile("", { pictures: true, title: ms.fromFolderAsk, near: note });
+    if (!got) return;
     try {
       const r = await fetch(host.fileSrc(got));
       if (!r.ok) throw new Error("unreadable");

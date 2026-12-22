@@ -51,6 +51,12 @@ test("one top bar on a phone: the text gets the room, the sheet has the rest @la
     expect(box.height).toBeGreaterThanOrEqual(43.5);
   }
 
+  // The row's marks stand on one middle line: ⋯ stood 2.6 px under the others
+  // (2026-12-22).
+  const middles = await page.evaluate(() => [...document.querySelectorAll(".tabs .phone-mode .icon, .tabs .pane-fold .icon, .tabs .phone-tabs-n, .notify-bell-phone .icon")].filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return r.y + r.height / 2; }));
+  expect(middles.length).toBeGreaterThanOrEqual(3);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+
   // The mode button: Reading to Edit and back.
   const mode = head.locator(".phone-mode");
   await expect(mode).toHaveAttribute("aria-label", "Leitura. Tocar para editar");

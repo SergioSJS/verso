@@ -731,7 +731,7 @@ function Board({
   };
 
   const addFile = async (): Promise<void> => {
-    const path = await host.pickFile();
+    const path = await host.pickFile("", { title: s.addFileAsk });
     if (path) drop.addPicked(path);
   };
   const stair = useRef({ busy: 0, next: 0 });
@@ -769,7 +769,7 @@ function Board({
     const a = api.current;
     if (!a) return;
     const was = typeof n.file === "string" ? n.file : "";
-    const chosen = await host.pickFile(was.split("/").pop() ?? was);
+    const chosen = await host.pickFile(was.split("/").pop() ?? was, { title: s.relinkAsk });
     if (!chosen || chosen === was) return;
     touched.current = true;
     const now = a.getSceneElementsIncludingDeleted();

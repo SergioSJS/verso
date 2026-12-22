@@ -76,7 +76,7 @@
      the whole width but the margins. */
   .work-notices { position: relative; }
   .work-notices > :not(.notify-bell-phone) { padding-right: 48px; }
-  .notify-bell-phone { display: inline-flex; position: absolute; top: 0; right: 0; z-index: 6; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: var(--ink-2); background: var(--paper-2); }
+  .notify-bell-phone { display: inline-flex; position: absolute; top: 0; right: 0; z-index: 6; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: var(--ink-2); background: linear-gradient(var(--paper-2), var(--paper-2)) top / 100% calc(100% - 1px) no-repeat; /* the row's line goes on under it */ }
   .notify-bell-phone .notify-count { top: .25rem; right: .3rem; }
   /* At the bottom (T.6, 2026-10-22): above the floating bar of verbs
      (--pill-top, css/pill.css), and above the keyboard and its bar when
