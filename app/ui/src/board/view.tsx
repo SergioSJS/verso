@@ -1114,20 +1114,24 @@ function Board({
     const note = n && isToken(n) ? tokenNote(n) : null;
     return !note || !host.tokens || host.tokens.master() || (host.tokens.movable?.(note) ?? false);
   };
+  // On a phone the card's tools stand over the map, and over a token near its
+  // top: in Tokens mode a token's own buttons act on it (its ⋯ has the rest),
+  // and Desenho keeps the card's (the play test of 2026-12-22).
+  const tokenInPlay = phone && rail.mode === "tokens" && Boolean(tok.picked);
   const topRight = (
     <TopRightTools
       s={s}
       insert={slot ? null : insertMenu}
       cropPicture={cropPicture}
       pageToggle={pageToggle}
-      maps={mapTools}
+      maps={tokenInPlay ? null : mapTools}
       selectedNode={selectedNode}
       selectedData={selectedData}
-      openable={openable}
+      openable={openable && !tokenInPlay}
       openNode={openNode}
       ends={ends}
       promote={promote}
-      relink={mayRelink(selectedData) ? relink : undefined}
+      relink={!tokenInPlay && mayRelink(selectedData) ? relink : undefined}
       query={query}
       setQuery={setQuery}
       searchBox={searchBox}

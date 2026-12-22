@@ -11,9 +11,10 @@
 // here a token sees a disc of `reach` board units round its centre. A test
 // reads `calls` and `explored`.
 
-import type { ContractError, SoloSight } from "../bindings";
+import type { ContractError, SightRoute, SoloSight } from "../bindings";
 import type { Campaign } from "./campaign";
 import type { Core } from "./core";
+import { harnessRoute } from "./route";
 
 const STEP = 8;
 
@@ -115,6 +116,15 @@ export class SoloHarness {
       }
       const glow = rings.length > 0 ? { lit: await packed(litIn), rings } : undefined;
       return { scene: frame.id, step: STEP, cols, rows, covered: await packed(covered), sight: await packed(insight), ghosts: [], seen, ...(glow ? { glow } : {}) };
+    };
+    core.handlers["board_solo_route"] = (a): SightRoute => {
+      this.calls.push(["board_solo_route", a]);
+      if (typeof a["x"] !== "number" || typeof a["y"] !== "number") refuse("not a place of a token");
+      const els = (JSON.parse(String(a["elements"])) as El[]).filter((e) => !e.isDeleted);
+      const token = els.find((e) => e.id === a["token"] && e.customData?.canvas?.verso?.token);
+      if (!token) refuse("no such token");
+      const frames = els.filter((e) => e.customData?.canvas?.verso?.scene).map((e) => ({ id: e.id, x: e.x, y: e.y, width: e.width, height: e.height, scene: e.customData?.canvas?.verso?.scene }));
+      return harnessRoute(frames, token, a["x"], a["y"]);
     };
     core.handlers["board_solo_clear"] = (a): number => {
       this.calls.push(["board_solo_clear", a]);

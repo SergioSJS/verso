@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo, SoloClear, SoloSight, TableSight } from "../bindings";
+import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo, SightRoute, SoloClear, SoloSight, TableSight } from "../bindings";
 import { type CanvasDoc, type El } from "./model";
 import type { FogMap } from "./fogTiles";
 import type { Layouts } from "./roomModel";
@@ -367,6 +367,9 @@ export type BoardHost = {
     ghostRemove: (scene: string, token: string) => Promise<boolean>;
     view: (scene: string, token: string | null) => Promise<TableSight | null>;
     drag: (token: string, x: number, y: number, end: boolean) => void;
+    /** The way of a token to a place tapped (item 5a), as the server finds
+     *  it through what the token sees; null when it could not be asked. */
+    route: (token: string, x: number, y: number) => Promise<SightRoute | null>;
   };
   /** Solo play (ADR 0121 item 10, "solo and local play", 2026-11-18): in a
    *  folder of this computer with no table, the host runs the same sight
@@ -379,6 +382,8 @@ export type BoardHost = {
     there: () => boolean;
     sight: (scene: string, elements: string, token: string | null, explore: boolean) => Promise<SoloSight | null>;
     clear: (scene: string, clear: SoloClear) => Promise<number | null>;
+    /** The way of a token to a place tapped, worked out by the app's host. */
+    route: (elements: string, token: string, x: number, y: number) => Promise<SightRoute | null>;
   };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;

@@ -9,7 +9,7 @@
 // co-game-master's) and tells a player's live drag. A table's on a server;
 // a folder of this computer alone has none.
 
-import { type ContractError, type TableSight, commands } from "../bindings";
+import { type ContractError, type SightRoute, type TableSight, commands } from "../bindings";
 import { seat } from "../access";
 import type { BoardHost } from "../board/types";
 import { tableFor } from "../campaign";
@@ -64,6 +64,13 @@ export function boardSight(path: string): NonNullable<BoardHost["sight"]> {
     drag: (token, x, y, end) => {
       const t = root();
       if (t !== null) void commands.tableSightDrag(t, path, token, x, y, end).catch(() => undefined);
+    },
+    route: async (token, x, y): Promise<SightRoute | null> => {
+      const t = root();
+      if (t === null) return null;
+      const r = await commands.tableSightRoute(t, path, token, x, y);
+      said(r);
+      return r.status === "ok" ? r.data : null;
     },
   };
 }

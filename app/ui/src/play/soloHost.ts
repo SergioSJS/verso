@@ -10,7 +10,7 @@
 // the judge and this is never asked (`play/sightHost.ts` is): the window on
 // a server's folder, or a board inside a table's folder, has no solo.
 
-import { type ContractError, type SoloClear, type SoloSight, commands } from "../bindings";
+import { type ContractError, type SightRoute, type SoloClear, type SoloSight, commands } from "../bindings";
 import type { BoardHost } from "../board/types";
 import { host as side } from "../can";
 import { tableFor } from "../campaign";
@@ -29,6 +29,11 @@ export function boardSolo(path: () => string): NonNullable<BoardHost["solo"]> {
     },
     clear: async (scene, clear: SoloClear): Promise<number | null> => {
       const r = await commands.boardSoloClear(path(), scene, clear);
+      said(r);
+      return r.status === "ok" ? r.data : null;
+    },
+    route: async (elements, token, x, y): Promise<SightRoute | null> => {
+      const r = await commands.boardSoloRoute(elements, token, x, y);
       said(r);
       return r.status === "ok" ? r.data : null;
     },

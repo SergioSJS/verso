@@ -80,6 +80,14 @@ type Props = {
   /** Where the pointer is, for the others on the board (Excalidraw's own
    *  pointer, which takes no pointer here, told it before). */
   pointer?: ((x: number, y: number, down: boolean) => void) | undefined;
+  /** A finger's tap on a scene's map with a token of this person's selected:
+   *  a way there is asked (useWalk.ts, ADR 0121 item 5a); whether it was. */
+  walkTo?: ((id: string, at: { x: number; y: number }) => boolean) | undefined;
+  /** A way asked or walked now is let go of (Esc, a press on a token);
+   *  whether there was one. */
+  walkOff?: (() => boolean) | undefined;
+  /** A finger pressed, or a mouse: the arrows are a finger's. */
+  finger?: ((touch: boolean) => void) | undefined;
   /** Esc with nothing else to let go: this person's targets (ADR 0124's
    *  T); whether there were any. */
   letGoTargets?: (() => boolean) | undefined;
@@ -214,6 +222,7 @@ export function TokensMode(p: Props): JSX.Element {
     if (!st || !at) return;
     root.current?.focus({ preventScroll: true });
     lastPointer.current = e.pointerType;
+    p.finger?.(e.pointerType !== "mouse");
     heldMenu.current = false;
     pointers.current.add(e.pointerId);
     // A second finger: the board's pinch (boardNav.ts), never a drag.
@@ -328,6 +337,7 @@ export function TokensMode(p: Props): JSX.Element {
       if (el && live.current.movable(el)) {
         g.mode = "drag";
         p.setHud(null);
+        p.walkOff?.();
       } else {
         if (el) live.current.notMine?.();
         g.mode = "pan";
@@ -393,9 +403,16 @@ export function TokensMode(p: Props): JSX.Element {
       }
       lastTap.current = { id: g.token, at: t, x: e.clientX, y: e.clientY };
       // A finger has no right button: a tap on the token already selected
-      // opens its buttons (and a third puts them away).
-      if (e.pointerType !== "mouse" && p.selected === g.token) p.setHud(p.hud === g.token ? null : g.token);
-      else if (p.hud !== g.token) p.setHud(null);
+      // opens its buttons, a third lets it go (with the arrows round it).
+      if (e.pointerType !== "mouse" && p.selected === g.token) {
+        if (p.walkOff?.()) return;
+        const open = p.hud === g.token;
+        p.setHud(open ? null : g.token);
+        if (open) p.select(null);
+        return;
+      }
+      p.walkOff?.();
+      if (p.hud !== g.token) p.setHud(null);
       p.select(g.token);
       return;
     }
@@ -408,6 +425,14 @@ export function TokensMode(p: Props): JSX.Element {
       p.open(g.card);
       return;
     }
+    // A finger on the map: the buttons put away first, the token kept; then
+    // a way there is asked for the token selected.
+    if (e.pointerType !== "mouse" && p.selected) {
+      if (p.hud) return p.setHud(null);
+      const at = boardAt(e);
+      if (at && p.walkTo?.(p.selected, at)) return;
+    }
+    p.walkOff?.();
     p.setHud(null);
     p.select(null);
   };
@@ -424,6 +449,11 @@ export function TokensMode(p: Props): JSX.Element {
         e.preventDefault();
         e.stopPropagation();
         return cancel();
+      }
+      if (p.walkOff?.()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
       }
       if (p.hud) {
         e.preventDefault();

@@ -84,6 +84,15 @@ export type Moves = {
   /** A drop in Jogar: the token `id` to (x, y); `free` (Alt held) lets
    *  the game master's drop pass the walls. */
   moveTo: (id: string, x: number, y: number, free?: boolean) => void;
+  /** One move of a walk (useWalk.ts), judged as a drop: what the room, or
+   *  the walls here, answered of it; null when nothing was asked. */
+  hop: (id: string, x: number, y: number) => Promise<MoveAnswer | null>;
+  /** One cell by an arrow round the token (walkLayer.tsx); `held`: its
+   *  repeat, one waiting at most, dropped by `letGo` of the same key. */
+  nudge: (id: string, d: readonly [number, number], key: string, held: boolean) => void;
+  letGo: (key: string) => void;
+  /** A line said as a move's refusal is. */
+  tell: (text: string) => void;
   /** A key press on the token `id`: whether it was a move key. */
   step: (id: string, keys: string | readonly string[]) => boolean;
   /** Where a token was just moved, until the drawn elements have it there:
@@ -508,6 +517,24 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   /** Whether the game master's moves in Jogar are judged by the walls now. */
   const judging = (free: boolean): boolean => master && !free && !moveFree.on();
   const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
+  const hop = (id: string, x: number, y: number): Promise<MoveAnswer | null> =>
+    new Promise((done) => {
+      if (!queue.current) return done(null);
+      queue.current.push(
+        () => {
+          const p = send(id, () => ({ x, y }), judging(false));
+          if (!p) {
+            done(null);
+            return null;
+          }
+          void p.then(done, () => done("refused"));
+          return p;
+        },
+        { dropped: () => done(null) },
+      );
+    });
+  const nudge = (id: string, d: readonly [number, number], key: string, held: boolean): void =>
+    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), judging(false)), held ? { held: [key] } : {});
   /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free.
    *  `held`: the keys, when the press is a key's repeat (MoveQueue.push). */
   const stepWith = (id: string, keys: string | readonly string[], play: boolean, held?: readonly string[]): boolean => {
@@ -748,6 +775,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     said,
     movable,
     moveTo,
+    hop,
+    nudge,
+    letGo: (key) => queue.current?.letGo(key),
+    tell: say,
     step,
     placed,
     lastMoved: () => (last.current && performance.now() - last.current.at < LAST_MS ? last.current.id : null),

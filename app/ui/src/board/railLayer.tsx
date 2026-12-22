@@ -55,6 +55,8 @@ import { type EmptyItem, TokensMode } from "./tokensMode";
 import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
+import { useWalk } from "./useWalk";
+import { WalkLayer, padToken } from "./walkLayer";
 import { type NotesActs, noteOf } from "./railNotes";
 import { hitToken } from "./playHit";
 import { boardNumbering, labelsOf, tokensOf } from "./token";
@@ -116,8 +118,13 @@ type Deps = {
   sheet?: (() => void) | undefined;
 };
 
+/** *Mover livre*'s icon (16 × 16): the four ways, no wall in them. */
+const FREE = "M8 1.8v12.4M1.8 8h12.4M6 3.8l2-2 2 2M6 12.2l2 2 2-2M3.8 6l-2 2 2 2M12.2 6l2 2-2 2";
 /** The eraser's icon (16 × 16). */
 const ERASER = "M2.5 10.5l6-6.5 5 4.5-5 5.5H5.5zM7 13.5h7M5 7.5l5 4.5";
+
+/** Whether the device's first pointer is a finger. */
+const touchFirst = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 /** The modes whose editor the board already has. */
 const EDITORS = ["measure", "walls", "fog", "teleport", "light", "sound"] as const;
@@ -436,6 +443,12 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     return (mid ? sceneAt(scenes, mid) : null) ?? scenes[0];
   };
   const selectedToken = d.selected && !d.selected.isDeleted && d.mv.movable(d.selected) ? d.selected : undefined;
+  const walk = useWalk({ api, host, scenes, master, move: d.mv.hop, say: d.mv.tell, words: d.mv.ms });
+  const [finger, setFinger] = useState(touchFirst);
+  // Another mode, or another token: a way asked is let go of.
+  const walkNo = walk.no;
+  const walkStop = walk.stop;
+  useEffect(() => () => (walkNo(), walkStop()), [mode, selectedToken?.id, walkNo, walkStop]);
 
   // T (ADR 0124's T, built 2026-11-21): the token under the pointer, else
   // the one selected (the keyboard's way, also with the pointer resting on
@@ -588,6 +601,25 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
     return out;
   };
+  // A finger's tap on a scene's map: the way there of the token selected,
+  // asked and shown (useWalk.ts); on a scene's map only, so a tap off it
+  // still lets the token go.
+  const canWalk = host.sight?.there() === true || host.solo?.there() === true;
+  const walkTo = (id: string, at: { x: number; y: number }): boolean => {
+    if (walk.going) {
+      walk.stop();
+      return true;
+    }
+    if (!canWalk || selectedToken?.id !== id || !sceneAt(scenes, at)) return false;
+    walk.ask(id, at);
+    return true;
+  };
+  const walkOff = (): boolean => {
+    const on = walk.asked !== null || walk.going !== null;
+    walk.no();
+    walk.stop();
+    return on;
+  };
   const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (
     <TokensMode
       key={kind}
@@ -612,6 +644,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       ping={pingAt}
       pointer={host.room ? (x, y, down) => host.room?.pointer(x, y, "pointer", down ? "down" : "up") : undefined}
       letGoTargets={kind === "tokens" ? letGoTargets : undefined}
+      walkTo={kind === "tokens" ? walkTo : undefined}
+      walkOff={kind === "tokens" ? walkOff : undefined}
+      finger={kind === "tokens" ? setFinger : undefined}
     />
   );
   if (d.tv && scenes.length > 0 && !d.hidden) {
@@ -641,7 +676,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const tokenTools: SubTool[] = master
     ? [
         ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = sceneInView(); if (sc) d.addToken?.(sc); }, icon: "plus" as const, testId: "board-rail-add-token" }] : []),
-        { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
+        { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: FREE, testId: "board-rail-free" },
       ]
     : [];
   // Notas mode's tools (R8): who runs the table has them all; a player who
@@ -688,10 +723,20 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const foot = !master ? d.mine : d.bringHere ? { label: rs.bring, title: rs.bringTitle, run: d.bringHere, testId: "board-rail-bring", d: ICO.bring } : undefined;
 
   // A finger's words where the pointer is a finger (QA of 2026-11-20, F11).
-  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const touch = touchFirst();
   const layer = (
     <>
       {mode === "tokens" && input("tokens")}
+      {mode === "tokens" && (
+        <WalkLayer
+          ms={d.mv.ms}
+          api={api}
+          walk={walk}
+          token={finger && rail.hud === null ? padToken(selectedToken, selectedToken && d.mv.placed.get(selectedToken.id), selectedToken ? (labelsOf(d.elements, boardNumbering(host.path()), !!host.tokens && !host.tokens.master()).own.get(selectedToken.id) ?? "") : "", selectedToken ? (sceneAt(scenes, { x: selectedToken.x + selectedToken.width / 2, y: selectedToken.y + selectedToken.height / 2 })?.grid ?? null) : null) : null}
+          step={(id, to, wind, held) => d.mv.nudge(id, to, `pad-${wind}`, held)}
+          letGo={(wind) => d.mv.letGo(`pad-${wind}`)}
+        />
+      )}
       {mode === "notes" && input("notes")}
       {pings.layer}
       <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />

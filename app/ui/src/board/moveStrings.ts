@@ -13,6 +13,14 @@ const pt = {
   pausedThereUnknown: "A cena",
   refused: "A mesa recusou o movimento do token.",
   notYours: "Esse token não é seu.",
+  noWay: "Não há caminho até lá pelo que o token vê agora.",
+  walkAsk: (far: string | null) => (far ? `Mover ${far}?` : "Mover até aqui?"),
+  walkYes: "Sim",
+  walkNo: "Não",
+  walkGoing: "Andando…",
+  walkStop: "Parar",
+  pad: (name: string) => `Setas para mover ${name || "o token"}`,
+  winds: { e: "Leste", se: "Sudeste", s: "Sul", sw: "Sudoeste", w: "Oeste", nw: "Noroeste", n: "Norte", ne: "Nordeste" },
   pausedBanner: "Cena pausada pelo mestre",
   pausedBannerMaster: "Cena pausada: só você move",
   pause: "Pausar a cena",
@@ -54,6 +62,14 @@ const en: typeof pt = {
   pausedThereUnknown: "The scene",
   refused: "The table refused the token's move.",
   notYours: "That token is not yours.",
+  noWay: "There is no way there through what the token sees now.",
+  walkAsk: (far) => (far ? `Move ${far}?` : "Move here?"),
+  walkYes: "Yes",
+  walkNo: "No",
+  walkGoing: "Walking…",
+  walkStop: "Stop",
+  pad: (name) => `Arrows to move ${name || "the token"}`,
+  winds: { e: "East", se: "South-east", s: "South", sw: "South-west", w: "West", nw: "North-west", n: "North", ne: "North-east" },
   pausedBanner: "Scene paused by the game master",
   pausedBannerMaster: "Scene paused: only you move",
   pause: "Pause the scene",
@@ -111,5 +127,5 @@ export function isRefusedMoveLine(text: string): boolean {
   const there = (f: (scene: string) => string): boolean => text.endsWith(f("")) && text.length > f("").length;
   // "Not your token" too: it stayed after her own move went through (the
   // scenario test of 2026-11-22).
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || text === s.notYours || there(s.pausedThere) || there(s.solo.pausedThere));
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || text === s.notYours || text === s.noWay || there(s.pausedThere) || there(s.solo.pausedThere));
 }
