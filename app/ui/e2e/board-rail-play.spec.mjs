@@ -228,7 +228,10 @@ test("a call asks her first: Não keeps her view; no answer lands her on her tok
   await summon(102);
   await expect(ask).toBeVisible();
   await expect(page.getByTestId("table-call-left")).toHaveText(/^[1-5] s$/);
+  await expect(page.locator("#status")).toContainText("Esc ou N");
   await expect(ask).toHaveCount(0, { timeout: 8000 });
+  // The keys' line goes with the question (2026-12-22).
+  await expect(page.locator("#status")).not.toContainText("Esc ou N");
   await expect.poll(async () => {
     const s = await onScreen(app, { x: 3140, y: 140, width: 70, height: 70 });
     return s.x >= 0 && s.x + s.width <= s.vw && s.width >= 35;

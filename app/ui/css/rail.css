@@ -260,6 +260,9 @@
    Excalidraw's own bar is at the foot (a tablet), the line of what to do
    now stands above them. */
 .excalidraw:has(.footer-center .board-ex-tools) .board-edit-foot { bottom: 4.6rem; }
+/* "Back to the content" (Excalidraw's, a view with nothing in it): above the board's search and the foot's line, never on them. */
+.board-canvas .excalidraw:not(.excalidraw--mobile):is(:has(.footer-center .board-ex-tools), :has(.board-edit-foot > *)) .floating-status-stack { bottom: 4.6rem; }
+.board-canvas .excalidraw:not(.excalidraw--mobile):has(.footer-center .board-ex-tools):has(.board-edit-foot > *) .floating-status-stack { bottom: 7.4rem; }
 .excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit-foot { bottom: 7.5rem; }
 /* The grid aligner (ADR 0121 item 2) opened from the rail's ⋯ takes the
    board until Pronto or Esc: the rail, its sub-rail and their foot step

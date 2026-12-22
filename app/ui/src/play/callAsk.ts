@@ -26,6 +26,8 @@ function close(): void {
   if (open.keys) window.removeEventListener("keydown", open.keys, true);
   open.el.remove();
   open = null;
+  // The question's keys go with it (any later words stay).
+  if (ui.status.textContent === railStrings(LANG).askKeys) ui.status.textContent = "";
 }
 
 /** A call to a scene she is not served: said plainly, and she stays. */

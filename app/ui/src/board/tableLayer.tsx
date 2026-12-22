@@ -256,7 +256,13 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       host.status(rs.bringStayed);
     };
     window.addEventListener("keydown", keys, true);
-    return () => window.removeEventListener("keydown", keys, true);
+    return () => {
+      window.removeEventListener("keydown", keys, true);
+      // The question's keys go with it (any later words stay): they stood
+      // in the status bar for minutes (2026-12-22).
+      const line = document.getElementById("status");
+      if (line?.textContent === rs.askKeys) line.textContent = "";
+    };
   }, [asking?.started]);
   // What a viewer does when the game master brings everyone to `rect`.
   const arrive = (rect: Box, who = ""): void => {
