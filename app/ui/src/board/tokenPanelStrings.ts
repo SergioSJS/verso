@@ -59,6 +59,14 @@ const pt = {
   more: "Mais ações do token",
   auras: "Auras",
   aurasTitle: "Auras do token: até duas, um raio em casas a partir da borda, uma cor e quem vê",
+  light: "Luz",
+  lightTitle: "A luz que o token carrega, aonde ele for: vela, tocha ou lanterna",
+  lightBack: "Luz do token",
+  lights: { candle: "Vela", torch: "Tocha", lantern: "Lanterna" },
+  lightNone: "Nenhuma",
+  lightOther: "Outra…",
+  lightOtherTitle: "Os raios nos Ajustes do token",
+  lightDay: "A cena está clara: a luz aparece na penumbra e no escuro.",
   close: "Fechar o painel (Esc)",
 };
 
@@ -112,6 +120,14 @@ const en: typeof pt = {
   more: "More token actions",
   auras: "Auras",
   aurasTitle: "The token's auras: up to two, a radius in cells from its edge, a colour and who sees it",
+  light: "Light",
+  lightTitle: "The light the token carries wherever it goes: a candle, a torch or a lantern",
+  lightBack: "The token's light",
+  lights: { candle: "Candle", torch: "Torch", lantern: "Lantern" },
+  lightNone: "None",
+  lightOther: "Other…",
+  lightOtherTitle: "Its radii, in the token's settings",
+  lightDay: "The scene is in daylight: the light shows in dim light and in the dark.",
   close: "Close the panel (Esc)",
 };
 

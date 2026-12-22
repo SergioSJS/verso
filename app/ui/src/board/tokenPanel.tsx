@@ -28,6 +28,8 @@ import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, use
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
+import { SUN } from "./lightDraw";
+import { CARRY_KINDS, type Carry } from "./lights";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, barMax, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { HP_KEY } from "../statblock/tracker";
@@ -94,6 +96,9 @@ export type TokenPanelProps = {
   targetId?: string | undefined;
   /** The game master's "Auras…" in the ⋯ (ADR 0121, built 2026-11-21). */
   onAuras?: (() => void) | null;
+  /** What it carries lit (lights.ts), and a choice of it; `day`: its scene
+   *  is in daylight, where no light shows. The game master's. */
+  light?: { now: Carry | "other" | null; day: boolean; radii: (k: Carry) => string; set: (k: Carry | null) => void } | null;
   /** A copy of it on the nearest free cell (tokenAdd.ts). */
   onCopy?: (() => void) | null;
 };
@@ -246,9 +251,9 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
  *  they are the menu's, never a move. */
 const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
-type Menu = "closed" | "open" | "ask" | "states";
+type Menu = "closed" | "open" | "ask" | "states" | "light";
 
-export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, unseen = false, onMark, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, creature = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null, onCopy = null }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, unseen = false, onMark, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, creature = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null, onCopy = null, light = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
@@ -356,7 +361,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
     setMenu("closed");
     if (inside) focusMore();
   };
-  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]') ?? []);
+  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"], [role="menuitemradio"]') ?? []);
   // Opened by a key, the menu takes the focus; by a click it leaves it.
   const openMenu = (byKey: boolean): void => {
     setMenu((m) => (m === "closed" ? "open" : "closed"));
@@ -516,6 +521,25 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                     ))}
                   </div>
                 </>
+              ) : menu === "light" && light ? (
+                <>
+                  <button type="button" role="menuitem" className="vtt-menu-item" onClick={() => setMenu("open")} data-testid="board-token-panel-light-back">
+                    <Ico name="chevronLeft" />
+                    <span>{ps.lightBack}</span>
+                  </button>
+                  <div className="board-token-hud-lights" role="group" aria-label={ps.light}>
+                    {([null, ...CARRY_KINDS] as const).map((k) => (
+                      <button key={k ?? "none"} type="button" role="menuitemradio" aria-checked={light.now === k} className="vtt-menu-item" onClick={() => light.set(k)} data-testid={`board-token-panel-light-${k ?? "none"}`}>
+                        <span>{k ? ps.lights[k] : ps.lightNone}</span>
+                        {k && <small className="board-token-hud-reach">{light.radii(k)}</small>}
+                      </button>
+                    ))}
+                    <button type="button" role="menuitemradio" aria-checked={light.now === "other"} className="vtt-menu-item" title={ps.lightOtherTitle} onClick={() => run(onSettings)} data-testid="board-token-panel-light-other">
+                      <span>{ps.lightOther}</span>
+                    </button>
+                  </div>
+                  {light.day && light.now !== null && <p className="vtt-menu-note">{ps.lightDay}</p>}
+                </>
               ) : menu === "ask" ? (
                 <div className="board-token-hud-ask" role="group" aria-label={ps.removeAsk(name)}>
                   <p>{ps.removeAsk(name)}</p>
@@ -558,6 +582,12 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                     <button type="button" role="menuitem" className="vtt-menu-item" title={ps.statesTitle} onClick={(e) => { setMenu("states"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} data-testid="board-token-panel-states">
                       <Ico d={MARK_LOOK.prone.d} />
                       <span>{ps.states}</span>
+                    </button>
+                  )}
+                  {light && (
+                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.lightTitle} onClick={(e) => { setMenu("light"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} data-testid="board-token-panel-light">
+                      <Ico d={SUN} />
+                      <span>{ps.light}</span>
                     </button>
                   )}
                   {onAuras && (

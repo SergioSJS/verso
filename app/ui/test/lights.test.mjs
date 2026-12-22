@@ -379,3 +379,26 @@ describe("a light's rings (lightEdge.ts)", () => {
     }
   });
 });
+
+describe("a light given a token by one choice of its menu (2026-12-22)", () => {
+  const token = (rest = {}) => ({ size: 1, rest });
+  test("a candle, a torch and a lantern, in the grid's units; read back as what they are", () => {
+    assert.deepEqual(lt.carryRadii("torch", GRID), { bright: 20, dim: 40 });
+    assert.deepEqual(lt.carryRadii("candle", { ...GRID, unit: "m", distance: 1.5 }), { bright: 1.5, dim: 3 });
+    assert.deepEqual(lt.carryRadii("lantern", null), { bright: 300, dim: 600 });
+    for (const k of lt.CARRY_KINDS) {
+      const t = lt.withCarry(token(), k, GRID);
+      assert.equal(lt.carriedKind(t, GRID), k);
+      assert.equal(t.rest.light.flicker, true, "a torch newly carried flickers");
+    }
+  });
+  test("one put out is lit again by the choice, its colour kept; none takes it away; other radii are 'other'", () => {
+    const out = token({ light: { bright: 20, dim: 40, color: "#aabbcc", off: true } });
+    assert.equal(lt.carriedKind(out, GRID), null, "put out: nothing lit");
+    const lit = lt.withCarry(out, "candle", GRID);
+    assert.deepEqual(lit.rest.light, { bright: 5, dim: 10, color: "#aabbcc" });
+    assert.equal(lt.withCarry(lit, null, GRID).rest.light, undefined);
+    assert.equal(lt.carriedKind(token({ light: { bright: 7, dim: 9 } }), GRID), "other");
+    assert.equal(lt.carriedKind(token(), GRID), null);
+  });
+});

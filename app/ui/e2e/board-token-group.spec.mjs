@@ -152,6 +152,30 @@ test.describe("a token's states and hit points", () => {
     await shoot(page, info, "token-states");
   });
 
+  test("@layout a torch is one choice of the token's menu, and taken away by another (2026-12-22)", async ({ app, page }, info) => {
+    await furnish(app, { solo: true });
+    const light = async () => (await read(app)).find((n) => n.id === "t1").verso.token.light;
+    const c = await middle(page, "t1");
+    if (info.project.use.hasTouch) {
+      await page.touchscreen.tap(c.x, c.y);
+      await page.waitForTimeout(500);
+      await page.touchscreen.tap(c.x, c.y);
+    } else await page.mouse.click(c.x, c.y, { button: "right" });
+    await page.getByTestId("board-token-panel-menu").click();
+    await page.getByTestId("board-token-panel-light").click();
+    const menu = page.getByTestId("board-token-panel-menu-list");
+    await expect(page.getByTestId("board-token-panel-light-none")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("board-token-panel-light-torch")).toContainText("6 / 12 m");
+    await page.getByTestId("board-token-panel-light-torch").click();
+    await expect.poll(light).toEqual({ flicker: true, bright: 6, dim: 12 });
+    await expect(page.getByTestId("board-token-panel-light-torch")).toHaveAttribute("aria-checked", "true");
+    // By day a light shows nothing: said, not left to be wondered at.
+    await expect(menu).toContainText("A cena está clara");
+    await shoot(page, info, "token-light");
+    await page.getByTestId("board-token-panel-light-none").click();
+    await expect.poll(light).toBeUndefined();
+  });
+
   test("the size's − and + stay under the pointer while the token grows", async ({ app, page }, info) => {
     mouse(info);
     await furnish(app, { solo: true });

@@ -19,7 +19,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./model";
 import { type Box, type Grid, sceneOf } from "./scene";
-import { tokenBox } from "./tokenPlace";
+import { sceneAtPoint, tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
 import { type BarState, type Token, boardNumbering, canBeToken, labelsOf, noFace, noteName, settle, storedNumber, tokenNote, tokenOf, tokensOf, withHpHeld, withOwnHp, withToken } from "./token";
 import { withStoredNumber } from "./tokenNumbers";
@@ -28,7 +28,7 @@ import { sayDone } from "./doneLine";
 import { type DropChoice, useDropAsk } from "./dropAsk";
 import { useTokenGone } from "./tokenGone";
 import { TokenMaker } from "./tokenMakerDialog";
-import { TokenPanel, applyHud } from "./tokenPanel";
+import { TokenPanel, type TokenPanelProps, applyHud } from "./tokenPanel";
 import { tokenPanelStrings } from "./tokenPanelStrings";
 import { flagged } from "./maps";
 import { isHidden } from "./hidden";
@@ -40,7 +40,8 @@ import { withMark } from "./tokenState";
 import { duplicateTokens } from "./tokenAdd";
 import { type TokenGroup } from "./tokenGroup";
 import { TokenFlames, flamesOf } from "./tokenFlames";
-import { withTokenLightOn } from "./lights";
+import { carriedKind, carryRadii, levelOf, withCarry, withTokenLightOn } from "./lights";
+import { distanceText } from "./ruler";
 import { lightStrings } from "./lightStrings";
 import { type BoardHost } from "./types";
 import { type View } from "./cards";
@@ -336,6 +337,23 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };
+  /** What the token `id` carries lit, and its choice (the menu's "Luz"):
+   *  its radii in the units of the scene it stands in. */
+  const lightOn = (id: string, token: Token, at: { x: number; y: number }): NonNullable<TokenPanelProps["light"]> => {
+    const place = sceneAtPoint(elements, at, host.lang);
+    const grid = place?.grid ?? null;
+    const frame = place ? elements.find((e) => e.id === place.id) : undefined;
+    const scene = frame ? sceneOf(nodeData(frame), host.lang) : null;
+    return {
+      now: carriedKind(token, grid),
+      day: scene !== null && levelOf(scene) === "daylight",
+      radii: (k) => {
+        const r = carryRadii(k, grid);
+        return grid ? `${distanceText({ ...grid, unit: "" }, r.bright, host.lang)} / ${distanceText(grid, r.dim, host.lang)}` : "";
+      },
+      set: (k) => write(id, withCarry(token, k, grid), false),
+    };
+  };
   /** A token's panel (tokenPanel.tsx) for the element `id`: on the board
    *  for its selection, in the play view for the token clicked there. */
   const panelFor = (id: string, extra: PanelExtra = {}): JSX.Element | null => {
@@ -378,6 +396,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
             : null
         }
         unseen={unseen(node, token)}
+        light={master ? lightOn(id, token, { x: el.x + el.width / 2, y: el.y + el.height / 2 }) : null}
         onMark={master ? (m) => write(id, { ...token, marks: withMark(token.marks ?? [], m) }, false) : undefined}
         creature={note !== null && ownsHp(note, token)}
         shared={labels.shared.has(id)}

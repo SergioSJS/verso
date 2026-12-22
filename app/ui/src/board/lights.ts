@@ -101,6 +101,36 @@ export function torch(grid: Grid | null): { bright: number; dim: number } {
   return { bright: r2(4 * grid.distance), dim: r2(8 * grid.distance) };
 }
 
+/** What a token may be given to carry with one choice of its menu, in cells
+ *  bright and dim: a candle, a torch (a new light's own radii), a lantern. */
+export const CARRIES = { candle: [1, 2], torch: [4, 8], lantern: [6, 12] } as const;
+export type Carry = keyof typeof CARRIES;
+export const CARRY_KINDS = Object.keys(CARRIES) as readonly Carry[];
+
+/** The radii of `kind` in the grid's units; of 50 board units a cell with
+ *  no grid, as a new light's. */
+export function carryRadii(kind: Carry, grid: Grid | null): { bright: number; dim: number } {
+  const unit = grid && grid.distance > 0 ? grid.distance : 50;
+  const [bright, dim] = CARRIES[kind];
+  return { bright: r2(bright * unit), dim: r2(dim * unit) };
+}
+
+/** What the token carries lit now: one of the kinds, "other" for a light of
+ *  other radii, null for none (or one put out). */
+export function carriedKind(t: Token, grid: Grid | null): Carry | "other" | null {
+  const l = carriedOf(t);
+  if (!l) return null;
+  return CARRY_KINDS.find((k) => {
+    const r = carryRadii(k, grid);
+    return Math.abs(r.bright - l.bright) < 0.01 && Math.abs(r.dim - l.dim) < 0.01;
+  }) ?? "other";
+}
+
+/** The token given `kind` to carry, lit; null: what it carried put away. */
+export function withCarry(t: Token, kind: Carry | null, grid: Grid | null): Token {
+  return kind === null ? withTokenLight(t, null) : withTokenLightOn(withTokenLight(t, carryRadii(kind, grid)), true);
+}
+
 /** The light nearest `p` within `reach` board units, or null. */
 export function lightNear(lights: readonly BoardLight[], p: Pt, reach: number): BoardLight | null {
   let best: BoardLight | null = null;
