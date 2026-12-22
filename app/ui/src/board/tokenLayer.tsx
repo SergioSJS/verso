@@ -456,7 +456,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         <h3>{ts.tokens}</h3>
         <ul aria-label={ts.tokens}>
           {list.map(({ el, node, token }) => {
-            const own = labels.own.get(el.id) || ts.hiddenToken;
+            const own = labels.own.get(el.id) || ts.token("");
             const players = master ? labels.players.get(el.id) : undefined;
             const extra = [ts.cells(token.size), master && !token.name ? ts.noFace : null, master && players && players !== own ? ts.players(players) : null, token.bar && token.state ? ts.barState(ts.state[token.state]) : null, master && isSecret(node) ? "🔒" : null].filter(Boolean).join(" · ");
             return (

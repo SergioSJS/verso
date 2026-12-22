@@ -47,7 +47,7 @@ export type TokenStrings = {
   apply: string;
   cancel: string;
   unmake: string;
-  /** The token, said: its name, the players' name, its size, its bar. */
+  /** The token, said: its name (one with none served says so), the players' name, its size, its bar. */
   token: (name: string) => string;
   players: (name: string) => string;
   noFace: string;
@@ -105,7 +105,7 @@ const pt: TokenStrings = {
   apply: "Aplicar",
   cancel: "Cancelar",
   unmake: "Voltar a ser um cartão",
-  token: (n) => `Token ${n}`,
+  token: (n) => (n ? `Token ${n}` : "Token sem nome"),
   players: (n) => `jogadores: ${n}`,
   noFace: "sem rosto: os jogadores que não veem a nota não o veem",
   hiddenToken: "token",
@@ -164,7 +164,7 @@ const en: TokenStrings = {
   apply: "Apply",
   cancel: "Cancel",
   unmake: "Make it a card again",
-  token: (n) => `Token ${n}`,
+  token: (n) => (n ? `Token ${n}` : "Token with no name"),
   players: (n) => `players: ${n}`,
   noFace: "no face: players who do not see the note do not see it",
   hiddenToken: "token",

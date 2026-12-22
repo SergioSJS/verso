@@ -95,7 +95,7 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   const name = label || (isFaceOnly(node) ? ts.hiddenToken : "");
   const barText = bar ? ts.barOf(bar.label, bar.current, barMax(bar)) : state ? ts.barState(ts.state[state]) : null;
   const bar2Text = bar2 ? ts.barOf(bar2.label, bar2.current, barMax(bar2)) : null;
-  const said = [ts.token(name), hidden ? (unseen ? ts.unseenBadge : ts.hiddenBadge) : null, ...(token.marks ?? []).filter(isMark).map((m) => ts.marks[m]), players ? ts.players(players) : null, barText, bar2Text].filter(Boolean).join(", ");
+  const said = [ts.token(label), hidden ? (unseen ? ts.unseenBadge : ts.hiddenBadge) : null, ...(token.marks ?? []).filter(isMark).map((m) => ts.marks[m]), players ? ts.players(players) : null, barText, bar2Text].filter(Boolean).join(", ");
   const fill2 = bar2 ? (bar2.max > 0 && !bar2.noMax ? bar2.current / bar2.max : 0) : null;
   return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 && !bar.noMax ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
