@@ -115,7 +115,7 @@ Arquivos que o iCloud ou o OneDrive deixaram só na nuvem aparecem em **Ajustes 
 
 Enquanto a sincronização está conectada, uma nota aberta aqui **entra na mesma sala** de quem a abriu no navegador ou noutro aparelho: vocês editam juntos, ao vivo, com o cursor e o nome de cada um. O servidor grava a nota quando as edições assentam, e a sincronização traz o arquivo para este computador — nenhuma cópia de conflito do seu próprio texto.
 
-- Ao lado do título, e na barra de status, a nota diz o estado em palavras: *ao vivo, com Ana e Bia*, *ao vivo, só você*, *pondo em dia…* enquanto o que você mudou sem rede é enviado antes de entrar.
+- Ao lado do título, e na barra de status, a nota diz o estado em palavras: *ao vivo, com Ana e Bia*, *ao vivo, só você* (*também em outra janela*, quando é a sua própria), *pondo em dia…* enquanto o que você mudou sem rede é enviado antes de entrar.
 - **A rede caiu?** A nota fica *local — sem conexão*: o seu texto continua na tela e é salvo neste computador. Quando a rede volta, a nota volta para a sala e o que você digitou se junta, letra por letra, ao que os outros digitaram. Se a sala já é outra (passou muito tempo, o servidor reiniciou), a sincronização compara como sempre — e, se os dois lados mudaram, a sua versão fica numa cópia ao lado. Nada se perde.
 - **Pausar** a sincronização deixa a nota *local — sincronização pausada* até você retomar.
 - Quem só **lê** a pasta aparece na nota, com o nome, e não digita.

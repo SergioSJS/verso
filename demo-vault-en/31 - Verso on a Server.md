@@ -115,7 +115,7 @@ Files that iCloud or OneDrive left only in the cloud show in **Settings › Sync
 
 While sync is connected, a note opened here **joins the same room** as whoever opened it in the browser or on another device: you edit together, live, with each person's cursor and name. The server writes the note when the edits settle, and sync brings the file to this computer — no conflict copy of your own text.
 
-- Beside the title, and in the status bar, the note says its state in words: *live, with Ana and Bia*, *live, alone*, *catching up…* while what you changed offline is sent before joining.
+- Beside the title, and in the status bar, the note says its state in words: *live, with Ana and Bia*, *live, alone* (*in another window too*, when it is your own), *catching up…* while what you changed offline is sent before joining.
 - **Did the network drop?** The note stays *local — offline*: your text stays on screen and is saved on this computer. When the network is back, the note rejoins the room and what you typed is merged, letter by letter, with what the others typed. If the room is already a different one (a long time passed, the server restarted), sync compares as usual — and, if both sides changed, your version stays in a copy beside it. Nothing is lost.
 - **Pausing** sync leaves the note *local — sync paused* until you resume.
 - Whoever only **reads** the folder shows up in the note, with their name, and does not type.

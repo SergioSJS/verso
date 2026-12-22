@@ -32,7 +32,7 @@ Right-click a note in the tree (on a phone or tablet, hold your finger on it and
 - **Rename** (or `F2` — in the tree or with the note open —, or a click on the title of the open note). If other notes point to it, Verso shows, note by note, how each link will look, and asks: **Update links** or **Leave them**.
 - **Move to…** takes the note to another folder; **Duplicate** makes a copy.
 - The rarer items sit in groups, which open in a submenu (hover, or `→` and `Enter`; `←` or `Esc` goes back): **Customize** (sticker and color), **Organize** (select, pin, move up or down, hide from tree, turn into folder, **Create focus here**), **Window and location** (**Open in a new window**, **Reveal in Finder**, **Copy relative path** and **Copy full path**) and **New** (note, folder, base, board, web page and a project from a template).
-- **Move to Trash** (or `Delete`, or `⌘⌫`, in the tree): the note goes to the folder's `.trash` folder, as in Obsidian — nothing is lost for good; see [[#The Trash]].
+- **Move to Trash** (or `Delete`, or `⌘⌫`, in the tree): the note goes to the folder's `.trash` folder, as in Obsidian — nothing is lost for good; see [[#The Trash]]. If the note is a token on a board, the question says on which ones.
 
 ---
 
