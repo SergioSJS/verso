@@ -73,6 +73,8 @@ const pt = {
   viewEnded: "Vendo tudo de novo.",
   // The token view: why nothing shows (2026-11-18, the maintainer's test).
   blind: (name: string) => `${name} não vê nada: em Ajustes do token, confira se ele dá visão e, numa cena escura, a visão no escuro dele.`,
+  // A player's own token that sees nothing (darkNotice.tsx).
+  inDark: (names: readonly string[]) => `Está escuro: ${list(names, "e")} ${names.length === 1 ? "não enxerga" : "não enxergam"} nada em volta. Só com uma luz por perto ou visão no escuro.`,
   // Fog mode (the maintainer, 2026-11-19), and the quick switch.
   fogMode: "Modo névoa",
   fogModeTitle: "Ligado: a névoa como os jogadores a têm, translúcida; com um token escolhido, só o que o jogador dele vê. Desligado: o mapa todo; com um token escolhido, até onde ele vê",
@@ -147,6 +149,7 @@ const en: typeof pt = {
   viewOf: (name) => `${name}'s view`,
   viewEnded: "Seeing all again.",
   blind: (name) => `${name} sees nothing: in the token's settings, check that it gives sight and, in a dark scene, its darkvision.`,
+  inDark: (names) => `It is dark: ${list(names, "and")} ${names.length === 1 ? "sees" : "see"} nothing around. Only with a light nearby or darkvision.`,
   fogMode: "Fog mode",
   fogModeTitle: "On: the fog as the players have it, translucent; with a token picked, only what its player sees. Off: the whole map; with a token picked, how far it sees",
   quickOn: "Token vision",

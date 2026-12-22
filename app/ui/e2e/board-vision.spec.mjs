@@ -326,6 +326,24 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect.poll(async () => (await told()).filter(([, , , end]) => end).length, { timeout: 4000 }).toBe(1);
     });
 
+    test("a player's token that sees nothing in a dark scene says why, once, and a lit place does not (2026-12-22)", async ({ app, page }) => {
+      await furnish(app, "player");
+      const bits = await pack(page, () => true);
+      // In sight: the squares under her token alone (110..160 of 20 units).
+      const sight = await pack(page, (c, r) => c >= 5 && c <= 7 && r >= 5 && r <= 7);
+      const dark = scene({ vision: {}, light: "dark", fog: { v: 1, step: 20, cols: 20, rows: 20, bits, sight, ghosts: [] } });
+      delete dark.verso.scene.map;
+      await openBoard(app, [dark, HERO]);
+      const said = page.getByTestId("board-dark-said");
+      await expect(said).toHaveAttribute("data-shown", "1");
+      await expect(said).toContainText(/Hero[ií]na não enxerga nada em volta|Hero[ií]na sees nothing around/);
+      await expect(said).toBeVisible();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dark-${phone ? "phone" : "desktop"}.png` });
+      // It goes by itself, and the board drawn again does not say it again.
+      await expect(said).toHaveAttribute("data-shown", "0", { timeout: 9000 });
+      await expect(said).toHaveAttribute("data-n", "1");
+    });
+
     // Was "in Jogar a click on a token shows its sight with no chip, fog mode
     // is a switch on the bar, a click on the ground and Esc go back": Jogar
     // is gone (ADR 0124 R7); the same on the board, in Tokens mode.

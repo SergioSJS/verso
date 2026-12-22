@@ -36,6 +36,7 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type MoreItem } from "./editBar";
+import { DarkNotice, type DarkScene } from "./darkNotice";
 import { bitsOf, fogOf } from "./fog";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Scene } from "./scene";
@@ -55,6 +56,7 @@ import { type ShapeSet, answeredRound, drawMask, layerImage, shapesPainter, view
 import { onCanvasesLost } from "./canvasLoss";
 import type { Veil } from "./lightGlow";
 import { REACH, SHADE } from "./softMask";
+import { levelOf } from "./lights";
 import { whoOf } from "./visionWho";
 import { type Sees } from "./seeingAs";
 import { type VisionStrings, visionStrings } from "./visionStrings";
@@ -559,9 +561,25 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // once, politely ("Visão de Ana"); Jogar holds its own live region (the
   // board's layer is hidden there).
   const shown = viewing && view ? view.token : "";
+  // Her own tokens in the Dark scenes, for the line that says they see nothing.
+  const darkScenes: DarkScene[] = gm
+    ? []
+    : seeing
+        .filter((s) => levelOf(s.scene) === "dark")
+        .map((s) => ({
+          id: s.id,
+          at: s.box,
+          fog: s.scene.rest["fog"],
+          tokens: sceneTokens(sceneEls(), s.box).flatMap((t) => {
+            const n = nodeData(t.el);
+            const note = n ? tokenNote(n) : null;
+            return n && note && host.tokens?.movable?.(note) ? [{ rect: rectOf(t.el), name: shownName(n) || vs.noName }] : [];
+          }),
+        }));
   const layer =
     seeing.length > 0 || told ? (
       <>
+        {!gm && <DarkNotice scenes={darkScenes} words={vs.inDark} />}
         <div className="board-vision-ghosts" ref={ghostsBox} data-viewing={shown} data-sight-shapes={players.shapes.reduce((n, x) => n + x.regions.length, 0)} data-players-fog={players.pics.length} data-fog-mode={fogOn ? "on" : "off"}>
           {placed.map((g) => (
             <GhostMark key={`${g.at.x},${g.at.y}:${g.id}`} g={g} host={host} vs={vs} />
