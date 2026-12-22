@@ -634,7 +634,12 @@ pub fn check_with(
             // leaves it). Taken, the room puts it at the far end
             // (`collab_players_moves::teleported`).
             let cells = crate::board_moves::cells_in(room, id);
-            if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to, cells)
+            let ground = verso_core::board_landing::Ground {
+                taken: &[],
+                door: m.play.door,
+            };
+            if let Some(l) =
+                verso_core::board_teleport::landing_after(scenes, &from, &to, cells, &ground)
                 && l.shown
                 && undo.is_none()
             {
@@ -643,6 +648,9 @@ pub fn check_with(
                 }
                 if (m.play.paused)(&l.scene) {
                     return Err(verso_core::board_move::PAUSED_THERE);
+                }
+                if l.rect.is_none() {
+                    return Err(verso_core::board_move::NO_ROOM);
                 }
             }
             let v: Value = serde_json::from_str(json).map_err(|_| "an element that is no JSON")?;

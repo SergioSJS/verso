@@ -78,8 +78,13 @@ async fn make(win: &mut Win, path: &str, text: &str) {
 /// 210, and a Topo the game master may pause) served to the players, the
 /// Segredo served to none.
 async fn table() -> (Mesa, yrs::Doc) {
+    table_of(|_| ()).await
+}
+
+/// The same, the Torre's cards as `change` leaves them.
+async fn table_of(change: impl Fn(&mut Vec<Value>)) -> (Mesa, yrs::Doc) {
     let (mut m, gm) = staged_with(hall()).await;
-    let torre = board_text(vec![
+    let mut torre = vec![
         group(
             "torre",
             "Torre",
@@ -94,8 +99,9 @@ async fn table() -> (Mesa, yrs::Doc) {
             700,
             &json!([{ "id": "tp-p1", "at": [105, 105] }]),
         ),
-    ]);
-    make(&mut m.owner, TORRE, &torre).await;
+    ];
+    change(&mut torre);
+    make(&mut m.owner, TORRE, &board_text(torre)).await;
     let segredo = board_text(vec![group(
         "zqs",
         "Zq Cofre",
@@ -184,6 +190,74 @@ fn her_token_leaves_the_hall_for_the_torre_at_its_cells_there_and_her_window_fol
         assert_eq!(p["rect"], json!([210.0, 210.0, 210.0, 210.0]));
         // The Torre's file is still a board Obsidian reads: one card more.
         assert_eq!(torre["nodes"].as_array().map(Vec::len), Some(3));
+    });
+}
+
+/// Somebody of the party stands on the far point: she lands beside. One the
+/// game master hides there is landed on, and she is told nothing of it.
+#[test]
+fn on_the_far_board_she_lands_beside_who_she_sees_and_over_who_is_hidden() {
+    crate::tests::block_on(async {
+        for hidden in [false, true] {
+            let (mut m, gm) = table_of(|cards| {
+                let mut t = json!({ "id": "zqtp-orc", "type": "file", "file": "Livre.md",
+                    "x": 210, "y": 210, "width": 210, "height": 210,
+                    "verso": { "token": { "size": 1, "name": "x" } } });
+                if hidden {
+                    t["verso"]["secret"] = json!(true);
+                }
+                cards.push(t);
+            })
+            .await;
+            let (_, c, _) = join(&mut m.ana, LEAKS).await;
+            let (got, events) = send(&mut m.ana, &moved(&c, "t-ana", (70, 70), 2), LEAKS).await;
+            assert!(got.get("ok").is_some(), "{got}");
+            let mut events = events;
+            events.extend(crate::tests_board_players::hear(&mut m.ana, 300, LEAKS).await);
+            assert_eq!(gm_token(&mut m, &gm).await["isDeleted"], true);
+            let torre = read(&mut m.owner, TORRE).await;
+            let t = card(&torre, "t-ana").expect("the token on the Torre");
+            assert_eq!(
+                (t["x"] == json!(210) && t["y"] == json!(210)),
+                hidden,
+                "{t}"
+            );
+            assert_eq!(
+                told(&events).expect("told")["rect"][0].as_f64(),
+                t["x"].as_f64()
+            );
+        }
+    });
+}
+
+/// No room for her token at the far point, on another board: the shown
+/// point says so, and the token stays where it was, on one board alone.
+#[test]
+fn with_no_room_on_the_far_board_the_token_stays_and_is_told_why() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = table_of(|cards| {
+            // A scene smaller than a cell of hers.
+            cards[0]["width"] = json!(330);
+            cards[0]["height"] = json!(100);
+            cards[0]["verso"]["scene"]["teleports"] = json!([{ "id": "tp-t1", "at": [165, 50] }]);
+        })
+        .await;
+        let (got, events, _) = go(&mut m.ana, (70, 70), 2).await;
+        assert_eq!(
+            got["err"]["message"].as_str(),
+            Some(verso_core::board_move::NO_ROOM),
+            "{got}"
+        );
+        assert!(told(&events).is_none());
+        let t = gm_token(&mut m, &gm).await;
+        assert_eq!((t["x"].clone(), t["y"].clone()), (json!(70), json!(140)));
+        assert!(card(&read(&mut m.owner, TORRE).await, "t-ana").is_none());
+        // The hidden one: an ordinary square.
+        let (got, events, _) = go(&mut m.ana, (210, 70), 3).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert!(told(&events).is_none());
+        let t = gm_token(&mut m, &gm).await;
+        assert_eq!((t["x"].clone(), t["y"].clone()), (json!(210), json!(70)));
     });
 }
 

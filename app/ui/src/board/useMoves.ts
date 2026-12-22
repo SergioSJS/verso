@@ -41,7 +41,7 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { type ModeId, stepIn, stepKey } from "./railModel";
 import { TOOL_LAYERS } from "./boardNav";
 import { type Asked, releases } from "./moveAsked";
-import { type El, nodeData } from "./model";
+import { type CanvasNode, type El, nodeData } from "./model";
 import { lessMaps } from "./pressHit";
 import { moveFree } from "./moveFree";
 import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./moveJudge";
@@ -51,6 +51,7 @@ import { tokenNote, tokenOf } from "./token";
 import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
+import { takenBy } from "./landing";
 import { fitToken, sceneHolding } from "./tokenFit";
 import { type Dropped, HexChord, type MoveAnswer, MoveQueue, chordName, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
@@ -156,6 +157,13 @@ function scenesOf(all: readonly El[]): Played[] {
 const versionOf = (e: El): number => (typeof e["version"] === "number" ? e["version"] : 0);
 
 const doorKey = (scene: string, wall: string): string => `${scene}\n${wall}`;
+
+/** The cards of the board, each at its element's box now. */
+const nodesOn = (all: readonly El[]): CanvasNode[] =>
+  all.flatMap((e) => {
+    const n = e.isDeleted ? null : nodeData(e);
+    return n ? [{ ...n, id: e.id, x: e.x, y: e.y, width: e.width, height: e.height }] : [];
+  });
 
 /** Whether a key goes to a field that types. */
 const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
@@ -337,7 +345,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const hush = quiet.current && a === "refused";
       quiet.current = false;
       if (hush) return;
-      return say(a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
+      return say(a === "full" ? ms.full : a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
     }
     if (a.startsWith("there:")) {
       // A shown point's far end paused: its scene by the name this window
@@ -347,7 +355,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       return say(ms.pausedThere(scenesRef.current.find((x) => x.id === id)?.name ?? (far || ms.pausedThereUnknown)));
     }
     const wall = !master ? ms.blocked : window.matchMedia?.("(pointer: coarse)").matches ? ms.blockedMasterTouch : ms.blockedMaster;
-    say(a === "blocked" ? wall : a === "paused" ? ms.paused : ms.refused);
+    say(a === "blocked" ? wall : a === "full" ? ms.full : a === "paused" ? ms.paused : ms.refused);
   };
   const last = useRef<{ id: string; at: number } | null>(null);
   const queue = useRef<MoveQueue | null>(null);
@@ -355,13 +363,14 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
 
   /** The token `id` onto the point `far` of another board, from where it was
    *  set down at `asked`: given to that board, then let go of here, the far
-   *  board opened on it. Not given: a shown point says "blocked"; a hidden
-   *  one sets the token down on its square, as a plain move (Status 15). */
+   *  board opened on it. Not given: a shown point says "blocked", or that
+   *  there is no room there; a hidden one sets the token down on its square,
+   *  as a plain move (Status 15). */
   const goFar = async (id: string, far: Far, cells: number, asked: { x: number; y: number }): Promise<MoveAnswer> => {
     const a = api.current;
     const cur = a?.getSceneElementsIncludingDeleted().find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
     const land = a && cur ? await giveFar(cur, far, cells, host.where?.board() ?? null) : null;
-    if (!a || !cur || !land) return far.shown ? "blocked" : ((await send(id, () => asked, false)) ?? "ok");
+    if (!a || !cur || !land || land === "full") return far.shown ? (land === "full" ? "full" : "blocked") : ((await send(id, () => asked, false)) ?? "ok");
     last.current = { id, at: performance.now() };
     a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
     if (touched) touched.current = true;
@@ -431,8 +440,13 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // first, then it goes from this one (teleportFarMove.ts).
       const away = replay.kind === "back" || !judged ? null : farAfter(scenes, from, box);
       if (away) return goFar(id, away, cells, { x: to.x, y: to.y });
-      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells);
+      const doors = doorsRef.current;
+      const nodes = replay.kind === "back" || !judged ? [] : nodesOn(all as unknown as readonly El[]);
+      const mover = nodes.find((n) => n.id === id);
+      const ground = { taken: mover ? takenBy(nodes, mover) : [], door: (s: string, w: string) => doors.get(doorKey(s, w)) };
+      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells, ground);
       if (far?.kind === "paused") return Promise.resolve<MoveAnswer>(`there:${far.scene}`);
+      if (far?.kind === "full") return Promise.resolve<MoveAnswer>("full");
       if (far?.kind === "lands") {
         via = { x: to.x, y: to.y };
         to = { x: far.rect[0], y: far.rect[1] };

@@ -62,6 +62,11 @@ pub const PAUSED: &str = "paused: the game master paused the scene";
 /// an older window says its plain "paused".
 pub const PAUSED_THERE: &str = "paused there: ";
 
+/// What the room tells a window of a move onto a shown teleport point with
+/// no room for the token at its far end (`board_landing`): the token stays.
+/// Starts as [`BLOCKED`] does, so an older window says its plain "blocked".
+pub const NO_ROOM: &str = "blocked there: no room for the token";
+
 impl Refused {
     /// The answer as the window is told it.
     #[must_use]

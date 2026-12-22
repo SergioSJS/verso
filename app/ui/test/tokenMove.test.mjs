@@ -189,6 +189,7 @@ test("a drop snaps as the board snaps a token, and lands as let go with no snap"
 });
 
 test("the room's refusal is read as blocked or paused, anything else as refused", () => {
+  assert.equal(m.answerOf("blocked there: no room for the token"), "full");
   assert.equal(m.answerOf("blocked: the token cannot go there"), "blocked");
   assert.equal(m.answerOf("paused: the game master paused the scene"), "paused");
   assert.equal(m.answerOf("a token is the game master's"), "refused");
@@ -320,12 +321,13 @@ test("the words, in both languages, never say where", () => {
   assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
   for (const s of [pt, en]) for (const k of ["blocked", "paused", "refused"]) assert.ok(!/\d/.test(s[k]), s[k]);
   assert.equal(refusedMoveLine("blocked: the token cannot go there", "pt-BR"), pt.blocked);
+  assert.equal(refusedMoveLine("blocked there: no room for the token", "pt-BR"), pt.full);
   assert.equal(refusedMoveLine("paused: the game master paused the scene", "en"), en.paused);
   assert.equal(refusedMoveLine("a token is the game master's", "en"), null);
 });
 
 test("a refusal in the status bar is known in either language, any other line is not (it is put away with the notice)", () => {
-  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "paused", "refused"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
+  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "full", "paused", "refused"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
   // "Esse token não é seu." too: it stayed in the status bar after her own
   // move went through (the scenario test of 2026-11-22).
   for (const s of [moveStrings("pt-BR"), moveStrings("en")]) assert.equal(isRefusedMoveLine(s.notYours), true, s.notYours);

@@ -22,12 +22,24 @@
 //! (`board_teleport_far`): such a point never lands on this one.
 //!
 //! **When it fires** (item 21's rules): a move that ends with the token's
-//! box over a point that leads somewhere — the box holding the point, its
-//! left and top edges in, its right and bottom out, so a point on a line
-//! between two cells belongs to one cell only — and whose `to` names one
-//! point, lying inside some scene of the board: the token goes to the
-//! box of the token's size **in cells** (`verso.token.size`) of that
-//! scene's cell, centred on that point, in the smallest scene holding it —
+//! box over a point that leads somewhere, not under it before — the box
+//! holding the point, its left and top edges in, its right and bottom out,
+//! so a point on a line between two cells belongs to one cell only — and
+//! whose `to` names one point, lying inside some scene of the board. A
+//! token of ½ or ¼ of a cell on a square grid that snaps is over the points
+//! of the whole cell it stands in ([`foot`]: the point is that cell's
+//! middle, and three of its quarters did nothing; the play test of
+//! 2026-12-22). A point under the token already is not stepped onto: a big
+//! token, or a small one, that shuffles where it arrived is not taken back.
+//! Of several points under the box the one nearest its centre fires (of
+//! two as near, the smaller id). **Never on an arrival**: the server's own
+//! write (and the window's) is the teleport, never judged again, so a
+//! two-way link or an arrival on a point never loops.
+//!
+//! **Where it lands**: the box of the token's size **in cells**
+//! (`verso.token.size`) of the cell of the smallest scene holding that
+//! point, there where there is room for it (`board_landing`: never across a
+//! wall or out of the scene, off the other tokens when it can be) —
 //! snapped as that scene snaps a token (a square grid's corner to a cell's
 //! corner; a turned square grid's centre to its cell's centre; on a hex
 //! grid, or with no snapping, centred on the point; a token of ½ or ¼ of
@@ -39,14 +51,12 @@
 //! *Sem grade* scene keeps its scale (its grid's `size`, neither drawn nor
 //! snapped to). The maintainer's case of 2026-11-19: a token teleported
 //! into a scene whose cells are three times bigger arrives three times
-//! bigger, never at its old size in units.
-//! Of several points under the box the one nearest its centre fires (of
-//! two as near, the smaller id). **Never on an arrival**: the server's own
-//! write (and the window's) is the teleport, never judged again, so a
-//! two-way link or an arrival on a point never loops.
+//! bigger, never at its old size in units. With no room for it there, the
+//! token does not go ([`Landing::rect`]).
 
 use serde_json::Value;
 
+use crate::board_landing::{Ground, place};
 use crate::board_move::{Rect, Scene};
 
 /// How many points of one scene are read (more are left out: they do not
@@ -350,13 +360,15 @@ pub struct Landing {
     pub to: String,
     /// The scene the token lands in (the smallest holding the point).
     pub scene: String,
-    /// The token's box there: its size in cells of that scene's cell,
-    /// centred on the point and snapped as that scene snaps ([`box_in`]).
-    pub rect: Rect,
+    /// The token's box there: its size in cells of that scene's cell, by the
+    /// point, where there is room for it (`board_landing::place`); `None`
+    /// when there is none.
+    pub rect: Option<Rect>,
     /// Whether the point the move ended on is shown to players. Its far
-    /// end's scene paused (ADR 0121 Status 15, decided 2026-11-18): a shown
-    /// point refuses the move, saying which scene is paused
-    /// (`board_move::PAUSED_THERE`); a hidden one lets the token stand on
+    /// end's scene paused (ADR 0121 Status 15, decided 2026-11-18), or with
+    /// no room for the token: a shown point refuses the move, saying which
+    /// scene is paused (`board_move::PAUSED_THERE`) or that there is no
+    /// room (`board_move::NO_ROOM`); a hidden one lets the token stand on
     /// it, no teleport and no word.
     pub shown: bool,
 }
@@ -375,20 +387,49 @@ fn area(r: &Rect) -> f64 {
     (r[2] - r[0]) * (r[3] - r[1])
 }
 
+/// The box a token standing at `b` steps on the points of `scene` with: its
+/// own; of one under a cell on a square grid that snaps, the whole cell it
+/// stands in.
+fn foot(scene: &Scene, b: &Rect) -> Rect {
+    let c = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+    let small = b[2] - b[0] < scene.cell.size * 0.75;
+    if small && scene.cell.square.is_some() && contains(&scene.rect, c) {
+        box_in(&scene.cell, c, 1.0)
+    } else {
+        *b
+    }
+}
+
 /// The point a move whose box ends at `to` fires: of the points under the
 /// box that lead somewhere, the one nearest its centre (of two as near, the
 /// smaller id), on this board or another.
 pub(crate) fn picked<'a, S: AsRef<Scene>>(scenes: &'a [S], to: &Rect) -> Option<&'a Point> {
+    stepped(scenes, None, to)
+}
+
+/// [`picked`] of a move from `from`: never a point that was under the token
+/// there already.
+pub(crate) fn stepped<'a, S: AsRef<Scene>>(
+    scenes: &'a [S],
+    from: Option<&Rect>,
+    to: &Rect,
+) -> Option<&'a Point> {
     let c = [(to[0] + to[2]) / 2.0, (to[1] + to[3]) / 2.0];
     let mut best: Option<(&Point, f64)> = None;
-    for p in scenes.iter().flat_map(|s| s.as_ref().points.iter()) {
-        if p.to.is_none() || !holds(to, p.at) {
+    for s in scenes.iter().map(AsRef::as_ref) {
+        if s.points.is_empty() {
             continue;
         }
-        let d = (p.at[0] - c[0]).hypot(p.at[1] - c[1]);
-        let better = best.is_none_or(|(b, bd)| d < bd || (d == bd && p.id < b.id));
-        if better {
-            best = Some((p, d));
+        let (on, was) = (foot(s, to), from.map(|f| foot(s, f)));
+        for p in &s.points {
+            if p.to.is_none() || !holds(&on, p.at) || was.is_some_and(|w| holds(&w, p.at)) {
+                continue;
+            }
+            let d = (p.at[0] - c[0]).hypot(p.at[1] - c[1]);
+            let better = best.is_none_or(|(b, bd)| d < bd || (d == bd && p.id < b.id));
+            if better {
+                best = Some((p, d));
+            }
         }
     }
     best.map(|(p, _)| p)
@@ -403,12 +444,24 @@ pub(crate) fn scene_holding<S: AsRef<Scene>>(scenes: &[S], at: [f64; 2]) -> Opti
         .min_by(|a, b| area(&a.rect).total_cmp(&area(&b.rect)))
 }
 
-/// Where a move whose box ends at `to` takes a token of `cells` cells
-/// ([`token_cells`]), if it ends on a point that leads somewhere (the
-/// module's rules); `None` for a plain move.
+/// Where a move from `from` to `to` takes a token of `cells` cells
+/// ([`token_cells`]), if it steps onto a point that leads somewhere (the
+/// module's rules), as `ground` stands at the far end; `None` for a plain
+/// move, and when the box stays where it was (no move, as the judge reads
+/// it — the place the room accepted, the arrival itself, is never a move
+/// onto a point).
 #[must_use]
-pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<Landing> {
-    let from = picked(scenes, to)?;
+pub fn landing_after<S: AsRef<Scene>>(
+    scenes: &[S],
+    from: &Rect,
+    to: &Rect,
+    cells: f64,
+    ground: &Ground<'_>,
+) -> Option<Landing> {
+    if from.iter().zip(to).all(|(a, b)| (a - b).abs() < 1e-6) {
+        return None;
+    }
+    let from = stepped(scenes, Some(from), to)?;
     // A point that leads to another board lands nowhere on this one
     // (`board_teleport_far`), whatever ids this board holds.
     if from.board.is_some() {
@@ -431,24 +484,8 @@ pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<L
         shown: from.shown,
         to: end.id.clone(),
         scene: scene.id.clone(),
-        rect: box_in(&scene.cell, end.at, cells),
+        rect: place(scenes, scene, end.at, cells, ground),
     })
-}
-
-/// [`landing`] of a move from `from` to `to`: none when the box stays
-/// where it was (no move, as the judge reads it — the place the room
-/// accepted, the arrival itself, is never a move onto a point).
-#[must_use]
-pub fn landing_after<S: AsRef<Scene>>(
-    scenes: &[S],
-    from: &Rect,
-    to: &Rect,
-    cells: f64,
-) -> Option<Landing> {
-    if from.iter().zip(to).all(|(a, b)| (a - b).abs() < 1e-6) {
-        return None;
-    }
-    landing(scenes, to, cells)
 }
 
 #[cfg(test)]

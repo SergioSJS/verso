@@ -9,7 +9,7 @@
 use serde_json::Value;
 
 use super::*;
-use crate::board_teleport::landing;
+use crate::board_teleport::landing_after;
 
 const VECTORS: &str = include_str!("board_teleport_far_vectors.json");
 
@@ -55,18 +55,19 @@ fn the_shared_vectors_find_the_far_end_where_they_say() {
             }
         }
         if case.get("landing").is_some() {
-            assert_eq!(landing(&here, &to, cells), None, "{name}: landed here");
+            let l = landing_after(&here, &from, &to, cells, &Ground::BARE);
+            assert_eq!(l, None, "{name}: landed here");
         }
         let Some(want) = case.get("there") else {
             continue;
         };
-        let got = far.and_then(|f| landing_there(&there, &f.to, cells));
+        let got = far.and_then(|f| landing_there(&there, &f.to, cells, &Ground::BARE));
         match want.as_object() {
             None => assert_eq!(got, None, "{name}"),
             Some(w) => {
                 let (scene, r) = got.unwrap_or_else(|| panic!("{name}: lands nowhere"));
                 assert_eq!(scene, w["scene"], "{name}");
-                assert_eq!(r, rect(&w["rect"]), "{name}");
+                assert_eq!(r, Some(rect(&w["rect"])), "{name}");
             }
         }
     }
@@ -92,12 +93,13 @@ fn a_far_point_keeps_its_board_and_an_arrival_there_fires_nothing() {
     assert_eq!((bad.to.as_deref(), bad.board.as_deref()), (None, None));
     // Standing on the far point (the arrival's box) is no move.
     let there = scenes(&v["there"]);
-    let (_, at) = landing_there(&there, "tp-t1", 1.0).unwrap();
+    let land = |cells: f64| landing_there(&there, "tp-t1", cells, &Ground::BARE);
+    let at = land(1.0).unwrap().1.unwrap();
     assert_eq!(far_after(&there, &at, &at), None);
     // A token of half a cell keeps its fraction there (the decision of
     // 2026-11-26): half of 210, on a corner of one of its cell's quarters.
-    let (_, half) = landing_there(&there, "tp-t1", 0.5).unwrap();
-    assert_eq!(half, [1315.0, 315.0, 1420.0, 420.0]);
+    let half = land(0.5).unwrap().1;
+    assert_eq!(half, Some([1315.0, 315.0, 1420.0, 420.0]));
 }
 
 /// The leak canary (BLOCKING if it fails): a shown point leading to another
