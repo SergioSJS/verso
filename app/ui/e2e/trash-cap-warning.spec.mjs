@@ -46,3 +46,19 @@ test("with no cap (the computer's own bin) nothing is warned", async ({ app }) =
   await expect(app.page.getByText('Apagar "Grande"?')).toBeVisible();
   await expect(app.page.getByText(/Atenção: isto tem/)).toHaveCount(0);
 });
+
+// The play test of 2026-12-22: a character's note went to the bin with "Apagar
+// "Beatriz"?" alone, her token on three boards left with no picture and her
+// moves refused.
+test("a note that is a token on boards says on which before it goes to the bin", async ({ app }) => {
+  const board = (token) => JSON.stringify({ nodes: [{ id: "bia", type: "file", file: "Beatriz.md", x: 0, y: 0, width: 50, height: 50, ...(token ? { verso: { token: { size: 1 } } } : {}) }], edges: [] });
+  await folderOf(app, { "Beatriz.md": "# Beatriz\n", "Só nota.md": "x\n", "Catacumba.canvas": board(true), "Ponte.canvas": board(true), "Mural.canvas": board(false) }, null);
+  await askDelete(app, "Beatriz.md");
+  await expect(app.page.getByText('Apagar "Beatriz"?')).toContainText("É um token em 2 quadros (Catacumba e Ponte): sem a nota, ele perde a figura e os jogadores não o movem, até ela voltar da lixeira.");
+  if (process.env.SHOTS) await app.page.screenshot({ path: `${process.env.SHOTS}/E-bin-token.png` });
+  await app.page.getByRole("button", { name: "Cancelar" }).last().click();
+  expect(await app.files()).toContain("Beatriz.md");
+  await askDelete(app, "Só nota.md");
+  await expect(app.page.getByText('Apagar "Só nota"?')).toBeVisible();
+  await expect(app.page.getByText(/É um token/)).toHaveCount(0);
+});
