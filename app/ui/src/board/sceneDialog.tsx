@@ -40,7 +40,7 @@ export type SceneDialogProps = {
   players?: { as: AnnotateStrings; on: boolean; count: number; onClear: () => void };
   /** Token vision (T12): the game master's alone. `table`: at a table, where
    *  a change of scope merges the players' memories (asked first). */
-  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean };
+  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean; noTable?: { make: (() => void) | null } | undefined };
   /** The map lock (mapLock.ts): who runs a scene that has a map. */
   mapLock?: { label: string; hint: string; on: boolean };
   /** *Show my cursor to players* (masterCursor.ts, ADR 0124 I6): who runs the scene. */
@@ -246,7 +246,19 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
         )}
         {weather && <WeatherFields as={weather.as} value={sky} onChange={setSky} />}
         {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
-        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} />}
+        {vision && (
+          <SceneVisionFields
+            vs={vision.vs}
+            value={sees}
+            onChange={(v) => (setSees(v), setAskScope(false))}
+            noTable={
+              vision.noTable && {
+                // What was set here goes with it: the table's dialog opens over the board next.
+                make: vision.noTable.make && (() => (onApply(result(), annotate, sees, lockOut, skyOut, lookOut, pointerOut), vision.noTable?.make?.())),
+              }
+            }
+          />
+        )}
         {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut, lookOut, pointerOut)} />}
         <div className="board-export-actions is-foot">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">

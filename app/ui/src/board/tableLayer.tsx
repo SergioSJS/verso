@@ -448,7 +448,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
             const r = a ? turnVisionOn(a, s.id, s.box, host.lang) : null;
             if (!r) return;
             if (touched) touched.current = true;
-            host.status(vsw.quickDone(r.names, r.range === null ? "" : `${r.range.toLocaleString(host.lang)} ${r.unit}`.trim()));
+            host.status(host.noTable?.there() ? vsw.noTableDone : vsw.quickDone(r.names, r.range === null ? "" : `${r.range.toLocaleString(host.lang)} ${r.unit}`.trim()));
           },
         }
       : undefined;
