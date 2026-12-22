@@ -424,3 +424,16 @@ export function strays(els: readonly El[], scenes: readonly string[], lang = "en
   }
   return out;
 }
+
+/** What goes with the scenes cut: their frames, what stands in them, their
+ *  fog, the areas on them, the texts bound to any of these, and whatever
+ *  else was selected (`strays` made the members the frames' own first). */
+export function cutWith(els: readonly El[], scenes: ReadonlySet<string>, picked: Readonly<Record<string, boolean>>): string[] {
+  const out = new Set<string>();
+  for (const e of els) {
+    const of = itemOf(e)?.of ?? areaOf(e)?.of;
+    if (scenes.has(e.id) || picked[e.id] || (typeof e.frameId === "string" && scenes.has(e.frameId)) || (of !== undefined && scenes.has(of))) out.add(e.id);
+  }
+  for (const e of els) if (typeof e.containerId === "string" && out.has(e.containerId)) out.add(e.id);
+  return [...out];
+}

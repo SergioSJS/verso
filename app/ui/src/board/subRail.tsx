@@ -205,7 +205,9 @@ export function SubRail({ label, count, countTestId, lang, children }: RailProps
         // The editor's layer under it neither paints nor moves for these.
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          e.stopPropagation();
+          // The board's plain keys are not its keys while the focus is
+          // here; the app's own (⌘⇧P, ⌘Z) still are.
+          if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
           onKey(e);
         }}
       >

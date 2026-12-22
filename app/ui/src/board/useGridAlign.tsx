@@ -269,7 +269,9 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
   const openRef = useRef(open);
   openRef.current = open;
 
-  const finish = (keepIt: boolean): void => {
+  /** The strip put away: the grid kept as set, or left as it was, said
+   *  unless another act of it is what is being done (`quiet`). */
+  const finish = (keepIt: boolean, quiet = false): void => {
     const cur = sRef.current;
     abort.current?.abort();
     if (cur) dropSupport(cur.handle);
@@ -281,7 +283,10 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     sRef.current = null;
     paint();
     if (!cur) return;
-    if (!keepIt) return host.status(gs.cancelled);
+    if (!keepIt) {
+      if (!quiet) host.status(gs.cancelled);
+      return;
+    }
     const sc = sceneOf(cur.id);
     if (!sc) return;
     const g = tidy(cur.grid);
@@ -534,9 +539,9 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
       onLook={(patch) => update((x) => ({ ...x, look: true, grid: { ...x.grid, ...patch } }))}
       onLookToggle={() => update((x) => ({ ...x, look: !x.look }))}
       onSuggest={(cell) => edit((x) => (x.frame ? { ...x, grid: withPictureCell(x.grid, x.frame, cell, pivotOf(x)), type: x.type === "none" ? "square" : x.type } : x))}
-      onFollow={() => (finish(false), follow(sc))}
-      onKeep={() => (finish(false), keep(sc))}
-      onMore={() => (finish(false), more(sc.id))}
+      onFollow={() => (finish(false, true), follow(sc))}
+      onKeep={() => (finish(false, true), keep(sc))}
+      onMore={() => (finish(false, true), more(sc.id))}
       onCancel={() => finish(false)}
       onDone={() => finish(true)}
     />

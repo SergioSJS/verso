@@ -22,7 +22,7 @@ import { CaptureUpdateAction, newElementWith, restoreElements } from "@excalidra
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type El, nodeData } from "./model";
-import { CLIPBOARD, type Said, asMapOf, carryFog, fixDuplicates, strays } from "./sceneCopy";
+import { CLIPBOARD, type Said, asMapOf, carryFog, cutWith, fixDuplicates, strays } from "./sceneCopy";
 import { sceneCopyStrings } from "./sceneCopyStrings";
 import { sceneOf } from "./scene";
 
@@ -60,6 +60,8 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
 
   const mayRef = useRef(may);
   mayRef.current = may;
+  const touchedRef = useRef(touched);
+  touchedRef.current = touched;
 
   useEffect(() => {
     const root = container.current;
@@ -114,9 +116,35 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
         delete (dt as unknown as Record<string, unknown>)["getData"];
       }, 0);
     };
-    // A cut carries no fog (the paste is covered whole), but its members.
+    // A scene cut goes whole (the play test of 2026-12-22: Excalidraw cuts
+    // the frame and leaves its map, tokens and fog loose on the board, and
+    // the paste then doubled them): copied as ⌘C copies it, then taken off
+    // with all that stands in it, one step of the history.
     const cutting = (e: ClipboardEvent): void => {
-      if (root.contains(document.activeElement) && !writable(e.target)) settle();
+      const a = api.current;
+      const dt = e.clipboardData;
+      const focus = document.activeElement;
+      if (!a || !root.contains(focus) || writable(e.target)) return;
+      settle();
+      if (!dt || !focus || !mayRef.current()) return;
+      const board = a.getSceneElements() as unknown as El[];
+      const picked = a.getAppState().selectedElementIds as Record<string, boolean>;
+      const scenes = new Set(board.filter((x) => picked[x.id] && x.type === "frame" && sceneOf(nodeData(x)) !== null).map((x) => x.id));
+      if (scenes.size === 0) return;
+      const copied = new DataTransfer();
+      focus.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: copied }));
+      // Nothing copied: nothing is taken off.
+      if (copied.types.length === 0) return;
+      for (const type of copied.types) dt.setData(type, copied.getData(type));
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const gone = new Set(cutWith(board, scenes, picked));
+      a.updateScene({
+        elements: a.getSceneElementsIncludingDeleted().map((x) => (gone.has(x.id) ? newElementWith(x, { isDeleted: true }) : x)),
+        appState: { selectedElementIds: {} } as never,
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      touchedRef.current.current = true;
     };
     root.addEventListener("pointerdown", press, true);
     root.addEventListener("contextmenu", settle, true);

@@ -40,7 +40,8 @@ import { type TokenFace, type TokenFaces, type TokenInk, drawToken, tokenInk } f
 import { discsOf } from "./auras";
 import { rgba } from "./auraLayer";
 import { tokenOf } from "./token";
-import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { followMapCard } from "./sceneFollow";
+import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, anchorNow, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
 import { type AlignPreview, useGridAlign } from "./useGridAlign";
 import { type MapLock, useMapFollow } from "./useMapFollow";
 import { mapLocked, withMapLock } from "./mapLock";
@@ -669,7 +670,28 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     more: (id) => setOpen({ id }),
     follow: (s) => {
       const m = s.map;
-      void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h)));
+      void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => {
+        const a = api.current;
+        // The map moved outside the board's own drag: all that stands on
+        // it follows, as a drag's does (sceneFollow.ts), from where the
+        // anchor says it lay.
+        const was = s.scene.anchor?.box;
+        const out =
+          a && m && was
+            ? followMapCard({ els: a.getSceneElements() as unknown as El[], scene: s.id, frame: s.box, record: s.scene, map: m.id, from: { x: s.box.x + was[0], y: s.box.y + was[1], width: was[2], height: was[3] }, to: m.box, lang: host.lang })
+            : null;
+        if (!a || !m || !out) return write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h));
+        const frame = out.patches.get(s.id);
+        const canvas = (frame?.["customData"] as { canvas?: CanvasNode } | undefined)?.canvas;
+        if (frame && canvas) frame["customData"] = { ...(frame["customData"] as object), canvas: withScene(canvas, { ...out.scene, anchor: anchorNow(out.frame, m, h) }) };
+        a.updateScene({
+          elements: a.getSceneElementsIncludingDeleted().map((e) => {
+            const p = out.patches.get(e.id);
+            return p && !e.isDeleted ? newElementWith(e, p as never) : e;
+          }),
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+      });
     },
     keep: (s) => void anchored(s as Live, s.scene).then((sc) => write(s.id, sc)),
   });
@@ -818,6 +840,15 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // One step of the history, with the group a picture was wrapped in
     // (the audit of 2026-11-19: three presses took a scene back). An
     // earlier reference map becomes a scene with no grid drawn ("Sem grade").
+    // A frame drawn with no name is given one ("Cena 2"): the title over it
+    // read Excalidraw's "Frame", and the scene's chip "Grupo sem nome".
+    if (s0.type === "frame" && !s0.name) {
+      const names = new Set(livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).map((x) => x.name));
+      let n = names.size + 1;
+      while (names.has(ss.numbered(n))) n += 1;
+      const name = ss.numbered(n);
+      api.current?.updateScene({ elements: api.current.getSceneElementsIncludingDeleted().map((e) => (e.id === frameId ? newElementWith(e, { name } as never) : e)), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+    }
     const first: Scene = { grid: plain ? gridless(host.lang) : defaultGrid(host.lang), map: null, anchor: null, rest: {} };
     write(frameId, first, CaptureUpdateAction.EVENTUALLY);
     const s = liveOf(frameId);
