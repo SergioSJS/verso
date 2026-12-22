@@ -6,9 +6,9 @@
 //! point of the hall (`Quadro.canvas`) that leads to the Torre
 //! (`Torre.canvas`) takes her token off the hall and onto the Torre's file,
 //! at its size in the Torre's cells, and her window is told where; a paused
-//! far scene refuses a shown point naming it; a hidden point to a board she
-//! is not served is a plain move, a shown one the plain "blocked" — and
-//! nothing of that board ever reaches her (the leak canaries). Then the
+//! far scene refuses a shown point naming it; a point to a board she is not
+//! served, hidden or shown, is a plain move — and nothing of that board
+//! ever reaches her (the leak canaries). Then the
 //! crashes: a token on both boards loses the copy it left, one on neither is
 //! given to the far board again from its row, a busy far room changes
 //! nothing — never a token lost.
@@ -16,7 +16,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use verso_core::board_move::{BLOCKED, PAUSED_THERE};
+use verso_core::board_move::PAUSED_THERE;
 
 use super::*;
 use crate::access::{Level, NodeSet};
@@ -299,8 +299,8 @@ fn a_paused_far_scene_refuses_a_shown_point_by_its_name_and_the_token_stays() {
 }
 
 /// The leak canary of the far board (BLOCKING): a point to a board she is
-/// not served — hidden, a plain move onto its square; shown, the plain
-/// "blocked" — and not a byte of that board in any answer or event.
+/// not served, hidden or shown, is a plain move onto its square — and not a
+/// byte of that board in any answer or event (`go` looks for it).
 #[test]
 fn a_board_she_is_not_served_is_never_reached_nor_named() {
     crate::tests::block_on(async {
@@ -312,8 +312,11 @@ fn a_board_she_is_not_served_is_never_reached_nor_named() {
         assert_eq!((t["x"].clone(), t["y"].clone()), (json!(70), json!(490)));
         assert_ne!(t["isDeleted"], true);
         let (got, events, _) = go(&mut m.ana, (350, 490), 4).await;
-        assert_eq!(got["err"]["message"].as_str(), Some(BLOCKED), "{got}");
+        assert!(got.get("ok").is_some(), "{got}");
         assert!(told(&events).is_none());
+        let t = gm_token(&mut m, &gm).await;
+        assert_eq!((t["x"].clone(), t["y"].clone()), (json!(350), json!(490)));
+        assert_ne!(t["isDeleted"], true);
         let segredo = read(&mut m.owner, SEGREDO).await;
         assert!(card(&segredo, "t-ana").is_none(), "{segredo}");
     });

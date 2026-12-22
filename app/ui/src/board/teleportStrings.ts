@@ -6,6 +6,7 @@
 // interface's languages (ADR 0035): the game master's editor, the points'
 // names, and the line a viewer is told when a token arrives elsewhere.
 
+import { list } from "../play/whereStrings";
 import { type Refusal, type Way } from "./teleportEdit";
 
 /** What the line under the bar says, by the moment. */
@@ -61,6 +62,9 @@ const pt = {
    *  a scene's own name may want "a", "ao" or "à": "chegou a Torre" read
    *  wrong, the real-app round of 2026-11-19). */
   arrived: (token: string, scene: string): string => `${token || "O token"} chegou à cena ${scene}`,
+  /** A player's token on a point that does not take it (teleportShut.tsx). */
+  shutScene: (token: string, scene: string): string => `${token || "Um token"} parou no teleporte para a cena ${scene}, que está escondida: para os jogadores é uma casa comum.`,
+  shutBoard: (token: string, board: string, names: readonly string[]): string => `${token || "Um token"} parou no teleporte para ${board}, que ${list(names, "pt-BR")} não ${plural(names.length, "vê", "veem")}: ali é uma casa comum.`,
   /** Another board (teleportFar.ts, the maintainer's "ambos!" of 2026-11-19). */
   far: "Outro quadro…",
   farTitleBtn: "Faz este ponto levar a um ponto de outro quadro (só ida)",
@@ -126,6 +130,8 @@ const en: typeof pt = {
   removeTitle: "Removes this point; its pair stays, leading nowhere",
   pointsIn: (n: number, scene: string): string => (n === 0 ? "" : `${n} teleport ${plural(n, "point", "points")} in ${scene}.`),
   arrived: (token: string, scene: string): string => `${token || "The token"} arrived in the scene ${scene}`,
+  shutScene: (token: string, scene: string): string => `${token || "A token"} stopped on the teleport to the scene ${scene}, which is hidden: to the players it is an ordinary cell.`,
+  shutBoard: (token: string, board: string, names: readonly string[]): string => `${token || "A token"} stopped on the teleport to ${board}, which ${list(names, "en")} ${plural(names.length, "does", "do")} not see: there it is an ordinary cell.`,
   far: "Another board…",
   farTitleBtn: "Makes this point lead to a point of another board (one-way)",
   farTitle: "Lead to another board",

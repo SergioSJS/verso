@@ -7,7 +7,8 @@
 // list, the play view's line, the token's "Call here" and the player's
 // notice.
 
-const list = (names: readonly string[], lang: string): string => {
+/** Names as a person lists them: "Ana, Bia e Caio". */
+export const list = (names: readonly string[], lang: string): string => {
   try {
     return new Intl.ListFormat(lang, { style: "long", type: "conjunction" }).format(names);
   } catch {

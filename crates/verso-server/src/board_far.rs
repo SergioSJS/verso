@@ -11,9 +11,10 @@
 //!    anything): the far board must be a board of her table she is served,
 //!    the far scene one she sees there, and it not paused. A shown point
 //!    whose teleport cannot happen refuses the move as a point of this board
-//!    does (unseen: the plain "blocked"; paused: the scene named, *"Torre
-//!    está pausada pelo mestre"*); a hidden one is a plain move onto its
-//!    square, no word (Status 15). Nothing she is not served is in an
+//!    does (paused: the scene named, *"Torre está pausada pelo mestre"*; no
+//!    room: so said); a hidden one, or one leading where she does not see,
+//!    is a plain move onto its square, no word (Status 15; the unseen end
+//!    since 2026-12-22). Nothing she is not served is in an
 //!    answer: not the far board's name, nor that it exists.
 //! 2. **Given to the far board first**, after a row in the server's
 //!    database holds the token's card (`db::board_far`): into its room when
@@ -214,16 +215,16 @@ pub fn end_of(
     }
 }
 
-/// The refusal a shown point's far end makes of her move (a hidden one
-/// makes none: the token stands on its square).
+/// The refusal a shown point's far end makes of her move (a hidden one, or
+/// one that leads where she does not see, makes none: the token stands on
+/// its square).
 #[must_use]
 pub fn refusal(far: &Far, end: &End) -> Option<String> {
     if !far.shown {
         return None;
     }
     match end {
-        End::Lands { .. } => None,
-        End::Unseen => Some(verso_core::board_move::BLOCKED.to_owned()),
+        End::Lands { .. } | End::Unseen => None,
         End::Full => Some(verso_core::board_move::NO_ROOM.to_owned()),
         End::Paused { scene, name } => Some(format!(
             "{}{scene}\n{name}",

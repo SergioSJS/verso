@@ -412,8 +412,9 @@ pub(super) fn landed(
             let ground = verso_core::board_landing::Ground { taken, door: &door };
             verso_core::board_teleport::landing_after(s, &from, &to, cells, &ground)
         };
-        // Its teleport cannot happen (a hidden point; a shown one was
-        // refused by the check): the token stands on the point.
+        // Its teleport cannot happen (a far end she does not see, or a
+        // hidden point; a shown one paused or full was refused by the
+        // check): the token stands on the point.
         if land(&[]).is_none_or(|l| j.paused(&l.scene) || unseen(&l.scene) || l.rect.is_none()) {
             continue;
         }

@@ -20,7 +20,7 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { commands, type TablePlace, type TableSummon, type TableSummoned, type TableWhere } from "../bindings";
-import { noteState, tableFor } from "../campaign";
+import { blindTo, noteState, tableFor } from "../campaign";
 import { openNote } from "../layout/spaces";
 import { fail } from "../errors";
 import type { BoardWhere, PlayAt } from "../board/types";
@@ -301,6 +301,7 @@ export function boardWhere(path: () => string): BoardWhere {
       const s = noteState(note);
       return s?.edits ?? null;
     },
+    blind: (file, among) => blindTo(file, among),
     board: path,
   };
 }
