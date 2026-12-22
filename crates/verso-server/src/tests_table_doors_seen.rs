@@ -169,6 +169,70 @@ fn the_game_masters_lock_unlock_and_reset_are_told_to_who_sees_the_door_alone() 
     });
 }
 
+/// A door put in a wall that stands, one made secret, one that is secret no
+/// longer, one taken away (the play test of 2026-12-22: the door the game
+/// master drew before her token stayed a bare wall on her board until it
+/// moved): who faces it is told that the doors changed, nobody else is, and
+/// an edit of the scene that changes no door she faces tells her nothing.
+#[test]
+fn a_door_put_revealed_or_taken_away_by_an_edit_is_told_to_who_faces_it_alone() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged_dark().await;
+        assert_eq!(seen(&mut m.bia).await[0]["wall"], "d1");
+        let words = &["zqwall", "\"segments\""];
+        join(&mut m.bia, words).await;
+        join(&mut m.ana, words).await;
+        let _ = (
+            hear(&mut m.bia, 400, &[]).await,
+            hear(&mut m.ana, 300, &[]).await,
+        );
+        let mut sc = board().remove(0);
+        let door = "/verso/scene/walls/segments/2/door";
+        // (The other walls are far from her, or have no door before or after.)
+        let steps = [
+            ("taken away", Value::Null, 1),
+            ("put", json!({}), 1),
+            ("made secret", json!({ "secret": true }), 1),
+            ("revealed", json!({}), 1),
+            ("the same again", json!({}), 0),
+            ("started locked", json!({ "locked": true }), 1),
+        ];
+        for (i, (what, to, times)) in steps.into_iter().enumerate() {
+            let seg = sc
+                .pointer_mut("/verso/scene/walls/segments/2")
+                .and_then(Value::as_object_mut)
+                .unwrap();
+            if to.is_null() {
+                seg.remove("door");
+            } else {
+                seg.insert("door".to_owned(), to.clone());
+            }
+            let n = i64::try_from(i).unwrap();
+            let u = put(&gm, "s", 2 + n, 9, &element(&sc, "a0"));
+            let u = yrs::merge_updates_v1([u.as_slice(), edited(&gm, 1 + n).as_slice()]).unwrap();
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            let heard = hear(&mut m.bia, 700, &["zqwall", "\"segments\""]).await;
+            let told = events(&heard, "table-doors-seen");
+            assert_eq!(told.len(), times, "{what}: {heard:?}");
+            for t in &told {
+                assert_eq!(t["payload"], json!({ "table": "", "board": PATH }));
+            }
+            let there = sc.pointer(door).is_some_and(|d| d.get("secret").is_none());
+            assert_eq!(
+                seen(&mut m.bia).await.as_array().map(Vec::len),
+                Some(usize::from(there)),
+                "{what}"
+            );
+            let ana = hear(&mut m.ana, 300, &["zqwall"]).await;
+            assert!(
+                events(&ana, "table-doors-seen").is_empty(),
+                "{what}: {ana:?}"
+            );
+        }
+    });
+}
+
 async fn turn(c: &mut crate::tests_campaign::Win, wall: &str) -> Value {
     c.call(
         "table_door_turn",

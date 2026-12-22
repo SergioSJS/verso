@@ -349,7 +349,7 @@ impl Vision {
             .insert(key, Some(now.clone()));
     }
 
-    fn door(&self, scene: &str, wall: &str) -> Option<bool> {
+    pub(crate) fn door(&self, scene: &str, wall: &str) -> Option<bool> {
         match &self.doors {
             Some(d) => d.get(&(scene.to_owned(), wall.to_owned())).copied(),
             None => Some(false),

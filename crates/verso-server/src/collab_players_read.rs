@@ -12,9 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use verso_service::lock;
 
 use super::key_id;
 use crate::board_sight::{Class, Entries, Sight};
+use crate::state::Server;
 
 /// What a window in a read-only shadow is told of any edit of it.
 pub const READS_ONLY: &str =
@@ -503,6 +505,32 @@ pub fn held(server: &crate::state::Server) -> (usize, usize) {
         }
     }
     (count, bytes)
+}
+
+/// The file of the picture a token wears for the players, asked by the name
+/// `account` was told it by (`faces`), of the boards she has open now. An
+/// access of the picture's own still wins.
+pub(crate) fn face_file(server: &Server, key: &str, account: &str, name: &str) -> Option<String> {
+    let path = server.rooms.of_folder(key).iter().find_map(|room| {
+        let r = lock(room);
+        let mut hers = r.readers.players.by.values();
+        hers.find_map(|sh| {
+            (sh.veiled && sh.account == account)
+                .then(|| sh.faces.get(name).cloned())
+                .flatten()
+        })
+    })?;
+    let veil = crate::campaign::veil_for_key(server, key)?
+        .view(account)
+        .live();
+    server
+        .service
+        .with_key(key, |ws| {
+            let file = ws.reached_exact(&path);
+            Ok(file.filter(|f| crate::campaign_serve::face_shown(ws, &veil, f)))
+        })
+        .ok()
+        .flatten()
 }
 
 #[cfg(test)]

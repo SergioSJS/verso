@@ -54,6 +54,70 @@ fn num(v: &Value) -> Option<f64> {
     v.as_f64().filter(|x| x.is_finite())
 }
 
+/// A door as its scene's file has it: its wall's id and line on the board.
+pub(crate) struct Written<'a> {
+    pub(crate) wall: &'a str,
+    pub(crate) line: [f64; 4],
+    pub(crate) open: bool,
+    pub(crate) locked: bool,
+    pub(crate) secret: bool,
+}
+
+/// The scene the element `el` is, if it is one.
+pub(crate) fn scene_of(el: &Value) -> Option<&Value> {
+    el.pointer("/customData/canvas/verso/scene")
+        .or_else(|| el.pointer("/verso/scene"))
+}
+
+/// Whether the scene has painted fog, or stands covered by it.
+pub(crate) fn fogged(scene: &Value) -> bool {
+    scene.get("fog").is_some() || scene.get("fogged").is_some()
+}
+
+/// The doors of `scene`, whose corner is at `(x, y)` on the board.
+pub(crate) fn doors_in(scene: &Value, (x, y): (f64, f64)) -> impl Iterator<Item = Written<'_>> {
+    let segs = scene
+        .pointer("/walls/segments")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    segs.iter().filter_map(move |seg| {
+        let door = seg.get("door").filter(|d| d.is_object())?;
+        let wall = seg.get("id").and_then(Value::as_str)?;
+        let line: Vec<f64> = seg
+            .get("line")
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(num).collect())
+            .unwrap_or_default();
+        let [a, b, c, d] = line[..] else {
+            return None;
+        };
+        let is = |k: &str| door.get(k) == Some(&Value::Bool(true));
+        Some(Written {
+            wall,
+            line: [x + a, y + b, x + c, y + d],
+            open: is("open"),
+            locked: is("locked"),
+            secret: is("secret"),
+        })
+    })
+}
+
+/// Whether a player whose sight of the scene `played` is `view` sees the
+/// door on `line`. With no vision in the scene all of it is hers, but under
+/// its painted fog (fails closed).
+pub(crate) fn before_her(
+    played: &verso_core::board_move::Scene,
+    line: &[f64; 4],
+    (view, fogged): (Option<&verso_core::board_vision::SceneView>, bool),
+    open: &dyn Fn(&str, bool) -> bool,
+) -> bool {
+    match (view, Raster::of(&played.rect)) {
+        (Some(v), Some(ra)) => faces(played, line, (&ra, &v.insight), open),
+        _ => !fogged,
+    }
+}
+
 /// The doors of `board` the asker sees now.
 pub(crate) fn seen(
     server: &Server,
@@ -77,10 +141,7 @@ pub(crate) fn seen(
     };
     let mut out = Vec::new();
     for (id, el, json) in &els {
-        let Some(scene) = el
-            .pointer("/customData/canvas/verso/scene")
-            .or_else(|| el.pointer("/verso/scene"))
-        else {
+        let Some(scene) = scene_of(el) else {
             continue;
         };
         // A scene hidden from the players is none of hers.
@@ -97,61 +158,36 @@ pub(crate) fn seen(
             continue;
         };
         let view = eyes.as_ref().and_then(|e| e.scenes.get(id.as_str()));
-        let raster = Raster::of(&played.rect);
         // Another door of the scene stops her eyes while it is shut.
         let open = |w: &str, start: bool| {
             kept.get(&(id.clone(), w.to_owned()))
                 .map_or(start, |(open, _)| *open)
         };
-        let fogged = scene.get("fog").is_some() || scene.get("fogged").is_some();
-        let segs = scene
-            .pointer("/walls/segments")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        for seg in segs {
-            let Some(door) = seg.get("door").filter(|d| d.is_object()) else {
-                continue;
-            };
-            let Some(wall) = seg.get("id").and_then(Value::as_str) else {
-                continue;
-            };
-            if !all && door.get("secret") == Some(&Value::Bool(true)) {
+        let fogged = fogged(scene);
+        for door in doors_in(scene, (x, y)) {
+            if !all && door.secret {
                 continue;
             }
-            let line: Vec<f64> = seg
-                .get("line")
-                .and_then(Value::as_array)
-                .map(|l| l.iter().filter_map(num).collect())
-                .unwrap_or_default();
-            if line.len() != 4 {
-                continue;
-            }
-            let line = [x + line[0], y + line[1], x + line[2], y + line[3]];
-            let at = ((line[0] + line[2]) / 2.0, (line[1] + line[3]) / 2.0);
             let sees = all
-                || match (view, &raster) {
-                    (Some(v), Some(ra)) => faces(&played, &line, (ra, &v.insight), &open),
-                    // No vision in the scene: all of it is hers, but under
-                    // its painted fog (fails closed).
-                    _ => !fogged && eyes.is_some(),
-                };
+                || eyes.is_some()
+                    && before_her(
+                        &played,
+                        &door.line,
+                        (view.map(AsRef::as_ref), fogged),
+                        &open,
+                    );
             if !sees {
                 continue;
             }
-            let start = (
-                door.get("open") == Some(&Value::Bool(true)),
-                door.get("locked") == Some(&Value::Bool(true)),
-            );
             let (open, locked) = kept
-                .get(&(id.clone(), wall.to_owned()))
+                .get(&(id.clone(), door.wall.to_owned()))
                 .copied()
-                .unwrap_or(start);
+                .unwrap_or((door.open, door.locked));
             out.push(DoorSeen {
                 scene: id.clone(),
-                wall: wall.to_owned(),
-                x: at.0,
-                y: at.1,
+                wall: door.wall.to_owned(),
+                x: (door.line[0] + door.line[2]) / 2.0,
+                y: (door.line[1] + door.line[3]) / 2.0,
                 open,
                 locked,
             });

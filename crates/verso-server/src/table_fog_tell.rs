@@ -99,6 +99,17 @@ pub(crate) fn changed(server: &Server, place: &At, board: &str) {
 pub(crate) fn turned(
     server: &Server,
     to: &[String],
+    who: (Option<&Veil>, Option<&Scope>),
+    board: &str,
+) {
+    told(server, (to, "table-fog-map"), who, board);
+}
+
+/// The player's windows `to` are told the event `named`, of `board` and its
+/// table as they name them.
+pub(crate) fn told(
+    server: &Server,
+    (to, event): (&[String], &str),
     (veil, scope): (Option<&Veil>, Option<&Scope>),
     board: &str,
 ) {
@@ -114,7 +125,7 @@ pub(crate) fn turned(
     if let Some(named) = named {
         server.push(
             to,
-            &json!({ "event": "table-fog-map", "payload": { "table": table, "board": named } }),
+            &json!({ "event": event, "payload": { "table": table, "board": named } }),
         );
     }
 }

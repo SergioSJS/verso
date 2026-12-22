@@ -63,6 +63,8 @@ use crate::scope::Scope;
 use crate::share_board;
 use crate::state::Server;
 
+#[path = "collab_players_doors.rs"]
+mod doors;
 #[path = "collab_players_fog.rs"]
 mod fog;
 #[path = "collab_players_follow.rs"]
@@ -88,6 +90,7 @@ pub(crate) use fog::{over_file, vision_entries};
 pub(crate) use own::lay_on_file;
 pub(super) use quiet::presence;
 pub use read::READS_ONLY;
+pub(crate) use read::face_file;
 #[cfg(test)]
 pub use read::held;
 use read::{Versions, read_cards, reader_may, reader_rev, reader_view, renumber};
@@ -140,6 +143,9 @@ pub struct Shadow {
     /// The scenes' maps the account is served, as of the last change: her
     /// windows are told when one comes or goes (`table_fog_tell::turned`).
     maps: Maps,
+    /// The board's doors as of the last change: her windows are told when one
+    /// she faces is another (`doors::tell`).
+    doors: doors::Doors,
     /// The tokens' pictures the account was told by a name, and their files
     /// (`faces`).
     faces: Told,
@@ -644,6 +650,7 @@ fn make(
         seeded: Entries::new(),
         sight,
         maps,
+        doors: doors::doors_of(&judged),
         faces,
         relayed: quiet::Relayed::default(),
         disk,
@@ -834,6 +841,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
     let vision = crate::table_sight::Vision::of(server, &r.key, &r.path, &seen_of, veil.as_deref());
     let judged = fog::judged_over(&entries, seeded, &base);
     let maps = maps_of(&judged);
+    let doors = doors::doors_of(&judged);
     let sights = server.service.with_key(&r.key, |ws| {
         let mut out = Vec::new();
         for s in &accounts {
@@ -849,6 +857,10 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             let eyes = fog::eyes_with(server, vision.as_ref(), v.as_deref(), &s.account);
             let mut sight = board_sight::see_seen(&judged, &|f| locks.text(f), &own, &eyes);
             fog::room_own(&mut sight, &entries, seeded);
+            if let Some(sh) = r.readers.players.by.get(&s.at) {
+                let by = (vision.as_ref(), &*eyes, v.as_deref());
+                doors::tell(server, sh, &doors, by, &r.path);
+            }
             let hides = |f: &str| locks.text(f).is_some();
             let mut faces = Told::new();
             faces::sight_out(v.as_deref(), &hides, &mut sight, &mut faces);
@@ -972,6 +984,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             sh.now.1.insert(k.clone(), v.clone());
         }
         let hers = maps_shown(&maps, &sight);
+        sh.doors = Arc::clone(&doors);
         sh.sight = sight;
         if let Some(bytes) = apply_ops(&sh.doc, (&puts, &dels), &facts_put) {
             let to: Vec<String> = sh.clients.iter().cloned().collect();
@@ -992,32 +1005,6 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
     }
     close(server, r, &closed);
     close_for(server, r, &made, Some(TABLE_MADE));
-}
-
-/// The file of the picture a token wears for the players, asked by the name
-/// `account` was told it by (`faces`), of the boards she has open now. An
-/// access of the picture's own still wins.
-pub(crate) fn face_file(server: &Server, key: &str, account: &str, name: &str) -> Option<String> {
-    let path = server.rooms.of_folder(key).iter().find_map(|room| {
-        let r = lock(room);
-        let mut hers = r.readers.players.by.values();
-        hers.find_map(|sh| {
-            (sh.veiled && sh.account == account)
-                .then(|| sh.faces.get(name).cloned())
-                .flatten()
-        })
-    })?;
-    let veil = crate::campaign::veil_for_key(server, key)?
-        .view(account)
-        .live();
-    server
-        .service
-        .with_key(key, |ws| {
-            let file = ws.reached_exact(&path);
-            Ok(file.filter(|f| crate::campaign_serve::face_shown(ws, &veil, f)))
-        })
-        .ok()
-        .flatten()
 }
 
 /// The reason a share's window is told its board closed: a table was made in
