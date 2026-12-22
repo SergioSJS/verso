@@ -81,7 +81,10 @@ html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
 .board-play-where-wrap .tbar-menu:not(.is-sheet) { left: 0; right: auto; }
 @media (pointer: coarse) { .tbar-btn.is-chip { width: auto; } }
 /* A phone's bar: the scene's menu yields before an icon goes behind ⋯. */
-.board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 4.5rem; }
+/* The scene's name before the where chip's picture, whose words say as much: "Ca…" was all a phone had of
+   "Catacumba" (2026-12-22). */
+.board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 5.5rem; }
+.board-table-bar.is-narrow .board-play-where-wrap .tbar-btn.is-chip > .vtt-ico { display: none; }
 .board-table-bar.is-narrow .board-play-scenes .tbar-btn.is-chip { max-width: 100%; }
 /* The scene's chip: its name cut with an ellipsis before the chip outgrows
    its room; its menu opens under it, from its left edge. */
