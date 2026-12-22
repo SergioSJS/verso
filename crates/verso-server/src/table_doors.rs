@@ -117,6 +117,13 @@ pub async fn command(
                 // Sight (ADR 0121 T12): the players' shadows follow; only the
                 // sights the door touches are computed again.
                 crate::collab::sight_changed(&s, &place.key, &board);
+                let which = match &change {
+                    DoorsChange::Set { scene, wall, .. } | DoorsChange::Forget { scene, wall } => {
+                        Some((scene.as_str(), wall.as_str()))
+                    }
+                    DoorsChange::Reset => None,
+                };
+                crate::table_doors_seen::tell_players(&s, &place, (&asker, &board), which);
                 tell(&s, &place, (&asker, &given), change);
                 if reset {
                     answer(&s, &place, &board)

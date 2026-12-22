@@ -327,6 +327,7 @@ async fn run(
                 if !write(&mut socket, Message::Ping(Default::default()), &client, &account).await {
                     break;
                 }
+                crate::table::silent(&server, &client, unanswered > 0);
                 unanswered += 1;
             }
             // Read only while a request may start: past [`REQUESTS`] under
@@ -335,7 +336,9 @@ async fn run(
                 let Some(Ok(message)) = incoming else { break };
                 // Anything heard, a pong or a request, says the other end
                 // is there.
-                unanswered = 0;
+                if std::mem::take(&mut unanswered) > 1 {
+                    crate::table::silent(&server, &client, false);
+                }
                 // An audio frame, told by its first byte: the relay's, never a request.
                 if let Message::Binary(b) = &message && verso_contract::is_audio_frame(b) {
                     crate::table_share::frame(&server, &client, b.clone());
@@ -1371,8 +1374,10 @@ pub(crate) async fn folder_run(
     // `_moving`: a window's move kept until its reconciliation, below.
     let (answer, _moving) = blocking(move || {
         // Nothing typed is left behind a rename or a bin.
+        let mut before = crate::window_moves::Before::default();
         if moves {
             crate::collab::write_all(&s, &key)?;
+            before = crate::window_moves::before(&s, &key, &n, &args);
             // The players who see what goes, remembered while it is there.
             crate::campaign_cmds::before_write(&s, &folder_id, &key, &n, &args);
         }
@@ -1419,6 +1424,9 @@ pub(crate) async fn folder_run(
             }
         };
         if moves {
+            if let Ok(a) = &answer {
+                crate::window_moves::told(&s, (&key, &c), (&n, &moved_args), a, &before);
+            }
             crate::collab::close_missing(&s, &key, &c);
         }
         if moves && answer.is_err() {

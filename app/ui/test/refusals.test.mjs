@@ -124,14 +124,14 @@ test("a reader's pen: a choice, never 'Caneta: desligado'; her first stroke kept
 test("a name gone a moment from the room is still named a little (real-app 2026-11-21 M14)", () => {
   const c = readFileSync(new URL("../src/collab.ts", import.meta.url), "utf8");
   assert.match(c, /const PRESENCE_GRACE_MS = 5000;/);
-  assert.match(c, /if \(now - at < PRESENCE_GRACE_MS\) \{\n\s+names\.add\(n\);/);
+  assert.match(c, /const left = Math\.max\(PRESENCE_GRACE_MS - \(now - at\), this\.graceTill - now\);\n\s+if \(left > 0\) \{\n\s+names\.add\(n\);/);
   // The held name's end is what the presence was last told: the same
   // person back is a change (e2e notify.spec "presence: by default").
   assert.match(c, /this\.graceTimer = undefined;[\s\S]{0,300}this\.seen = this\.others\(\);\n\s+this\.handlers\.presence\?\.\(\);/);
   // Fable 2026-11-22 ui M11: the wait is to the soonest held name's end
   // (two names gone 3 s apart: the second was held up to 10 s), and leaving
   // the room ends it (it called others() on a destroyed awareness).
-  assert.match(c, /soonest = Math\.min\(soonest, PRESENCE_GRACE_MS - \(now - at\)\)/);
+  assert.match(c, /soonest = Math\.min\(soonest, left\)/);
   assert.match(c, /window\.clearTimeout\(this\.graceTimer\);\n\s+this\.graceTimer = window\.setTimeout\(/);
   assert.match(c, /leave\(\): void \{[\s\S]{0,200}window\.clearTimeout\(this\.graceTimer\);/);
 });

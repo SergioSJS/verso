@@ -336,21 +336,44 @@ export async function deleteEntry(path: string, kind: Kind): Promise<void> {
   if (!deletable([path])) return;
   const label = kind === "folder" ? path.split("/").pop() ?? path : name(path);
   // Deleting a shared folder ends its shares, said first (ADR 0081 item 13).
-  const question = [kind === "folder" ? `${t.confirmDeleteFolder(label)}${sharedUnder(path) ? ` ${sh.deleteEndsShares}` : ""}` : t.confirmDelete(label), binWarning([path])].filter(Boolean).join(" ");
+  const question = [kind === "folder" ? `${t.confirmDeleteFolder(label)}${sharedUnder(path) ? ` ${sh.deleteEndsShares}` : ""}` : t.confirmDelete(label), openNowBy([path]), binWarning([path])].filter(Boolean).join(" ");
   if (!(await ask(question, { yes: t.deleteEntry, no: t.cancel }))) return;
   // What goes to the bin goes with its last words: saved first, or not moved.
   const unsaved = await flushed(leavesUnder(path));
   if (unsaved.length > 0) return stopped(unsaved);
   if (!(await fetchAll([path]))) return;
-  const r = await commands.deleteEntry(path);
+  const r = await binned(path);
   if (r.status !== "ok") return fail(r.error);
-  pathsRemoved(path);
-  for (const l of leavesUnder(path)) {
-    l.setDirty(false);
-    void l.close();
-  }
   ui.status.textContent = [t.deleted(r.data.path), ...r.data.warnings].join(" ");
   await afterFileChange();
+}
+/** `path` to the bin, and its tabs closed. While the side does it the tabs
+ *  know it goes (`movingNow`): on a server the room closes before the answer
+ *  comes, and the board's tab read its file gone and went on preparing its
+ *  map — two errors over a deletion that went as asked (the review of
+ *  2026-12-22). */
+async function binned(path: string): Promise<Awaited<ReturnType<typeof commands.deleteEntry>>> {
+  movingHere.add(path);
+  try {
+    const r = await commands.deleteEntry(path);
+    if (r.status === "ok") {
+      pathsRemoved(path);
+      await Promise.all(leavesUnder(path).map((l) => {
+        l.setDirty(false);
+        return l.close();
+      }));
+    }
+    return r;
+  } finally {
+    movingHere.delete(path);
+  }
+}
+/** Who else has what is at `paths` open now, as this window's own tabs of it
+ *  know: said in the question, as it goes from under them. */
+function openNowBy(paths: string[]): string {
+  const who = new Set<string>();
+  for (const l of paths.flatMap((p) => leavesUnder(p))) for (const n of (l as { liveSession?: () => { others(): string[] } | null }).liveSession?.()?.others() ?? []) who.add(n);
+  return who.size > 0 ? t.openNowBy([...who].join(", ")) : "";
 }
 export async function renameNote(from: string, toName: string): Promise<void> {
   const to = renamedPath(from, toName);
@@ -372,14 +395,14 @@ export async function moveFile(path: string, folder: string): Promise<void> {
   if (await renameTo(path, folder ? `${folder}/${base}` : base, t.moved)) showMoveToast(moveLine(mts, folder, 1, []), () => void undoMove("undo"));
   else if (refusedWhy) showMoveToast(moveLine(mts, folder, 0, [`${base} (${refusedWhy})`]), null);
 }
-/** The entries this window is renaming or moving, while the side does it.
+/** The entries this window is renaming, moving or deleting, while the side does it.
  *  The old name is missing on disk before the answer comes back: on a
  *  server the watcher's change, or the note's room closing, can reach the
  *  window first, and the tab read its note gone — "Deleted or moved on
  *  another device or outside Verso", and its banner, for the person's own
  *  rename of a new note (2026-11-19). The tab follows the answer instead. */
 const movingHere = new Set<string>();
-/** Whether `path` is under an entry this window is renaming or moving now. */
+/** Whether `path` is under an entry this window is renaming, moving or deleting now. */
 export function movingNow(path: string): boolean {
   for (const m of movingHere) if (path === m || path.startsWith(`${m}/`)) return true;
   return false;
@@ -449,6 +472,10 @@ export function followMoved(moved: { from: string; to: string }[], alsoMoved: { 
     }
   }
   for (const [a, b] of also) for (const l of leavesUnder(a)) if (l.path === a) l.moved(b);
+  // What a table keeps by path (who sees a file) is asked again: the renamed
+  // board had the padlock of a hidden one, though its access had followed it
+  // (the review of 2026-12-22).
+  dispatchEvent(new Event("verso:files-moved"));
 }
 /* ⌘Z after a move (backlog, the maintainer, 2026-11-02: "Ctrl/⌘+Z does
  * not undo a file move"): the window's last move or rename is taken back,
@@ -601,13 +628,19 @@ export async function moveEntries(paths: string[], folder: string): Promise<bool
   await flushed(spaces.flatMap((sp) => sp.layout.panes().flatMap((p) => p.leaves)));
   if (!(await fetchAll(paths))) return false;
   await fetchLinkers(paths);
-  const r = await commands.moveEntries(paths, folder);
+  for (const p of paths) movingHere.add(p);
+  let r: Awaited<ReturnType<typeof commands.moveEntries>>;
+  try {
+    r = await commands.moveEntries(paths, folder);
+    if (r.status === "ok") followMoved(r.data.moved, r.data.also);
+  } finally {
+    for (const p of paths) movingHere.delete(p);
+  }
   if (r.status !== "ok") {
     fail(r.error);
     if (!replaying) showMoveToast(moveLine(mts, folder, 0, [errorSentence(r.error)]), null);
     return false;
   }
-  followMoved(r.data.moved, r.data.also);
   remember(r.data.moved);
   if (folder) openFolders.add(folder);
   await afterFileChange();
@@ -627,7 +660,7 @@ export async function moveEntries(paths: string[], folder: string): Promise<bool
 /** Several entries to the bin, asked once. */
 export async function deleteEntries(paths: string[]): Promise<void> {
   if (!deletable(paths)) return;
-  if (!(await ask([t.selection.confirmDelete(paths.length), binWarning(paths)].filter(Boolean).join(" "), { yes: t.deleteEntry, no: t.cancel }))) return;
+  if (!(await ask([t.selection.confirmDelete(paths.length), openNowBy(paths), binWarning(paths)].filter(Boolean).join(" "), { yes: t.deleteEntry, no: t.cancel }))) return;
   // Inside a folder also given: it goes with the folder.
   const top = paths.filter((p) => !paths.some((q) => q !== p && p.startsWith(`${q}/`)));
   if (!(await fetchAll(top))) return;
@@ -638,17 +671,12 @@ export async function deleteEntries(paths: string[]): Promise<void> {
       stopped(unsaved);
       break;
     }
-    const r = await commands.deleteEntry(path);
+    const r = await binned(path);
     if (r.status !== "ok") {
       fail(r.error);
       break;
     }
     gone++;
-    pathsRemoved(path);
-    for (const l of leavesUnder(path)) {
-      l.setDirty(false);
-      void l.close();
-    }
   }
   if (gone > 0) ui.status.textContent = t.selection.deleted(gone);
   await afterFileChange();

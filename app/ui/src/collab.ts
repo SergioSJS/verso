@@ -266,6 +266,13 @@ const PRESENCE_EVERY = 100;
 /** How long a person gone from the room's presence is still named (a room
  *  joined anew loses everyone's presence for a moment). */
 const PRESENCE_GRACE_MS = 5000;
+/** How long everyone is still named when a presence lapsed by itself, no
+ *  leave heard: it may be this window's own link that died, and its watch
+ *  (web/linkWatch.ts) says so within this. */
+const LAPSED_GRACE_MS = 12_000;
+/** And once the link is back: each window renews its presence within 15 s,
+ *  and none is told again before. */
+const BACK_GRACE_MS = 20_000;
 
 export const REMOTE = "remote";
 /** A colour for each person, from their name. */
@@ -440,7 +447,8 @@ export abstract class RoomSession {
       if (removed.length > 0) this.sendPresence();
       else if (this.presenceTimer === undefined) this.presenceTimer = window.setTimeout(() => this.sendPresence(), PRESENCE_EVERY);
     });
-    this.awareness.on("change", () => {
+    this.awareness.on("change", (_: unknown, origin: unknown) => {
+      if (origin === "timeout") this.graceTill = Date.now() + LAPSED_GRACE_MS;
       const now = this.others();
       if (now.join("\n") === this.seen.join("\n")) return;
       this.seen = now;
@@ -529,6 +537,9 @@ export abstract class RoomSession {
 
   /** The names of the others in the note now, each once. */
   others(): string[] {
+    // Out of reach: who was in it is not known to have left (the review of
+    // 2026-12-22: "Ana saiu do quadro" told to the one whose link had died).
+    if (this.down) return [...this.seen];
     const names = new Set<string>();
     for (const [id, state] of this.awareness.getStates()) {
       if (id === this.doc.clientID) continue;
@@ -545,10 +556,11 @@ export abstract class RoomSession {
     let soonest = Infinity;
     for (const [n, at] of this.seenAt) {
       if (names.has(n)) continue;
-      if (now - at < PRESENCE_GRACE_MS) {
+      const left = Math.max(PRESENCE_GRACE_MS - (now - at), this.graceTill - now);
+      if (left > 0) {
         names.add(n);
         held = true;
-        soonest = Math.min(soonest, PRESENCE_GRACE_MS - (now - at));
+        soonest = Math.min(soonest, left);
       } else this.seenAt.delete(n);
     }
     // Looked at again when the soonest held name's moment ends (Fable
@@ -569,6 +581,8 @@ export abstract class RoomSession {
   }
   /** When each other person was last seen in the room (`others`). */
   private readonly seenAt = new Map<string, number>();
+  /** Until when nobody seen is taken as gone (`LAPSED_GRACE_MS`, `BACK_GRACE_MS`). */
+  private graceTill = 0;
   private graceTimer: number | undefined;
 
   /** Out of the room, the text kept (ADR 0082 items 8 and 10): the others'
@@ -601,8 +615,12 @@ export abstract class RoomSession {
   /** Out of reach, or back in the room (`down`). */
   setDown(on: boolean): void {
     if (this.down === on || (on && (this.synced || this.closedLocally))) return;
+    if (on) this.seen = this.others();
+    else this.graceTill = Date.now() + BACK_GRACE_MS;
     this.down = on;
     for (const w of [...this.downWatchers]) w(on ? "down" : "up");
+    // The line that says who is here says so, or names them again.
+    this.handlers.presence?.();
   }
 
   /** An edit was tried while the room is out of reach: not made, and the

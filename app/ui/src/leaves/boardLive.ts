@@ -352,9 +352,11 @@ export async function saveInRoom(this: BoardLeaf): Promise<void> {
     ui.status.textContent = t.conflictPendingBoth;
     return;
   }
-  // Out of reach: nothing could be written; said, and the text face keeps
-  // what was typed there until the room is back.
-  if (room.down) return room.downTried();
+  // Out of reach: nothing can be written now. What the board holds since
+  // before the drop goes to the room when it is back, so it is no edit
+  // refused (the review of 2026-12-22: "Nada foi alterado" over a move that
+  // was made); the text face keeps what was typed there until then.
+  if (room.down) return this.downBanner.pulse(false);
   if (this.textEdited) {
     const text = this.editor.state.doc.toString();
     const next = parseCanvas(text);

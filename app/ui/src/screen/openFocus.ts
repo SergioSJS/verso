@@ -68,6 +68,24 @@ export function focusOnOpen(el: HTMLElement | null | undefined, opts: { select?:
   return true;
 }
 
+/** `focus` once what `selector` names is drawn in `el` — a board comes in a
+ *  while after its tab —, unless the person put the keyboard elsewhere
+ *  meanwhile. */
+export function focusOnceUp(el: HTMLElement, selector: string, focus: () => void): void {
+  const at = document.activeElement;
+  const up = (): boolean => {
+    if (!el.querySelector(selector)) return false;
+    const now = document.activeElement;
+    if (now === at || now === null || now === document.body) focus();
+    return true;
+  };
+  if (up()) return;
+  const seen = new MutationObserver(() => {
+    if (up() || !el.isConnected) seen.disconnect();
+  });
+  seen.observe(el, { childList: true, subtree: true });
+}
+
 /** Watch, from now, for the person's own key or press on `target` (the
  *  window). The function returned stops watching and says whether one came.
  *  A folder that takes a moment to open gives the search its focus at the

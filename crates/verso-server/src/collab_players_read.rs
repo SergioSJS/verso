@@ -60,10 +60,13 @@ fn text_of(v: &Value) -> Option<&str> {
 /// (`board_annotate::HELD_WORDS`) when she changed them: never would her
 /// edit write the cut words over the ones she is not shown. A card whose
 /// words she was shown whole is hers to change as any player's annotation.
+/// Her own card is whole in her window until the shadow follows the room, a
+/// moment after she makes it: moved then, its words are the room's already.
 pub(super) fn reader_texts(
     (puts, ops): ReaderEdit,
     told: &Entries,
     room: &Entries,
+    account: &str,
 ) -> Result<ReaderEdit, &'static str> {
     use crate::board_sight::{Op, key_of, latest_of};
     let fix = |k: &str, json: String| -> Result<String, &'static str> {
@@ -80,6 +83,10 @@ pub(super) fn reader_texts(
             return Ok(json);
         };
         if whole == cut || text_of(&v).is_none() {
+            return Ok(json);
+        }
+        let hers = crate::board_annotate::author_of(&was) == Some(account);
+        if hers && text_of(&v) == Some(whole) {
             return Ok(json);
         }
         if text_of(&v) != Some(cut) {
@@ -387,7 +394,7 @@ const BUMPED: [&str; 3] = ["version", "versionNonce", "updated"];
 /// A nonce made of the element's substance: two versions shown alike are
 /// one element to the window (`mergeScene` keeps its own object of the same
 /// version and nonce), so a different substance must not share both.
-fn nonce_of(substance: &str) -> i64 {
+pub(super) fn nonce_of(substance: &str) -> i64 {
     let mut h: u32 = 0x811c_9dc5;
     for b in substance.bytes() {
         h ^= u32::from(b);
@@ -585,5 +592,30 @@ mod tests {
         assert_eq!(v["nodes"][2]["text"], "ABERTA");
         // An open text card locked in its place is cut as any other.
         assert_eq!(v["nodes"][3]["text"], "PRESA");
+    }
+
+    /// Her own card moved a moment after she made it, before her window was
+    /// told it cut (under load, `tests_board_annotations_free`): hers still.
+    /// Anyone else's is refused as before, a guess at its words not told
+    /// from any other.
+    #[test]
+    fn her_own_card_moved_while_whole_in_her_window_is_taken() {
+        let key = "c\n1\n5".to_owned();
+        let card = |text: &str, by: &str| {
+            json!({ "id": "c", "customData": { "canvas": {
+                "id": "c", "type": "text", "text": text, "verso": { "by": by } } } })
+            .to_string()
+        };
+        let whole = "a chave\n> [!secret] x";
+        let of = |text: &str, by: &str| Entries::from([(key.clone(), card(text, by))]);
+        let edit = |text: &str| (vec![("c\n2\n6".to_owned(), card(text, "bia"))], Vec::new());
+        let (room, told) = (of(whole, "bia"), of("a chave", "bia"));
+        let (puts, _) = reader_texts(edit(whole), &told, &room, "bia").unwrap();
+        assert!(puts[0].1.contains("[!secret]"));
+        let (puts, _) = reader_texts(edit("a chave"), &told, &room, "bia").unwrap();
+        assert!(puts[0].1.contains("[!secret]"), "laid back");
+        assert!(reader_texts(edit("outra"), &told, &room, "bia").is_err());
+        let (room, told) = (of(whole, "ana"), of("a chave", "ana"));
+        assert!(reader_texts(edit(whole), &told, &room, "bia").is_err());
     }
 }

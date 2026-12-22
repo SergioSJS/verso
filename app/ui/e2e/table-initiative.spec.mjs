@@ -87,7 +87,7 @@ test("the game master adds, orders by keys, ticks, hides and clears; nothing goe
   // The same note twice is refused, and said.
   await field.fill("Sentinela");
   await list.getByRole("button", { name: "Acrescentar", exact: true }).click();
-  await expect(list.locator(".table-initiative-said")).toContainText("Não deu para acrescentar");
+  await expect(list.locator(".table-initiative-said")).toContainText("Não foi acrescentada: já está na lista.");
   // None of it is the log's.
   expect((await app.calls("table_say")).length + (await app.calls("table_roll")).length).toBe(0);
 });

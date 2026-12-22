@@ -26,9 +26,10 @@
 //!   (`board_sight::lay_over`), so that what the player does not see is the
 //!   disk's, byte for byte.
 //!
-//! When what an element is to a player changes — a pin made secret, a file
-//! released or hidden — the shadow is made again: the player's windows are
-//! told the room closed and join anew.
+//! When what an element is to a player changes — a pin made secret, a token
+//! shown, a file released or hidden — the shadow is told the difference, that
+//! element alone (`collab_players_follow.rs`; the review of 2026-12-22). It
+//! is closed, its windows joining anew, when the access itself goes.
 //!
 //! A window of a share at no table (ADR 0081 item 11, V.49) edits a board in
 //! a shadow too, cut by the share alone (no veil): a card of a file beside
@@ -64,6 +65,8 @@ use crate::state::Server;
 
 #[path = "collab_players_fog.rs"]
 mod fog;
+#[path = "collab_players_follow.rs"]
+mod follow;
 #[path = "collab_players_moves.rs"]
 mod moves;
 #[path = "collab_players_quiet.rs"]
@@ -76,6 +79,7 @@ pub(crate) mod rewrite;
 mod shadow_canvas;
 #[path = "collab_players_facts.rs"]
 mod shadow_facts;
+use crate::faces::{self, Told};
 use fog::{disk_classes, file_names_in};
 pub(crate) use fog::{over_file, vision_entries};
 pub(super) use quiet::presence;
@@ -128,6 +132,9 @@ pub struct Shadow {
     seeded: Entries,
     /// What the account sees of the room, as of the last change.
     sight: Sight,
+    /// The tokens' pictures the account was told by a name, and their files
+    /// (`faces`).
+    faces: Told,
     /// What each window was last sent of the others' presence.
     relayed: quiet::Relayed,
     /// What the account sees of the file the room was made from: ids the
@@ -137,6 +144,30 @@ pub struct Shadow {
     /// it is shown them, never the file's own — that one moves when only
     /// what they do not see changes.
     rev: String,
+}
+
+impl Shadow {
+    /// The file a window that joins this shadow draws first, made again as
+    /// the room is to the account now (`follow::base_now`): the update that
+    /// says so, for the windows already in it, when it changed.
+    fn base_again(&mut self) -> Option<Vec<u8>> {
+        if !self.told.1.contains_key("seeded") {
+            return None;
+        }
+        let Some(Any::String(was)) = self.told.1.get("base") else {
+            return None;
+        };
+        let mut base: Value = serde_json::from_str(was).ok()?;
+        let old = base.clone();
+        follow::base_now(&mut base, &self.sight);
+        if base == old {
+            return None;
+        }
+        let fact = ("base".to_owned(), Any::String(base.to_string().into()));
+        self.told.1.insert(fact.0.clone(), fact.1.clone());
+        self.now.1.insert(fact.0.clone(), fact.1.clone());
+        apply_ops(&self.doc, (&[], &[]), &[fact])
+    }
 }
 
 /// A shadow as a room's change judges it, taken out of the room first.
@@ -531,6 +562,10 @@ fn make(
     let judged = fog::judged_over(&entries, seeded, &base);
     let mut sight = board_sight::see_seen(&judged, &lock, &own, &eyes);
     fog::room_own(&mut sight, &entries, seeded);
+    // The tokens' pictures she does not see the files of, by their names.
+    let hides = |f: &str| lock(f).is_some();
+    let mut faces = Told::new();
+    faces::sight_out(veil.as_deref(), &hides, &mut sight, &mut faces);
     let mut versions = Versions::default();
     if let Some(rv) = &reads {
         read_cards(&mut sight, &mut |t| {
@@ -539,6 +574,7 @@ fn make(
         renumber(&mut versions, &mut sight);
     }
     let (mut shaped, disk) = disk_classes(&base, &lock, &own, &eyes);
+    faces::canvas_out(veil.as_deref(), &hides, &mut shaped, &mut faces);
     let plain = |f: &str| match plain_files.get(f) {
         Some(t) => t.clone(),
         None => Some(crate::campaign_text::locked_card(&lang)),
@@ -553,7 +589,7 @@ fn make(
     let shown = if same {
         board_sight::shaped_text_from(&file.text, &shaped)
     } else {
-        board_sight::shaped_text_own(&file.text, &plain, &own)
+        board_sight::shaped_text_own(&file.text, &plain, &own, veil.as_deref())
     };
     if let Some(scope) = scope {
         share_board::canvas_out(
@@ -564,15 +600,27 @@ fn make(
     }
     rooted_at(scope, &mut sight);
     // The board her window draws of the file: while no window drew it into
-    // the room, the file with her eyes (`read::reader_base`).
+    // the room, the file with her eyes (`read::reader_base`); once one did,
+    // that file as the room is to her now (`follow::base_now`).
     let (rev, told_base) = match reads {
-        Some(rv) if seeded => (rv.rev, rv.base),
+        Some(rv) if seeded => {
+            let now = serde_json::from_str::<Value>(&rv.base).map(|mut b| {
+                follow::base_now(&mut b, &sight);
+                b.to_string()
+            });
+            (rv.rev, now.unwrap_or(rv.base))
+        }
         Some(rv) => {
             let texts = rv.texts;
             let words = |t: &str| texts.get(t).cloned().unwrap_or_default();
             (rv.rev, read::reader_base(&shaped, &disk, &mut |t| words(t)))
         }
-        None => (board_sight::revision_of(&shown), shaped.to_string()),
+        None => {
+            if seeded {
+                follow::base_now(&mut shaped, &sight);
+            }
+            (board_sight::revision_of(&shown), shaped.to_string())
+        }
     };
     let mut told = told_facts(&facts);
     told.insert("saved".to_owned(), Any::String(String::new().into()));
@@ -609,6 +657,7 @@ fn make(
         told: (sight.shown.clone(), told),
         seeded: Entries::new(),
         sight,
+        faces,
         relayed: quiet::Relayed::default(),
         disk,
         rev,
@@ -695,6 +744,13 @@ pub(super) fn join(
     let Some(sh) = r.readers.players.by.get_mut(&at) else {
         return Err(refused(super::BROKEN));
     };
+    if let Some(update) = sh.base_again() {
+        let to: Vec<String> = sh.clients.iter().cloned().collect();
+        server.push(
+            &to,
+            &event("collab-update", &r.path, "update", &json!(b64(&update))),
+        );
+    }
     sh.clients.insert(client.to_owned());
     sh.relayed.forget(client);
     r.clients.insert(client.to_owned());
@@ -711,15 +767,15 @@ pub(super) fn join(
 }
 
 /// The room's change, told to every shadow: what each account sees of it
-/// differently now goes to its windows as an update of its shadow. A shadow
-/// for which an element became another thing (a pin made secret, a file
-/// hidden) is closed: its windows read the board again and join anew.
+/// differently now goes to its windows as an update of its shadow — an
+/// element that became another thing to them too (a pin made secret, a file
+/// hidden): taken away, or told as what it is now.
 pub(super) fn sync(server: &Server, r: &mut Room) {
     refresh(server, r, false);
 }
 
 /// [`sync`], and — when the table's rules changed (`fresh`) — the file's own
-/// ids judged anew: a shadow whose file's cards are other things now is closed.
+/// ids judged anew.
 pub(super) fn refresh(server: &Server, r: &mut Room, fresh: bool) {
     // The read-only shadows follow at most every `read::READERS_EVERY` (the
     // measuring of T2, ADR 0121 item 6): each change costs the whole board's
@@ -804,11 +860,17 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             let eyes = fog::eyes_with(server, vision.as_ref(), v.as_deref(), &s.account);
             let mut sight = board_sight::see_seen(&judged, &|f| locks.text(f), &own, &eyes);
             fog::room_own(&mut sight, &entries, seeded);
+            let hides = |f: &str| locks.text(f).is_some();
+            let mut faces = Told::new();
+            faces::sight_out(v.as_deref(), &hides, &mut sight, &mut faces);
             rooted_at(s.scope.as_ref(), &mut sight);
             // While no window drew the file into the room her window draws
             // it from the board it is served, made again with her eyes now.
-            let disk =
-                (fresh || !seeded).then(|| disk_classes(&base, &|f| locks.text(f), &own, &eyes));
+            let disk = (fresh || !seeded).then(|| {
+                let (mut shaped, d) = disk_classes(&base, &|f| locks.text(f), &own, &eyes);
+                faces::canvas_out(v.as_deref(), &hides, &mut shaped, &mut faces);
+                (shaped, d)
+            });
             drop(locks);
             let mut card = |t: &str| match v.as_deref() {
                 Some(v) => crate::campaign_serve::reader_card_text(ws, v, &r.path, t),
@@ -834,7 +896,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             if s.read_only {
                 read_cards(&mut sight, &mut card);
             }
-            out.push((s.at.clone(), sight, (disk, told_base)));
+            out.push((s.at.clone(), sight, (disk, told_base, faces)));
         }
         Ok(out)
     });
@@ -858,7 +920,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         }
     }
     let waiting = r.board.waiting(&r.doc);
-    for (account, mut sight, (disk, told_base)) in sights {
+    for (account, mut sight, (disk, told_base, faces)) in sights {
         let Some(sh) = r.readers.players.by.get_mut(&account) else {
             continue;
         };
@@ -868,20 +930,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             // An element whose projection did not change tells them nothing
             // (ADR 0121 T1, no activity oracle).
             crate::board_scene::keep_told(&sh.told.0, &mut sight);
-        }
-        // What an element is to them changed: closed, but for a change by
-        // the fog alone, told as the room's change (ADR 0121 T11a).
-        let moved = fog::beyond_fog(
-            &sh.sight.class,
-            &sight.class,
-            (&sh.sight.fogged, &sight.fogged),
-        ) || disk.as_ref().is_some_and(|(_, d)| {
-            fog::beyond_fog(&sh.disk.class, &d.class, (&sh.disk.fogged, &d.fogged))
-        });
-        if moved {
-            closed.extend(sh.clients.iter().cloned());
-            r.readers.players.by.remove(&account);
-            continue;
+            follow::above_told(&sh.told.0, &mut sight);
         }
         // The board her window draws of the file changed (her sight moved
         // with her token, a door opened): one who only sees is told it, and
@@ -897,6 +946,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         if let Some((_, d)) = disk {
             sh.disk = d;
         }
+        sh.faces = faces;
         let puts: Vec<(String, String)> = sight
             .shown
             .iter()
@@ -943,6 +993,32 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
     close_for(server, r, &made, Some(TABLE_MADE));
 }
 
+/// The file of the picture a token wears for the players, asked by the name
+/// `account` was told it by (`faces`), of the boards she has open now. An
+/// access of the picture's own still wins.
+pub(crate) fn face_file(server: &Server, key: &str, account: &str, name: &str) -> Option<String> {
+    let path = server.rooms.of_folder(key).iter().find_map(|room| {
+        let r = lock(room);
+        let mut hers = r.readers.players.by.values();
+        hers.find_map(|sh| {
+            (sh.veiled && sh.account == account)
+                .then(|| sh.faces.get(name).cloned())
+                .flatten()
+        })
+    })?;
+    let veil = crate::campaign::veil_for_key(server, key)?
+        .view(account)
+        .live();
+    server
+        .service
+        .with_key(key, |ws| {
+            let file = ws.reached_exact(&path);
+            Ok(file.filter(|f| crate::campaign_serve::face_shown(ws, &veil, f)))
+        })
+        .ok()
+        .flatten()
+}
+
 /// The reason a share's window is told its board closed: a table was made in
 /// the folder, and the window joins again as a player (ADR 0081 item 11).
 pub const TABLE_MADE: &str = "table-made";
@@ -980,7 +1056,8 @@ pub(super) fn saved(server: &Server, r: &mut Room) {
             }
             let locks = Locks::of(ws, v.as_deref(), &s.lang);
             let own = |n: &str| v.as_deref().is_some_and(|v| v.moves_token(n));
-            let shown = board_sight::shaped_text_own(&file.text, &|f| locks.text(f), &own);
+            let shown =
+                board_sight::shaped_text_own(&file.text, &|f| locks.text(f), &own, v.as_deref());
             out.push((at.clone(), board_sight::revision_of(&shown)));
         }
         Ok(out)
@@ -1260,10 +1337,15 @@ pub(super) fn update(
                 .collect::<Result<Vec<_>, _>>()?;
             (puts, ops)
         }
-        _ if reads => read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, room_now)
-            .map_err(refused)?,
+        _ if reads => {
+            read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, room_now, account)
+                .map_err(refused)?
+        }
         _ => (puts.clone(), ops.clone()),
     };
+    // A token's picture she was told by a name, by the room's path again.
+    let (puts_room, ops_room) =
+        faces::edit_in(veil.as_deref(), room_now, seeding, (puts_room, ops_room));
     // A table player's token moves, the pause and her annotations (ADR 0121
     // T10, T10b): the table's facts read once, before the judging.
     let judge = if !seeding && sh.veiled && scope.is_none() {
@@ -1318,8 +1400,7 @@ pub(super) fn update(
     }
     // Her moves onto a teleport point (ADR 0121 T14), read as judged.
     let seen = sight_now.as_ref().unwrap_or(&sh.sight);
-    let unseen =
-        |id: &str| seen.unseen(id) || board_sight::unseen_on_disk(room_now, &sh.disk.class, id);
+    let unseen = |id: &str| seen.unseen_over(id, &sh.disk.class);
     let landed = moves::landed(judge.as_ref(), &ops_room, room_now, &unseen)?;
     // Taken: into the shadow, and — the player's own — into the room.
     let taken = super::decode(bytes)?;
@@ -1345,6 +1426,7 @@ pub(super) fn update(
         sh.seeded.extend(puts.iter().cloned());
         return Ok(false);
     }
+    let untold = follow::untold(&puts, &sh.told.0, room_now);
     // Kept as the projection writes an element (keys sorted, as `see`
     // serialises it), not as the window did: the next projection of the
     // same element is then the same text, and is not sent back to its own
@@ -1383,7 +1465,7 @@ pub(super) fn update(
         let dels = read::outranked(&puts, room_now);
         (puts, dels)
     } else {
-        (puts_room, dels)
+        (follow::over_untold(puts_room, &untold, room_now), dels)
     };
     let puts_room = moves::teleported(server, puts_room, room_now, &landed);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &moves::room_facts(&facts_put)) else {

@@ -10,13 +10,14 @@
 import { type FogTile, type FogTileAt, type FogTilesState, type FogUpload, commands } from "../bindings";
 import type { BoardHost } from "../board/types";
 import { tableFor } from "../campaign";
+import { movingNow } from "../files";
 import { type FogMap, fogMapOf } from "../board/fogTiles";
 
 export function boardFogTiles(path: string): NonNullable<BoardHost["fogTiles"]> {
   const root = (): string | null => tableFor(path)?.root ?? null;
-  const ok = <T>(r: { status: "ok"; data: T } | { status: "error"; error: { message: string } }): T => {
+  const ok = <T>(r: { status: "ok"; data: T } | { status: "error"; error: { kind: string; message: string } }): T => {
     if (r.status === "ok") return r.data;
-    throw new Error(r.error.message);
+    throw Object.assign(new Error(r.error.message), { kind: r.error.kind });
   };
   const table = (): string => {
     const t = root();
@@ -25,7 +26,9 @@ export function boardFogTiles(path: string): NonNullable<BoardHost["fogTiles"]> 
   };
   return {
     board: path,
-    there: () => root() !== null,
+    // Not while this window renames, moves or deletes the board: there is
+    // nothing at its name to ask for.
+    there: () => root() !== null && !movingNow(path),
     map: async (scene): Promise<FogMap> => fogMapOf(ok(await commands.tableFogMap(table(), path, scene))),
     tiles: async (scene, at: FogTileAt[]): Promise<FogTile[]> => ok(await commands.tableFogTilesGet(table(), path, scene, at)),
     state: async (scene): Promise<FogTilesState> => ok(await commands.tableFogTiles(table(), path, scene)),

@@ -25,6 +25,7 @@ import { resolveFileByName } from "../resolve";
 import { TOKEN_PROPERTY, playerEditsNote } from "../board/token";
 import { baseOf, tokenFileName, tokenLink } from "../board/tokenMaker";
 import type { BoardHost } from "../board/types";
+import { whyNotAdded } from "../table/notAdded";
 
 const base64 = (bytes: Uint8Array): string => {
   let bin = "";
@@ -90,11 +91,11 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
     initiative: {
       add: async (token) => {
         const table = tableFor(board());
-        if (!table || !runsAt(board())) return false;
+        if (!table || !runsAt(board())) return "refused";
         const r = await commands.tableInitiativeEdit(table.root, { kind: "add", note: null, board: board(), token });
-        if (r.status === "ok") return true;
+        if (r.status === "ok") return "added";
         if (r.error.kind !== "refused") fail(r.error);
-        return false;
+        return whyNotAdded(r.error);
       },
     },
     // The player window: only the game master of a server's table; a chosen player's view is the server's.

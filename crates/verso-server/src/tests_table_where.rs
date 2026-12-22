@@ -165,6 +165,59 @@ fn where_everyone_is_reaches_only_who_runs_the_play_and_goes_with_the_window() {
     });
 }
 
+/// A window whose connection answers nothing (`rpc.rs`, a ping missed) is
+/// not said to be there, and is again once heard; its place is kept.
+#[test]
+fn a_window_that_answers_nothing_is_not_listed_until_it_is_heard_again() {
+    block_on(async {
+        let mut m = staged().await;
+        let server = m.r.server.clone();
+        for win in [&mut m.ana, &mut m.bia] {
+            let r = win
+                .call("table_join", json!({ "color": null, "styles": null }))
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "s" }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let _ = (m.owner.hear(500).await, m.bia.hear(300).await);
+        let ana = verso_service::lock(&server.clients)
+            .iter()
+            .find(|(_, c)| c.account == m.ana_id)
+            .map(|(id, _)| id.clone())
+            .unwrap();
+        let named = |v: &Value| -> Vec<String> {
+            let list = v.as_array().cloned().unwrap_or_default();
+            let mut all: Vec<String> = list
+                .iter()
+                .filter_map(|p| p["name"].as_str().map(str::to_owned))
+                .collect();
+            all.sort();
+            all
+        };
+        crate::table::silent(&server, &ana, true);
+        // Said once, however many pings go unanswered.
+        crate::table::silent(&server, &ana, true);
+        let heard = m.owner.hear(500).await;
+        assert_eq!(named(&last_where(&heard)["people"]), ["Bia"]);
+        let heard = m.bia.hear(300).await;
+        let told = events(&heard, "table-roster");
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(!named(&told[0]["payload"]["members"]).contains(&"Ana".to_owned()));
+        crate::table::silent(&server, &ana, false);
+        let w = last_where(&m.owner.hear(500).await);
+        let back = w["people"].as_array().unwrap();
+        let hers = back.iter().find(|p| p["name"] == "Ana").expect("Ana again");
+        assert_eq!(hers["scene"], "s", "her place kept: {w}");
+        let heard = m.bia.hear(300).await;
+        let told = events(&heard, "table-roster");
+        assert!(named(&told[0]["payload"]["members"]).contains(&"Ana".to_owned()));
+    });
+}
+
 #[test]
 fn a_call_reaches_only_the_named_player_who_sees_the_board_and_carries_no_name() {
     block_on(async {

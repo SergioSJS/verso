@@ -13,6 +13,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 import * as Y from "yjs";
+import { Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 
 const stub = {
   name: "stub",
@@ -43,11 +44,11 @@ const stub = {
 };
 globalThis.__heard = {};
 await esbuild.build({
-  stdin: { contents: 'export * from "./src/boardRoom"; export * from "./src/collab"; export { boardReadsOnly, editKey } from "./src/leaves/boardDown";', resolveDir: ".", loader: "ts" },
+  stdin: { contents: 'export * from "./src/boardRoom"; export * from "./src/collab"; export { boardReadsOnly, editKey } from "./src/leaves/boardDown"; export { liveLine } from "./src/coeditWords";', resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
-  external: ["yjs", "@codemirror/state"],
+  external: ["yjs", "y-protocols/awareness", "@codemirror/state"],
   plugins: [stub],
   outfile: "test/.bundles/boardDown.test-bundle.mjs",
   logLevel: "error",
@@ -197,6 +198,38 @@ test("a room come back another while an edit of the last moments was never writt
   dispatchEvent(new Event("verso:reconnected"));
   await settle();
   assert.deepEqual(log, ["closed:lost"]);
+});
+
+test("the link gone, nobody is said to have left, and the line says so; back, they are named until heard again", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const log = [];
+  let painted = 0;
+  const s = await c.joinBoard("Mesa.canvas", { ...handlers(log), presence: () => void painted++ }, true);
+  const ana = new Awareness(new Y.Doc());
+  ana.setLocalState({ user: { name: "Ana" } });
+  s.applyAwareness(b64(encodeAwarenessUpdate(ana, [ana.clientID])));
+  assert.deepEqual(s.others(), ["Ana"]);
+  // Her presence lapses, no leave heard: this window's own link may be the
+  // dead one, so she is named a while yet.
+  removeAwarenessStates(s.awareness, [ana.clientID], "timeout");
+  ctx.mock.timers.tick(10_000);
+  assert.deepEqual(s.others(), ["Ana"], "said to have left by a window that hears nothing");
+  painted = 0;
+  side.up = false;
+  gone("connection");
+  assert.equal(painted, 1, "the line is painted again");
+  ctx.mock.timers.tick(120_000);
+  assert.deepEqual(s.others(), ["Ana"], "said to have left while out of reach");
+  assert.equal(c.liveLine({ kind: "down" }, "pt-BR"), "sem conexão");
+  // Back: her window renews its presence within 15 s.
+  s.setDown(false);
+  ctx.mock.timers.tick(15_000);
+  assert.deepEqual(s.others(), ["Ana"]);
+  // Not heard of again: she left meanwhile.
+  ctx.mock.timers.tick(6_000);
+  assert.deepEqual(s.others(), []);
+  s.leave();
+  ana.destroy();
 });
 
 test("the keys that change a board are told from those that do not", () => {

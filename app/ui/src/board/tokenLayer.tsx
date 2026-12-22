@@ -33,6 +33,7 @@ import { tokenPanelStrings } from "./tokenPanelStrings";
 import { flagged } from "./maps";
 import { isHidden } from "./hidden";
 import { makerStrings } from "./tokenMakerStrings";
+import type { NotAdded } from "../table/notAdded";
 import { tokenStrings } from "./tokenStrings";
 import { TokenDialog } from "./tokenDialog";
 import { withMark } from "./tokenState";
@@ -306,7 +307,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
    *  it first when it has none (decided 2026-12-06): the list reads the
    *  number on the token, as the board does, and hears the board written
    *  (`table_initiative::board_saved`). */
-  const addInitiative = (id: string, name: string, quiet = false): Promise<boolean> => {
+  const addInitiative = (id: string, name: string, quiet = false): Promise<"added" | NotAdded> => {
     const a = api.current;
     const el = a?.getSceneElements().find((e) => e.id === id && !e.isDeleted);
     const t = el ? tokenOf(nodeData(asEl(el))) : null;
@@ -318,10 +319,10 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         captureUpdate: CaptureUpdateAction.NEVER,
       });
     }
-    return host.tokens?.initiative?.add(id).then((ok) => {
-      if (!quiet) host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot);
-      return ok;
-    }) ?? Promise.resolve(false);
+    return host.tokens?.initiative?.add(id).then((r) => {
+      if (!quiet) host.status(r === "added" ? ts.initiativeAdded(name) : ts.initiativeNot[r]);
+      return r;
+    }) ?? Promise.resolve("refused");
   };
   /** Tokens off the board, one step; said by the line with its Desfazer
    *  (tokenGone.tsx), as a token deleted by the Delete key is. */
@@ -580,8 +581,13 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         initiative: (ids) =>
           void (async () => {
             let added = 0;
-            for (const id of ids) if (await addInitiative(id, labels.own.get(id) || ts.hiddenToken, true)) added += 1;
-            host.status(added > 0 ? ps.initiativeMany(added) : ts.initiativeNot);
+            let why: NotAdded = "there";
+            for (const id of ids) {
+              const r = await addInitiative(id, labels.own.get(id) || ts.hiddenToken, true);
+              if (r === "added") added += 1;
+              else if (why !== "full") why = r;
+            }
+            host.status(added > 0 ? ps.initiativeMany(added) : ts.initiativeNot[why]);
           })(),
         remove,
       }

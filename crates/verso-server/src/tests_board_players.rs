@@ -863,7 +863,7 @@ fn the_selection_of_the_game_master_never_names_what_she_does_not_see() {
 }
 
 #[test]
-fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_anew() {
+fn what_an_element_becomes_to_her_is_told_in_her_shadow_and_her_level_closes_it() {
     crate::tests::block_on(async {
         let mut m = mesa().await;
         let ana_id = m.ana_id.clone();
@@ -873,22 +873,20 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
         assert!(ana.element("c-open").is_some());
 
         // The game master marks her card secret, in the room: it is nothing to
-        // her now, so her shadow is closed and the next is made anew without it.
+        // her now, and goes from her shadow, which stays (the review of
+        // 2026-12-22).
         let mut e = collab_board::elements(&gm)["c-open"].clone();
         e["customData"]["canvas"]["verso"] = json!({ "secret": true });
         let (sent, _) = send(&mut m.owner, &put(&gm, "c-open", 3, 40, &e), &[]).await;
         assert!(sent.get("ok").is_some(), "{sent}");
         let told = hear(&mut m.ana, 400, LEAKS).await;
-        assert!(
-            told.iter().any(|e| e["event"] == "collab-closed"),
-            "{told:?}"
-        );
-        let (_, again, _) = join(&mut m.ana, LEAKS).await;
-        assert_ne!(again.epoch, ana.epoch);
-        assert!(again.element("c-open").is_none());
+        let closed = |told: &[Value]| told.iter().any(|e| e["event"] == "collab-closed");
+        assert!(!closed(&told), "{told:?}");
+        ana.take(&told);
+        assert!(ana.element("c-open").is_none());
 
         // The file of the hidden card is released to the table: the card is
-        // hers, and the shadow is closed once more.
+        // hers, told as what it is now over the locked one she had.
         let released = m
             .owner
             .call(
@@ -897,17 +895,19 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
             )
             .await;
         assert!(released.get("ok").is_some(), "{released}");
+        let locked = ana.element("c-hid").unwrap();
         let told = hear(&mut m.ana, 500, LEAKS_AFTER_RELEASE).await;
+        assert!(!closed(&told), "{told:?}");
+        ana.take(&told);
+        let card = ana.element("c-hid").unwrap();
+        assert_eq!(card["customData"]["canvas"]["file"], "Barão Zq.md");
+        assert!(card["locked"].is_null());
         assert!(
-            told.iter().any(|e| e["event"] == "collab-closed"),
-            "{told:?}"
+            card["version"].as_i64() > locked["version"].as_i64(),
+            "a window keeps the drawing it has of the same version: {card}"
         );
-        let (_, third, _) = join(&mut m.ana, LEAKS_AFTER_RELEASE).await;
-        assert_eq!(
-            third.element("c-hid").unwrap()["customData"]["canvas"]["file"],
-            "Barão Zq.md"
-        );
-        assert!(third.element("c-hid").unwrap()["locked"].is_null());
+        let (_, later, _) = join(&mut m.ana, LEAKS_AFTER_RELEASE).await;
+        assert_eq!(later.epoch, ana.epoch, "the same room");
 
         // Her level taken to *sees*: out of her shadow at once, and the board
         // is followed in a read-only one (ADR 0121 T2).

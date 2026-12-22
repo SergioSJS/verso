@@ -21,7 +21,7 @@ fn scene(w: i32, h: i32, grid: Value, walls: Value) -> Vec<Scene> {
     }
     let node = json!({ "id": "s", "type": "group", "x": 100, "y": 100, "width": w * 50, "height": h * 50,
         "verso": { "scene": { "version": 1, "grid": g, "walls": { "version": 1, "segments": walls } } } });
-    vec![Scene::of_node(&node).unwrap()]
+    Scene::of_node(&node).into_iter().collect()
 }
 
 /// The middle of the cell (column, row).
@@ -281,7 +281,7 @@ impl Seed {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        i32::try_from(self.0 % u64::try_from(most).unwrap()).unwrap()
+        i32::try_from(self.0 % u64::from(most.unsigned_abs())).unwrap_or_default()
     }
 }
 

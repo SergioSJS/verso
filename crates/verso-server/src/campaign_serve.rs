@@ -73,9 +73,10 @@ pub fn opened<'v>(ws: &mut Workspace, veil: &'v Veil) -> &'v HashSet<String> {
 }
 
 /// Before the key of a picture that is only a token's public face, in the
-/// set [`opened`] answers: served by its address to whom the face reaches
-/// ([`is_hidden_file`]), never listed among the files she sees — the name of
-/// a creature's picture tells of it before she meets it.
+/// set [`opened`] answers: served to whom the face reaches by the name she
+/// is told it by ([`face_file`]), never by its path, and never listed among
+/// the files she sees — the name of a creature's picture tells of it before
+/// she meets it.
 const FACE: &str = "\0face:";
 
 /// The attachments the note or board at `path` links or embeds, by key: as
@@ -340,6 +341,9 @@ fn veil_board(
             edges.retain(|e| !gone.contains(&e["fromNode"]) && !gone.contains(&e["toNode"]));
         }
     }
+    // The picture a token wears, by a name when its file is hidden from her.
+    let hides = |f: &str| ws.reached_exact(f).is_none_or(|r| hidden(veil, files, &r));
+    crate::faces::canvas_out(Some(veil), &hides, &mut v, &mut crate::faces::Told::new());
     serde_json::to_string(&v).unwrap_or_else(|_| EMPTY_BOARD.to_owned())
 }
 
@@ -580,7 +584,12 @@ fn read_board_edited(
         let mut file = ws.read_text(&path)?;
         let locks = crate::collab::players::Locks::new(ws, &p.veil);
         let own = |n: &str| p.veil.moves_token(n);
-        file.text = crate::board_sight::shaped_text_own(&file.text, &|f| locks.text(f), &own);
+        file.text = crate::board_sight::shaped_text_own(
+            &file.text,
+            &|f| locks.text(f),
+            &own,
+            Some(&p.veil),
+        );
         file.revision = crate::board_sight::revision_of(&file.text);
         return to(serde_json::to_value(verso_service::convert::text_out(file)));
     }
@@ -591,6 +600,7 @@ fn read_board_edited(
         &String::from_utf8_lossy(&bytes),
         &|f| locks.text(f),
         &own,
+        Some(&p.veil),
     )))
 }
 
@@ -1027,26 +1037,39 @@ pub fn is_hidden(
     judged(server, key_of_folder, account, path, is_hidden_in)
 }
 
-/// [`is_hidden`] of a file's own address (`/f/…`): the picture a token wears
-/// for the players is served there too, though no list names it (the review
-/// of 2026-12-22: the face reached her and its picture was not found, so
-/// she saw an initial). An access of the picture's own still wins.
-pub fn is_hidden_file(
+/// The file of the picture a token wears for the players, asked by the name
+/// `account` was told it by (`faces`), of the boards she sees as they are on
+/// the disk. An access of the picture's own still wins.
+pub fn face_file(
     server: &crate::state::Server,
     key_of_folder: &str,
-    account: Option<&str>,
-    path: &str,
-) -> bool {
-    judged(server, key_of_folder, account, path, |ws, veil, path| {
-        if !is_hidden_in(ws, veil, path) {
-            return false;
-        }
-        if note_like(path) || crate::campaign_videos::withheld(ws, veil, path) {
-            return true;
-        }
-        let face = opened(ws, veil).contains(&format!("{FACE}{}", key(path)));
-        veil.hides(path, &|| face)
-    })
+    account: &str,
+    name: &str,
+) -> Option<String> {
+    let veil = crate::campaign::veil_for_key(server, key_of_folder)?
+        .view(account)
+        .live();
+    server
+        .service
+        .with_key(key_of_folder, |ws| {
+            let worn = opened(ws, &veil)
+                .iter()
+                .filter_map(|k| k.strip_prefix(FACE))
+                .find(|k| crate::faces::name(&veil, k).as_deref() == Some(name));
+            let file = worn.and_then(|k| all_files(ws).into_iter().find(|p| key(p) == k));
+            Ok(file.filter(|p| face_shown(ws, &veil, p)))
+        })
+        .ok()
+        .flatten()
+}
+
+/// Whether the picture at `path`, worn by a token shown to the veil's
+/// viewer, is served: an access of its own that keeps it from her wins, and
+/// a note or a withheld video is never a face.
+pub(crate) fn face_shown(ws: &mut Workspace, veil: &Veil, path: &str) -> bool {
+    !note_like(path)
+        && !crate::campaign_videos::withheld(ws, veil, path)
+        && !veil.hides(path, &|| true)
 }
 
 fn judged(

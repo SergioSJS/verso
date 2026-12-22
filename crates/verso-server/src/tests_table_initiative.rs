@@ -427,6 +427,34 @@ fn a_table_keeps_its_own_list_and_a_player_of_another_gets_nothing() {
     });
 }
 
+/// Not added, and which of the two it was (the review of 2026-12-22): one
+/// already on the list is there to be found, a full list has to be cut.
+#[test]
+fn a_refused_addition_says_whether_it_is_there_already_or_the_list_is_full() {
+    block_on(async {
+        let mut m = staged().await;
+        let add = |note: &str| json!({ "change": { "kind": "add", "note": note, "board": null, "token": null } });
+        let r = m.owner.call("table_initiative_edit", add("Livre.md")).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let r = m.owner.call("table_initiative_edit", add("Livre.md")).await;
+        assert_eq!(r["err"]["message"], "already on the list", "{r}");
+        for n in 0..crate::db::INITIATIVE_MOST {
+            let token = format!("t{n}");
+            m.r.server
+                .db
+                .initiative_add(&m.id, "", ("Aberta.md", "Fichas.canvas", &token), false)
+                .unwrap();
+        }
+        let r = m
+            .owner
+            .call("table_initiative_edit", add("Aberta.md"))
+            .await;
+        assert_eq!(r["err"]["message"], "the list is full", "{r}");
+        let r = m.owner.call("table_initiative_edit", add("Livre.md")).await;
+        assert_eq!(r["err"]["message"], "already on the list", "{r}");
+    });
+}
+
 #[test]
 fn the_list_goes_with_a_renamed_note_and_a_deleted_one() {
     block_on(async {

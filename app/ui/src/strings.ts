@@ -100,6 +100,7 @@ export type Strings = Record<
   boardDownLost: string;
   counts: (notes: number, files: number, folders: number) => string;
   confirmDeleteFolder: (n: string) => string;
+  openNowBy: (names: string) => string;
   /** The same `^id` more than once in a note (spec Q4). */
   blockRepeated: (id: string, lines: number[]) => string;
   /** The tree's selection (ADR 0048, revised 2026-10-07). */
@@ -250,9 +251,10 @@ export const pt: Strings = {
   typedBack: "O servidor reiniciou: o que você digitou enquanto isso foi posto de volta na nota.",
   valueSettled: (value) => `Duas pessoas mudaram este valor ao mesmo tempo: as duas contam, agora é ${value}.`,
   boardDown: "A conexão com o servidor caiu: o quadro pode ser lido, mas não alterado até ela voltar. Ele volta sozinho.",
-  boardDownTried: "Nada foi alterado: sem conexão com o servidor, o quadro só pode ser lido por enquanto.",
+  boardDownTried: "Nada foi alterado: sem conexão com o servidor, o quadro só pode ser lido. Volta sozinho quando ela voltar.",
   boardDownLost: "A conexão caiu e o quadro foi relido do servidor: o que foi alterado nos últimos instantes antes da queda pode não ter sido mantido.",
   counts: (notes, files, folders) => `${notes} nota${notes === 1 ? "" : "s"} · ${files} arquivo${files === 1 ? "" : "s"} · ${folders} pasta${folders === 1 ? "" : "s"}`,
+  openNowBy: (names) => `Aberto agora por: ${names}.`,
   confirmDeleteFolder: (n) => `Mover a pasta "${n}" e tudo dentro dela para a lixeira (.trash)?`,
   blockRepeated: (id, lines) => `^${id} aparece ${lines.length} vezes (linhas ${lines.join(", ")}): vale a última, como no Obsidian.`,
   templatePicker: { title: "Começar com", blank: "Em branco" },
@@ -451,9 +453,10 @@ export const en: Strings = {
   typedBack: "The server restarted: what you typed meanwhile was put back in the note.",
   valueSettled: (value) => `Two people changed this value at the same moment: both count, it is ${value} now.`,
   boardDown: "The connection to the server dropped: the board can be read but not changed until it is back. It comes back by itself.",
-  boardDownTried: "Nothing was changed: with no connection to the server, the board can only be read for now.",
+  boardDownTried: "Nothing was changed: with no connection to the server, the board can only be read. It comes back by itself once the connection does.",
   boardDownLost: "The connection dropped and the board was read again from the server: what was changed in the last moments before the drop may not have been kept.",
   counts: (notes, files, folders) => `${notes} note${notes === 1 ? "" : "s"} · ${files} file${files === 1 ? "" : "s"} · ${folders} folder${folders === 1 ? "" : "s"}`,
+  openNowBy: (names) => `Open now by: ${names}.`,
   confirmDeleteFolder: (n) => `Move the folder "${n}" and everything in it to the Trash (.trash)?`,
   blockRepeated: (id, lines) => `^${id} appears ${lines.length} times (lines ${lines.join(", ")}): the last one counts, as in Obsidian.`,
   templatePicker: { title: "Start with", blank: "Blank" },

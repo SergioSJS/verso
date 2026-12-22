@@ -20,6 +20,7 @@ import { icon } from "../icons";
 import { resolveNoteByName } from "../resolve";
 import { isTableRoot } from "../campaign";
 import { is } from "./initiativeStrings";
+import { type NotAdded, whyNotAdded } from "./notAdded";
 import { pick } from "./pick";
 
 /** The table the panel is at, `null` when none is. */
@@ -93,12 +94,16 @@ export class Initiative {
     this.paint();
   }
 
+  /** Why the last change was not made. */
+  private why: NotAdded = "refused";
+
   private async edit(change: InitiativeChange, say?: string, focus?: number): Promise<boolean> {
     const root = this.root;
     if (root === null) return false;
     const r = await commands.tableInitiativeEdit(root, change);
     if (r.status !== "ok") {
       if (r.error.kind !== "refused") fail(r.error);
+      this.why = whyNotAdded(r.error);
       return false;
     }
     this.answer = r.data;
@@ -202,7 +207,7 @@ export class Initiative {
         return;
       }
       const ok = await this.edit({ kind: "add", note: path, board: null, token: null });
-      this.speak(ok ? is.added(field.value.trim()) : is.notAdded);
+      this.speak(ok ? is.added(field.value.trim()) : is.notAdded[this.why]);
     };
     add.addEventListener("click", () => void run());
     field.addEventListener("keydown", (ev) => {

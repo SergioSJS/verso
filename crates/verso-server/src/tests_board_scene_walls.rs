@@ -165,11 +165,17 @@ fn fifty_wall_edits_and_fifty_door_toggles_send_a_players_shadow_nothing() {
             assert!(r.get("ok").is_some(), "{r}");
         }
         // Not one message to the player in the room, nor to the one who only reads.
-        // (The server's own indexing of the folder says its progress to every window; not the board's.)
+        // (The server's own indexing of the folder says its progress to every window; not the board's.
+        // That a door she sees is another now is said to her play, `table_doors_seen`: the board
+        // alone, and no word of the door.)
         let quiet = |heard: Vec<Value>| -> Vec<Value> {
             heard
                 .into_iter()
-                .filter(|e| e["event"] != "index-progress")
+                .filter(|e| {
+                    let bare = json!({ "table": "", "board": PATH });
+                    e["event"] != "index-progress"
+                        && !(e["event"] == "table-doors-seen" && e["payload"] == bare)
+                })
                 .collect()
         };
         let heard = quiet(hear(&mut m.ana, 600, CANARIES).await);

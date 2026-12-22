@@ -84,7 +84,7 @@ fn elements() -> Vec<(&'static str, Value)> {
 
 /// The table: Ana edits the board, Bia sees it; both edit the sheet
 /// `Livre.md`; the game master's window draws the board into its room.
-async fn staged() -> (Mesa, Doc) {
+pub(crate) async fn staged() -> (Mesa, Doc) {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);
@@ -117,7 +117,7 @@ async fn staged() -> (Mesa, Doc) {
 }
 
 /// A move of `id` in the window's copy to (x, y), at `version`.
-fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
+pub(crate) fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
     let mut e = c
         .element(id)
         .unwrap_or_else(|| panic!("{id} not in the copy"));

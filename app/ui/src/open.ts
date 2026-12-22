@@ -28,7 +28,7 @@ import { enterFolderTheme, page, pushWalkRules } from "./settings";
 import { t } from "./strings";
 import { listAll, showOutline } from "./tree/tree";
 import { attachFolderLayouts } from "./statblock/folderWire";
-import { focusOnOpen, watchPerson } from "./screen/openFocus";
+import { focusOnceUp, focusOnOpen, watchPerson } from "./screen/openFocus";
 import { receiveShared } from "./screen/shared";
 import { openSharedFolderDialog } from "./dialogs/sharedFolder";
 import { can, host } from "./can";
@@ -172,10 +172,20 @@ export async function showFolder(info: FolderInfo): Promise<void> {
   }
   // A player with no tab lands at the table (play/arrive.ts).
   arriveAtTable(tables);
-  if (!acted()) focusOnOpen(ui.search);
+  if (!acted()) keyboardOnOpen();
   // What another app handed to the phone's Verso, kept until a folder is
   // here (ADR 0118 item 5).
   if (host() === "mobile") void receiveShared();
+}
+/** Where the keyboard is once a folder is open: the search, or the board in
+ *  front, whose own keys move a token and change its mode. A player who read
+ *  the page again found them typed in the search (the review of 2026-12-22). */
+function keyboardOnOpen(): void {
+  const leaf = layout().activeLeaf;
+  if (leaf?.kind !== "board") return void focusOnOpen(ui.search);
+  focusOnceUp(leaf.el, ".excalidraw", () => {
+    if (layout().activeLeaf === leaf) leaf.focusContent();
+  });
 }
 /** The folder's lists, then its tabs as they were left. Answers what is
  *  still being asked: the folder's tables (wrapped, not awaited here). */

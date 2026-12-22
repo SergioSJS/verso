@@ -227,10 +227,16 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
     let (found, path, role, scope) = match crate::shares::opening(&ctx.server, &who, &lens.opens)? {
         crate::shares::Opening::Folder(found, role) => (found, path, role, None),
         crate::shares::Opening::Share(found, scope, role) => {
-            let full = scope.to_full(&path).map_err(|_| ApiError::not_found())?;
+            // The name a token's picture is told by is of no share (`faces`).
+            let full = if path.starts_with(crate::faces::PREFIX) {
+                path
+            } else {
+                scope.to_full(&path).map_err(|_| ApiError::not_found())?
+            };
             (found, full, role, Some(scope))
         }
     };
+    let share = scope.clone();
     let door = crate::access::Door::build(
         &ctx.server,
         &who,
@@ -239,6 +245,12 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
         scope,
     );
     let reads_only = door.projects() || door.veiled();
+    // The picture a token wears, by the name a player was told it by.
+    if door.veiled() && path.starts_with(crate::faces::PREFIX) {
+        let path =
+            crate::faces::real(&ctx.server, &found, &who.account.id, share.as_ref(), path).await?;
+        return crate::files::send(&ctx.server, &ctx.headers, found, path, reads_only).await;
+    }
     if door.veiled() {
         let key = crate::access::key(&ctx.server, &found)?;
         let (s, p, a) = (
@@ -247,7 +259,7 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
             who.account.id.clone(),
         );
         let hidden = tokio::task::spawn_blocking(move || {
-            crate::campaign_serve::is_hidden_file(&s, &key, Some(&a), &p)
+            crate::campaign_serve::is_hidden(&s, &key, Some(&a), &p)
         })
         .await
         .map_err(|e| e.to_string())?;

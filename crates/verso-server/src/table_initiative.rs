@@ -539,6 +539,10 @@ fn own_character(server: &Server, place: &At, path: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Why one was not added, as the window reads it (`initiativeStrings.ts`).
+const ALREADY: &str = "already on the list";
+const FULL: &str = "the list is full";
+
 fn edit(server: &Server, place: &At, change: InitiativeChange) -> Result<(), ContractError> {
     let (f, r) = (place.folder.as_str(), place.root.as_str());
     let missing = || refused("no such entry");
@@ -547,12 +551,21 @@ fn edit(server: &Server, place: &At, change: InitiativeChange) -> Result<(), Con
         InitiativeChange::Add { note, board, token } => {
             let (path, board, token) = resolved(server, place, (note, board, token))?;
             let shown = own_character(server, place, &path);
-            server
+            let added = server
                 .db
                 .initiative_add(f, r, (&path, &board, &token), shown)
+                .map_err(failed)?;
+            if added.is_some() {
+                return Ok(());
+            }
+            // Which of the two it was: what to do about each is another thing.
+            let there = server
+                .db
+                .initiative_of(f, r)
                 .map_err(failed)?
-                .ok_or_else(|| refused("already on the list, or the list is full"))?;
-            Ok(())
+                .iter()
+                .any(|e| e.path == path && e.board == board && e.token == token);
+            Err(refused(if there { ALREADY } else { FULL }))
         }
         InitiativeChange::Show { id, shown } => ok(server
             .db

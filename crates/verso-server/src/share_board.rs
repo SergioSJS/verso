@@ -47,12 +47,22 @@ fn face_image(node: &mut Value) -> Option<&mut Value> {
         .filter(|f| f.is_string())
 }
 
+/// Whether a face's picture is told by its name (`faces`), not its path.
+fn named(slot: &Value) -> bool {
+    slot.as_str()
+        .is_some_and(|f| f.starts_with(crate::faces::PREFIX))
+}
+
 /// A token's face picture re-rooted at the share; one beside the share is
 /// taken off the face (its path would say what is beside it).
 fn face_out(scope: &Scope, node: &mut Value) {
     let Some(slot) = face_image(node) else {
         return;
     };
+    // The name a player is told a picture by is no path (`faces`).
+    if named(slot) {
+        return;
+    }
     match slot.as_str().and_then(|f| scope.to_rel(f)) {
         Some(rel) => *slot = Value::String(rel),
         None => {
@@ -65,7 +75,7 @@ fn face_out(scope: &Scope, node: &mut Value) {
 
 /// A token's face picture from a window of `scope`, joined to the share's.
 fn face_in(scope: &Scope, node: &mut Value) -> Result<(), ContractError> {
-    if let Some(slot) = face_image(node) {
+    if let Some(slot) = face_image(node).filter(|s| !named(s)) {
         let full = scope.to_full(slot.as_str().unwrap_or_default())?;
         *slot = Value::String(full);
     }

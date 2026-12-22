@@ -17,9 +17,9 @@
 //! - `table_door_turn`: open a shut door or shut an open one, the asker
 //!   seeing it and it not locked; refused with words when it is locked. Its
 //!   state is the table's play state (`table_doors.rs`), the game master's
-//!   windows hear it as his own change, every window of the table is told
-//!   the doors changed (`table-doors-seen`, no state in it), and the
-//!   players' sight follows.
+//!   windows hear it as his own change, the windows of who sees the door
+//!   are told the doors changed ([`tell_players`]: `table-doors-seen`, no
+//!   state in it), and the players' sight follows.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -226,6 +226,7 @@ pub async fn command(
                 }
                 crate::collab::sight_changed(&s, &place.key, &board);
                 tell(&s, &place, (&asker, &given), &row);
+                tell_players(&s, &place, (&asker, &board), Some((&scene, &wall)));
                 to_value(TableDoorsSeen {
                     table: place.table_name(),
                     board: given.clone(),
@@ -238,35 +239,94 @@ pub async fn command(
     }
 }
 
+/// The windows of the table's folder but the asker's own, and whether each
+/// runs the play.
+fn windows(server: &Server, place: &At, asker: &str) -> Vec<Window> {
+    lock(&server.clients)
+        .iter()
+        .filter(|(id, _)| id.as_str() != asker)
+        .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
+        .map(|(id, c)| Window {
+            id: id.clone(),
+            account: c.account.clone(),
+            scope: c.scope.clone(),
+            runs: c.scope.is_none()
+                && crate::access::may_client(
+                    server,
+                    c,
+                    crate::access::Action::Run,
+                    &place.root,
+                    crate::access::Kind::Table,
+                ),
+        })
+        .collect()
+}
+
+struct Window {
+    id: String,
+    account: String,
+    scope: Option<crate::scope::Scope>,
+    runs: bool,
+}
+
+/// The players who see the door `which` of `board` (a path of the folder)
+/// now — any of its doors, when none is named — are told its doors changed,
+/// and ask again what they see: the game master's lock, unlock or reset
+/// changes nothing else of what they are served, and the icon kept its old
+/// state (the review of 2026-12-22). One who sees no such door hears
+/// nothing: not that a door she has not found was touched.
+pub(crate) fn tell_players(
+    server: &Server,
+    place: &At,
+    (asker, board): (&str, &str),
+    which: Option<(&str, &str)>,
+) {
+    let mut sees: HashMap<String, bool> = HashMap::new();
+    for w in windows(server, place, asker) {
+        if w.runs {
+            continue;
+        }
+        let hers = At {
+            folder: place.folder.clone(),
+            key: place.key.clone(),
+            root: place.root.clone(),
+            scope: w.scope,
+            master: false,
+            runs: false,
+            pauses: false,
+            fog_tiles: false,
+            account: w.account,
+            name: String::new(),
+            veil: Arc::clone(&place.veil),
+        };
+        let Some(named) = hers.rel(board) else {
+            continue;
+        };
+        let told = *sees.entry(hers.account.clone()).or_insert_with(|| {
+            hers.sees(server, board)
+                && seen(server, &hers, board).is_ok_and(|doors| {
+                    doors
+                        .iter()
+                        .any(|d| which.is_none_or(|(s, w)| d.scene == s && d.wall == w))
+                })
+        });
+        if told {
+            server.push(
+                &[w.id],
+                &json!({ "event": "table-doors-seen", "payload": { "table": hers.table_name(), "board": named } }),
+            );
+        }
+    }
+}
+
 /// The game master's windows hear the turn as a change of his own (they
-/// keep every door's state); every other window of the table's folder is
-/// told only that the doors of the board changed, and asks again what it
-/// sees.
+/// keep every door's state); the players' only that the doors changed.
 fn tell(server: &Server, place: &At, (asker, board): (&str, &str), row: &DoorRow) {
-    let (masters, others): (Vec<String>, Vec<String>) = {
-        let clients = lock(&server.clients);
-        let here: Vec<(String, bool)> = clients
-            .iter()
-            .filter(|(id, _)| id.as_str() != asker)
-            .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
-            .map(|(id, c)| {
-                let runs = c.scope.is_none()
-                    && crate::access::may_client(
-                        server,
-                        c,
-                        crate::access::Action::Run,
-                        &place.root,
-                        crate::access::Kind::Table,
-                    );
-                (id.clone(), runs)
-            })
-            .collect();
-        let (m, o): (Vec<_>, Vec<_>) = here.into_iter().partition(|(_, runs)| *runs);
-        (
-            m.into_iter().map(|x| x.0).collect(),
-            o.into_iter().map(|x| x.0).collect(),
-        )
-    };
+    let masters: Vec<String> = windows(server, place, asker)
+        .into_iter()
+        .filter(|w| w.runs)
+        .map(|w| w.id)
+        .collect();
     let table = place.table_name();
     if !masters.is_empty() {
         let payload = TableDoorsChanged {
@@ -283,11 +343,8 @@ fn tell(server: &Server, place: &At, (asker, board): (&str, &str), row: &DoorRow
             &masters,
             &json!({ "event": "table-doors", "payload": payload }),
         );
-    }
-    let all: Vec<String> = others.into_iter().chain(masters).collect();
-    if !all.is_empty() {
         server.push(
-            &all,
+            &masters,
             &json!({ "event": "table-doors-seen", "payload": { "table": table, "board": board } }),
         );
     }

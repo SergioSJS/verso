@@ -32,6 +32,7 @@ import { linkNotePath, soleFolder, type Listed } from "./landing";
 import { sortMessage } from "../table/sound/frameHeader";
 import { askSession } from "./sessionAsk";
 import { refuseUnanswered } from "./refuseUnanswered";
+import { LinkWatch } from "./linkWatch";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 
@@ -76,6 +77,41 @@ let chooser: (() => Promise<string | null>) | null = null;
 let reconnect = 0;
 
 let connecting = false;
+/** When the socket being made was asked for, and how long it may take: a
+ *  network that drops what is sent leaves it neither open nor refused for a
+ *  minute or more. */
+let askedAt = 0;
+const OPENS_WITHIN = 15_000;
+/** Takes the connection as closed: the browser closed it, or the watch
+ *  found it dead (`connect`). */
+let ended: (code: number, reason: string) => void = () => undefined;
+/** The connection that died without closing (web/linkWatch.ts). */
+const watch = new LinkWatch({
+  now: () => performance.now(),
+  later: (f, ms) => window.setTimeout(f, ms),
+  cancel: (id) => clearTimeout(id),
+  waiting: () => pending.size > 0,
+  unsent: () => socket?.bufferedAmount ?? 0,
+  reach: serverInReach,
+  ask: () => void request("capabilities", {}).catch(() => undefined),
+  dead: () => ended(1006, ""),
+});
+/** How long the server has to answer over another connection. */
+const REACH_WITHIN = 5_000;
+
+/** Whether the server answers at all, over another connection: any answer of
+ *  its own; none, or a proxy's that finds no server behind it, is no. */
+async function serverInReach(): Promise<boolean> {
+  const stop = new AbortController();
+  const late = window.setTimeout(() => stop.abort(), REACH_WITHIN);
+  try {
+    return (await fetch("/api/state", { credentials: "same-origin", cache: "no-store", signal: stop.signal })).status < 500;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(late);
+  }
+}
 
 /** The token of the read link this tab shows (ADR 0105): the window of
  *  someone with no account, which speaks to `/r/<token>/ws` and asks
@@ -140,8 +176,14 @@ let reopening = false;
 
 function send(id: number, cmd: string, args: unknown): void {
   const text = JSON.stringify({ id, cmd, args: args ?? {} });
-  if (socket && open && !reopening) socket.send(text);
+  if (socket && open && !reopening) put(socket, text);
   else waiting.push({ id, text, cmd, args });
+}
+
+/** On its way, and its answer watched for. */
+function put(ws: WebSocket, text: string): void {
+  ws.send(text);
+  watch.asked();
 }
 
 /** Whether the connection is down: closed and tried again, the browser says
@@ -196,7 +238,18 @@ window.setTimeout(() => {
   }
 }, GIVE_UP);
 addEventListener("offline", () => {
-  if (!open) wentDown();
+  // Open still, for the browser: the connection has no way out now, unless
+  // the server is on this very machine. Looked at, not presumed.
+  if (open) watch.look();
+  else wentDown();
+});
+/** How long out of sight before a connection is looked at on the way back:
+ *  a phone cuts the network of a page nobody looks at. */
+const AWAY = 20_000;
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") hiddenAt = Date.now();
+  else if (open && hiddenAt > 0 && Date.now() - hiddenAt > AWAY) watch.look();
 });
 addEventListener("online", () => {
   gaveUp = false;
@@ -317,8 +370,14 @@ function connect(): void {
   const ws = new WebSocket(`${scheme}://${location.host}${at}`);
   socket = ws;
   connecting = true;
+  askedAt = Date.now();
   let cameUp = false;
+  // Neither open nor refused: given up, and tried again as a refused one.
+  const tooLong = window.setTimeout(() => {
+    if (!cameUp) end(1006, "");
+  }, OPENS_WITHIN);
   ws.addEventListener("open", () => {
+    if (over) return;
     connecting = false;
     cameUp = true;
     open = true;
@@ -348,7 +407,7 @@ function connect(): void {
         offline.mark(false);
         const id = nextId++;
         const reopened = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-        ws.send(JSON.stringify({ id, cmd: "open_server_folder", args: { id: folderId } }));
+        put(ws, JSON.stringify({ id, cmd: "open_server_folder", args: { id: folderId } }));
         // The folder's key, from the answer: the window hears a change of
         // its own folder only (changes.ts).
         let key = "";
@@ -362,7 +421,7 @@ function connect(): void {
             reopening = false;
             // Dropped again meanwhile: what waits goes with the next one.
             if (socket !== ws || !open) return Promise.reject(new Error("dropped"));
-            for (const w_ of waiting.splice(0)) ws.send(w_.text);
+            for (const w_ of waiting.splice(0)) put(ws, w_.text);
             return request("reindex", {});
           })
           .then((index) => emit("folder-changed", { key, changed: [], removed: [], listing: true, index }))
@@ -375,7 +434,7 @@ function connect(): void {
       return;
     }
     routedOffline = false;
-    for (const w_ of waiting.splice(0)) ws.send(w_.text);
+    for (const w_ of waiting.splice(0)) put(ws, w_.text);
   });
   // Sorted by the first byte before anything else is read (ADR 0116 item
   // 19): text to the JSON path; an audio frame of a live share to the
@@ -384,11 +443,23 @@ function connect(): void {
   // is not for this window.
   ws.binaryType = "arraybuffer";
   ws.addEventListener("message", (e) => {
+    // Taken as dead already: what it still brings was refused, and the
+    // connection after it is the one that speaks.
+    if (over) return;
     const m = sortMessage(e.data);
     if (m?.kind === "text") onMessage(m.text);
     else if (m?.kind === "audio") audioFrames?.onmessage(m.bytes.buffer as ArrayBuffer);
+    watch.heard();
   });
-  ws.addEventListener("close", (ev) => {
+  ws.addEventListener("close", (ev) => end(ev.code, ev.reason));
+  // Once for a socket: the browser says a dead one closed long after.
+  let over = false;
+  const end = (code: number, reason: string): void => {
+    if (over) return;
+    over = true;
+    clearTimeout(tooLong);
+    watch.stop();
+    ws.close();
     connecting = false;
     if (linkEnded || sessionOver) {
       open = false;
@@ -407,7 +478,7 @@ function connect(): void {
     // (ADR 0096 item 13): it accepted the socket and closed it with this
     // code and `phones_connected:<most>` (crates/verso-server/src/rpc.rs).
     // Said in words, once per refusal, and tried again slowly.
-    const most = phonesFullMost(ev.code, ev.reason);
+    const most = phonesFullMost(code, reason);
     const fullSaid = most === null ? null : w().phonesFull(most);
     // A connection refused before it ever came up (too many from one
     // address, the server not there yet) is said at each try: the window
@@ -434,12 +505,21 @@ function connect(): void {
     // A folder kept on this device goes on from its copy (ADR 0092).
     wentDown();
     reconnect = window.setTimeout(connect, fullSaid ? FULL_RETRY : Math.min(30_000, 1000 * 2 ** Math.min(retry + quick, 5)));
-  });
+  };
+  ended = end;
 }
 
-// The browser says the network is back: tried now, not after the wait.
+// The browser says the network is back: tried now, not after the wait. A
+// connection still open is one of the network before, looked at; one being
+// made since then goes nowhere, and another takes its place.
+const STUCK = 2_000;
 addEventListener("online", () => {
-  if (open || connecting || socket === null) return;
+  if (socket === null || sessionOver || linkEnded) return;
+  if (open) return watch.look();
+  if (connecting) {
+    if (Date.now() - askedAt < STUCK) return;
+    ended(1006, "");
+  }
   clearTimeout(reconnect);
   connect();
 });

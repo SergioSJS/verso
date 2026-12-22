@@ -125,6 +125,10 @@ pub(in super::super) fn canvas(
         None
     };
     let room_now = read_doc(&r.doc).map(|h| h.0).unwrap_or_default();
+    // The tokens' pictures she was told by a name, by their paths again.
+    if let Some(d) = board_sight::player_reads(&disk.text) {
+        crate::faces::canvas_in(veil.as_deref(), &d, &mut theirs);
+    }
     if reads_only {
         // Only a table player who only sees: the tokens' places, judged,
         // and the annotations as the room took them (T10c).

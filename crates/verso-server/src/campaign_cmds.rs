@@ -1382,7 +1382,7 @@ pub fn copy_kept(server: &Server, folder: &str, from: &str, to: &str) {
 
 /// The paths a command that deletes, renames or moves names, which the
 /// players who see them are remembered for before it runs.
-fn losing(cmd: &str, args: &Value) -> Vec<String> {
+pub(crate) fn losing(cmd: &str, args: &Value) -> Vec<String> {
     let one = |field: &str| {
         args[field]
             .as_str()

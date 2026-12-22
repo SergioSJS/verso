@@ -111,6 +111,9 @@ pub struct Veil {
     pub lang: String,
     /// The images the table shows: open to everyone at it.
     images: Arc<HashSet<String>>,
+    /// The key the names of the tokens' pictures are made with for the
+    /// players (`faces`); empty when there is none.
+    pub(crate) faces: Arc<str>,
     /// The attachments a released note opens; made on first need, from
     /// the folder itself (`campaign_serve::opened`).
     files: OnceLock<HashSet<String>>,
@@ -316,6 +319,7 @@ impl Veil {
             secrets: Arc::clone(&self.secrets),
             lang: self.lang.clone(),
             images: Arc::clone(&self.images),
+            faces: Arc::clone(&self.faces),
             files: OnceLock::new(),
             opens: Arc::clone(&self.opens),
             videos: Arc::clone(&self.videos),
@@ -909,6 +913,7 @@ pub(crate) fn build(db: &crate::db::Db, folder: &str) -> Result<Option<Arc<Veil>
         secrets: Arc::new(secrets),
         lang,
         images: Arc::new(images),
+        faces: db.face_key()?.into(),
         files: OnceLock::new(),
         opens: Arc::default(),
         videos: Arc::default(),
@@ -951,6 +956,7 @@ pub fn unreadable(folder: &str) -> Arc<Veil> {
         }],
         lang: "en".to_owned(),
         images: Arc::new(HashSet::new()),
+        faces: "".into(),
         files: OnceLock::new(),
         opens: Arc::default(),
         videos: Arc::default(),

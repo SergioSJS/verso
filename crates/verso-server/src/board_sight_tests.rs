@@ -847,3 +847,24 @@ fn a_players_save_is_never_laid_over_a_file_that_writes_a_key_twice() {
     let once = r#"{"nodes":[{"id":"a","type":"text","text":"x"}],"edges":[]}"#;
     assert!(lay_over_text(once, &player, &none, &|_| true).is_some());
 }
+
+#[test]
+fn a_thing_shown_since_the_file_was_read_is_judged_by_the_room_and_not_by_that_file() {
+    // The file the room was made of had the card hidden; the game master
+    // showed it since: hers to change as any she sees (2026-12-22).
+    let (k, v) = entry(&text_card("t", "palavra", false));
+    let room: Entries = [(k, v)].into();
+    let sight = see(&room, &hides_file);
+    let disk: BTreeMap<String, Class> = [("t".to_owned(), Class::Gone)].into();
+    let mut now = text_card("t", "palavra", false);
+    now["version"] = json!(3);
+    let (k, v) = entry(&now);
+    let put = [Op::Put(k, v)];
+    assert!(check(&put, &room, &sight, &disk, &hides_file, &sees_file).is_ok());
+    // Hidden in the room: refused, whatever the file says.
+    let (k, v) = entry(&text_card("t", "palavra", true));
+    let room: Entries = [(k, v)].into();
+    let sight = see(&room, &hides_file);
+    let open: BTreeMap<String, Class> = [("t".to_owned(), Class::Open)].into();
+    assert!(check(&put, &room, &sight, &open, &hides_file, &sees_file).is_err());
+}
