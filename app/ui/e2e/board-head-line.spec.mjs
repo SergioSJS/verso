@@ -179,8 +179,8 @@ test("@layout at every width of its pane nothing of the row is cut or over anoth
   await furnish(app, { board: boardOf({ two: true }), live: true });
   await page.evaluate(() => {
     const h = window.__harness;
-    for (const who of ["Ana", "Bia", "Caio"]) h.rooms.present("Mundo/Cena.canvas", who);
-    h.where.told(["Ana", "Bia", "Caio"].map((name) => ({ account: name.toLowerCase(), name, board: "Mundo/Cena.canvas", scene: "cena" })), "Mundo");
+    for (const who of ["Bia", "Caio", "Davi"]) h.rooms.present("Mundo/Cena.canvas", who);
+    h.where.told(["Bia", "Caio", "Davi"].map((name) => ({ account: name.toLowerCase(), name, board: "Mundo/Cena.canvas", scene: "cena" })), "Mundo");
   });
   const pane = page.locator(".pane", { has: page.getByTestId("board-scene-bar") });
   const whole = Math.round((await pane.boundingBox()).width);
