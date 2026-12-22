@@ -31,7 +31,7 @@
 //! [`PAGE_MOST`]; a table's log keeps [`crate::db::ROWS_MOST`] entries.
 //! Text is never written to the server's log.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -109,6 +109,46 @@ type Key = (String, String);
 #[derive(Default)]
 pub struct Tables {
     map: Mutex<HashMap<Key, HashMap<String, Member>>>,
+    /// The windows whose connection answers nothing just now ([`silent`]).
+    silent: Mutex<HashSet<String>>,
+}
+
+/// The connection of the window `client` answers nothing (`on`), or is heard
+/// again. It keeps its place at the tables — closing it is `rpc.rs`'s, and
+/// only later, as a large file on its way up says nothing either — but it is
+/// not said to be there: the others learn in the time of a ping that its
+/// person is gone, not in minutes (the review of 2026-12-22). A loss shorter
+/// than a ping is told to nobody.
+pub fn silent(server: &Arc<Server>, client: &str, on: bool) {
+    {
+        let mut silent = lock(&server.tables.silent);
+        if !(if on {
+            silent.insert(client.to_owned())
+        } else {
+            silent.remove(client)
+        }) {
+            return;
+        }
+    }
+    let at: Vec<Key> = lock(&server.tables.map)
+        .iter()
+        .filter(|(_, members)| members.contains_key(client))
+        .map(|(key, _)| key.clone())
+        .collect();
+    if at.is_empty() {
+        return;
+    }
+    let server = server.clone();
+    tokio::task::spawn_blocking(move || {
+        for (folder, table) in at {
+            tell_roster(&server, &folder, &table);
+        }
+    });
+}
+
+/// The windows that answer nothing now ([`silent`]).
+pub fn silent_now(server: &Server) -> HashSet<String> {
+    lock(&server.tables.silent).clone()
 }
 
 /// What an entry holds besides its columns, as kept.
@@ -335,12 +375,15 @@ fn member_clients(server: &Server, folder: &str, table: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The windows at `table` of `folder`, each with its account and name.
+/// The windows at `table` of `folder`, each with its account and name; not
+/// the [`silent`] ones.
 pub(crate) fn seated(server: &Server, folder: &str, table: &str) -> Vec<(String, String, String)> {
+    let silent = silent_now(server);
     lock(&server.tables.map)
         .get(&key_of(folder, table))
         .map(|m| {
             m.iter()
+                .filter(|(c, _)| !silent.contains(*c))
                 .map(|(c, x)| (c.clone(), x.account.clone(), x.name.clone()))
                 .collect()
         })
@@ -389,13 +432,17 @@ fn tell_all(server: &Server, (folder, table): (&str, &str), event: &str, payload
 
 /// Who is at the table: one per account, in the order they came.
 fn roster(server: &Server, folder: &str, table: &str) -> Vec<TableMember> {
+    let silent = silent_now(server);
     let map = lock(&server.tables.map);
     let Some(members) = map.get(&key_of(folder, table)) else {
         return Vec::new();
     };
-    let mut all: Vec<(&String, &Member)> = members.iter().collect();
+    let mut all: Vec<(&String, &Member)> = members
+        .iter()
+        .filter(|(c, _)| !silent.contains(*c))
+        .collect();
     all.sort_by(|a, b| a.0.cmp(b.0));
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     all.into_iter()
         .filter(|(_, m)| seen.insert(m.account.clone()))
         .map(|(_, m)| TableMember {
@@ -427,6 +474,7 @@ pub fn gone(server: &Server, client: &str) {
     // Where it played goes with it (ADR 0121 item 13).
     crate::table_where::gone(server, client);
     leave(server, client, None);
+    lock(&server.tables.silent).remove(client);
 }
 
 /// The window `client` left `table` of `folder`, or every table it was at

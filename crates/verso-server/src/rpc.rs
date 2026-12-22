@@ -327,6 +327,7 @@ async fn run(
                 if !write(&mut socket, Message::Ping(Default::default()), &client, &account).await {
                     break;
                 }
+                crate::table::silent(&server, &client, unanswered > 0);
                 unanswered += 1;
             }
             // Read only while a request may start: past [`REQUESTS`] under
@@ -335,7 +336,9 @@ async fn run(
                 let Some(Ok(message)) = incoming else { break };
                 // Anything heard, a pong or a request, says the other end
                 // is there.
-                unanswered = 0;
+                if std::mem::take(&mut unanswered) > 1 {
+                    crate::table::silent(&server, &client, false);
+                }
                 // An audio frame, told by its first byte: the relay's, never a request.
                 if let Message::Binary(b) = &message && verso_contract::is_audio_frame(b) {
                     crate::table_share::frame(&server, &client, b.clone());

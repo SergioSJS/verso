@@ -251,9 +251,10 @@ fn listed(
 ) -> Vec<TablePlace> {
     // Each account's most recent window, by account; then whether each
     // window runs the play (asked outside the lock of the places).
+    let silent = crate::table::silent_now(server);
     let kept: Vec<(String, Place)> = lock(&server.places.map)
         .iter()
-        .filter(|(_, p)| p.folder == folder && p.root == root)
+        .filter(|(c, p)| p.folder == folder && p.root == root && !silent.contains(*c))
         .map(|(c, p)| (c.clone(), p.clone()))
         .collect();
     let owners: HashMap<String, bool> = lock(&server.clients)
