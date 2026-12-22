@@ -115,6 +115,7 @@ impl Workspace {
                     let stamp = note_stamp(&stamp);
                     if self.index.stamp_of(relative).map_err(CoreError::Index)? == Some(stamp) {
                         report.unchanged += 1;
+                        report.current.push(relative.to_owned());
                     } else if is_note {
                         let content = String::from_utf8_lossy(&bytes);
                         let parsed = verso_dialect::parse(&content);

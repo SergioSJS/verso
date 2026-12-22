@@ -14,6 +14,7 @@ import { fail, nameTaken } from "./errors";
 import { freeName, newNoteWith, saveMarkdownNote, textBase64 } from "./files";
 import { imageUrl } from "./images";
 import { layout, leavesOf, openNote } from "./layout/spaces";
+import { noteNews } from "./board/noteNews";
 import { liveBoards } from "./leaves/board";
 import { NoteLeaf } from "./leaves/note";
 import { panel } from "./main";
@@ -36,10 +37,18 @@ addEventListener("verso:room-saved", (e) => {
 });
 /* ---------- Bases (ADR 0053) ---------- */
 export let basesTimer: number | undefined;
-/** Every base on screen asks the core again, once the changes settle. */
-export function refreshBases(): void {
+/** The notes the changes still to be told name; `null`: anything. */
+let basesNews: Set<string> | null = new Set();
+/** Every base on screen asks the core again, once the changes settle.
+ *  `paths`: the notes that changed, when all of them are known — a board's
+ *  tokens and cards of others have nothing to ask (`noteNews.ts`). */
+export function refreshBases(paths: Iterable<string> | null = null): void {
+  if (paths === null) basesNews = null;
+  else if (basesNews) for (const p of paths) basesNews.add(p);
   window.clearTimeout(basesTimer);
   basesTimer = window.setTimeout(() => {
+    noteNews(basesNews);
+    basesNews = new Set();
     // The notes a statblock inherits from, read again (ADR 0099 item 1).
     refreshBestiary();
     // The table's saved rolls read their note again.

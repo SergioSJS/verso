@@ -1296,6 +1296,7 @@ pub(crate) fn told(
             changed: changed.to_vec(),
             removed: removed.to_vec(),
             moved: moved.to_vec(),
+            written: None,
             listing: true,
             index,
         };

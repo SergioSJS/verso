@@ -23,6 +23,7 @@ import { isStatblockFence, renderStatblock } from "../statblock/render";
 import { isRollFence, parseRoll } from "../rollblock/format";
 import { rollCard } from "../rollblock/card";
 import { startOf, FrontmatterWidget } from "./widgets";
+import { valueWritten } from "./valueWritten";
 import { mathSpans, inlineText, aloneInParagraph } from "./math";
 import { frontmatterEnd } from "./frontmatter";
 import { audioTarget } from "../audio/state";
@@ -168,6 +169,7 @@ function writeStatblock(view: EditorView, el: HTMLElement, text: string, key: Va
   const plan = planValueEdit(slice, key, value);
   if ("why" in plan) return { ok: false, why: plan.why };
   view.dispatch({ changes: { from: inside.from + plan.from, to: inside.from + plan.to, insert: plan.insert } });
+  for (const told of view.state.facet(valueWritten)) told(inside.from + plan.from, slice.slice(plan.from, plan.to), plan.insert);
   return { ok: true };
 }
 

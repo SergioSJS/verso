@@ -27,6 +27,8 @@ import { yCollab, ySyncAnnotation, yUndoManagerKeymap } from "y-codemirror.next"
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { commands, type Capabilities, type CollabJoin, type CollabOracle, type CollabRoll, type CollabState, type CollabUpdate } from "./bindings";
+import { ValueWrites } from "./collabValue";
+import { valueWritten } from "./live/valueWritten";
 import type { RoomSide, TextChange, VisitedRoom } from "./roomWrites";
 import { timed } from "./slowOps";
 import { UpdateQueue } from "./updateQueue";
@@ -854,8 +856,17 @@ export class CollabSession extends RoomSession {
    *  others' cursors and names, and ⌘Z undoing this window's edits only. */
   extension(): Extension {
     const undoManager = new Y.UndoManager(this.text);
-    return [yCollab(this.text, this.awareness, { undoManager }), Prec.highest(keymap.of(yUndoManagerKeymap))];
+    this.values?.close();
+    // A value settled with another's is a new one: an undo of the click
+    // before it would put the old number beside it.
+    const values = new ValueWrites(this.text, (v) => {
+      undoManager.clear();
+      dispatchEvent(new CustomEvent<string>("verso:value-settled", { detail: v }));
+    });
+    this.values = values;
+    return [yCollab(this.text, this.awareness, { undoManager }), Prec.highest(keymap.of(yUndoManagerKeymap)), valueWritten.of((at, was, now) => values.wrote(at, was, now))];
   }
+  private values: ValueWrites | undefined;
 
   /** The text as it starts in the editor (`\n` line ends). */
   initial(): string {

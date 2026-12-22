@@ -455,6 +455,7 @@ pub fn board_saved(server: &Server, key: &str, path: &str) {
         changed: vec![path.to_owned()],
         removed: Vec::new(),
         moved: Vec::new(),
+        written: Some(Vec::new()),
         listing: false,
         index,
     };
@@ -478,6 +479,35 @@ fn names_a_video(changed: &Value) -> bool {
             .is_some_and(|l| l.iter().any(|m| named(&m["from"]) || named(&m["to"])))
 }
 
+/// `changed` as those who read through the log and the veil are told it:
+/// what the server wrote itself (`written`) is among the changed notes, for
+/// they are judged there, one by one — named beside them, the list would
+/// name notes hidden from them. Left out, a player's hit points written by
+/// the game master, or by the player herself, never moved on her board (the
+/// review of 2026-12-22). A board in a room is told by its save already
+/// (`board_saved`).
+fn with_written(server: &Server, key: &str, changed: &Value) -> Value {
+    let mut out = changed.clone();
+    let Some(written) = out["written"].as_array().cloned() else {
+        if let Some(o) = out.as_object_mut() {
+            o.remove("written");
+        }
+        return out;
+    };
+    out["written"] = json!([]);
+    if let Some(list) = out["changed"].as_array_mut() {
+        for p in written {
+            let told = p.as_str().is_none_or(|p| {
+                crate::collab::kind_of(p) == crate::collab::Kind::Board && server.rooms.has(key, p)
+            });
+            if !told && !list.contains(&p) {
+                list.push(p);
+            }
+        }
+    }
+    out
+}
+
 /// `changed`, the folder's change as the windows hear it, pushed to the
 /// windows of `clients` on the folder of `key`: whole to those who may
 /// write; to readers, without the notes whose last change only touched a
@@ -489,6 +519,7 @@ pub fn push_folder_changed(server: &Server, key: &str, clients: &[String], chang
     if readers.is_empty() {
         return;
     }
+    let changed = &with_written(server, key, changed);
     // What the reader's log tells as unchanged for a reader (a change only
     // inside a secret block): the same for every reader.
     let quiet: Vec<String> = match lock(&server.keys).get(key).cloned() {

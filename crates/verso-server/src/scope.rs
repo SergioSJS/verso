@@ -876,9 +876,18 @@ impl Scope {
                         (None, None) => {}
                     }
                 }
-                if changed.is_empty() && removed.is_empty() && moved.is_empty() {
+                // What the server wrote itself: the share's alone.
+                let written: Option<Vec<Value>> = p["written"]
+                    .as_array()
+                    .map(|l| l.iter().filter_map(|c| self.rel_value(c)).collect());
+                if changed.is_empty()
+                    && removed.is_empty()
+                    && moved.is_empty()
+                    && written.as_ref().is_none_or(Vec::is_empty)
+                {
                     return None;
                 }
+                p["written"] = json!(written);
                 p["changed"] = json!(changed);
                 p["removed"] = json!(removed);
                 p["moved"] = json!(moved);
@@ -1220,9 +1229,11 @@ mod tests {
         let mixed = json!({ "event": "folder-changed", "payload": {
             "key": "owner", "changed": ["Mesa/Segredo.md", "Mesa/Campanha/a.md"], "removed": [],
             "moved": [{ "from": "Mesa/Campanha/b.md", "to": "Mesa/Segredo2.md" }],
+            "written": ["Mesa/Segredo3.md", "Mesa/Campanha/c.md"],
             "listing": false, "index": { "problems": ["Mesa/Segredo.md: bad"],
             "indexed": 2, "unchanged": 480, "removed": 1, "placeholders": 7 } } });
         let seen = s.push(&mixed).unwrap();
+        assert_eq!(seen["payload"]["written"], json!(["c.md"]));
         assert_eq!(seen["payload"]["key"], s.key);
         assert_eq!(seen["payload"]["changed"], json!(["a.md"]));
         assert_eq!(seen["payload"]["removed"], json!(["b.md"]));

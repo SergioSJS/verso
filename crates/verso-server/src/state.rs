@@ -817,6 +817,8 @@ impl verso_service::Events for ServerEvents {
                 rt.spawn_blocking(move || {
                     crate::collab::changed_outside(&server, &c.key, &c.changed, &c.removed);
                     // And the folder's log for sync (ADR 0079 item 4).
+                    // What the server wrote itself is in the log already,
+                    // under who wrote it.
                     let paths: Vec<String> = c.changed.iter().chain(&c.removed).cloned().collect();
                     crate::sync::reconcile_key(&server, &c.key, None, &paths);
                     if let Ok(payload) = serde_json::to_value(&c) {

@@ -143,6 +143,7 @@ fn moved_here(ctx: &Ctx, s: &Syncer, from: &str, to: &str) {
             from: from.to_owned(),
             to: to.to_owned(),
         }],
+        written: None,
         listing: true,
         index,
     };

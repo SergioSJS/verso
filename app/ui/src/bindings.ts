@@ -3495,6 +3495,15 @@ export type FolderChanged = {
 	 */
 	moved?: Moved[],
 	/**
+	 *  Notes and boards of the batch the index already held as they are:
+	 *  what the side wrote itself (a window's save, a room's file), so that
+	 *  a window knows which note to read again and leaves the others alone.
+	 *  With `changed` and `removed`, the whole batch; `None` when the run
+	 *  cannot tell (a walk of the folder, an older side): anything may have
+	 *  changed, and a window reads again all it shows.
+	 */
+	written?: string[] | null,
+	/**
 	 *  Whether which entries there are, or of which kind, changed: a tree
 	 *  or a folder view is drawn again only then.
 	 */

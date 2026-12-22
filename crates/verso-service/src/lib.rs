@@ -534,6 +534,7 @@ impl Service {
                     changed: report.changed,
                     removed: report.gone,
                     moved: Vec::new(),
+                    written: report.narrowed.then_some(report.current),
                     listing: report.listing_changed,
                     index: session.info.index.clone(),
                 }
@@ -549,6 +550,7 @@ impl Service {
                     changed: Vec::new(),
                     removed: Vec::new(),
                     moved: Vec::new(),
+                    written: None,
                     listing: false,
                     index,
                 }

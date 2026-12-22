@@ -518,6 +518,10 @@ installServerTable();
 installTableSound();
 installAmbience();
 installStatusItem();
+// Two people wrote one value of a shared note at once (collabValue.ts).
+window.addEventListener("verso:value-settled", (e) => {
+  ui.status.textContent = t.valueSettled((e as CustomEvent<string>).detail);
+});
 window.addEventListener("verso:open-statblock-settings", () => {
   settingsDialog.show("statblocks");
 });

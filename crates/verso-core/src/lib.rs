@@ -493,6 +493,10 @@ pub struct IndexReport {
     /// outside it (`docs/reference/watcher-decision.md`).
     pub changed: Vec<String>,
     pub gone: Vec<String>,
+    /// The batch's notes and boards the index already held as they are: the
+    /// app's own writes, which the watch hears too. Said by a narrowed run
+    /// alone (a walk meets every note of the folder).
+    pub current: Vec<String>,
     /// The listing's shape — which entries, of which kinds — is not what it
     /// was before the run: a tree or a folder view draws it again. Lengths
     /// and times alone do not count: every save changes them, and a note

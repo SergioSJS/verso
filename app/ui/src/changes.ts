@@ -111,8 +111,10 @@ export async function changedOutside(change: FolderChanged): Promise<void> {
   tellOutcomes(outcomes);
   showProblems(change.index);
   // A note this app wrote (another window's view, a card moved) is current
-  // in the index already, and not named: the views ask again all the same.
-  refreshBases();
+  // in the index already, and named apart (`written`): the views ask again
+  // all the same. A batch that names nothing it cannot (a walk, an older
+  // side) or that changed the lists: anything may have changed.
+  refreshBases(change.written && !change.listing && moved.length === 0 ? [...changed, ...change.written] : null);
 }
 /** The open notes that name a type, read again with their type, after a
  *  schema may have changed: a note holding one was written here (`from`,
