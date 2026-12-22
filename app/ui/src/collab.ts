@@ -19,6 +19,7 @@
 // (`verso:sync-state`, from the status the sync says).
 
 import { joinsNothing } from "./joinAnswer";
+import { lensOn } from "./lensOn";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Prec, type Extension } from "@codemirror/state";
@@ -478,7 +479,7 @@ export abstract class RoomSession {
     // The old cursor leaves the others' boards before it is let go.
     const me = this.doc.clientID;
     removeAwarenessStates(this.awareness, [me], "local");
-    void commands.collabAwareness(this.path, toB64(encodeAwarenessUpdate(this.awareness, [me]))).catch(() => {});
+    if (!this.silent) void commands.collabAwareness(this.path, toB64(encodeAwarenessUpdate(this.awareness, [me]))).catch(() => {});
     this.awareness.destroy();
     this.doc.destroy();
     this.doc = new Y.Doc();
@@ -491,6 +492,8 @@ export abstract class RoomSession {
     this.wire();
   }
 
+  /** *See as player* is no one in the room: the server refuses its presence. */
+  private readonly silent = lensOn();
   /** Presence of these clients to send at the next beat. */
   private readonly presenceDue = new Set<number>();
   private presenceTimer: number | undefined;
@@ -499,7 +502,7 @@ export abstract class RoomSession {
   private sendPresence(): void {
     window.clearTimeout(this.presenceTimer);
     this.presenceTimer = undefined;
-    if (this.presenceDue.size === 0 || this.closedLocally || !this.live) {
+    if (this.presenceDue.size === 0 || this.closedLocally || !this.live || this.silent) {
       this.presenceDue.clear();
       return;
     }
@@ -1080,6 +1083,8 @@ async function joinRoomNow<S extends RoomSession>(
  *  session this window holds already for it, live, is shared, not left:
  *  a board's card on a note open in a tab (ADR 0082 item 12). */
 export function joinCollab(path: string, handlers: CollabHandlers, catching?: () => void): Promise<CollabSession | null> {
+  // *See as player* follows the boards' rooms alone (the server's `lens.rs`).
+  if (lensOn()) return Promise.resolve(null);
   return joinRoom(path, catching, (joined, synced) => (joined.kind === "text" ? new CollabSession(path, joined, handlers, synced) : null), {
     handlers,
     is: (s): s is CollabSession => s instanceof CollabSession,

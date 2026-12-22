@@ -163,8 +163,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const seat: Seat = master ? "master" : host.room?.reader === true ? "reader" : "player";
   // One who only sees the board draws where a scene lets the players
   // annotate (0121 T10c; a reader's strokes, decided 2026-11-20).
-  const readerMay = seat === "reader" && openScenes(d.elements).length > 0;
-  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable || readerMay ? null : seat === "reader" ? rs.readerNoDraw : rs.noDraw };
+  const readerMay = seat === "reader" && !host.looks && openScenes(d.elements).length > 0;
+  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable || readerMay ? null : host.looks ? host.looks.said : seat === "reader" ? rs.readerNoDraw : rs.noDraw };
   const modes = railModes(seat, offered, { noMeasure: rs.noMeasure });
   const modesKey = modes.map((m) => `${m.id}:${m.off === null ? 1 : 0}`).join(",");
   const mode = rail.mode;
@@ -436,6 +436,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const pingAt = (at: { x: number; y: number }, bring: boolean): void => {
     const sc = sceneAt(scenes, at);
     if (!sc) return;
+    // Told to nobody from a window that only looks.
+    if (host.looks) return host.status(host.looks.said);
     pings.ping(sc, at);
     const v = view();
     if (bring && master && d.bringTo && v) d.bringTo(bringAt(v, at));
@@ -676,7 +678,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       scenes={scenes}
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
-      notMine={kind === "tokens" ? () => d.mv.tell(d.mv.ms.notYours) : undefined}
+      notMine={kind === "tokens" ? () => d.mv.tell(host.looks?.said ?? d.mv.ms.notYours) : undefined}
       emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}

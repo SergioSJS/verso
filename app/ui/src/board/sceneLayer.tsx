@@ -985,7 +985,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   tpDraw.current = tp;
   const lt = useLights({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   ltDraw.current = lt.draw;
-  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.tokens?.movable, live, veil: (id) => fog.veilOf(id) ?? vision.veilOf(id) });
+  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.looks?.hers ?? host.tokens?.movable, live, veil: (id) => fog.veilOf(id) ?? vision.veilOf(id) });
   lightPaint.current = glow.paint;
   const so = useSounds({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   soDraw.current = so.draw;
@@ -1041,7 +1041,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   // The areas (ADR 0121 item 3): anyone who sees the board places them; the
   // server judges whose each is.
-  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, reads: !writable && host.room?.reader === true, paint });
+  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || (host.room?.reader === true && !host.looks), reads: !writable && host.room?.reader === true, paint });
   areaDraw.current = areas.draw;
   const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
 

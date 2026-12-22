@@ -297,6 +297,13 @@ export type BoardHost = {
       make: (note: string, bytes: Uint8Array, ext: "webp" | "png") => Promise<{ status: "ok"; file: string; linked: boolean } | { status: "refused" | "failed" }>;
     };
   };
+  /** This window is *See as player* (ADR 0110 item 13), only for looking:
+   *  the board is the player's, live, and nothing on it acts. `said`: what
+   *  is said when an act is tried; `hers`: whether the note `note` is one
+   *  the player edits (her token's), which the page's own access never says;
+   *  `known`: whether that was told yet; `changed`: told when it is; returns
+   *  its undo. Absent in every other window. */
+  looks?: { said: string; hers: (note: string) => boolean; known: () => boolean; changed: (run: () => void) => () => void } | undefined;
   /** The doors of the board's scenes as they are played (ADR 0121 item 7,
    *  T8; Status item 18 (b)): the game master of a server's table has them
    *  kept on the server, per table, a toggle one small message; the file's

@@ -305,7 +305,8 @@ export function useRailPlay(d: Deps): {
     });
   }, [d.on, player, watch]);
   const here = d.on && player ? inView() : null;
-  const alone = here !== null && mineIn(here).length === 0;
+  // A window that only looks waits to be told whose the tokens are.
+  const alone = here !== null && mineIn(here).length === 0 && d.host.looks?.known() !== false;
   const elsewhere = alone ? scenes.find((sc) => sc.id !== here?.id && mineIn(sc).length > 0) : undefined;
   const goElsewhere = (sc: PlayScene): void => {
     const to = landing(sc, mineIn(sc));
@@ -324,7 +325,8 @@ export function useRailPlay(d: Deps): {
   // One card at a time: "Arraste o seu token… o botão Meu token" stood under
   // "Você não tem token nesta cena" (the VTT review of 2026-12-22). The help
   // waits for a token of hers to speak of.
-  const coach = help && hasAny && !alone;
+  // It teaches moving: nothing moves in a window that only looks.
+  const coach = help && hasAny && !alone && !d.host.looks;
   const notes =
     d.on && player && (alone || coach) ? (
       <>
