@@ -7035,6 +7035,14 @@ waits for his word is at the end.
   back until its scene follows (`keepBack`), and the server forgets only after
   the other shape stood for ten seconds (`MISFIT_FOR`); until then the memories
   are not served, as before, and come back with the shape.
+- **A window older than its server.** The server updated with the same contract
+  (ADR 0073), an open window goes on with pieces of the old build that the
+  server no longer has. The hello's `commit` tells: the first one a page hears
+  is the build that served it, and another one later is said once, as
+  information with *Recarregar* (`notify/serverUpdate.ts`), never by reloading
+  under the person. A piece that does not come reloads the window by itself,
+  after saving what is open (`web/staleBuild.ts`), and a board that could not
+  load says so and is tried again.
 - **A press is a pin's only on the board itself:** an editor's tool, a pen or a
   button that stands over a pin keeps its press. With the hand tool a click opens
   the pin and a drag moves the board.

@@ -68,6 +68,13 @@ test release.
 - **Fixed: the player's window kept the size it opened in.** In full screen, or dragged larger, the map stayed small in a corner; the scene now fits the window again, and a place you were brought to stays in the middle.
 - **Fixed: with two boards open in tabs, the menu of players of the second one opened in the window's corner,** away from its button.
 - **Fixed: moving a scene's map made every player forget what they had explored.** The map reached the table a moment before the rest of its scene, and the server took it for another map. Now they arrive together, and the server also waits ten seconds before it forgets, so putting a map back brings the explored part back. Update the server too.
+- **Fixed: a window left open while its server was updated could wait on "Opening the board…" for good.** The window now says that the server was updated, with *Reload*. When a part of Verso that it needs is no longer there, it saves what is open and reloads by itself, and the tabs come back. A board that could not load says so and offers *Try again*.
+- **Fixed: the quick switcher (⌘P) opened before a file reached the folder never showed that file** until another letter was typed. The list now follows the folder, and says when nothing was found.
+- **Fixed: a tab opened just before the window was reloaded was forgotten.**
+- **Fixed: *Back to the content* covered the board's search.** It now stands above it.
+- **Fixed: ⌘V on a board did nothing outside *Drawing*.** A scene, a drawing or a text copied from another board now pastes in every mode, also with the pointer on the rail.
+- **Fixed: "Esc or N: No (stay where I am)" stayed in a player's status bar** long after the game master's call had ended.
+- **Fixed: on a tablet, the back and forward arrows hung over the note's header.** They are drawn inside the top row now, and are as easy to touch as before.
 - **Fixed: a tool used over a pin moved the pin.** Fog, a wall or a pen begun on top of a pin of a note took the pin along and did nothing else, and a button standing over a pin opened its note. With the hand tool, a click on a pin opens it and a drag moves the board.
 - **Fixed: the pencil of the notes a player edits went from the file list** whenever the list was drawn again (a note made or renamed, a lost connection that came back), until the page was reloaded.
 - **Hear a sound before choosing it:** in the lists of sounds (the scene's sound, a sound source, **Play a file…**) a button beside each name plays it for you alone, and **Find a sound** finds one by its name. The 58 sounds were chosen by name alone and first heard with the whole table.
