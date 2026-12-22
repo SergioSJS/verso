@@ -248,12 +248,14 @@
 .excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: 52px; max-width: calc(100% - 16px); }
 .excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + var(--touch) + 6px + 8px); }
 /* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;
-   sideways it is a column at the right edge, so the rail's bar stops short of it. */
+   sideways it is a column at the right edge, so in Desenho the rail's bar
+   stops short of it — in Desenho alone, and not a reader's, who has no
+   column: elsewhere it left 52 px of nothing at the right (2026-12-22). */
 @media (max-width: 760px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) and (orientation: portrait) {
   .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
 }
 @media (max-width: 760px) and (orientation: landscape), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
-  .board-canvas .excalidraw--mobile .board-rail.is-phone { right: var(--rail, 0px); }
+  .board-canvas .excalidraw--mobile[data-rail-mode="draw"]:not([data-rail-seat="reader"]) .board-rail.is-phone { right: var(--rail, 0px); }
   .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
 }
 /* Where a tooltip cannot be seen (a finger), the count is in the foot's line. */
@@ -277,7 +279,8 @@
    sub-rail on the right (7.5rem each side: a tablet's 44 px rail and 42 px
    tools; a note as wide as 9rem allowed lay over Medir's Régua · Área). */
 .excalidraw > .board-rail-stack { position: absolute; top: var(--rail-under, 3.5rem); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: .4rem; width: max-content; max-width: calc(100% - 15rem); pointer-events: none; }
-.excalidraw:has(> .board-rail.is-phone) > .board-rail-stack { max-width: calc(100% - 16px); }
+/* On a phone held sideways too a note is no wider than reads well, clear of the panels' tabs at both edges. */
+.excalidraw:has(> .board-rail.is-phone) > .board-rail-stack { max-width: min(100% - 16px, 40rem); }
 .board-rail-stack:empty { display: none; }
 .board-rail-stack > * { pointer-events: auto; }
 .board-rail-stack > .board-pause-note.is-railed, .board-rail-stack > .board-bring-note.is-on { position: static; transform: none; max-width: 100%; }

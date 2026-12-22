@@ -165,3 +165,14 @@ test("another's token dragged says so on the board, as Bloqueado is @layout", as
   await expect(said).toHaveAttribute("data-shown", "1");
   await shoot(page, info, "phone-not-mine");
 });
+
+test("sideways the bar of modes and the panel's tab reach the right edge @layout", async ({ app, page }, info) => {
+  phoneOnly(info);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await furnish(app, { seat: "player" });
+  const rail = await page.getByTestId("board-rail").boundingBox();
+  expect(Math.round(rail.x + rail.width)).toBe(844);
+  const tab = await page.locator(".edge-right").boundingBox();
+  expect(Math.round(tab.x + tab.width)).toBe(844);
+  await shoot(page, info, "phone-sideways");
+});
