@@ -6907,6 +6907,10 @@ waits for his word is at the end.
   mapa*. With vision or fog its tiles are served, as the parts she sees; *Revelar
   tudo* on such a scene serves it whole, as tiles. The event `table-fog-map`
   (table and board, nothing else) says that tiles came.
+- **A board renamed or moved keeps its tiles**: they are kept by the board's
+  path, so they follow the rename (`fog_tiles_follow`), the folder's too. Without
+  it the map was covered for every player until the game master's device cut it
+  again.
 - **The pin of a note she does not see** is a lock with *ainda não revelado*:
   its place and that it is a pin, nothing else.
 - **Doors**: a door is hers to see or turn when the floor straight before it, up

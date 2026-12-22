@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
 use crate::IndexError;
 
@@ -91,6 +91,17 @@ impl TileStore {
         }
         let conn = Connection::open(path)?;
         crate::restrict(path, 0o600)?;
+        Self::over(conn)
+    }
+
+    /// The store at `path` if it was ever made: asking never makes it.
+    #[must_use]
+    pub fn open_kept(path: &Path) -> Option<Self> {
+        let flags = OpenFlags::default() & !OpenFlags::SQLITE_OPEN_CREATE;
+        Self::over(Connection::open_with_flags(path, flags).ok()?).ok()
+    }
+
+    fn over(conn: Connection) -> Result<Self, IndexError> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "OFF")?;
         conn.busy_timeout(crate::BUSY_TIMEOUT)?;
@@ -266,6 +277,34 @@ impl TileStore {
             .optional()?)
     }
 
+    /// The tiles kept under every path `now` renames go to its new one, over
+    /// what was kept there: what they were cut from is the same. `now`
+    /// answers `None` for a path that stays.
+    pub fn follow(&mut self, now: impl Fn(&str) -> Option<String>) -> Result<(), IndexError> {
+        let tx = self.conn.transaction()?;
+        let kept: Vec<String> = tx
+            .prepare("SELECT path FROM maps")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for old in kept {
+            let Some(new) = now(&old).filter(|n| *n != old) else {
+                continue;
+            };
+            for table in ["maps", "tiles"] {
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE path = ?1"),
+                    params![new],
+                )?;
+                tx.execute(
+                    &format!("UPDATE {table} SET path = ?2 WHERE path = ?1"),
+                    params![old, new],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// How many bytes the tiles of `path` hold together.
     pub fn bytes(&self, path: &str) -> Result<u64, IndexError> {
         let n: i64 = self.conn.query_row(
@@ -312,6 +351,37 @@ mod tests {
             (row.state, row.message.as_str()),
             (State::Failed, "too large")
         );
+    }
+
+    #[test]
+    fn the_tiles_of_a_path_renamed_go_with_it() {
+        let mut s = TileStore::memory().unwrap();
+        for (path, png) in [("A\0cena", b"a"), ("B\0cena", b"b"), ("AB\0cena", b"c")] {
+            s.begin(path, "s1", (10, 10, 256, 1)).unwrap();
+            s.put(path, &[(0, 0, 0, png.to_vec())]).unwrap();
+            s.finish(path, Ok(())).unwrap();
+        }
+        s.follow(|p| p.strip_prefix("A\0").map(|scene| format!("B\0{scene}")))
+            .unwrap();
+        assert!(s.map("A\0cena").unwrap().is_none());
+        assert_eq!(s.count("A\0cena").unwrap(), 0);
+        assert_eq!(s.map("B\0cena").unwrap().unwrap().state, State::Ready);
+        assert_eq!(s.count("B\0cena").unwrap(), 1);
+        assert_eq!(
+            s.tile("B\0cena", "s1", (0, 0, 0)).unwrap().unwrap(),
+            b"a".to_vec()
+        );
+        assert_eq!(s.count("AB\0cena").unwrap(), 1);
+    }
+
+    #[test]
+    fn asking_for_a_store_never_made_makes_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.fogtiles");
+        assert!(TileStore::open_kept(&path).is_none());
+        assert!(TileStore::open_kept(&path).is_none());
+        drop(TileStore::open(&path).unwrap());
+        assert!(TileStore::open_kept(&path).is_some());
     }
 
     #[test]

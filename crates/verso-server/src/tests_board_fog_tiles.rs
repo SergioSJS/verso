@@ -241,6 +241,43 @@ fn a_player_is_served_only_tiles_and_no_pixel_under_the_fog() {
     });
 }
 
+/// A board renamed, then its folder: the map cut for its players goes with
+/// it. It was cut again from nothing, and the players saw the scene covered
+/// until the game master's device was done (the play test of 2026-12-22).
+#[test]
+fn a_board_renamed_keeps_the_map_cut_for_its_players() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let made = m
+            .owner
+            .call("create_folder", json!({ "path": "Cenas" }))
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let mut at = PATH.to_owned();
+        for (from, to, now) in [
+            (PATH, "Cenas/Cripta.canvas", "Cenas/Cripta.canvas"),
+            ("Cenas", "Lugares", "Lugares/Cripta.canvas"),
+        ] {
+            let moved = m
+                .owner
+                .call("rename_entry", json!({ "from": from, "to": to }))
+                .await;
+            assert!(moved.get("ok").is_some(), "{moved}");
+            let asks = |board: &str| json!({ "table": null, "board": board, "scene": "s" });
+            let map = m.ana.call("table_fog_map", asks(now)).await;
+            assert_eq!(map["ok"]["state"], "ready", "{now}: {map}");
+            let state = m.owner.call("table_fog_tiles", asks(now)).await;
+            assert_eq!(state["ok"]["ready"], true, "{now}: {state}");
+            let old = m.ana.call("table_fog_map", asks(&at)).await;
+            assert!(old.get("ok").is_none(), "{at}: {old}");
+            now.clone_into(&mut at);
+        }
+    });
+}
+
 #[test]
 fn the_upload_is_bounded_and_of_the_picture_as_it_is() {
     crate::tests::block_on(async {
