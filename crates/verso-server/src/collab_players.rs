@@ -1194,6 +1194,14 @@ pub(super) fn update(
         board_sight::echoes(&all_ops, &known)
     };
     let is_echo = |k: &str| key_id(k).is_some_and(|i| echoed.contains(i));
+    let reads = sh.read_only;
+    // What the shadow holds of them, for one who only sees: told as put, or
+    // the next following leaves them there beside what it tells.
+    let hers: (Vec<(String, String)>, Vec<String>) = if reads {
+        (puts.clone(), dels.clone())
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let puts: Vec<(String, String)> = puts.into_iter().filter(|(k, _)| !is_echo(k)).collect();
     let dels: Vec<String> = dels.into_iter().filter(|k| !is_echo(k)).collect();
     let ops: Vec<Op> = all_ops
@@ -1205,8 +1213,16 @@ pub(super) fn update(
     // A player who only sees the board changes nothing of it (ADR 0121 T2)
     // but their own tokens' places (T10): anything else is refused whole,
     // before anything of it reaches the room; the moves are judged below
-    // as every player's are.
-    let reads = sh.read_only;
+    // as every player's are. An edit left with nothing but echoes is no
+    // edit of the board: taken, as it is of a player who edits (refused, a
+    // step to where the room already had her token was answered "you only
+    // see this board", and her window joined the room again).
+    let only_echoes = reads
+        && !echoed.is_empty()
+        && ops.is_empty()
+        && facts_put
+            .iter()
+            .all(|(k, _)| crate::board_moves::fact_of_a_move(k));
     // What base the room was made from, and the room as a table player's
     // edit is judged against: the file under it until a window of the
     // whole board drew it in (`fog::judged_room`).
@@ -1217,7 +1233,7 @@ pub(super) fn update(
     let unseeded = !seeding && !room_held.1.contains_key("seeded") && sh.veiled && scope.is_none();
     let room_now = fog::judged_room(&room_held.0, !unseeded, base, &puts);
     let room_now: &Entries = &room_now;
-    if reads && !reader_may(seeding, (&puts, &dels), &facts_put, room_now) {
+    if reads && !only_echoes && !reader_may(seeding, (&puts, &dels), &facts_put, room_now) {
         let what: Vec<&str> = puts.iter().filter_map(|(k, _)| key_id(k)).collect();
         crate::log::warn(&format!(
             "board room {}: an edit from account {account} refused: one who only sees the board put {what:?}, took {} away",
@@ -1339,6 +1355,13 @@ pub(super) fn update(
         sh.told.0.insert(k.clone(), v);
     }
     for k in &dels {
+        sh.told.0.remove(k);
+    }
+    for (k, v) in hers.0 {
+        sh.versions.put_by_her(&k);
+        sh.told.0.insert(k, v);
+    }
+    for k in &hers.1 {
         sh.told.0.remove(k);
     }
     for (k, v) in &facts_put {

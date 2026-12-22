@@ -353,10 +353,32 @@ pub(super) fn reader_base(shaped: &Value, text: &mut dyn FnMut(&str) -> String) 
 }
 
 /// What a read-only shadow last showed of each element: its substance (the
-/// element without the fields every edit bumps) and the version it was shown
-/// at. Kept for the shadow's life, so a version shown only grows.
+/// element without the fields every edit bumps) and the highest version its
+/// windows may hold of it. Kept for the shadow's life, so a version shown
+/// only grows.
 #[derive(Default)]
 pub(super) struct Versions(HashMap<String, (String, i64)>);
+
+impl Versions {
+    /// An entry her window put (a move of her token, an annotation): the
+    /// shadow counts from its version, and tells the element anew as the
+    /// room took it. Counted from what the shadow told alone, a walk made
+    /// faster than the shadow follows left her window versions ahead of it,
+    /// and what the shadow told next lost to what she had (the review of
+    /// 2026-12-22).
+    pub(super) fn put_by_her(&mut self, key: &str) {
+        let Some((id, version, _)) = crate::collab_board::parse_key(key) else {
+            return;
+        };
+        let held = self.0.entry(id.to_owned()).or_default();
+        held.0 = HERS.to_owned();
+        held.1 = held.1.max(version);
+    }
+}
+
+/// The substance of an element whose last entry is her own: like none the
+/// shadow shows, so the next following tells it.
+const HERS: &str = "hers";
 
 /// The fields a change bumps whatever it changes: never what a player is
 /// shown of it.
@@ -373,6 +395,9 @@ fn nonce_of(substance: &str) -> i64 {
     }
     i64::from(h & 0x7fff_ffff)
 }
+
+/// Where the nonces of a read-only shadow's own entries begin.
+const NONCES: i64 = 1 << 31;
 
 /// `sight`, as a read-only shadow tells it (ADR 0121 T2; the second
 /// reading's N-I5, no activity oracle): one entry per element, the room's
@@ -409,7 +434,12 @@ pub(super) fn renumber(was: &mut Versions, sight: &mut Sight) {
             Some((_, v)) => v + 1,
             None => 1,
         };
-        let nonce = nonce_of(&substance);
+        // Above every nonce a window makes (Excalidraw's are below 2^31), and
+        // so the loser of a tie: her next step, put at this same version
+        // before this one reached her, stands on her board until the room
+        // answers it. Lost to it half the time, her token stepped back under
+        // her hand and the next key counted from there.
+        let nonce = NONCES + nonce_of(&substance);
         e.insert("version".to_owned(), Value::from(version));
         e.insert("versionNonce".to_owned(), Value::from(nonce));
         shown.insert(

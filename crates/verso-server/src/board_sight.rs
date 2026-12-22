@@ -451,8 +451,11 @@ fn substance(json: &str) -> Option<Value> {
 pub fn echoes(ops: &[Op], known: &Entries) -> BTreeSet<String> {
     let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
     for (k, e) in known {
+        // The standing one: the higher version, the lower nonce on a tie.
         if let Some((id, v, n)) = key_of(k)
-            && latest.get(id).is_none_or(|(lv, ln, _)| (v, n) > (*lv, *ln))
+            && latest
+                .get(id)
+                .is_none_or(|(lv, ln, _)| (v, -n) > (*lv, -*ln))
         {
             latest.insert(id, (v, n, e));
         }
@@ -780,6 +783,12 @@ pub fn check_with(
     // With the eyes her sight was made with (ADR 0121 T12): a move of
     // hers changes what she sees once the room has taken it, not here.
     let now = see_seen(&after, lock, own, &sight.eyes);
+    // What the others changed since her sight was made is not of her edit:
+    // who only sees is told the room a quarter of a second at a time, and a
+    // step of hers was refused because another player's token had come into
+    // that sight, or left it, meanwhile (the review of 2026-12-22: two
+    // players walking at once). Asked only where the two differ.
+    let mut before: Option<Sight> = None;
     for (id, class) in &now.class {
         if touched.contains(id.as_str()) {
             // Hers, gone for the fog or her sight alone: said as that, so
@@ -792,10 +801,18 @@ pub fn check_with(
                 return Err("an element they would not see");
             }
         } else if sight.class.get(id) != Some(class) {
-            return Err("an element they would not see");
+            let before = before.get_or_insert_with(|| see_seen(room, lock, own, &sight.eyes));
+            if before.class.get(id) != Some(class) {
+                return Err("an element they would not see");
+            }
         }
     }
-    if now.shut != sight.shut {
+    if now.shut != sight.shut
+        && now.shut
+            != before
+                .get_or_insert_with(|| see_seen(room, lock, own, &sight.eyes))
+                .shut
+    {
         return Err("a group that is not theirs");
     }
     Ok(())

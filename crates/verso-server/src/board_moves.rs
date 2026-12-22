@@ -305,6 +305,13 @@ pub fn outranked(ops: &[crate::board_sight::Op], key: &str) -> bool {
     })
 }
 
+/// Whether the fact `k` is one a move carries: its window's count of edits,
+/// or an undo's (`board_undo::FACT`).
+#[must_use]
+pub fn fact_of_a_move(k: &str) -> bool {
+    k.starts_with("edit:") || k.starts_with(crate::board_undo::FACT)
+}
+
 /// Whether every change of a window that only sees the board is one it may
 /// send (ADR 0121 item 6's seam): a move of a token's place (T10) or, inside
 /// a scene, a put the annotation judge is asked of (T10c,
@@ -323,9 +330,7 @@ pub fn reader_edit(
         .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
         .collect();
     if puts.is_empty()
-        || !facts
-            .iter()
-            .all(|k| k.starts_with("edit:") || k.starts_with(crate::board_undo::FACT))
+        || !facts.iter().all(|k| fact_of_a_move(k))
         || !dels.iter().all(|k| outranked(&ops, k))
     {
         return false;
