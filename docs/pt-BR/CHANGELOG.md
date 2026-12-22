@@ -54,6 +54,9 @@ versão de teste.
 - **Corrigido: o sinal de cena escondida cobria as primeiras letras do nome dela:** agora fica dentro do canto da cena.
 - **Corrigido: não dava para arrastar um token pequeno por causa da chama:** com o zoom bem afastado, a chama de um token com tocha o cobria inteiro, e arrastar apagava a tocha. Com menos de 30 pixels ela agora é só um sinal; a luz continua podendo ser trocada no painel do token.
 - **Corrigido: o cartão de um mapa escondido durante o jogo continuava na tela dos jogadores** até abrirem o board de novo, e um mostrado não aparecia. Agora as duas coisas acontecem na hora.
+- **O que você escolhe no mapa tem um menu de verdade:** uma parede, uma porta, uma luz, uma fonte de som e um ponto de teleporte mostravam uma tira larga de botões que quebrava por cima dos tokens. Cada um tem agora o mesmo menu estreito ao lado, uma coisa em cada linha, e o do ponto de teleporte diz aonde ele leva.
+- **A grade é alinhada num painel ao lado:** os controles ficavam numa faixa por cima do próprio mapa que se alinhava. No celular continua sendo uma folha embaixo.
+- **Corrigido: um aviso sobre o board podia cobrir os botões do alinhador da grade** quando os jogadores não veem o mapa da cena.
 - **Corrigido: a grade tinha um vão em volta de cada token:** as linhas da casa em que ele está sumiam junto. Agora só o disco do token fica sem linhas.
 - **Em português um board é sempre “board”:** algumas mensagens diziam “quadro”, que também é a moldura, a imagem parada de um vídeo e a caixa de conflito.
 - **Corrigido: renomear, mover ou apagar um board durante o jogo derrubava os jogadores,** sem o nome novo em lugar nenhum. Agora todas as janelas acompanham; um arquivo apagado é dito em palavras, e a pergunta antes de apagar diz quem o tem aberto. O mapa também não fica mais preto para os jogadores por alguns segundos depois de renomear: as partes já preparadas vão junto com o nome novo.

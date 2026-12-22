@@ -2,9 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The grid aligner's strip (useGridAlign.tsx): under the scene's bar on a
-// computer and a tablet, a bottom sheet of at most a third of the height on
-// a phone (css/scene.css, `.board-grid-strip`), the same controls in the
+// The grid aligner's panel (useGridAlign.tsx): a narrow column at the
+// board's right on a computer and a tablet, where the mode rail stands
+// (across the top, as a strip, it hid the map being aligned: the maintainer,
+// 2026-12-22), a bottom sheet of at most a third of the height on a phone (css/scene.css, `.board-grid-strip`), the same controls in the
 // same order on every size (the maintainer, 2026-11-19: "TEM QUE TER
 // RESPONSIVIDADE"). Three groups, each with its title (the redesign of
 // 2026-11-26, "essa tela tá ruim demais"):

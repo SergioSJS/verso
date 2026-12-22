@@ -10,7 +10,7 @@
 // offers only what applies now (a button that would do nothing is not
 // shown). On a narrow board (a phone) the same bar, in the same order, is a
 // sheet at the foot. What belongs to a picked piece is the editor's own
-// balloon beside it (`wallsLayer.tsx`), never this bar.
+// menu beside it (`pickedMenu.tsx`), never this bar.
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardIcon } from "./tools";
@@ -441,7 +441,7 @@ export function EditChoice({ label, value, options, onPick, testId, d }: { label
   );
 }
 
-/** Where an editor's balloon (a picked wall's, a teleport point's) may
+/** Where an editor's menu (a picked wall's, a teleport point's) may
  *  stand inside its layer `r`: never over the bar, the sub-rail and its
  *  rail, nor the foot's line on a phone. */
 export function balloonRoom(r: HTMLElement): { lo: number; hi: number; left: number; right: number } {
@@ -451,8 +451,12 @@ export function balloonRoom(r: HTMLElement): { lo: number; hi: number; left: num
   const sub = r.querySelector<HTMLElement>(".board-sub");
   if (sub) {
     const s = sub.getBoundingClientRect();
-    // A phone's row at the foot: above it. A column beside the rail: left of it.
-    return sub.dataset["flat"] ? { lo: 8, hi: s.top - rr.top - 8, left: 8, right: W - 8 } : { lo: 8, hi: H - 8, left: 8, right: s.left - rr.left - 8 };
+    // A phone's row at the foot: above it, and above the line of what to do
+    // now, which lies over the map there. A column beside the rail: left of it.
+    if (!sub.dataset["flat"]) return { lo: 8, hi: H - 8, left: 8, right: s.left - rr.left - 8 };
+    const line = r.querySelector(".board-edit-foot")?.getBoundingClientRect();
+    const top = line && line.height > 0 ? Math.min(s.top, line.top) : s.top;
+    return { lo: 8, hi: top - rr.top - 8, left: 8, right: W - 8 };
   }
   const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
   // The bar at the top (a desktop) or at the foot (a sheet, on a phone).

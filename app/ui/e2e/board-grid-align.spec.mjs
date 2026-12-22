@@ -356,7 +356,7 @@ test.describe("the grid aligner over the map @layout", () => {
     // A drag on the map (off the strip) moves the view; the grid stays.
     const v0 = await app.view();
     const sb = await strip.boundingBox();
-    const from = (await app.isPhone()) ? { x: v0.left + v0.width / 2, y: sb.y - 80 } : { x: v0.left + v0.width / 2, y: sb.y + sb.height + 120 };
+    const from = (await app.isPhone()) ? { x: v0.left + v0.width / 2, y: sb.y - 80 } : { x: v0.left + v0.width / 4, y: sb.y + 120 };
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(from.x + 60, from.y + 30, { steps: 6 });
@@ -415,7 +415,7 @@ test.describe("the grid aligner over the map @layout", () => {
     await expect(dialog.getByLabel(/Cada célula vale|Each cell is/)).toHaveValue("3");
   });
 
-  test("the strip on every size: under the scene's bar, or a phone's sheet of at most a third that never covers the map's middle; 44 px targets; the same order", async ({ app, page }, info) => {
+  test("the panel on every size: a narrow column at the right, or a phone's sheet of at most a third that never covers the map's middle; 44 px targets; the same order", async ({ app, page }, info) => {
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
     await grade(page);
     const strip = page.getByTestId("board-grid-strip");
@@ -458,7 +458,14 @@ test.describe("the grid aligner over the map @layout", () => {
       // Under the scene's bar (in the tab's header row since 2026-11-20), not over the map's middle.
       const bar = await page.getByTestId("board-scene-bar").boundingBox();
       expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-      expect(box.height).toBeLessThan(vp.height * 0.34);
+      // A narrow panel at the right (2026-12-22), whole in view, the map's middle and both handles clear of it.
+      const v = await app.view();
+      expect(box.width).toBeLessThan(340);
+      expect(box.x + box.width).toBeGreaterThan(v.left + v.width - 20);
+      expect(box.y + box.height).toBeLessThanOrEqual(v.top + v.height);
+      for (const at of [await app.toPage(W / 2, H / 2), await page.getByTestId("board-grid-handle-move").boundingBox(), await page.getByTestId("board-grid-handle-size").boundingBox()]) expect(at.x + (at.width ?? 0)).toBeLessThan(box.x);
+      const done = await page.getByTestId("board-grid-done").boundingBox();
+      expect(done.y + done.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
     }
     if (OUT) {
       mkdirSync(OUT, { recursive: true });

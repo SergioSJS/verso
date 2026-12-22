@@ -40,8 +40,8 @@ import { flushSync } from "react-dom";
 
 /** The layers that are tools over the board. */
 export const TOOL_LAYERS = ".board-ruler, .board-walls, .board-fog, .board-grid-align, [data-board-tool]";
-/** Their bars and balloons keep their own wheel and fingers. */
-const OWN = ".board-edit, .board-edit-balloon, .board-sub, [role='menu'], .board-grid-strip";
+/** Their bars and menus keep their own wheel and fingers. */
+const OWN = ".board-edit, .board-picked, .board-sub, [role='menu'], .board-grid-strip";
 
 /** Excalidraw's own zoom range (Jogar's most is the same, play.ts). */
 export const ZOOM: [number, number] = [0.1, 30];

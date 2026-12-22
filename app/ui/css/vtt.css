@@ -57,8 +57,8 @@
   .board-play-bar { flex-wrap: nowrap; }
   .board-play-title { flex: 1 1 auto; font-size: .95rem; }
 }
-.board-edit-balloon .board-edit-btn, .board-edit-balloon .board-edit-check, .board-edit-done { display: inline-flex; align-items: center; gap: .3rem; }
-.board-edit-balloon .vtt-ico, .board-edit-done .vtt-ico { width: 15px; height: 15px; }
+.board-edit-done { display: inline-flex; align-items: center; gap: .3rem; }
+.board-edit-done .vtt-ico { width: 15px; height: 15px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-play-title { flex: 1 1 0; min-width: 0; }
   .board-play-acts { flex-wrap: nowrap; }

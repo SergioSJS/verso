@@ -6990,6 +6990,16 @@ waits for his word is at the end.
   sight, so that it reads darker than the sight and lighter than the fog.
 - **"Está escuro"**: a player whose token sees nothing for want of light is told
   so on the board.
+- **What an editor has picked has one menu** (`board/pickedMenu.tsx`): a wall's,
+  a door's, several walls', a light's, a sound source's and a teleport point's
+  are the same narrow column, one thing on each line, what removes it last. It
+  stands on the first side that fits and covers neither the thing nor a token
+  (`pickedPlace.ts`). They were strips of buttons that grew sideways and wrapped,
+  each tool with its own, and the maintainer refused them that day.
+- **The grid aligner is a panel at the board's right**, where the mode rail
+  stands and steps aside, no longer a strip under the scene's bar (item 2): the
+  strip hid the map being aligned. The order and a phone's sheet are as they were;
+  the map's middle is brought out from under the panel when it would stand there.
 - **Exportar imagem** draws the map, the tokens round and a video's still; a
   player's has only what she is served.
 

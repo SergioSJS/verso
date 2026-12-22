@@ -119,7 +119,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await app.pickToken("t1");
       await page.evaluate(() => (window.__harness.rooms.refuseNext = { message: "blocked: the token cannot go there", id: "t1" }));
       await page.keyboard.press("ArrowDown");
-      await expect(page.getByTestId("board-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.");
+      // The words of who runs the scene, as this window does (a player's own are the server suite's, board-token-moves.spec.mjs there).
+      await expect(page.getByTestId("board-move-said")).toHaveText(/^Há uma parede no caminho\. Para passar, (segure Alt ao soltar ou )?ligue Mover livre\.$/);
       await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.y)).toBe(140);
       // The next press is taken.
       await app.pickToken("t1");

@@ -107,7 +107,7 @@ button.board-scene-needs::before { content: "⚠ "; }
    modes as one segmented control (the window's `.modes`), a plain count,
    "⋯", Done — and one line under it saying what to do now, with only the
    buttons that apply now. A picked wall's or door's own controls are a
-   balloon beside it. On a narrow board (a phone) the same bar, in the same
+   menu beside it (picked.css). On a narrow board (a phone) the same bar, in the same
    order, is a sheet at the foot, the modes as icons, 44 px targets. */
 .board-walls { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; container: board-edit / inline-size; }
 .board-walls:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
@@ -117,7 +117,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-bar, .board-edit-hint button, .board-edit-ask { pointer-events: auto; }
 .board-edit-bar { display: flex; align-items: center; gap: .5rem; max-width: 100%; padding: .25rem .3rem .25rem .65rem; border-radius: var(--radius-m, 8px); background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); }
 .board-edit-title { display: inline-flex; align-items: center; gap: .35rem; color: var(--ink); font-weight: 600; white-space: nowrap; }
-.board-edit .icon, .board-edit-balloon .icon { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.board-edit .icon { display: inline-flex; flex: none; width: 16px; height: 16px; }
 .board-edit .icon svg { width: 16px; height: 16px; }
 .board-edit-seg.modes { margin-left: 0; }
 .board-edit-seg.modes button { height: 28px; }
@@ -130,8 +130,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-btn { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; height: 28px; min-width: 28px; padding: 0 .65rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; }
 .board-edit-btn:hover, .board-edit-chip:hover { background: var(--paper-3); }
 .board-edit-btn.is-danger { color: var(--red, var(--seal)); }
-/* A switch of a tool's bar or balloon (Só ida, Visível aos jogadores, a door
-   open) looks on when it is on, as the table bar's switches do; it read the
+/* A switch of a tool's bar (Só ida, Visível aos jogadores) looks on when it is on, as the table bar's switches do; it read the
    same on and off but for its icon (the real-app round of 2026-11-19). */
 .board-edit-btn[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
 .board-edit-dots { width: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--ink-2); font-size: 1.05rem; line-height: 1; }
@@ -148,43 +147,8 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-size { display: inline-flex; align-items: center; }
 .board-edit-size input { width: 6.5rem; }
 .board-edit-select { height: 28px; max-width: 10rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
-/* The picked wall's or door's own controls, beside it (placed by the layer). */
-.board-edit-balloon { position: absolute; left: 0; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: max-content; max-width: min(42rem, calc(100% - 1rem)); padding: .3rem .35rem .3rem .6rem; border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .45); font: .8rem var(--ui); cursor: default; touch-action: manipulation; will-change: transform; }
-.board-edit-balloon-name { color: var(--ink-3); padding-right: .15rem; }
-/* A line of words under the balloon's buttons, its whole width. */
-.board-edit-balloon-note { flex: 1 0 100%; width: 0; padding: .1rem .15rem .15rem 0; color: var(--ink-2); }
-/* A wall's or a door's card: name and Apagar on top, its state, then what turns it into another. */
-.board-edit-balloon.board-wall-balloon { display: flex; flex-direction: column; align-items: stretch; gap: .45rem; padding: .5rem .6rem .6rem; }
-.board-wall-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.board-wall-head .board-edit-balloon-name { font-weight: 600; color: var(--ink-2); }
-.board-wall-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
-.board-wall-row .board-edit-check { padding: 0; }
-/* Several picked: what they are under the count, and why the doors keep theirs. */
-.board-wall-parts { color: var(--ink-3); margin-top: -.3rem; }
-.board-wall-note { color: var(--ink-3); max-width: 17rem; font-size: .75rem; line-height: 1.35; }
-/* A light's card: name and Remover on top, the radii side by side, then colour and flicker. */
-.board-edit-balloon.board-light-balloon { display: grid; grid-template-columns: auto auto; gap: .45rem .9rem; align-items: end; width: max-content; padding: .5rem .6rem .6rem; }
-.board-light-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.board-light-head .board-edit-balloon-name { font-weight: 600; color: var(--ink-2); }
-.board-light-field { display: flex; flex-direction: column; gap: .2rem; color: var(--ink-3); }
-.board-light-num { display: inline-flex; align-items: center; gap: .3rem; color: var(--ink); }
-.board-light-num input[type="number"] { width: 4rem; height: 28px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; padding: 0 .35rem; }
-.board-light-unit { color: var(--ink-3); }
-.board-light-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
-.board-light-row .board-edit-check { padding: 0; }
-.board-edit-check { display: inline-flex; align-items: center; gap: .3rem; height: 28px; padding: 0 .3rem; white-space: nowrap; }
-.board-edit-check input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; }
-.board-edit-check select { height: 26px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
-/* The lights' editor (ADR 0121 T13): a radius in the grid's units, a colour. */
-.board-edit-check input[type="number"] { width: 4.5rem; height: 26px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; padding: 0 .3rem; }
-.board-edit-check input[type="color"] { width: 2rem; height: 26px; padding: 0 2px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); }
 @media (pointer: coarse) {
-  .board-edit-btn, .board-edit-chip, .board-edit-select, .board-edit-check, .board-edit-check select, .board-edit-menu button { min-height: 44px; min-width: 44px; }
-  .board-edit-check input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
-  /* A light's and a wall's cards: every field is a 44 px target (the number and colour inputs; the checkbox's label is 44 high and as wide as its words, its box grows a hit area of its own). */
-  .board-light-num input[type="number"], .board-edit-check input[type="number"] { min-width: 4.5rem; height: 44px; }
-  .board-edit-check input[type="color"] { width: 44px; height: 44px; }
-  .board-edit-check input[type="checkbox"] { box-sizing: content-box; width: 20px; height: 20px; margin: 12px; }
+  .board-edit-btn, .board-edit-chip, .board-edit-select, .board-edit-menu button { min-height: 44px; min-width: 44px; }
   .board-scene-dialog .board-export-actions button { min-height: 44px; }
 }
 /* A narrow board: a sheet at the foot, the same order; the modes as icons
@@ -209,7 +173,6 @@ button.board-scene-needs::before { content: "⚠ "; }
   .board-edit-size input { width: 7rem; }
   .board-edit-more { position: static; }
   .board-edit-menu { top: auto; bottom: calc(100% + .4rem); left: .5rem; right: .5rem; width: auto; max-width: none; }
-  .board-edit-balloon { max-width: calc(100% - 1rem); }
 }
 /* Token vision (ADR 0121 T12). A ghost: where a token was last seen, its
    frozen face faded, a clock and the words "last seen" (not colour alone);
@@ -284,9 +247,9 @@ button.board-scene-needs::before { content: "⚠ "; }
   .board-scene-copied { bottom: 9.5rem; }
 }
 /* The grid aligner (useGridAlign.tsx; decisions of 2026-11-19): a layer
-   over the board that never dims the map, a slim strip under the scene's
-   bar on a computer and a tablet, a bottom sheet of at most a third of the
-   height on a phone, the same controls in the same order. */
+   over the board that never dims the map, a narrow panel at its right on a
+   computer and a tablet, a bottom sheet of at most a third of the height
+   on a phone, the same controls in the same order. */
 .board-grid-align { position: absolute; inset: 0; z-index: 8; cursor: move; touch-action: none; outline: none; container: board-grid / inline-size; }
 .board-grid-align[data-measuring] { cursor: crosshair; }
 .board-grid-align:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
@@ -297,15 +260,14 @@ button.board-scene-needs::before { content: "⚠ "; }
 .excalidraw.is-aligning .selected-shape-actions { display: none; }
 .excalidraw.is-space .board-grid-align { cursor: grab; }
 .excalidraw.is-panning .board-grid-align { cursor: grabbing; }
-/* The strip (the redesign of 2026-11-26): three groups, Alinhar, Escala
-   and Aparência, each a row of the strip with its title in a column of
-   its own; Alinhar folds to one line that says the grid; Mais da cena…,
-   Cancelar and Pronto at the foot, always in view. */
-.board-grid-strip { position: absolute; left: 50%; top: var(--edit-top, 3.75rem); z-index: 2; transform: translateX(-50%); display: flex; flex-direction: column; width: max-content; max-width: min(56rem, calc(100% - 1.5rem)); max-height: min(34%, calc(100% - var(--edit-top, 3.75rem) - 1rem)); overflow-y: auto; padding: 0 .75rem; border: 1px solid var(--hair); border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); font: .8rem var(--ui); cursor: default; touch-action: manipulation; box-sizing: border-box; overscroll-behavior: contain; }
-/* Alinhar opened out: room for its rows, with Escala and Aparência in view
-   (the play test of 2026-12-22: both lay under the fold at 1440 × 900). */
-@container board-grid (min-width: 761px) { .board-grid-strip:has(.board-grid-fold[aria-expanded="true"]) { max-height: min(56%, calc(100% - var(--edit-top, 3.75rem) - 1rem)); } }
-.board-grid-sec { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); align-items: start; gap: .25rem .6rem; padding: .4rem 0; border-top: 1px solid var(--hair); }
+/* The aligner's panel (three groups, 2026-11-26; a column since
+   2026-12-22: as a strip across the top it hid the map being aligned): at
+   the right, where the rail stands and steps aside, Alinhar, Escala and
+   Aparência one under the other, each thing on its own line with its name
+   before it; Alinhar folds to one line that says the grid; Mais da cena…,
+   Cancelar and Pronto at the foot, always in view. A phone's is a sheet. */
+.board-grid-strip { position: absolute; right: 10px; top: var(--rail-top, 4.4rem); z-index: 2; display: flex; flex-direction: column; box-sizing: border-box; width: 20.5rem; max-width: calc(100% - 1.5rem); max-height: calc(100% - var(--rail-top, 4.4rem) - 1rem); overflow-y: auto; overscroll-behavior: contain; padding: 0 .75rem; border: 1px solid var(--hair); border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 10px 28px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); cursor: default; touch-action: manipulation; }
+.board-grid-sec { display: flex; flex-direction: column; gap: .2rem; padding: .4rem 0 .55rem; border-top: 1px solid var(--hair); }
 .board-grid-strip > .board-grid-sec:first-child, .board-grid-drift + .board-grid-sec { border-top: 0; }
 .board-grid-sec-title { display: flex; align-items: center; min-height: 28px; margin: 0; font: 600 .68rem var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
 .board-grid-fold { display: inline-flex; align-items: center; gap: .4rem; min-height: 28px; margin: 0 0 0 -.2rem; padding: 0 .35rem 0 .2rem; border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
@@ -336,7 +298,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-strip .board-edit-seg button:hover { background: var(--paper-3); }
 .board-grid-strip .board-edit-seg button[aria-checked="true"], .board-grid-strip .board-edit-seg button[aria-pressed="true"] { background: var(--seal-wash, var(--paper-3)); color: var(--seal); font-weight: 600; }
 .board-grid-strip .board-scene-width-sample { display: inline-block; width: 1.2rem; background: currentColor; border-radius: 1px; }
-.board-grid-opacity input[type="range"] { width: 5.5rem; min-width: 0; }
+.board-grid-opacity input[type="range"] { width: 5.5rem; min-width: 0; accent-color: var(--seal); }
 /* Alinhar folded: the grid as it lies, one tap opens the tools. */
 .board-grid-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; min-height: 28px; margin: 0 0 0 -.3rem; padding: .3rem .3rem; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .board-grid-quiet { color: var(--ink-3); font-size: .76rem; }
@@ -365,15 +327,26 @@ button.board-scene-needs::before { content: "⚠ "; }
 @media (pointer: coarse) { .board-grid-handle { width: 44px; height: 44px; margin: -22px 0 0 -22px; } }
 .board-grid-mark { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; box-sizing: border-box; }
 .board-grid-loupe { position: absolute; z-index: 3; border-radius: 50%; overflow: hidden; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 0 8px 22px -8px oklch(0% 0 0 / .5); background: var(--paper); pointer-events: none; }
+@container board-grid (min-width: 641px) {
+  /* The column: a thing on each line, its name before it, the fields one under the other. */
+  .board-grid-field { width: 100%; }
+  .board-grid-field:not(.board-grid-suggest) > .board-grid-label { flex: none; width: 5.6rem; margin: 0; white-space: normal; }
+  .board-grid-strip .board-grid-types { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; width: 100%; background: var(--hair); }
+  .board-grid-strip .board-grid-types button { border-right: 0; padding: 0 .3rem; }
+  .board-grid-row > .board-edit-btn { flex: 1 1 auto; }
+  .board-grid-strip .board-grid-field > select { flex: 1 1 auto; min-width: 0; max-width: none; }
+  .board-grid-opacity input[type="range"] { flex: 1 1 auto; }
+  .board-grid-suggest > .board-grid-label { flex: 1 0 100%; white-space: normal; }
+}
 @container board-grid (max-width: 640px) {
   /* A phone's sheet: at the foot, at most a third of the height, scrolled
      inside; the titles over their group's controls, every target 44 px. */
-  .board-grid-strip { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: auto; max-width: none; max-height: 34%; padding: 0 .75rem; border-width: 1px 0 0; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 24px -14px oklch(0% 0 0 / .45); }
-  .board-grid-sec { grid-template-columns: minmax(0, 1fr); gap: .3rem; padding: .45rem 0; }
+  .board-grid-strip { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-width: none; max-height: 34%; padding: 0 .75rem; border-width: 1px 0 0; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 24px -14px oklch(0% 0 0 / .45); }
+  .board-grid-sec { gap: .3rem; padding: .45rem 0; }
   .board-grid-sec-title { min-height: 0; }
   .board-grid-sec.is-align .board-grid-sec-title { min-height: 44px; }
   .board-grid-fold { min-height: 44px; }
-  .board-grid-sec.is-align:not(.is-open) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .board-grid-sec.is-align:not(.is-open) { flex-direction: row; align-items: center; }
   .board-grid-summary { min-height: 44px; margin: 0; }
   .board-grid-row { gap: .4rem .6rem; }
   .board-grid-strip .board-edit-btn, .board-grid-strip .board-edit-chip, .board-grid-strip .board-edit-seg button, .board-grid-strip select, .board-grid-swatch { min-height: 44px; min-width: 44px; }

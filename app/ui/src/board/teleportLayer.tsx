@@ -19,7 +19,7 @@
 import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Chip, EditBar, EditToggle, balloonRoom } from "./editBar";
+import { type Chip, EditBar, EditToggle } from "./editBar";
 import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -31,7 +31,7 @@ import { hitReach, iconPx } from "./playHit";
 import { type TpLook, TP_RADIUS } from "./teleportDraw";
 import { type TeleportStrings } from "./teleportStrings";
 import { ICO } from "./tools";
-import { Ico } from "./vttUi";
+import { PickedButton, PickedCheck, PickedMenu, PickedNote, PickedSep, placePicked } from "./pickedMenu";
 import { sayTool, toolClosed } from "./doneLine";
 
 /** How near a click must be to a point, in screen pixels (past its disc);
@@ -71,7 +71,7 @@ const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia
 export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch, here = null, orphans = new Set(), blind = () => [] }: Props): JSX.Element {
   const [farOpen, setFarOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const balloon = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const [ui, setUiState] = useState<Ui>({ pending: null, picked: null, cursor: null });
   const uiRef = useRef(ui);
   const [said, setSaid] = useState("");
@@ -183,7 +183,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     say(far ? [ts.linkedFar(boardName(far.board)), ts.farBlind(blind(far.board), boardName(far.board))].filter((t) => t !== "").join(" ") : ts.unlinkedFar);
     root.current?.focus({ preventScroll: true });
   };
-  /** The view to the next point whose far end is gone, picked: its balloon
+  /** The view to the next point whose far end is gone, picked: its menu
    *  links it again or removes it. */
   const seenOrphan = useRef<string | null>(null);
   const toOrphan = (): void => {
@@ -296,22 +296,10 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     }
   };
 
-  /** The balloon beside its point, inside the board, never over the bar. */
+  /** The menu beside its point (and the token on it), never over the bar. */
   const place = (): void => {
-    const b = balloon.current;
-    const r = root.current;
-    const a = api.current;
     const p = picked();
-    if (!b || !r || !a || !p) return;
-    const st = a.getAppState();
-    const z = st.zoom.value;
-    const sx = (p.x + st.scrollX) * z;
-    const sy = (p.y + st.scrollY) * z;
-    const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
-    const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    let y = sy + iconPx(TP_RADIUS, z) + 12;
-    if (y + b.offsetHeight > hi) y = sy - iconPx(TP_RADIUS, z) - 12 - b.offsetHeight;
-    b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
+    placePicked(menu.current, root.current, api.current, p ? { x: p.x, y: p.y, w: 0, h: 0 } : null, iconPx(TP_RADIUS, api.current?.getAppState().zoom.value ?? 1));
   };
   useLayoutEffect(place);
   useEffect(() => watch(() => place()), [watch]);
@@ -362,61 +350,25 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
         <EditToggle label={ts.shown} title={ts.shownTitle} icon={shown.on ? "eye" : "eyeOff"} pressed={shown.on} onClick={shown.toggle} testId="board-tp-shown" className="board-tp-switch" />
       </EditBar>
       {sel && (
-        <div
-          ref={balloon}
-          className="board-edit-balloon"
-          role="group"
-          aria-label={`${ts.point}: ${sel.board !== undefined ? ts.describeFar(boardName(sel.board), orphans.has(sel.id), sel.shown) : ts.describe(way, pairOf(points, sel.id)?.sceneName ?? null, sel.shown)}`}
-          data-testid="board-tp-picked"
-          data-picked={sel.id}
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setUi({ picked: null });
-              root.current?.focus({ preventScroll: true });
-            }
-          }}
+        <PickedMenu
+          refEl={menu}
+          name={ts.point}
+          line={sel.board !== undefined ? ts.whereFar(boardName(sel.board), orphans.has(sel.id)) : ts.where(way, pairOf(points, sel.id)?.sceneName ?? null)}
+          label={`${ts.point}: ${sel.board !== undefined ? ts.describeFar(boardName(sel.board), orphans.has(sel.id), sel.shown) : ts.describe(way, pairOf(points, sel.id)?.sceneName ?? null, sel.shown)}`}
+          testId="board-tp-picked"
+          picked={sel.id}
+          onLetGo={() => (setUi({ picked: null }), root.current?.focus({ preventScroll: true }))}
         >
-          <span className="board-edit-balloon-name">{ts.point}</span>
-          <label className="board-edit-check">
-            <input type="checkbox" checked={sel.shown} onChange={toggleShown} data-testid="board-tp-point-shown" />
-            <Ico name={sel.shown ? "eye" : "eyeOff"} />
-            {ts.shown}
-          </label>
-          {sel.board !== undefined ? (
-            <button type="button" className="board-edit-btn" title={ts.unlinkedFar} onClick={() => linkFar(null)} data-testid="board-tp-far-unlink">
-              <Ico name="close" />
-              {ts.farUnlink}
-            </button>
-          ) : null}
-          <button type="button" className="board-edit-btn" title={ts.farTitleBtn} onClick={() => setFarOpen(true)} data-testid="board-tp-far">
-            <Ico d={ICO.teleport} />
-            {ts.far}
-          </button>
-          {sel.board !== undefined ? null : way === "none" ? (
-            <button type="button" className="board-edit-btn" title={ts.relinkTitle} onClick={relink} data-testid="board-tp-relink">
-              <Ico name="link" />
-              {ts.relink}
-            </button>
-          ) : (
-            <button type="button" className="board-edit-btn" aria-pressed={way !== "both"} title={way === "both" ? ts.makeOneWay : ts.makeBoth} onClick={toggleWay} data-testid="board-tp-way">
-              <Ico d={way === "both" ? ICO.swap : ICO.arrow} />
-              {ts.oneWay}
-            </button>
-          )}
-          <button type="button" className="board-edit-btn is-danger" title={ts.removeTitle} onClick={remove} data-testid="board-tp-remove">
-            <Ico name="trash" />
-            {ts.remove}
-          </button>
-          {unseen !== "" && (
-            <span className="board-edit-balloon-note" data-testid="board-tp-far-blind">
-              {unseen}
-            </span>
-          )}
-        </div>
+          {unseen !== "" && <PickedNote testId="board-tp-far-blind">{unseen}</PickedNote>}
+          <PickedCheck icon={sel.shown ? "eye" : "eyeOff"} label={ts.shown} checked={sel.shown} onChange={toggleShown} testId="board-tp-point-shown" />
+          {sel.board !== undefined || way === "none" ? null : <PickedButton d={way === "both" ? ICO.swap : ICO.arrow} label={ts.oneWay} pressed={way !== "both"} title={way === "both" ? ts.makeOneWay : ts.makeBoth} onClick={toggleWay} testId="board-tp-way" />}
+          <PickedSep />
+          {sel.board === undefined && way === "none" ? <PickedButton icon="link" label={ts.relink} title={ts.relinkTitle} onClick={relink} testId="board-tp-relink" /> : null}
+          <PickedButton d={ICO.teleport} label={ts.far} title={ts.farTitleBtn} onClick={() => setFarOpen(true)} testId="board-tp-far" />
+          {sel.board !== undefined ? <PickedButton icon="close" label={ts.farUnlink} title={ts.unlinkedFar} onClick={() => linkFar(null)} testId="board-tp-far-unlink" /> : null}
+          <PickedSep />
+          <PickedButton icon="trash" danger label={ts.remove} title={ts.removeTitle} onClick={remove} testId="board-tp-remove" />
+        </PickedMenu>
       )}
       {farOpen && sel && <TeleportFarPicker ts={ts} here={here} onPick={linkFar} onClose={() => setFarOpen(false)} />}
     </div>

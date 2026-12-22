@@ -209,7 +209,7 @@ export type BoardPreview = {
 const PRESS_MS = 450;
 const STILL_PX = 8;
 /** The board's own controls, over the cards. */
-const CONTROLS = ".board-rail, .board-sub, .board-edit, .board-edit-foot, .board-edit-balloon, .board-token-hud, [role='menu']";
+const CONTROLS = ".board-rail, .board-sub, .board-edit, .board-edit-foot, .board-picked, .board-token-hud, [role='menu']";
 
 export function useCardPreview(canvas: RefObject<HTMLDivElement | null>, preview: BoardPreview | undefined): void {
   useEffect(() => {

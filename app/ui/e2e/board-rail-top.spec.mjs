@@ -64,7 +64,7 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   await expect(menu.getByRole("menuitemradio", { name: "Cripta" })).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
   const acts = await menu.getByRole("menuitem").evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
-  expect(acts).toEqual(["Pausar esta cena", "Clima ›", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
+  expect(acts).toEqual(["Pausar esta cena", "Esconder esta cena dos jogadores", "Clima ›", "Grade…", "Destravar mapa", "Renomear a cena…", "Duplicar a cena, escondida", "Ajustes da cena…"]);
   // The light's levels one choice, the scene's checked (ADR 0124, UX 5 and M1 of 2026-11-21).
   await expect(lightLevels(page)).toHaveText(["Dia", "Penumbra", "Escuro"]);
   await expect(menu.getByTestId("board-scene-bar-light-daylight")).toHaveAttribute("aria-checked", "true");

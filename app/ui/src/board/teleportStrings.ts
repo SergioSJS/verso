@@ -44,12 +44,10 @@ const pt = {
   nowOneWay: "Agora só ida: deste ponto para o par.",
   nowBoth: "Agora ida e volta.",
   cursor: (scene: string): string => `Mira em ${scene}.`,
-  /** The picked point's balloon. */
+  /** The picked point's menu: its name, where it leads, then the whole said. */
   point: "Ponto de teleporte",
-  describe: (way: Way, pair: string | null, shown: boolean): string => {
-    const where = way === "none" || !pair ? "sem par" : way === "both" ? `ida e volta com ${pair}` : way === "out" ? `leva a ${pair}` : `chegada vinda de ${pair}`;
-    return `${where}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`;
-  },
+  where: (way: Way, pair: string | null): string => (way === "none" || !pair ? "sem par" : way === "both" ? `ida e volta com ${pair}` : way === "out" ? `leva a ${pair}` : `chegada vinda de ${pair}`),
+  describe: (way: Way, pair: string | null, shown: boolean): string => `${pt.where(way, pair)}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`,
   makeOneWay: "Só ida daqui",
   makeBoth: "Ida e volta",
   relink: "Ligar a outro ponto",
@@ -90,6 +88,7 @@ const pt = {
   /** Players whose tokens it does not take: they do not see that board. */
   farBlind: (names: readonly string[], board: string): string => (names.length === 0 ? "" : `${list(names, "pt-BR")} não ${plural(names.length, "vê", "veem")} ${board}: para ${plural(names.length, "o token", "os tokens")} de ${list(names, "pt-BR")} este ponto é uma casa comum.`),
   unlinkedFar: "Desligado: o ponto não leva a lugar nenhum.",
+  whereFar: (board: string, orphan: boolean): string => (orphan ? `levava a ${board}, que não tem mais esse ponto` : `leva a ${board}, só ida`),
   describeFar: (board: string, orphan: boolean, shown: boolean): string => `${orphan ? `levava a ${board}, que não tem mais esse ponto` : `leva a ${board}`}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`,
   orphans: (n: number): string => (n === 0 ? "" : `${n} ${plural(n, "ponto leva", "pontos levam")} a um board ou ponto que não existe mais: ${plural(n, "ligue-o de novo ou remova-o", "ligue-os de novo ou remova-os")}.`),
   toOrphan: (n: number): string => plural(n, "Ir até o ponto", "Ir até o próximo"),
@@ -126,10 +125,8 @@ const en: typeof pt = {
   nowBoth: "Now both ways.",
   cursor: (scene: string): string => `Crosshair in ${scene}.`,
   point: "Teleport point",
-  describe: (way: Way, pair: string | null, shown: boolean): string => {
-    const where = way === "none" || !pair ? "no pair" : way === "both" ? `both ways with ${pair}` : way === "out" ? `leads to ${pair}` : `arrival from ${pair}`;
-    return `${where}, ${shown ? "shown to the players" : "hidden from the players"}`;
-  },
+  where: (way: Way, pair: string | null): string => (way === "none" || !pair ? "no pair" : way === "both" ? `both ways with ${pair}` : way === "out" ? `leads to ${pair}` : `arrival from ${pair}`),
+  describe: (way: Way, pair: string | null, shown: boolean): string => `${en.where(way, pair)}, ${shown ? "shown to the players" : "hidden from the players"}`,
   makeOneWay: "One-way from here",
   makeBoth: "Both ways",
   relink: "Link to another point",
@@ -162,6 +159,7 @@ const en: typeof pt = {
   linkedFar: (board: string): string => `Now leads to ${board}, one-way.`,
   farBlind: (names: readonly string[], board: string): string => (names.length === 0 ? "" : `${list(names, "en")} ${plural(names.length, "does", "do")} not see ${board}: to ${plural(names.length, "the token", "the tokens")} of ${list(names, "en")} this point is an ordinary cell.`),
   unlinkedFar: "Unlinked: the point leads nowhere.",
+  whereFar: (board: string, orphan: boolean): string => (orphan ? `led to ${board}, which no longer has that point` : `leads to ${board}, one-way`),
   describeFar: (board: string, orphan: boolean, shown: boolean): string => `${orphan ? `led to ${board}, which no longer has that point` : `leads to ${board}`}, ${shown ? "shown to the players" : "hidden from the players"}`,
   orphans: (n: number): string => (n === 0 ? "" : `${n} ${plural(n, "point leads", "points lead")} to a board or point that is no longer there: link ${plural(n, "it", "them")} again or remove ${plural(n, "it", "them")}.`),
   toOrphan: (n: number): string => plural(n, "Go to the point", "Go to the next"),

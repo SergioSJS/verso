@@ -132,12 +132,11 @@ for (const size of [null, { width: 390, height: 844 }])
         expect(put).toMatchObject({ x: 325, y: 125, bright: 20, dim: 40 });
         expect(put.id).toMatch(/^lt-[0-9a-f]{8}$/);
         await expect(page.getByTestId("board-light-picked")).toBeVisible();
-        // A small card, nothing alone on a wrapped line (the real-Mac
-        // review of 2026-11-23): Remover on its top row, beside the name.
+        // A narrow menu (pickedMenu.tsx, 2026-12-22): Remover its last line.
         {
           const card = await page.getByTestId("board-light-picked").boundingBox();
           const rm = await page.getByTestId("board-light-remove").boundingBox();
-          expect(rm.y - card.y, "Remover on the card's top row").toBeLessThan(16);
+          expect(card.y + card.height - (rm.y + rm.height), "Remover the last line").toBeLessThan(12);
           if (process.env.SHOTS) await page.getByTestId("board-light-picked").screenshot({ path: `${process.env.SHOTS}/light-card-${test.info().project.name}-${phone ? "phone" : "desk"}.png` });
         }
         // Its radii set: bright 5 ft, dim 10 ft (100 board units).

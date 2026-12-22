@@ -4,7 +4,8 @@
 
 // The grid aligner (the maintainer's decisions of 2026-11-19, A1–A13; it
 // replaces "Cena e grade…"'s two clicks over one cell and its modal over a
-// dimmed map): a slim strip under the scene's bar — on a phone a bottom
+// dimmed map): a narrow panel at the board's right (a strip under the
+// scene's bar until 2026-12-22, over the very map) — on a phone a bottom
 // sheet of at most a third of the height, in the same order — while the
 // map stays at full opacity and the grid is drawn live over it in the
 // two-tone aligning ink (sceneDraw.ts `align`). The guess comes first, in
@@ -110,6 +111,8 @@ const CORNER_PHONE = 72;
 const CORNER_ZOOM = 3;
 /** The phone's sheet takes at most this share of the view's height. */
 export const SHEET_SHARE = 0.34;
+/** What the panel takes of the board's right side (`.board-grid-strip`). */
+const PANEL_PX = 340;
 
 /** The picture of the map, decoded once a session (the loupe and the corners). */
 type Pic = { bmp: ImageBitmap | null; w: number; h: number };
@@ -247,9 +250,9 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     setS(first);
     sRef.current = first;
     pic.current = { bmp: null, w: 0, h: 0 };
-    // A sheet (a phone, or a pane under 640 px as the strip's container
-    // query has it): the map's middle above it, never under it.
-    if (phone || (live.current?.width ?? Infinity) <= 640) centreAbove(sc);
+    // A sheet (a phone, or a pane under 640 px as the panel's container
+    // query has it), or the panel at the right: the map's middle clear of it.
+    clearOf(sc, phone || (live.current?.width ?? Infinity) <= 640);
     if (!sc.map || !box) return;
     const file = sc.map.file;
     void (async () => {
@@ -307,15 +310,22 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     host.status(gs.saved);
   };
 
-  const centreAbove = (sc: AlignLive): void => {
+  /** The map's middle, where the handles are, out from under a phone's
+   *  sheet; and out from under the panel, only when it stood there. */
+  const clearOf = (sc: AlignLive, sheet: boolean): void => {
     const a = api.current;
     const v = live.current;
     if (!a || !v || v.zoom <= 0) return;
     const b = sc.map?.box ?? sc.box;
-    const free = v.height * (1 - SHEET_SHARE);
     const cx = b.x + b.width / 2;
     const cy = b.y + b.height / 2;
-    a.updateScene({ appState: { scrollX: v.width / 2 / v.zoom - cx, scrollY: free / 2 / v.zoom - cy } as never });
+    if (sheet) {
+      const free = v.height * (1 - SHEET_SHARE);
+      return a.updateScene({ appState: { scrollX: v.width / 2 / v.zoom - cx, scrollY: free / 2 / v.zoom - cy } as never });
+    }
+    const free = v.width - PANEL_PX;
+    const right = (cx + v.scrollX) * v.zoom + 3 * (sc.scene.grid?.size ?? 50) * v.zoom;
+    if (right > free && free > 0) a.updateScene({ appState: { scrollX: free / 2 / v.zoom - cx } as never });
   };
 
   // The live count of the map's lines the grid lies on, after each change.
