@@ -156,6 +156,49 @@ test("typed while the server restarted: it goes over the file as the old room le
   assert.deepEqual(log, [["typed", "um\n"]]);
 });
 
+// The play test of 2026-12-22: a player typing across a restart had seven
+// words twice in her sheet and one lost.
+test("the room gone as the link comes back is asked for by two at once: it closes once", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const plain = globalThis.__invoke;
+  const s = await c.joinCollab("r4.md", hs);
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "refused", message: "join the note first" };
+    // The answers take their time: the edit's asking goes first.
+    if (cmd === "collab_join") for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+    return plain(cmd, args);
+  };
+  epoch = "e2";
+  s.doc.getText("verso").insert(0, "zero ");
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.ok(calls.filter((x) => x === "collab_join").length >= 3, "both asked for the room");
+  assert.deepEqual(log, [["typed", "um\n"]]);
+});
+
+test("the file stopped in the middle of the words being typed: they go over it, no copy", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const plain = globalThis.__invoke;
+  const s = await c.joinCollab("r5.md", hs);
+  const t = s.doc.getText("verso");
+  t.insert(3, "p1 p2");
+  await settle();
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "unavailable", message: "" };
+    if (cmd === "collab_join") return { read_only: false, epoch: "e7", kind: "text", update: state("um\np1"), revision: "r7", rolls: [], user: "Ana" };
+    return plain(cmd, args);
+  };
+  t.insert(8, " p3");
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["typed", "um\np1"]]);
+});
+
 test("typed while the server restarted, the file changed meanwhile: what the old room had is said with it", async () => {
   readOnly = false;
   const log = [];

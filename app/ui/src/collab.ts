@@ -30,6 +30,7 @@ import * as Y from "yjs";
 import { commands, type Capabilities, type CollabJoin, type CollabOracle, type CollabRoll, type CollabState, type CollabUpdate } from "./bindings";
 import { ValueWrites } from "./collabValue";
 import { valueWritten } from "./live/valueWritten";
+import { baseOf } from "./roomHandover";
 import type { RoomSide, TextChange, VisitedRoom } from "./roomWrites";
 import { timed } from "./slowOps";
 import { UpdateQueue } from "./updateQueue";
@@ -702,6 +703,11 @@ export abstract class RoomSession {
     // Left by the setting: the note is read anew, never sent again.
     if (this.synced && this.left && this.handlers.anew) return this.handlers.anew();
     const r = await commands.collabJoin(this.path);
+    // An edit refused as the link came back asked for the room too
+    // (`backIn`), and was answered first: this session is over. Closed a
+    // second time, the tab put what was typed back twice (the play test of
+    // 2026-12-22).
+    if (this.closedLocally) return;
     // A synced note whose link is not ready (the status says connected a
     // moment before the host's live link is) stays local and asks again.
     if (this.synced && r.status !== "ok" && r.error.kind === "unavailable") return this.rejoinLater();
@@ -951,7 +957,8 @@ export class CollabSession extends RoomSession {
   protected override typedOver(fresh: Y.Doc): { why: ClosedWhy; base: string } | null {
     if (this.reader) return null;
     const now = fresh.getText("verso").toString();
-    return now === this.taken_ || now === this.wrote ? { why: "typed", base: now } : { why: "lost", base: this.taken_ };
+    // Or the file stopped in the middle of the words being typed.
+    return baseOf(now, this.text.toString(), this.hadTexts()) === now ? { why: "typed", base: now } : { why: "lost", base: this.taken_ };
   }
 
   /** The editor's binding: the text kept in step with the room, the
