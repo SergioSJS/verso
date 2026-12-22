@@ -143,6 +143,15 @@ export function useRailPlay(d: Deps): {
     // her token from wherever she looked (the real-Mac review of
     // 2026-11-23). Another board is another layer, landed on afresh.
     if (!d.on || !player) return;
+    // In a tab behind (the window opened again with her sheet in front) the
+    // board has no size, and nothing to land on: the wait starts when it is
+    // shown. Its time ran out before she came to it, and she met the whole
+    // map with her token 10 px wide (the VTT review of 2026-12-22).
+    if (landed.current === null && !size() && d.watch) {
+      return d.watch((v) => {
+        if (v.width > 0) setTries((n) => n + 1);
+      });
+    }
     const now = performance.now();
     if (landed.current === null) landed.current = -now;
     if (landed.current >= 0 || now + landed.current > LAND_WAIT_MS) return;

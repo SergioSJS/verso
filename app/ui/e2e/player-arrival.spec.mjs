@@ -95,3 +95,37 @@ test("a player who has a tab stays on it", async ({ app, page }) => {
   expect(await tabs(page)).toBe(1);
   expect(await page.evaluate(() => window.__harness.calls.filter((c) => c.cmd === "table_dashboard").length)).toBe(asked);
 });
+
+// The review of 2026-12-22: the window opened again with her sheet in front;
+// she came to the board later and met the whole map, her token 10 px wide.
+test("a board that waited in a tab behind lands on her token when she comes to it @layout", async ({ app, page }, info) => {
+  await table(app, { now: { board: "Mundo/Cena.canvas", scene: null } });
+  await page.evaluate(() => window.__harness.emit("campaign-changed", { paths: [] }));
+  await app.quickOpen("Heroina");
+  const kept = () => page.evaluate(() => Object.entries(localStorage).find(([k, v]) => k.startsWith("verso.spaces:") && v.includes("Heroina"))?.[0]);
+  await expect.poll(kept).toBeTruthy();
+  // The board in a tab before hers, as this window (just loaded) never showed it.
+  await page.evaluate((k) => {
+    const o = JSON.parse(localStorage.getItem(k));
+    const pane = o.spaces[0].layout.tabs ? o.spaces[0].layout : o.spaces[0].layout.children[0];
+    pane.tabs = [{ path: "Mundo/Cena.canvas", kind: "board", pinned: false }, pane.tabs.find((t) => t.path.includes("Heroina"))];
+    pane.active = 1;
+    localStorage.setItem(k, JSON.stringify(o));
+  }, await kept());
+  await enter(app);
+  await expect(front(page)).toContainText("Heroína");
+  // Longer than a landing waits for her tokens.
+  await page.waitForTimeout(4500);
+  await page.evaluate(() => document.querySelectorAll(".pane .tab")[0].click());
+  await expect(page.getByTestId("board-rail")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const s = a.getAppState();
+    const t = a.getSceneElements().find((e) => JSON.stringify([e.id, e.customData ?? {}]).includes('"t1"'));
+    if (!t) return "no token";
+    const x = (t.x + s.scrollX) * s.zoom.value;
+    const y = (t.y + s.scrollY) * s.zoom.value;
+    return x > 0 && y > 0 && x < s.width && y < s.height && t.width * s.zoom.value >= 24;
+  })).toBe(true);
+  await shoot(page, info, "arrival-behind");
+});

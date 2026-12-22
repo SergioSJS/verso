@@ -210,6 +210,9 @@ function Board({
   const plane = useRef<HTMLDivElement | null>(null);
   /** The view as it is now; the view the cards are placed for (`base`). */
   const liveRef = useRef<View>(settledRef.current);
+  /** Shown at some size: until then (a tab behind) its view is nobody's,
+   *  and is not remembered as where the board was looked at. */
+  const sized = useRef(false);
   const baseRef = useRef<View>(settledRef.current);
   const cullRef = useRef<((v: View) => void) | null>(null);
   const rememberTimer = useRef<number | undefined>(undefined);
@@ -653,6 +656,7 @@ function Board({
       const was = liveRef.current;
       if (v.scrollX !== was.scrollX || v.scrollY !== was.scrollY || v.zoom !== was.zoom || v.width !== was.width || v.height !== was.height) {
         liveRef.current = v;
+        if (v.width > 0) sized.current = true;
         place();
         cullRef.current?.(v);
         pinsPlace.current?.(v);
@@ -670,7 +674,7 @@ function Board({
         window.clearTimeout(rememberTimer.current);
         rememberTimer.current = window.setTimeout(() => {
           const r = liveRef.current;
-          if (viewReady.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
+          if (viewReady.current && sized.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
         }, 400);
       }
       const entered = guardRef.current.onChange(state);
