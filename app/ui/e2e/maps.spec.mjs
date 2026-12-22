@@ -280,7 +280,7 @@ test("a map the core could not cut is drawn whole, and the card says why", async
   await app.folderChanged(["Mapa.canvas", "Mapa.png"], true);
   await app.quickOpen("Mapa");
   await app.boardReady();
-  await expect(page.locator(".board-map-note")).toContainText("Não deu para cortar o mapa em ladrilhos: an interlaced PNG is decoded whole");
+  await expect(page.locator(".board-map-note:not(.board-map-loading)")).toContainText("Não deu para cortar o mapa em ladrilhos: an interlaced PNG is decoded whole");
   await expect(page.locator(".board-card-image img").first()).toBeVisible();
 });
 
@@ -340,6 +340,11 @@ test("one who only reads receives the board without its secret pin and cannot wr
   await page.waitForTimeout(1200);
   expect(await app.calls("write_board")).toEqual([]);
   expect((await app.scene()).find((e) => e.id === "taverna").x).toBe(300);
+  // A picture of it is hers to download, never to save in the folder.
+  await page.locator(".board-canvas .excalidraw").focus();
+  await app.key("Mod+Shift+e");
+  await expect(page.locator(".board-export-actions .primary")).toHaveText("Salvar em Downloads");
+  await expect(page.locator(".board-export-actions")).not.toContainText("Salvar na pasta");
 });
 
 test("an exported picture asks whether to leave the secret cards out, left out by default", async ({ app, page }) => {

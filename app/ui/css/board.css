@@ -300,6 +300,7 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-export-options { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; margin-bottom: 1rem; font-size: .9rem; }
 .board-export-options label { display: inline-flex; align-items: center; gap: .35rem; }
 .board-export-options label.is-off { opacity: .5; }
+.board-export-note { margin: 0; color: var(--ink-2); font-size: .85rem; }
 .board-export-row { display: inline-flex; align-items: center; gap: .3rem; }
 .board-export-row > span { margin-right: .2rem; color: var(--ink-2); }
 .board-export-row button, .board-export-actions button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
