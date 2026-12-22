@@ -6590,6 +6590,8 @@ rule stands, his answer the same day: the torch was taken off the goblin).
 - The game master sees a flame at the top right of every token that
   carries a light, scaled with the map: filled when lit, an outline when
   put out. A click puts it out or lights it again, one step of the history.
+  On a token under 30 px on the screen the flame is a sign and takes no
+  press: its 16 px stood over the token and took its drag (2026-12-22).
 - Put out is `verso.token.light.off: true`: the radii stay, the light
   lights nothing (`board_light::carried` reads no light); lit again, the
   key goes.

@@ -329,6 +329,48 @@ fn a_secret_map_card_is_no_map_to_her_and_nobody_is_asked_for_it() {
 }
 
 #[test]
+fn a_map_hidden_or_shown_while_she_looks_is_told_her_window() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(&sighted(map_card(PICTURE, false)), true).await;
+        join(&mut m.ana, CANARIES).await;
+        join(&mut m.bia, CANARIES).await;
+        cut(&mut m).await;
+        for win in [&mut m.ana, &mut m.bia] {
+            hear(win, 200, CANARIES).await;
+            assert_eq!(map(win, CANARIES).await["state"], "ready");
+        }
+        // The card hidden: no tile more, and both windows, she who edits
+        // the board and she who only sees it, are told to ask.
+        let card = |secret, version| {
+            let on = crate::tests_board_fog::element(&map_card(PICTURE, secret), "a1");
+            put(&gm, "m", version, 6, &on)
+        };
+        for (secret, version, state) in [(true, 2, "none"), (false, 3, "ready")] {
+            let (sent, _) = send(&mut m.owner, &card(secret, version), &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            for win in [&mut m.ana, &mut m.bia] {
+                assert_eq!(told(&hear(win, 600, CANARIES).await), [event()], "{state}");
+                assert_eq!(map(win, CANARIES).await["state"], state);
+            }
+        }
+        // Another card of the board moves: the maps stand, nothing is told.
+        let lit = json!({ "id": "lit", "type": "text", "text": "aberto", "x": 120, "y": 100, "width": 120, "height": 60 });
+        let u = put(
+            &gm,
+            "lit",
+            2,
+            6,
+            &crate::tests_board_fog::element(&lit, "a2"),
+        );
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        for win in [&mut m.ana, &mut m.bia] {
+            assert!(told(&hear(win, 400, CANARIES).await).is_empty());
+        }
+    });
+}
+
+#[test]
 fn a_map_whose_picture_she_sees_is_the_card_it_was() {
     crate::tests::block_on(async {
         let (mut m, _) = staged(&board(map_card(PICTURE, false)), false).await;

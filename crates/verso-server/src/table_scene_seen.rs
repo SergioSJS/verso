@@ -13,7 +13,7 @@
 //! secret, is no scene to her — one answer for both, so that a refusal
 //! never says a secret scene is there.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use serde_json::Value;
@@ -40,8 +40,11 @@ pub(crate) fn mark(server: &Server, (key, folder): (&str, &str), board: &str) ->
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Served {
     pub scenes: BTreeSet<String>,
-    maps: HashMap<String, String>,
+    maps: Maps,
 }
+
+/// The map card of each scene, by the scene's id.
+pub(crate) type Maps = BTreeMap<String, String>;
 
 impl Served {
     /// Whether she is served the scene `scene` and its map card `card`
@@ -139,35 +142,49 @@ fn read(server: &Server, key: &str, account: &str, board: &str) -> Served {
             let locks = crate::collab::players::Locks::new(ws, &view);
             let own = |n: &str| view.moves_token(n);
             let sight = crate::board_sight::classes_of_own(&entries, &|f| locks.text(f), &own);
+            let maps = maps_shown(&map_cards(&entries, &scenes), &sight);
             let scenes: BTreeSet<String> =
                 scenes.into_iter().filter(|s| !sight.unseen(s)).collect();
-            let mut maps = HashMap::new();
-            for s in &scenes {
-                let Some(card) = map_card(&entries, s) else {
-                    continue;
-                };
-                let Some(v) = crate::board_sight::latest_of(&entries, &card) else {
-                    continue;
-                };
-                if deleted(&v) {
-                    continue;
-                }
-                // Gone for the fog alone (a video map always is: withheld
-                // from the board she is served), else shown her; never Gone
-                // for its own sake (secret, in a shut group, bound to a
-                // secret pin).
-                let shown = match sight.class.get(&card) {
-                    Some(crate::board_sight::Class::Gone) => sight.fogged.contains(&card),
-                    Some(_) => true,
-                    None => false,
-                };
-                if shown {
-                    maps.insert(s.clone(), card);
-                }
-            }
             Ok(Served { scenes, maps })
         })
         .unwrap_or_default()
+}
+
+/// The scenes of `entries` with a map card on the board, each with it: what
+/// [`maps_shown`] judges for each player.
+pub(crate) fn maps_of(entries: &crate::board_sight::Entries) -> Maps {
+    map_cards(entries, &scene_ids(entries))
+}
+
+fn map_cards(entries: &crate::board_sight::Entries, scenes: &BTreeSet<String>) -> Maps {
+    scenes
+        .iter()
+        .filter_map(|s| {
+            let card = map_card(entries, s)?;
+            let v = crate::board_sight::latest_of(entries, &card)?;
+            (!deleted(&v)).then(|| (s.clone(), card))
+        })
+        .collect()
+}
+
+/// Those of `maps` a player is served, `sight` being what she sees of the
+/// board: of a scene not unseen to her, a card Gone to her for the fog alone
+/// (a video map always is: withheld from the board she is served) or shown
+/// her; never one Gone for its own sake (secret, in a shut group, bound to a
+/// secret pin).
+pub(crate) fn maps_shown(maps: &Maps, sight: &crate::board_sight::Sight) -> Maps {
+    use crate::board_sight::Class;
+    maps.iter()
+        .filter(|(scene, card)| {
+            !sight.unseen(scene)
+                && match sight.class.get(*card) {
+                    Some(Class::Gone) => sight.fogged.contains(*card),
+                    Some(_) => true,
+                    None => false,
+                }
+        })
+        .map(|(s, c)| (s.clone(), c.clone()))
+        .collect()
 }
 
 /// Whether an element of a room is a tombstone.

@@ -80,6 +80,7 @@ mod shadow_canvas;
 #[path = "collab_players_facts.rs"]
 mod shadow_facts;
 use crate::faces::{self, Told};
+use crate::table_scene_seen::{Maps, maps_of, maps_shown};
 use fog::{disk_classes, file_names_in};
 pub(crate) use fog::{over_file, vision_entries};
 pub(super) use quiet::presence;
@@ -132,6 +133,9 @@ pub struct Shadow {
     seeded: Entries,
     /// What the account sees of the room, as of the last change.
     sight: Sight,
+    /// The scenes' maps the account is served, as of the last change: her
+    /// windows are told when one comes or goes (`table_fog_tell::turned`).
+    maps: Maps,
     /// The tokens' pictures the account was told by a name, and their files
     /// (`faces`).
     faces: Told,
@@ -575,6 +579,7 @@ fn make(
         );
     }
     rooted_at(scope, &mut sight);
+    let maps = maps_shown(&maps_of(&judged), &sight);
     // The board her window draws of the file: while no window drew it into
     // the room, the file with her eyes (`read::reader_base`); once one did,
     // that file as the room is to her now (`follow::base_now`).
@@ -634,6 +639,7 @@ fn make(
         told: (sight.shown.clone(), told),
         seeded: Entries::new(),
         sight,
+        maps,
         faces,
         relayed: quiet::Relayed::default(),
         disk,
@@ -822,6 +828,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
     let seen_of = fog::vision_entries(&entries, seeded, &base);
     let vision = crate::table_sight::Vision::of(server, &r.key, &r.path, &seen_of, veil.as_deref());
     let judged = fog::judged_over(&entries, seeded, &base);
+    let maps = maps_of(&judged);
     let sights = server.service.with_key(&r.key, |ws| {
         let mut out = Vec::new();
         for s in &accounts {
@@ -959,12 +966,22 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             sh.told.1.insert(k.clone(), v.clone());
             sh.now.1.insert(k.clone(), v.clone());
         }
+        let hers = maps_shown(&maps, &sight);
         sh.sight = sight;
         if let Some(bytes) = apply_ops(&sh.doc, (&puts, &dels), &facts_put) {
             let to: Vec<String> = sh.clients.iter().cloned().collect();
             server.push(
                 &to,
                 &event("collab-update", &r.path, "update", &json!(b64(&bytes))),
+            );
+        }
+        if std::mem::replace(&mut sh.maps, hers) != sh.maps {
+            let to: Vec<String> = sh.clients.iter().cloned().collect();
+            crate::table_fog_tell::turned(
+                server,
+                &to,
+                (veil.as_deref(), sh.scope.as_ref()),
+                &r.path,
             );
         }
     }

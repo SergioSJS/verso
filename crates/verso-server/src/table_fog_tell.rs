@@ -15,6 +15,9 @@
 //! - [`changed`]: the tiles are all there: the players' windows that see the
 //!   board are told to ask how its maps stand. A window kept the old picture
 //!   for as long as it was open.
+//! - [`turned`]: a map's card was hidden from a player, or shown: her
+//!   windows ask again. A map hidden while she looked at it stayed on her
+//!   screen until she opened the board anew, and one shown never came.
 //!
 //! One event, `table-fog-map`, of the table and the board as each window
 //! names them: no scene, no picture, no name.
@@ -26,6 +29,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use verso_service::lock;
 
+use crate::campaign::Veil;
+use crate::scope::Scope;
 use crate::state::Server;
 use crate::table_doors_seen::{hers, windows};
 use crate::table_play::At;
@@ -85,5 +90,31 @@ pub(crate) fn changed(server: &Server, place: &At, board: &str) {
                 &json!({ "event": "table-fog-map", "payload": { "table": hers.table_name(), "board": named } }),
             );
         }
+    }
+}
+
+/// The maps of `board` (a path of the folder) the player in the windows `to`
+/// is served are not the ones they were (`table_scene_seen::maps_shown`):
+/// they ask again, told by the names their share gives, if they opened one.
+pub(crate) fn turned(
+    server: &Server,
+    to: &[String],
+    (veil, scope): (Option<&Veil>, Option<&Scope>),
+    board: &str,
+) {
+    let (table, named) = match scope {
+        Some(s) => (String::new(), s.to_rel(board)),
+        None => (
+            veil.and_then(|v| v.table_of(board))
+                .map(|t| t.root.clone())
+                .unwrap_or_default(),
+            Some(board.to_owned()),
+        ),
+    };
+    if let Some(named) = named {
+        server.push(
+            to,
+            &json!({ "event": "table-fog-map", "payload": { "table": table, "board": named } }),
+        );
     }
 }

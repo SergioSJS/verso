@@ -150,7 +150,7 @@ pub struct Veil {
 
 impl Veil {
     /// The table that holds `path`, the deepest.
-    fn table_of(&self, path: &str) -> Option<&Campaign> {
+    pub(crate) fn table_of(&self, path: &str) -> Option<&Campaign> {
         self.tables
             .iter()
             .filter(|t| covers(&t.root, path))
