@@ -128,6 +128,28 @@ test("a sheet's controls reach 44 px round a finger @layout", async ({ app, page
   await shoot(page, info, "phone-sheet-roll");
 });
 
+test("a note shown to her is its card alone: no notice of the same note over it @layout", async ({ app, page }, info) => {
+  phoneOnly(info);
+  await furnish(app, { seat: "player" });
+  const toast = page.locator(".notify-toast", { hasText: "Pista" });
+  // Mostrar à mesa of a hidden note: released, then shown.
+  await page.evaluate(() => window.__harness.play.reveal(["Mundo/Pista.md"]));
+  await expect(toast).toBeVisible();
+  await page.evaluate(() => {
+    const h = window.__harness;
+    h.campaign.notes.set("Mundo/Pista.md", { path: "Mundo/Pista.md", released: true, secret_name: false, grant: { kind: "none" } });
+    return h.play.show("Mundo/Pista.md");
+  });
+  await expect(page.locator(".play-shown")).toContainText("Uma pegada no barro");
+  await expect(toast).toHaveCount(0);
+  await shoot(page, info, "phone-shown");
+  // Told after the card, the same; another note is still said.
+  await page.evaluate(() => window.__harness.play.reveal(["Mundo/Pista.md"]));
+  await page.evaluate(() => window.__harness.play.reveal(["Mundo/Heroina.md"]));
+  await expect(page.locator(".notify-toast", { hasText: "Heroina" })).toBeVisible();
+  await expect(toast).toHaveCount(0);
+});
+
 test("another's token dragged says so on the board, as Bloqueado is @layout", async ({ app, page }, info) => {
   phoneOnly(info);
   await furnish(app, { seat: "player", mine: false });

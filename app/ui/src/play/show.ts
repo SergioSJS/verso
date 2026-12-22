@@ -50,6 +50,11 @@ export function showItems(path: string): MenuItem[] {
   return [[ps.show, () => void showToTable(path), "eye"]];
 }
 
+/** The files whose cards are up in this window: their own notice of being
+ *  revealed is not said besides (news.ts). */
+const up = new Map<string, number>();
+export const isShown = (path: string): boolean => up.has(path);
+
 let stack: HTMLElement | null = null;
 
 function stackEl(): HTMLElement {
@@ -86,7 +91,14 @@ export function shownCard(p: TableShown): HTMLElement {
   x.setAttribute("aria-label", ps.shownClose);
   x.append(icon("close"));
   let gone = false;
-  const cleanups: (() => void)[] = [];
+  up.set(p.path, (up.get(p.path) ?? 0) + 1);
+  const cleanups: (() => void)[] = [
+    () => {
+      const left = (up.get(p.path) ?? 1) - 1;
+      if (left > 0) up.set(p.path, left);
+      else up.delete(p.path);
+    },
+  ];
   const dismiss = () => {
     if (gone) return;
     gone = true;
@@ -133,5 +145,6 @@ export function hearShown(): void {
     // server told no one else.
     if (campaign().viewer !== "player") return;
     stackEl().prepend(shownCard(e.payload));
+    dispatchEvent(new CustomEvent("verso:file-shown", { detail: e.payload.path }));
   });
 }
