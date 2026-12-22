@@ -38,6 +38,10 @@ use crate::board_move::{Rect, Scene, Wall, crosses, inside, meets, scene_at};
 use crate::board_route::Shape;
 use crate::board_teleport::{box_in, cells_of};
 
+/// What a box is tried by: whether it is off the point, how far its middle
+/// lies from it, how many steps it is moved, then down and right.
+type Order = (bool, i64, i32, i32, i32);
+
 /// How many cells off the boxes that hold the point a place is looked for.
 pub const REACH: f64 = 3.0;
 
@@ -89,10 +93,6 @@ fn slid(r: &Rect, scene: &Rect) -> Rect {
     let dy = along(r[1], r[3], scene[1], scene[3]);
     [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
 }
-
-/// A box's place in the order they are tried: whether it is off the point,
-/// how far (in hundredths), how many steps, and the step itself.
-type Order = (bool, i64, i32, i32, i32);
 
 /// The boxes of a token of `n` cells in `scene`, in the order they are
 /// tried (the module's rule 1).

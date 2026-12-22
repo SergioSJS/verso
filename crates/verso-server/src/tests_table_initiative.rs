@@ -686,11 +686,11 @@ fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
         let _ = hear(&mut m.owner, 300, &[]).await;
         let _ = hear(&mut m.ana, 300, &[]).await;
         // First heard: told (nothing was known of it).
-        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas", &|| None);
         let heard = hear(&mut m.owner, 400, &[]).await;
         assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
         // The same numbers again: nobody.
-        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas", &|| None);
         let heard = hear(&mut m.owner, 400, &[]).await;
         assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
         // g4 given the number 4 it was counted: nobody told.
@@ -713,7 +713,7 @@ fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
             .await;
         assert!(wrote.get("ok").is_some(), "{wrote}");
         let _ = hear(&mut m.owner, 300, &[]).await;
-        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas", &|| None);
         let heard = hear(&mut m.owner, 400, &[]).await;
         assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
         // g4 given another number, 7: told to him, not to her.
@@ -738,7 +738,7 @@ fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
         assert!(wrote.get("ok").is_some(), "{wrote}");
         let _ = hear(&mut m.owner, 300, &[]).await;
         let _ = hear(&mut m.ana, 300, &[]).await;
-        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas");
+        crate::table_initiative::board_saved(&m.r.server, &key, "Numerados.canvas", &|| None);
         let heard = hear(&mut m.owner, 400, &[]).await;
         assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
         let heard = hear(&mut m.ana, 400, &[]).await;
@@ -746,8 +746,114 @@ fn a_board_written_with_a_new_number_tells_the_game_masters_windows() {
         let gm = m.owner.call("table_initiative", json!({})).await;
         assert_eq!(names(&gm), ["Aberta 7"], "{gm}");
         // A board no entry names: one query, nobody told.
-        crate::table_initiative::board_saved(&m.r.server, &key, "Fichas.canvas");
+        crate::table_initiative::board_saved(&m.r.server, &key, "Fichas.canvas", &|| None);
         let heard = hear(&mut m.owner, 400, &[]).await;
         assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+    });
+}
+
+/// Longer than the quiet a room waits for before it saves (`collab::QUIET`),
+/// in milliseconds.
+const SAVED: u64 = 1600;
+
+/// The game master's window writes `id` as `change` leaves it, then the
+/// board's file, as it does a moment after, and the room saves it.
+async fn board(m: &mut Mesa, gm: &yrs::Doc, id: &str, version: i64, change: impl Fn(&mut Value)) {
+    use crate::tests_board_players::{Copy, PATH, canvas_of, edited, hear, send, sv};
+    let mut e = crate::collab_board::elements(gm)[id].clone();
+    change(&mut e["customData"]["canvas"]["verso"]);
+    let put = crate::collab_board::tests::put(gm, id, version, 60, &e);
+    let counted = edited(gm, version);
+    let both = yrs::merge_updates_v1([put.as_slice(), counted.as_slice()]).unwrap();
+    let (sent, _) = send(&mut m.owner, &both, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    let file = json!({ "path": PATH, "at": sv(gm), "json": canvas_of(gm).to_string() });
+    let r = m.owner.call("collab_canvas", file).await;
+    assert!(r.get("ok").is_some(), "{r}");
+    // The room saves, and says so in the document: his window has it too.
+    Copy::take_into(gm, &hear(&mut m.owner, SAVED, &[]).await);
+}
+
+/// The play test of 2026-12-22: a goblin hidden with the eye left the
+/// players' board and stayed in their list. Its line goes with it, and comes
+/// back with it, each time told to who had it on her screen and to nobody
+/// else; so with the scene it stands in. Her own character's line stays.
+#[test]
+fn a_token_hidden_from_the_players_takes_its_line_with_it() {
+    block_on(async {
+        use crate::tests_board_players::PATH;
+        let token = |id: &str, file: &str, x: i64, name: &str| {
+            json!({ "id": id, "type": "file", "file": file, "x": x, "y": 70, "width": 70, "height": 70,
+                "verso": { "token": { "size": 1, "name": name } } })
+        };
+        let scene = json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 700, "height": 700,
+            "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 } } } });
+        let (mut m, gm) = crate::tests_board_teleport::staged_with(vec![
+            scene,
+            token("orc", "Aberta.md", 70, "zqorc"),
+            token("vulto", "Barão Zq.md", 210, "zqvulto"),
+            token("t-ana", "Livre.md", 350, "Heroína"),
+        ])
+        .await;
+        for t in ["orc", "vulto", "t-ana"] {
+            let add = json!({ "kind": "add", "note": null, "board": PATH, "token": t });
+            let r = edit(&mut m, add).await;
+            let all = r["ok"]["entries"].as_array().unwrap();
+            let id = all.last().unwrap()["id"].clone();
+            edit(&mut m, json!({ "kind": "show", "id": id, "shown": true })).await;
+        }
+        let whole = ["zqorc", "zqvulto", "Heroína"];
+        for win in [&mut m.ana, &mut m.bia] {
+            assert_eq!(names(&win.call("table_initiative", json!({})).await), whole);
+            hear(win, 300, &[]).await;
+        }
+        let secret = |v: &mut Value| v["secret"] = json!(true);
+        let open = |v: &mut Value| {
+            v.as_object_mut().unwrap().remove("secret");
+        };
+        // The eye on one the players know by its note, on one they know by
+        // its face, and on the scene.
+        let steps: [(&str, &[&str], &[&str]); 3] = [
+            ("orc", &["zqorc"], &["zqvulto", "Heroína"]),
+            ("vulto", &["zqvulto"], &["zqorc", "Heroína"]),
+            ("s", &["zqorc", "zqvulto"], &["Heroína"]),
+        ];
+        for (n, (id, gone, left)) in steps.into_iter().enumerate() {
+            let v = 2 + 10 * n as i64;
+            board(&mut m, &gm, id, v, secret).await;
+            for win in [&mut m.ana, &mut m.bia] {
+                let heard = hear(win, 300, gone).await;
+                let pings = events(&heard, "table-initiative");
+                assert_eq!(pings.len(), 1, "{id}: {heard:?}");
+                assert_eq!(pings[0]["payload"], json!({ "table": "" }));
+                let list = win.call("table_initiative", json!({})).await;
+                assert_eq!(names(&list), left, "{id}: {list}");
+            }
+            // The game master keeps the line, and reads that they do not.
+            let his = m.owner.call("table_initiative", json!({})).await;
+            let of = |e: &&Value| e["shown"] == true && e["seen_as"].is_null();
+            let all = his["ok"]["entries"].as_array().unwrap();
+            assert_eq!(all.len(), 3, "{his}");
+            assert_eq!(all.iter().filter(of).count(), gone.len(), "{his}");
+            // Ticked or moved while hidden: silence.
+            let i = whole.iter().position(|w| gone.contains(w)).unwrap();
+            let tick = json!({ "kind": "check", "id": all[i]["id"], "acted": true });
+            edit(&mut m, tick).await;
+            for win in [&mut m.ana, &mut m.bia] {
+                let heard = hear(win, 300, gone).await;
+                assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+            }
+            board(&mut m, &gm, id, v + 1, open).await;
+            for win in [&mut m.ana, &mut m.bia] {
+                let heard = hear(win, 300, &[]).await;
+                assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
+                let list = win.call("table_initiative", json!({})).await;
+                assert_eq!(names(&list), whole, "{id}");
+            }
+        }
+        // Her own character hidden: her line stays hers.
+        board(&mut m, &gm, "t-ana", 40, secret).await;
+        let list = m.ana.call("table_initiative", json!({})).await;
+        assert_eq!(names(&list), whole);
     });
 }

@@ -1045,7 +1045,8 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
                 // open: a picture just put on the board stayed a locked card
                 // of theirs until something else changed (2026-12-22).
                 players::sync(server, &mut r);
-                crate::readers::board_saved(server, &r.key, &path);
+                let entries = || restore::entries_now_of_room(&r);
+                crate::readers::board_saved(server, &r.key, &path, &entries);
             }
             let mut saved = event("collab-saved", &path, "revision", &json!(r.revision));
             saved["payload"]["hash"] = json!(hash);

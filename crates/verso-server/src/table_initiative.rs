@@ -37,10 +37,15 @@
 //! lies under the fog of its scene for a player — but her own — is not in
 //! her list, as the board's file has the fog when the list is told.
 //!
+//! And it follows the eye (2026-12-22): a shown entry whose token the game
+//! master hides from the players — by its own eye or its scene's — is in no
+//! player's list but its own player's, and comes back with the token.
+//!
 //! The event `table-initiative` carries only the table. A player is sent
 //! it only when what that player is told changed, so a change to a hidden
 //! entry does not ping anyone. A board written with a number newly stored
-//! on a token of the list tells the game master's windows (`board_saved`).
+//! on a token of the list tells the game master's windows (`board_saved`),
+//! and each player whose list is another than the one she last read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -51,6 +56,7 @@ use verso_service::lock;
 
 use crate::access::{Action, Kind, Level};
 use crate::auth::Who;
+use crate::board_sight::Class;
 use crate::campaign;
 use crate::db::Initiative;
 use crate::rpc::{arg, blocking, to_value};
@@ -83,7 +89,17 @@ struct Boards<'a> {
     fogs: HashMap<String, verso_core::board_fog::Fogs>,
     /// Each board's tokens' numbers (`token_number`), counted once.
     numbers: HashMap<String, HashMap<String, u32>>,
+    /// The ids the game master hides on each board, read once.
+    hidden: HashMap<String, BTreeSet<String>>,
+    /// The board whose room is being saved, and its entries: the save holds
+    /// that room's lock, so what is hidden is asked of it, and of another
+    /// board's file; no room is locked here.
+    saving: Option<(&'a str, OfRoom<'a>)>,
 }
+
+/// The entries of a room already held (`collab::entries_now_of_room`), made
+/// only when a list names the board.
+pub type OfRoom<'a> = &'a dyn Fn() -> Option<crate::board_sight::Entries>;
 
 impl<'a> Boards<'a> {
     fn new(server: &'a Server, key: &'a str) -> Self {
@@ -93,7 +109,40 @@ impl<'a> Boards<'a> {
             seen: HashMap::new(),
             fogs: HashMap::new(),
             numbers: HashMap::new(),
+            hidden: HashMap::new(),
+            saving: None,
         }
+    }
+
+    /// Whether the game master hides the entry's token from the players: by
+    /// its eye, or its scene's (not for the fog, [`Boards::fogged`]).
+    fn hidden(&mut self, row: &Initiative) -> bool {
+        if row.board.is_empty() || row.token.is_empty() {
+            return false;
+        }
+        if !self.hidden.contains_key(&row.board) {
+            // The open room has the eye at once; its file a moment after.
+            let room = match self.saving {
+                None => crate::collab::board_entries_now(self.server, self.key, &row.board),
+                Some((board, entries)) if board == row.board => entries(),
+                Some(_) => None,
+            };
+            let entries = room.unwrap_or_else(|| {
+                self.node(&row.board, "");
+                let file = self.seen.get(&row.board).and_then(Option::as_ref);
+                file.map(crate::board_sight::entries_of_canvas)
+                    .unwrap_or_default()
+            });
+            let sight = crate::board_sight::classes_of(&entries, &|_| None);
+            let gone = sight
+                .class
+                .iter()
+                .filter(|(id, c)| **c == Class::Gone && !sight.fogged.contains(*id))
+                .map(|(id, _)| id.clone())
+                .collect();
+            self.hidden.insert(row.board.clone(), gone);
+        }
+        self.hidden[&row.board].contains(&row.token)
     }
 
     /// Whether the entry's token lies under the fog of a scene of its board
@@ -233,7 +282,8 @@ impl<'a> Boards<'a> {
 /// What the player `account` is told of the entry, `None` when the player
 /// is told nothing of it: the token's public face on a board the player
 /// sees, else the note's file name when the player sees the note; nothing
-/// for a token under the fog (ADR 0121 T11a), unless it is hers. With it,
+/// for a token under the fog (ADR 0121 T11a) or one the game master hides,
+/// unless it is hers. With it,
 /// whether she is told its token's number (`token_number`): when she sees
 /// the note, or the name she is told is the note's — never with a face
 /// that stands for a name she is not told. One rule for the player's list
@@ -247,7 +297,7 @@ fn told_name(
 ) -> Option<(String, bool)> {
     let hidden = |p: &str| crate::campaign_serve::is_hidden(server, key, Some(account), p);
     let own = view.is_some_and(|v| v.moves_token(&r.path));
-    if boards.fogged(r, own) {
+    if boards.fogged(r, own) || (!own && boards.hidden(r)) {
         return None;
     }
     let face = if !r.board.is_empty() && !hidden(&r.board) {
@@ -335,7 +385,8 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
         .iter()
         .map(|r| {
             let seen_as = if accounts.is_empty() {
-                boards.face_name(r).map(|f| {
+                let face = (!boards.hidden(r)).then(|| boards.face_name(r)).flatten();
+                face.map(|f| {
                     let n = names_note(&f, r);
                     (f, n)
                 })
@@ -392,17 +443,18 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
 /// board's where she is told it, the others numbered over what she is told.
 fn player_view(
     server: &Server,
-    (key, account): (&str, &str),
+    account: &str,
     rows: &[Initiative],
+    boards: &mut Boards,
 ) -> Vec<InitiativeEntry> {
+    let key = boards.key;
     let view = crate::campaign::veil_for_key(server, key).map(|v| v.view(account));
-    let mut boards = Boards::new(server, key);
     let mut told = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
-        // A token under the fog is not in her list (ADR 0121 T11a), unless
-        // it is hers.
+        // A token under the fog, or hidden, is not in her list (ADR 0121
+        // T11a), unless it is hers.
         let Some((name, numbered_too)) =
-            told_name(server, (key, account), view.as_deref(), &mut boards, r)
+            told_name(server, (key, account), view.as_deref(), boards, r)
         else {
             continue;
         };
@@ -435,7 +487,11 @@ fn answer(server: &Server, place: &At) -> Result<Value, ContractError> {
     let entries = if place.runs {
         master_view(server, place, &rows)
     } else {
-        player_view(server, (&place.key, &place.account), &rows)
+        let mut boards = Boards::new(server, &place.key);
+        let told = player_view(server, &place.account, &rows, &mut boards);
+        let (folder, root) = (place.folder.clone(), place.root.clone());
+        read_by((folder, root, place.account.clone()), &told);
+        told
     };
     to_value(TableInitiative {
         table: place.table_name(),
@@ -611,15 +667,34 @@ fn windows_at(server: &Server, folder: &str, root: &str) -> Vec<(String, String,
 type Heard = HashMap<String, Vec<(String, Option<u32>)>>;
 static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
 
+/// The list each player last read, by (folder, root, account): what her
+/// windows show, so that a board's save tells her only when hers is another
+/// (`board_saved`). One who never read it since the server started is told
+/// nothing: she has none on her screen.
+type Read = HashMap<(String, String, String), Vec<InitiativeEntry>>;
+static READ: Mutex<Option<Read>> = Mutex::new(None);
+/// The lists kept, before all are dropped (each is kept again as it is read).
+const READ_KEPT: usize = 4096;
+
+fn read_by(who: (String, String, String), told: &[InitiativeEntry]) {
+    let mut read = lock(&READ);
+    let read = read.get_or_insert_with(HashMap::new);
+    if read.len() >= READ_KEPT && !read.contains_key(&who) {
+        read.clear();
+    }
+    read.insert(who, told.to_vec());
+}
+
 /// A board of `key` written (its room's save): when the numbers stored on
 /// the tokens a table's list names on it changed since last heard (the game
 /// master's window stores a token's number as he adds an older token to
 /// the list, a write that lands after the list answered), the windows that
-/// run that table are told the list changed. A player's never: the ping
-/// would tell her of a change she may not see (a hidden entry's token);
-/// her list reads the board's numbers at its next change or reading. A
-/// board no entry names costs one query.
-pub fn board_saved(server: &Server, key: &str, board: &str) {
+/// run that table are told the list changed. A player's only when her own
+/// list is another than the one she last read (a token of it hidden, shown
+/// or gone under the fog): any other ping would tell her of a change she may
+/// not see. A board no entry names costs one query. `room` gives the entries
+/// of the room that saved, whose lock is held.
+pub fn board_saved(server: &Server, key: &str, board: &str, room: OfRoom) {
     let Some(folder) = campaign::folder_of_key(server, key) else {
         return;
     };
@@ -630,6 +705,7 @@ pub fn board_saved(server: &Server, key: &str, board: &str) {
         return;
     }
     let mut boards = Boards::new(server, key);
+    boards.saving = Some((board, room));
     for root in roots {
         let Ok(rows) = server.db.initiative_of(&folder, &root) else {
             continue;
@@ -650,12 +726,30 @@ pub fn board_saved(server: &Server, key: &str, board: &str) {
                 true
             }
         };
-        if !changed {
-            continue;
-        }
         let table = root.as_str();
-        for (id, _, on_share) in windows_at(server, &folder, &root) {
-            if !crate::access::may_client_id(server, &id, Action::Run, &root, Kind::Table) {
+        let mut hers: HashMap<String, bool> = HashMap::new();
+        for (id, account, on_share) in windows_at(server, &folder, &root) {
+            let runs = crate::access::may_client_id(server, &id, Action::Run, &root, Kind::Table);
+            let another = if runs {
+                changed
+            } else if let Some(told) = hers.get(&account) {
+                *told
+            } else {
+                // Once a change: what she is told of now is what she has.
+                let who = (folder.clone(), root.clone(), account.clone());
+                let had = lock(&READ).as_ref().and_then(|r| r.get(&who).cloned());
+                let now = had
+                    .filter(|_| !campaign::closed_for(server, &folder, &root, true))
+                    .map(|had| (player_view(server, &account, &rows, &mut boards), had))
+                    .filter(|(now, had)| now != had);
+                if let Some((now, _)) = &now {
+                    read_by(who, now);
+                }
+                let told = now.is_some();
+                hers.insert(account, told);
+                told
+            };
+            if !another {
                 continue;
             }
             let named = if on_share { "" } else { table };
@@ -672,11 +766,15 @@ fn views(server: &Server, place: &At) -> BTreeMap<String, Vec<InitiativeEntry>> 
     let Ok(rows) = server.db.initiative_of(&place.folder, &place.root) else {
         return BTreeMap::new();
     };
-    windows(server, place)
+    let mut boards = Boards::new(server, &place.key);
+    let accounts: BTreeSet<String> = windows(server, place)
         .into_iter()
         .map(|(_, account, _)| account)
+        .collect();
+    accounts
+        .into_iter()
         .map(|account| {
-            let view = player_view(server, (&place.key, &account), &rows);
+            let view = player_view(server, &account, &rows, &mut boards);
             (account, view)
         })
         .collect()
