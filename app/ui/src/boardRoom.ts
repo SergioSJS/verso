@@ -59,6 +59,9 @@ const CANVAS_AFTER = 250;
 /** How many times in a row the board's own change to an element it took
  *  in goes to the room before the room's version is let stand. */
 const SELF_MADE_MOST = 3;
+/** How soon an element taken from her sight while she holds it is looked at
+ *  again: once she lets go it is gone before she wonders. */
+const HELD_AGAIN_MS = 300;
 /** How many passes in a row an element the room holds and the board does
  *  not draw is handed to the board again before it is let be. */
 const MISSING_MOST = 3;
@@ -758,6 +761,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   private pullIds = new Set<string>();
   private pullBackground: string | null | undefined = undefined;
   private pullQueued = false;
+  private heldTimer: number | undefined;
 
   /** [`pull`], now. */
   private pullNow(ids: ReadonlySet<string>, background: string | null | undefined): void {
@@ -795,6 +799,12 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     const taken = new Set<string>();
     for (const p of this.panes) for (const id of p.apply(remote, background, gone)) taken.add(id);
     for (const [id, r] of gone) if (taken.has(id)) this.known.set(id, r);
+    // What the room took from her sight while she had it in her hand (a
+    // token hidden as she drags it) goes once she lets go: no change of the
+    // room says it again.
+    const held = [...gone.keys()].filter((id) => !taken.has(id));
+    window.clearTimeout(this.heldTimer);
+    if (held.length > 0) this.heldTimer = window.setTimeout(() => this.pull(new Set(held), undefined), HELD_AGAIN_MS);
     let own = false;
     const again = new Set<string>();
     for (const e of remote) {
@@ -1087,6 +1097,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   }
 
   override leave(): void {
+    window.clearTimeout(this.heldTimer);
     window.clearTimeout(this.pushTimer);
     window.clearTimeout(this.canvasTimer);
     window.clearTimeout(this.pointerTimer);

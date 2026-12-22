@@ -93,7 +93,7 @@ export function roomPane({ api, alive, born, room, shownTrace, own, draw }: Deps
           return m === e || (m !== undefined && m["version"] === e["version"] && m["versionNonce"] === e["versionNonce"]);
         })
         .map((e) => e.id);
-      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
+      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted ?? true) took.push(id);
       return took;
     },
     people: (people) => showPeople(people),

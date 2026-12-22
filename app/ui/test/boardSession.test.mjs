@@ -113,8 +113,10 @@ function pane(session, r, layOut = null, layOutTimes = Infinity) {
   let laidOut = 0;
   const p = {
     scene: [],
+    /** What the person has in the hand (a drag): kept as it is drawn. */
+    held: new Set(),
     apply(remote, _background, gone) {
-      const merged = b.mergeScene(p.scene, remote, new Set(), (e) => session.mine(e), gone);
+      const merged = b.mergeScene(p.scene, remote, p.held, (e) => session.mine(e), gone);
       let prev = "";
       for (const e of merged) {
         if (e.isDeleted) continue;
@@ -138,7 +140,7 @@ function pane(session, r, layOut = null, layOutTimes = Infinity) {
       session.scene(p.scene, "transparent", false);
       // Taken: the room's version, or a copy of it with its index repaired.
       const took = remote.filter((e) => now.get(e.id) === e || (now.get(e.id)?.version === e.version && now.get(e.id)?.versionNonce === e.versionNonce)).map((e) => e.id);
-      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
+      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted ?? true) took.push(id);
       return took;
     },
     people() {},
@@ -634,6 +636,41 @@ test("an element the room takes away whole goes from every board, and nothing is
     assert.ok(![...map.keys()].some((k) => k.startsWith("orc\n")), "the orc came back to the room");
   } finally {
     for (const s of sessions) s.leave();
+  }
+});
+
+test("a token hidden while she holds it goes when she lets go, though nothing more is heard of it; shown again, it comes", async () => {
+  const r = room();
+  const s = r.join(0);
+  const p = pane(s, r);
+  try {
+    r.as(s, () => s.seed([]));
+    await r.deliver();
+    r.as(s, () => s.patch([el("orc", "a1", 7), el("lit", "a2", 8)]));
+    for (let i = 0; i < 4; i++) await r.deliver();
+    const map = r.doc.getMap("elements");
+    const told = (change) => {
+      const sv = Y.encodeStateVector(r.doc);
+      r.doc.transact(change);
+      s.applyRemote(b64(Y.encodeStateAsUpdate(r.doc, sv)));
+    };
+    const drawn = () => p.scene.some((e) => e.id === "orc" && !e.isDeleted);
+    const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+    const [key] = [...map.keys()].filter((k) => k.startsWith("orc\n"));
+    const was = map.get(key);
+    p.held = new Set(["orc"]);
+    told(() => map.delete(key));
+    await wait(400);
+    assert.ok(drawn(), "taken from her hand");
+    p.held = new Set();
+    await wait(400);
+    assert.ok(!drawn(), "she let go, and it is still drawn");
+    // Shown again, at the version she had it: drawn again.
+    told(() => map.set(key, was));
+    await wait(50);
+    assert.ok(drawn(), "shown again, and not drawn");
+  } finally {
+    s.leave();
   }
 });
 

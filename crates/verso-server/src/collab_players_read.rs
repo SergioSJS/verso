@@ -353,7 +353,7 @@ const BUMPED: [&str; 3] = ["version", "versionNonce", "updated"];
 /// A nonce made of the element's substance: two versions shown alike are
 /// one element to the window (`mergeScene` keeps its own object of the same
 /// version and nonce), so a different substance must not share both.
-fn nonce_of(substance: &str) -> i64 {
+pub(super) fn nonce_of(substance: &str) -> i64 {
     let mut h: u32 = 0x811c_9dc5;
     for b in substance.bytes() {
         h ^= u32::from(b);

@@ -549,8 +549,7 @@ pub fn check_with(
 ) -> Result<(), &'static str> {
     const NOT_YOURS: &str = "an element you do not see";
     let mut judged_in: Option<Vec<std::sync::Arc<verso_core::board_move::Scene>>> = None;
-    let unseen =
-        |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
+    let unseen = |id: &str| sight.unseen_over(id, disk);
     let mut touched: BTreeSet<&str> = BTreeSet::new();
     // The puts taken as a player's annotations: judged below as the room
     // will keep them, stamped with her account (`board_annotate::stamp_puts`)

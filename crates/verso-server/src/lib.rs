@@ -552,6 +552,8 @@ mod tests_board_scene_walls;
 #[cfg(test)]
 mod tests_board_shares;
 #[cfg(test)]
+mod tests_board_shown;
+#[cfg(test)]
 mod tests_board_small_tokens;
 #[cfg(test)]
 mod tests_board_solo;

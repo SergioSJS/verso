@@ -62,6 +62,19 @@ impl Sight {
         matches!(self.class.get(id), Some(Class::Locked | Class::Gone))
     }
 
+    /// [`Sight::unseen`] of a room made of a file: an id the room holds no
+    /// element of (no window drew it in) is what it is in the file, `disk`.
+    /// The room's own word stands where it has one: the file it was made
+    /// from is not made again as a token is shown or hidden, and the owner
+    /// of one shown since was refused every move of it (2026-12-22).
+    #[must_use]
+    pub fn unseen_over(&self, id: &str, disk: &BTreeMap<String, Class>) -> bool {
+        match self.class.get(id) {
+            Some(c) => *c != Class::Open,
+            None => matches!(disk.get(id), Some(Class::Locked | Class::Gone)),
+        }
+    }
+
     /// Whether the cursor of who runs the board (the game master, a
     /// co-game-master) at the board point `p` may be told this player: not
     /// inside a scene whose switch *Show my cursor to players* is off (the
