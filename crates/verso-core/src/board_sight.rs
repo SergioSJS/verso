@@ -468,6 +468,24 @@ fn spread(
     }
 }
 
+/// Each element's entry that stands: the latest version, of two of one
+/// version the lowest nonce, as every window settles them. The entries it
+/// outranks are places and looks the element had: one still in the room, in
+/// a square the viewer does not see, hid the element where it stands now (the
+/// play test of 2026-12-22: two players who walked apart never saw each
+/// other again), and is not told either.
+fn winners(entries: &Entries) -> std::collections::HashMap<&str, (i64, std::cmp::Reverse<i64>)> {
+    let mut out = std::collections::HashMap::new();
+    for key in entries.keys() {
+        if let Some((id, version, nonce)) = key_of(key) {
+            let rank = (version, std::cmp::Reverse(nonce));
+            let top = out.entry(id).or_insert(rank);
+            *top = (*top).max(rank);
+        }
+    }
+    out
+}
+
 fn see_as(
     entries: &Entries,
     lock: &dyn Fn(&str) -> Option<String>,
@@ -480,11 +498,15 @@ fn see_as(
     let mut parsed: Vec<(&str, &str, Arc<Value>)> = Vec::new();
     let mut gone: BTreeSet<String> = BTreeSet::new();
     let mut ids: BTreeSet<String> = BTreeSet::new();
+    let wins = winners(entries);
     for (key, json) in entries {
-        let Some((id, _, _)) = key_of(key) else {
+        let Some((id, version, nonce)) = key_of(key) else {
             continue;
         };
         ids.insert(id.to_owned());
+        if wins.get(id) != Some(&(version, std::cmp::Reverse(nonce))) {
+            continue;
+        }
         // A scene's node, the heaviest, is parsed once per text
         // (`scene_cache`).
         match crate::scene_cache::parsed(json) {

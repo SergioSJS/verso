@@ -510,8 +510,8 @@ fn is_scene_in(room: &Entries, id: &str) -> bool {
 /// An edit of a player's, judged against what they see of the room.
 ///
 /// `room` is the room's entries as they are, `sight` what the player sees
-/// of them, `disk` the classes of the file's own ids (the room may not hold
-/// them all yet), `lock` as for [`see`], and `sees_file` whether the player
+/// of them, `disk` the classes of the file's own ids (asked for those the room
+/// does not hold: [`unseen_on_disk`]), `lock` as for [`see`], and `sees_file` whether the player
 /// sees a file (it exists and is not hidden from them). The reason why not,
 /// when it is refused.
 pub fn check(
@@ -523,6 +523,16 @@ pub fn check(
     sees_file: &dyn Fn(&str) -> bool,
 ) -> Result<(), &'static str> {
     check_with(ops, room, sight, disk, (lock, sees_file), None)
+}
+
+/// Whether `id` is a thing of the file the player does not see, asked for
+/// one the room does not hold (not drawn into it yet, or taken off it). One
+/// the room holds is judged by the room alone, as it is now: the file the
+/// room was made from may name a note renamed since, whose card would read
+/// as locked for the rest of the session (the play test of 2026-12-22: a
+/// character's note renamed took the token out of its player's hand).
+pub fn unseen_on_disk(room: &Entries, disk: &BTreeMap<String, Class>, id: &str) -> bool {
+    matches!(disk.get(id), Some(Class::Locked | Class::Gone)) && !node_in(room, id, |_| true)
 }
 
 /// What a player's eyes are, to [`check_with`]: the lock of a file they do
@@ -549,8 +559,7 @@ pub fn check_with(
 ) -> Result<(), &'static str> {
     const NOT_YOURS: &str = "an element you do not see";
     let mut judged_in: Option<Vec<std::sync::Arc<verso_core::board_move::Scene>>> = None;
-    let unseen =
-        |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
+    let unseen = |id: &str| sight.unseen(id) || unseen_on_disk(room, disk, id);
     let mut touched: BTreeSet<&str> = BTreeSet::new();
     // The puts taken as a player's annotations: judged below as the room
     // will keep them, stamped with her account (`board_annotate::stamp_puts`)

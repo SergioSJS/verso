@@ -1302,9 +1302,8 @@ pub(super) fn update(
     }
     // Her moves onto a teleport point (ADR 0121 T14), read as judged.
     let seen = sight_now.as_ref().unwrap_or(&sh.sight);
-    let unseen = |id: &str| {
-        seen.unseen(id) || matches!(sh.disk.class.get(id), Some(Class::Locked | Class::Gone))
-    };
+    let unseen =
+        |id: &str| seen.unseen(id) || board_sight::unseen_on_disk(room_now, &sh.disk.class, id);
     let landed = moves::landed(judge.as_ref(), &ops_room, room_now, &unseen)?;
     // Taken: into the shadow, and — the player's own — into the room.
     let taken = super::decode(bytes)?;
@@ -1354,9 +1353,12 @@ pub(super) fn update(
     // Her annotations keep their author, from the session (ADR 0121 T10b).
     let puts_room = moves::stamped(judge.as_ref(), puts_room, account);
     // One who only sees is shown versions of the shadow's own (`renumber`):
-    // her move outranks the room's entry, and takes none of the room's away.
+    // her move outranks the room's entry, and takes the ones it outranks
+    // away, as a window that edits does with its own.
     let (puts_room, dels) = if reads {
-        (read::outrank(puts_room, room_now), Vec::new())
+        let puts = read::outrank(puts_room, room_now);
+        let dels = read::outranked(&puts, room_now);
+        (puts, dels)
     } else {
         (puts_room, dels)
     };

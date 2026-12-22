@@ -102,6 +102,18 @@ pub(super) fn reader_texts(
     Ok((puts, ops))
 }
 
+/// The room's entries the puts outrank: the older versions of their elements.
+pub(super) fn outranked(puts: &[(String, String)], room: &Entries) -> Vec<String> {
+    let ops: Vec<crate::board_sight::Op> = puts
+        .iter()
+        .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
+        .collect();
+    room.keys()
+        .filter(|k| crate::board_moves::outranked(&ops, k))
+        .cloned()
+        .collect()
+}
+
 /// The puts of a window that only sees the board, as the room takes them:
 /// each at a version above the room's latest entry of its element (her
 /// window counts the shadow's own versions, `renumber`, which the room's
