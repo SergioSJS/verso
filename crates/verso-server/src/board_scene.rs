@@ -38,10 +38,9 @@ fn num(v: &Value, k: &str) -> Option<f64> {
 /// and points, grown to the circle round it when it is turned. `None` when
 /// it has no place.
 fn box_of(v: &Value) -> Option<Box4> {
-    let x = num(v, "x")?;
-    let y = num(v, "y")?;
-    let w = num(v, "width").unwrap_or(0.0);
-    let h = num(v, "height").unwrap_or(0.0);
+    // A file's entry says its place in its node alone (`place_of`): a scene
+    // of a room only players opened had no box, and was none.
+    let [x, y, w, h] = verso_core::board_fog::place_of(v)?;
     let mut b = [x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)];
     for p in v
         .get("points")

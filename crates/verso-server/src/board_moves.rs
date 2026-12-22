@@ -116,15 +116,12 @@ fn num(v: &Value, k: &str) -> Option<f64> {
     v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
-/// An element's or a node's box.
+/// An element's or a node's box; an element's made of a file's node (a room
+/// only players opened), its node's.
 #[must_use]
 pub fn rect(v: &Value) -> Option<Rect> {
-    Some(rect_of(
-        num(v, "x")?,
-        num(v, "y")?,
-        num(v, "width").unwrap_or(0.0),
-        num(v, "height").unwrap_or(0.0),
-    ))
+    let [x, y, w, h] = verso_core::board_fog::place_of(v)?;
+    Some(rect_of(x, y, w, h))
 }
 
 /// The token's note: the file its card shows (a face-only token has none,

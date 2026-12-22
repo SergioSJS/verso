@@ -11,8 +11,8 @@
 use serde_json::{Value, json};
 
 use crate::collab_board::tests::put;
-use crate::tests_board_players::{PATH, edited, hear, send};
-use crate::tests_board_two_players::{board, staged_dark};
+use crate::tests_board_players::{PATH, edited, hear, join, send};
+use crate::tests_board_two_players::{board, staged_alone, staged_dark};
 use crate::tests_board_vision::element;
 use crate::tests_table_play::events;
 
@@ -210,5 +210,78 @@ fn a_door_past_a_wall_is_never_told_nor_turned_at_any_cell() {
             let kept = m.owner.call("table_doors", json!({ "board": PATH })).await;
             assert!(!kept.to_string().contains("zqfar"), "opened: {kept}");
         }
+    });
+}
+
+/// Players who open the board before the game master have its doors, its
+/// pauses, its ambience and their way round a wall, as when he is there (the
+/// play test of 2026-12-22: the file's scene, in a room only they are in, was
+/// read with no place, and every door of it was none).
+#[test]
+fn players_alone_on_the_board_have_its_doors_and_the_rest_of_the_scene() {
+    crate::tests::block_on(async {
+        let mut m = staged_alone().await;
+        // Nobody in the room yet, then Bia alone.
+        assert_eq!(seen(&mut m.bia).await[0]["wall"], "d1");
+        let words = &["zqwall", "\"segments\"", "zqlamp"];
+        join(&mut m.bia, words).await;
+        join(&mut m.ana, words).await;
+        let doors = seen(&mut m.bia).await;
+        assert_eq!(doors.as_array().map(Vec::len), Some(1), "{doors}");
+        assert_eq!(
+            (doors[0]["wall"].as_str(), doors[0]["x"].as_f64()),
+            (Some("d1"), Some(400.0))
+        );
+        assert_eq!(seen(&mut m.ana).await, json!([]), "past her torch");
+        assert!(turn(&mut m.ana, "d1").await.get("err").is_some());
+        // It opens for her, and her token's way across the room is found.
+        let r = turn(&mut m.bia, "d1").await;
+        assert_eq!(r["ok"]["doors"][0]["open"], true, "{r}");
+        let way = json!({ "board": PATH, "token": "t-bia", "x": 340, "y": 200 });
+        let r = m.bia.call("table_sight_route", way).await;
+        assert_eq!(r["ok"]["found"], true, "{r}");
+        // The game master's token view, his window on no board of theirs.
+        let r = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-bia" }),
+            )
+            .await;
+        assert!(r["ok"]["sight"].is_string(), "{r}");
+        // The scene's sound and its pause: told them, and in force.
+        for win in [&mut m.owner, &mut m.bia] {
+            let r = win
+                .call("table_join", json!({ "color": null, "styles": null }))
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        let here = json!({ "board": PATH, "scene": "s" });
+        let r = m.bia.call("table_here", here).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        hear(&mut m.bia, 200, words).await;
+        let at = json!({ "at": { "board": PATH, "scene": "s" }, "path": "verso:sound/fogueira", "looping": true });
+        let r = m.owner.call("table_play_scene", at).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.bia, 400, words).await;
+        assert!(
+            !crate::tests_table_ambience::ambiences(&heard).is_empty(),
+            "{heard:?}"
+        );
+        let r = m
+            .owner
+            .call(
+                "table_pause_set",
+                json!({ "board": PATH, "scene": "s", "paused": true }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.bia, 500, words).await;
+        assert_eq!(events(&heard, "table-pause").len(), 1, "{heard:?}");
+        let r = m.bia.call("table_pauses", json!({ "board": PATH })).await;
+        assert_eq!(r["ok"]["scenes"], json!(["s"]), "{r}");
+        let way = json!({ "board": PATH, "token": "t-bia", "x": 200, "y": 280 });
+        let r = m.bia.call("table_sight_route", way).await;
+        assert_eq!(r["ok"]["paused"], true, "{r}");
     });
 }
