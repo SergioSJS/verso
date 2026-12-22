@@ -49,6 +49,7 @@ import { useSceneCopy } from "./sceneCopyLayer";
 import { tvOf, useTable } from "./tableLayer";
 import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
+import { useFogUnhit } from "./fogUnhit";
 import { useRailState } from "./railState";
 import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
@@ -574,6 +575,7 @@ function Board({
   const guard = useTokenGuard({ api, host, runs: false, container });
   const guardRef = useRef(guard);
   guardRef.current = guard;
+  const unhit = useFogUnhit(api, container);
 
   // The layer lives inside Excalidraw's own root, beside its canvases, so
   // that its menus and toolbar stay above the cards.
@@ -679,6 +681,7 @@ function Board({
         }, 400);
       }
       const entered = guardRef.current.onChange(state);
+      unhit.onChange(els, state);
       setActive((was) => (was === entered ? was : entered));
       const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
       // Tokens alone: their square boxes, Excalidraw's own box not drawn.
