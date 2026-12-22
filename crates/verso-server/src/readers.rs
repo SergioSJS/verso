@@ -435,9 +435,9 @@ fn who_sees(
 /// wrote itself — and read it again, as the server serves it them. Told
 /// like any change: not at all when only a secret pin changed. The tables'
 /// initiative lists hear it too (a token's number stored on it,
-/// `table_initiative::board_saved`).
-pub fn board_saved(server: &Server, key: &str, path: &str) {
-    crate::table_initiative::board_saved(server, key, path);
+/// `table_initiative::board_saved`, which asks `room` for its entries).
+pub fn board_saved(server: &Server, key: &str, path: &str, room: crate::table_initiative::OfRoom) {
+    crate::table_initiative::board_saved(server, key, path, room);
     let clients = server.service.clients_of(key);
     let (readers, _) = split(server, &clients);
     if readers.is_empty() {

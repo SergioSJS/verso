@@ -64,7 +64,7 @@ test("the game master adds, orders by keys, ticks, hides and clears; nothing goe
   const meta = (n) => list.locator(".table-initiative-row", { hasText: n }).locator(".table-initiative-meta");
   await expect(meta("Sentinela")).toHaveText("os jogadores veem: Sentinela");
   await expect(meta("Ficha da Bia")).toHaveText("os jogadores veem: Ficha da Bia");
-  await expect(meta("Barão")).toHaveText("sem rosto público: só quem vê a nota o veria");
+  await expect(meta("Barão")).toHaveText("os jogadores não veem: escondido no board ou sem rosto público");
   // The last up by the button, then the first down by the keys; focus stays on the entry.
   await list.getByRole("button", { name: "Subir Ficha da Bia" }).click();
   await expect.poll(() => names(list)).toEqual(["Sentinela", "Ficha da Bia", "Barão"]);

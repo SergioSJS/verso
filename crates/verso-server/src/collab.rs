@@ -1042,7 +1042,8 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
             let authors = std::mem::take(&mut r.authors);
             crate::sync::reconcile_saved(server, &r.key, &path, &authors);
             if r.kind == Kind::Board {
-                crate::readers::board_saved(server, &r.key, &path);
+                let entries = || restore::entries_now_of_room(&r);
+                crate::readers::board_saved(server, &r.key, &path, &entries);
             }
             let mut saved = event("collab-saved", &path, "revision", &json!(r.revision));
             saved["payload"]["hash"] = json!(hash);
