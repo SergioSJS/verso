@@ -14,6 +14,7 @@
 
 import { type JSX, useState } from "react";
 import { darkvisionOf, withDarkvision } from "./lights";
+import { numberText } from "./scene";
 import type { Token } from "./token";
 import { type SceneVision, type Scope, DEFAULT_VISION, SCOPES, darkvisionText, fieldNumber, heavy, tokenVisionOf, withTokenCone } from "./vision";
 import { type VisionStrings } from "./visionStrings";
@@ -84,8 +85,32 @@ export function ScopeAsk({ vs, to, onYes, onNo }: { vs: VisionStrings; to: Scope
   );
 }
 
+/** The question before vision goes off in a scene the players may see: with
+ *  no cover under it they would be shown all of it in the same second
+ *  (2026-12-22). Covering it first is the first choice. */
+export function VisionOffAsk({ vs, onCover, onAnyway, onNo }: { vs: VisionStrings; onCover: () => void; onAnyway: () => void; onNo: () => void }): JSX.Element {
+  return (
+    <div className="board-scene-ask" role="alertdialog" aria-label={vs.offAsk} aria-describedby="scene-vision-off" data-testid="board-scene-vision-off-ask">
+      <strong>{vs.offAsk}</strong>
+      <p id="scene-vision-off">{vs.offShows}</p>
+      <div className="board-export-actions">
+        <button type="button" onClick={onNo} autoFocus data-testid="board-scene-vision-off-no">
+          {vs.scopeNo}
+        </button>
+        <button type="button" onClick={onAnyway} data-testid="board-scene-vision-off-anyway">
+          {vs.offAnyway}
+        </button>
+        <button type="button" className="primary" onClick={onCover} data-testid="board-scene-vision-off-cover">
+          {vs.offCover}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export type TokenVisionProps = {
   vs: VisionStrings;
+  lang: string;
   token: Token;
   onChange: (t: Token) => void;
   /** The scene grid's unit ("ft", "m"), or "" with no grid. */
@@ -98,7 +123,7 @@ export type TokenVisionProps = {
 
 /** A token's sight (the game master's): on or off, its darkvision, angle
  *  and facing, and who sees through it. */
-export function TokenVisionFields({ vs, token, onChange, unit, walls, players }: TokenVisionProps): JSX.Element {
+export function TokenVisionFields({ vs, lang, token, onChange, unit, walls, players }: TokenVisionProps): JSX.Element {
   const on = sightOn(token);
   const who = whoOf(token);
   // An old range the file held when the dialog opened: put back when sight
@@ -119,7 +144,7 @@ export function TokenVisionFields({ vs, token, onChange, unit, walls, players }:
       </small>
       {on && (
         <>
-          <TokenSight key={String(on)} vs={vs} token={token} onChange={onChange} unit={unit} walls={walls} />
+          <TokenSight key={String(on)} vs={vs} lang={lang} token={token} onChange={onChange} unit={unit} walls={walls} />
           <fieldset className="board-scene-look" data-testid="board-token-vision-who">
             <legend>{vs.who}</legend>
             <small className="board-token-hint">{vs.whoHint}</small>
@@ -160,10 +185,10 @@ export function TokenVisionFields({ vs, token, onChange, unit, walls, players }:
 
 /** A token's darkvision (empty: none), angle and facing; an old range the
  *  file holds kept as it is, and said. */
-function TokenSight({ vs, token, onChange, unit, walls }: { vs: VisionStrings; token: Token; onChange: (t: Token) => void; unit: string; walls: number }): JSX.Element {
+function TokenSight({ vs, lang, token, onChange, unit, walls }: { vs: VisionStrings; lang: string; token: Token; onChange: (t: Token) => void; unit: string; walls: number }): JSX.Element {
   const value = tokenVisionOf(token);
   const dv = darkvisionOf(token);
-  const [dark, setDark] = useState(dv === null ? "" : String(dv));
+  const [dark, setDark] = useState(dv === null ? "" : numberText(dv, lang));
   const [angle, setAngle] = useState(String(value.angle));
   const [facing, setFacing] = useState(String(value.facing));
   const cone = (a: string, f: string): void => {
@@ -201,7 +226,7 @@ function TokenSight({ vs, token, onChange, unit, walls }: { vs: VisionStrings; t
       </label>
       {value.range !== null && value.range > 0 && (
         <p className="board-token-hint" role="note" data-testid="board-token-vision-old-range">
-          {vs.oldRange(`${String(value.range)} ${u}`)}
+          {vs.oldRange(`${numberText(value.range, lang)} ${u}`)}
         </p>
       )}
       <div className="board-scene-pair">

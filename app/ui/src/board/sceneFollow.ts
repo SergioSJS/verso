@@ -18,11 +18,12 @@
 //   relative to the scene's corner, rebased on the frame's new corner);
 // - its areas (their origin carried as a fog stroke's);
 // - its pins (their centre), cards, drawn elements and texts;
-// - the frame grown to hold the map and all that followed (never shrunk).
+// - the frame carried with the map, its margins stretched as the map was,
+//   and grown to hold all that followed.
 //
 // The map's motion is the affine map T(p) = to + (p − from)·k, with
 // k = (to.w / from.w, to.h / from.h). Every place is carried in board
-// units first, then made relative to the grown frame's corner.
+// units first, then made relative to the new frame's corner.
 //
 // Chosen in the code:
 // - what is of the scene: an element whose `frameId` is the scene's; one
@@ -209,9 +210,16 @@ export function followMapCard(inp: FollowIn): FollowOut | null {
     placed.push({ el, patch: { ...box }, box });
   }
 
-  // The frame holds the map and all that followed; never smaller.
+  // The frame goes with its map, its margins stretched as the map was, and
+  // holds all that followed. It kept its old corner and only grew: a map
+  // dragged right or down left a band of grid (and rain) over nothing, for
+  // the players too (2026-12-22). A frame inside it, which is not moved
+  // (a scene of its own), stays held.
+  const [cx, cy] = T([frame.x, frame.y]);
+  const carried: Box = { x: cx, y: cy, width: frame.width * kx, height: frame.height * ky };
+  const kept = inp.els.filter((e) => e.type === "frame" && !e.isDeleted && e.id !== inp.scene && holds(frame, [e.x, e.y]) && holds(frame, [e.x + e.width, e.y + e.height])).reduce<Box>((acc, e) => union(acc, { x: e.x, y: e.y, width: e.width, height: e.height }), carried);
   const grow = (base: Box): Box => placed.reduce((acc, p) => union(acc, p.box), union(base, to));
-  let next = grow(frame);
+  let next = grow(kept);
   // The grid, as it lies on the board, then relative to the frame's corner.
   const gridAt = (f: Box): Scene["grid"] => (record.grid ? scaleGrid(record.grid, { ...from, x: from.x - frame.x, y: from.y - frame.y }, { ...to, x: to.x - f.x, y: to.y - f.y }) : null);
   // Tokens: their size in cells of the new cell, snapped as the scene snaps.
@@ -232,11 +240,9 @@ export function followMapCard(inp: FollowIn): FollowOut | null {
     fitTokens(next);
   }
   next = { x: r2(next.x), y: r2(next.y), width: r2(next.width), height: r2(next.height) };
-  // A frame of before is held whole: rounding never cuts it.
-  if (next.x > frame.x) next.x = frame.x;
-  if (next.y > frame.y) next.y = frame.y;
-  next.width = Math.max(next.width, r2(Math.max(frame.x + frame.width, to.x + to.width) - next.x));
-  next.height = Math.max(next.height, r2(Math.max(frame.y + frame.height, to.y + to.height) - next.y));
+  // The map is held whole: rounding never cuts it.
+  next.width = Math.max(next.width, r2(to.x + to.width - next.x));
+  next.height = Math.max(next.height, r2(to.y + to.height - next.y));
 
   // A place relative to the old corner, relative to the new one.
   const R = (p: readonly number[]): Pt => {

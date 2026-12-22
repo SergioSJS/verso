@@ -197,7 +197,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
     touched.current = true;
     a.updateScene({ elements: els.map((e) => (e === frame ? newElementWith(e, { customData: cd } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     const name = frame.type === "frame" && typeof frame.name === "string" ? frame.name : "";
-    window.setTimeout(() => setSaid({ unlinked: 0, covered: [], refused: 0, offers: [], scenes: [], done: cs.usedAsMap(name) }), 0);
+    window.setTimeout(() => setSaid({ unlinked: 0, covered: [], refused: 0, offers: [], scenes: [], brought: [], done: cs.usedAsMap(name) }), 0);
   };
 
   const held = useRef(false);
@@ -222,7 +222,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
   if (!said) return { onDuplicate, notice: null };
   const lines = [
     said.done ?? "",
-    said.scenes.length > 0 && said.covered.length === 0 ? cs.copied(said.scenes) : "",
+    said.scenes.length > 0 && said.covered.length === 0 ? cs.copied(said.scenes, said.brought) : "",
     said.covered.length > 0 ? cs.covered(said.covered) : "",
     said.unlinked > 0 ? cs.unlinked(said.unlinked) : "",
     said.refused > 0 ? cs.refused : "",

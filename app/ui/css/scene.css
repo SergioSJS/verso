@@ -20,6 +20,12 @@
 .board-scene-badges { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .board-scene-badge { position: absolute; left: 0; top: 0; will-change: transform; }
 .board-scene-needs { display: inline-block; margin: .35rem; padding: .25rem .55rem; border-radius: 6px; font: .8rem var(--ui); color: var(--ink); background: var(--seal-wash); border: 1px solid color-mix(in oklch, var(--seal) 45%, transparent); pointer-events: auto; max-width: min(22rem, calc(100vw - 2rem)); }
+/* *Fazer uma cena* beside a picture just put on the board (sceneOffer.tsx). */
+.board-scene-offer { position: absolute; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: .45rem; min-height: 2.2rem; padding: .35rem .8rem; border-radius: 8px; border: 1px solid var(--seal); background: var(--seal); color: var(--paper); font: 600 .88rem var(--ui); white-space: nowrap; cursor: pointer; pointer-events: auto; box-shadow: 0 8px 20px -10px oklch(0% 0 0 / .55); will-change: transform; }
+.board-scene-offer:hover { filter: brightness(1.08); }
+.board-scene-offer:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.board-scene-offer .vtt-ico { width: 1rem; height: 1rem; }
+@media (pointer: coarse) { .board-scene-offer { min-height: 44px; } }
 button.board-scene-needs { cursor: pointer; min-height: 2rem; }
 button.board-scene-needs::before { content: "⚠ "; }
 .board-scene-dialog .board-export-box { width: min(30rem, 100%); padding-bottom: 0; }
@@ -64,6 +70,11 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-area-settings { display: flex; flex-direction: column; gap: .35rem; padding: .2rem .25rem; color: var(--ink); font: .8rem var(--ui); }
 .board-edit-bar .board-area-settings { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .board-area-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+/* The origins under their name, in one line where it fits: one stood beside it
+   and two below (2026-12-22). */
+.board-sub-pop:has(> .board-area-settings) { max-width: min(24rem, calc(100vw - 4.5rem)); }
+.board-area-from > .board-area-label { flex-basis: 100%; }
+.board-area-from > .board-area-chip { white-space: nowrap; }
 .board-area-label { min-width: 4.5rem; color: var(--ink-2); font-size: .75rem; }
 .board-area-chip, .board-area-step, .board-area-clear { min-height: 32px; padding: 0 .55rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .board-area-chip[aria-checked="true"] { border-color: var(--seal); color: var(--seal); font-weight: 650; box-shadow: inset 0 0 0 1px var(--seal); }
@@ -302,6 +313,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-num { width: 3.8rem; }
 .board-grid-unit-input { width: 4.4rem; }
 .board-grid-num[aria-invalid="true"] { border-color: var(--seal); }
+/* What was typed does not serve: said under the field (decimalField.tsx). */
+.board-grid-field:has(> .board-field-bad) { flex-wrap: wrap; }
+.board-grid-field > .board-field-bad { order: 1; flex: none; width: 0; min-width: 100%; color: var(--seal); }
 .board-grid-strip select { height: 28px; max-width: 12rem; padding: 0 .3rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; }
 .board-grid-swatch { width: 2rem; height: 28px; padding: 0 2px; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); }
 /* The type and the line's thickness: one segmented control each, the pressed one in the seal. */

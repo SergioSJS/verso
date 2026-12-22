@@ -22,6 +22,8 @@
 .music-now:focus { outline: none; }
 .music-head { margin: .4rem 0 .1rem; }
 .music-title { font-size: 1rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.music-scene { margin: 0; font-size: .88rem; color: var(--ink); overflow-wrap: anywhere; }
+.music-scene[hidden] { display: none; }
 .music-from { font-size: .78rem; color: var(--ink-3); overflow-wrap: anywhere; }
 .music-why, .music-empty, .music-hint { margin: 0; font-size: .82rem; color: var(--ink-3); font-family: var(--book); font-style: italic; }
 .music-empty, .music-hint { padding: .2rem .5rem; }

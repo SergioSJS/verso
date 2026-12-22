@@ -34,6 +34,14 @@ const pic = (w, h) => {
 };
 
 describe("a scene's map on the table's canvas", () => {
+  test("a map still being read is its card's paper, whole (\"Empty Web-Embed\" stood there, 2026-12-22)", () => {
+    const rects = [];
+    const ctx = { fillRect: (...a) => rects.push(a) };
+    sm.drawWaiting(ctx, { x: 10, y: 20, width: 200, height: 100 }, { scrollX: 5, scrollY: -5, zoom: 2, width: 800, height: 600 }, 2, "#eee");
+    assert.deepEqual(rects, [[60, 60, 800, 400]]);
+    assert.equal(ctx.fillStyle, "#eee");
+  });
+
   test("kept whole and centred in its card, as a picture card shows it", () => {
     assert.deepEqual(sm.containIn({ x: 0, y: 0, width: 200, height: 100 }, 100, 100), { x: 50, y: 0, width: 100, height: 100 });
     assert.deepEqual(sm.containIn({ x: 10, y: 20, width: 2048, height: 1536 }, 2048, 1536), { x: 10, y: 20, width: 2048, height: 1536 });

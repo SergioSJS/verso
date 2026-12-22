@@ -603,6 +603,11 @@ export function scaleGrid(g: Grid, from: Box, to: Box): Grid {
   return { ...g, size: x, sizeY: Math.abs(y - x) <= 0.001 ? x : y, angle: Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, round(angle))) + 0, origin };
 }
 
+/** A number as a field or a line writes it, its decimals after the
+ *  language's own mark ("3,5" in Portuguese), and never grouped: what a
+ *  field shows is read back from it. */
+export const numberText = (n: number, lang: string): string => String(n).replace(".", lang.toLowerCase().startsWith("pt") ? "," : ".");
+
 /** The distance a cell stands for, as the scene says it: "5 ft", "1,5 m". */
 export function perCell(g: Grid, lang: string): string {
   const n = new Intl.NumberFormat(lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en", { maximumFractionDigits: 2 }).format(g.distance);

@@ -170,6 +170,20 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 .tray-die:focus-visible, .tray-tool:focus-visible, .tray-keep:focus-visible, .tray-mod:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
 .tray-die-icon { width: 20px; height: 20px; display: block; }
 .tray-die-text { font: 700 .72rem var(--mono); }
+.tray-die-name { display: none; }
+@media (pointer: coarse) {
+  .tray-die:has(> .tray-die-name) { align-content: center; }
+  .tray-die-name { display: block; font: 600 .62rem/1 var(--ui); color: var(--ink-3); }
+  .tray-die.active .tray-die-name { color: inherit; }
+}
+/* The row goes on past an edge (tray.ts `cue`): it fades there, with a chevron. */
+.tray-row.more-after .tray-scroll { -webkit-mask-image: linear-gradient(to left, transparent, #000 2.2rem); mask-image: linear-gradient(to left, transparent, #000 2.2rem); }
+.tray-row.more-before .tray-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.2rem); mask-image: linear-gradient(to right, transparent, #000 2.2rem); }
+.tray-row.more-before.more-after .tray-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.2rem calc(100% - 2.2rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.2rem calc(100% - 2.2rem), transparent); }
+.tray-row { position: relative; }
+.tray-row.more-after::after, .tray-row.more-before::before { content: "›"; position: absolute; top: 50%; transform: translateY(-50%); font: 700 1.1rem/1 var(--ui); color: var(--seal); pointer-events: none; }
+.tray-row.more-after::after { right: 2px; }
+.tray-row.more-before::before { content: "‹"; left: 2px; }
 .tray-tool svg { display: block; }
 .tray-count { position: absolute; top: -.1rem; right: -.1rem; min-width: .95rem; height: .95rem; padding: 0 .2rem; box-sizing: border-box; border-radius: 999px; background: var(--seal); color: var(--paper); font: 700 .62rem/.95rem var(--ui); text-align: center; pointer-events: none; }
 .tray-dot { position: absolute; top: .3rem; right: .2rem; width: .45rem; height: .45rem; border-radius: 50%; background: var(--seal); pointer-events: none; }

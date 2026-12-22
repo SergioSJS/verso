@@ -21,6 +21,7 @@ import { closedTabs, recents } from "./history";
 import { forgetDrawn, images } from "./images";
 import { Pane } from "./layout/pane";
 import { binWarning } from "./trashWarn";
+import { lookingAtBoards, tokenBoards } from "./tokenBoards";
 import { dropLimitMb } from "./attachName";
 import { settings } from "./settings";
 import { sayImport } from "./importNotice";
@@ -333,10 +334,10 @@ export async function deleteNote(path: string): Promise<void> {
 }
 /** Anything to the bin: a note, another file, or a folder with what it holds. */
 export async function deleteEntry(path: string, kind: Kind): Promise<void> {
-  if (!deletable([path])) return;
+  if (!deletable([path]) || lookingAtBoards()) return;
   const label = kind === "folder" ? path.split("/").pop() ?? path : name(path);
   // Deleting a shared folder ends its shares, said first (ADR 0081 item 13).
-  const question = [kind === "folder" ? `${t.confirmDeleteFolder(label)}${sharedUnder(path) ? ` ${sh.deleteEndsShares}` : ""}` : t.confirmDelete(label), openNowBy([path]), binWarning([path])].filter(Boolean).join(" ");
+  const question = [kind === "folder" ? `${t.confirmDeleteFolder(label)}${sharedUnder(path) ? ` ${sh.deleteEndsShares}` : ""}` : t.confirmDelete(label), await tokenBoards([path]), openNowBy([path]), binWarning([path])].filter(Boolean).join(" ");
   if (!(await ask(question, { yes: t.deleteEntry, no: t.cancel }))) return;
   // What goes to the bin goes with its last words: saved first, or not moved.
   const unsaved = await flushed(leavesUnder(path));
@@ -659,8 +660,8 @@ export async function moveEntries(paths: string[], folder: string): Promise<bool
 }
 /** Several entries to the bin, asked once. */
 export async function deleteEntries(paths: string[]): Promise<void> {
-  if (!deletable(paths)) return;
-  if (!(await ask([t.selection.confirmDelete(paths.length), openNowBy(paths), binWarning(paths)].filter(Boolean).join(" "), { yes: t.deleteEntry, no: t.cancel }))) return;
+  if (!deletable(paths) || lookingAtBoards()) return;
+  if (!(await ask([t.selection.confirmDelete(paths.length), await tokenBoards(paths), openNowBy(paths), binWarning(paths)].filter(Boolean).join(" "), { yes: t.deleteEntry, no: t.cancel }))) return;
   // Inside a folder also given: it goes with the folder.
   const top = paths.filter((p) => !paths.some((q) => q !== p && p.startsWith(`${q}/`)));
   if (!(await fetchAll(top))) return;

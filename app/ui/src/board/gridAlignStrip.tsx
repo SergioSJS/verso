@@ -26,8 +26,9 @@
 //
 // Then *Mais da cena…*, *Cancelar*, *Pronto*, in view at the sheet's foot.
 
-import { type JSX, useEffect, useId, useRef, useState } from "react";
-import { type Diagonals, type Drift, type Grid, type Pt } from "./scene";
+import { type JSX, useEffect, useId, useRef } from "react";
+import { DecimalField } from "./decimalField";
+import { type Diagonals, type Drift, type Grid, type Pt, MAX_CELL, MIN_CELL } from "./scene";
 import { type AlignType, type MapFrame, pixelOf } from "./gridAlignModel";
 import { type GridAlignStrings } from "./gridAlignStrings";
 
@@ -36,6 +37,8 @@ export type StripState = {
   type: AlignType;
   grid: Grid;
   frame: MapFrame | null;
+  /** The scene has a map's picture (read or not yet). */
+  mapped: boolean;
   linked: boolean;
   busy: boolean;
   said: string;
@@ -96,6 +99,9 @@ export function GridAlignStrip(p: Props): JSX.Element {
   const unit = st.frame ? gs.px : gs.units;
   const cx = Math.round((st.grid.size / kx) * 100) / 100;
   const cy = Math.round((st.grid.sizeY / ky) * 100) / 100;
+  // The cell's bounds as the field counts it.
+  const least = (k: number): number => Math.ceil((MIN_CELL / k) * 100) / 100;
+  const most = (k: number): number => Math.floor((MAX_CELL / k) * 100) / 100;
   const none = st.type === "none";
   const square = st.type === "square" || (none && st.grid.type === "square");
   const typeWord = (t: AlignType): string => (t === "square" ? gs.square : t === "hex-pointy" ? gs.hexPointy : t === "hex-flat" ? gs.hexFlat : gs.none);
@@ -152,19 +158,13 @@ export function GridAlignStrip(p: Props): JSX.Element {
                   <button type="button" className="board-edit-btn" aria-label={gs.smaller} title={gs.smaller} onClick={() => p.onGrow(-0.1)} data-testid="board-grid-smaller">
                     −
                   </button>
-                  <input aria-label={st.linked ? gs.cell : gs.cellX} type="number" inputMode="decimal" step="0.1" min={1} value={cx} onChange={(e) => {
-                    const v = num(e.target.value);
-                    if (v && v > 0) p.onCell(v * kx, st.linked ? undefined : st.grid.sizeY);
-                  }} data-testid="board-grid-cell" />
+                  <DecimalField className="board-grid-num" label={st.linked ? gs.cell : gs.cellX} lang={lang} value={cx} min={least(kx)} max={most(kx)} onValue={(v) => p.onCell(v * kx, st.linked ? undefined : st.grid.sizeY)} onStep={(by) => p.onGrow(by * 0.1)} testid="board-grid-cell" />
                   {!st.linked && (
                     <>
                       <span className="board-grid-unit" aria-hidden="true">
                         ×
                       </span>
-                      <input aria-label={gs.cellY} type="number" inputMode="decimal" step="0.1" min={1} value={cy} onChange={(e) => {
-                        const v = num(e.target.value);
-                        if (v && v > 0) p.onCell(st.grid.size, v * ky);
-                      }} data-testid="board-grid-cell-y" />
+                      <DecimalField className="board-grid-num" label={gs.cellY} lang={lang} value={cy} min={least(ky)} max={most(ky)} onValue={(v) => p.onCell(st.grid.size, v * ky)} testid="board-grid-cell-y" />
                     </>
                   )}
                   <span className="board-grid-unit">{unit}</span>
@@ -205,7 +205,8 @@ export function GridAlignStrip(p: Props): JSX.Element {
                   </div>
                 )}
               </div>
-              <div className="board-grid-row">
+              {/* What reads the map's picture: a scene drawn with no picture has none. */}
+              {st.mapped && <div className="board-grid-row">
                 <button type="button" className="board-edit-btn" title={gs.detectTitle} disabled={!st.frame || st.busy} onClick={p.onDetect} data-testid="board-grid-detect">
                   {gs.detect}
                 </button>
@@ -229,7 +230,7 @@ export function GridAlignStrip(p: Props): JSX.Element {
                     ))}
                   </div>
                 )}
-              </div>
+              </div>}
               {st.measuring?.a && st.measuring.b && (
                 <div className="board-grid-row board-grid-measure-cells" role="group" aria-labelledby={`${id}-measure`}>
                   <span className="board-grid-label" id={`${id}-measure`}>
@@ -283,7 +284,7 @@ export function GridAlignStrip(p: Props): JSX.Element {
               <label className="board-grid-label" htmlFor={`${id}-distance`}>
                 {gs.distance}
               </label>
-              <Decimal id={`${id}-distance`} value={st.grid.distance} onValue={(v) => p.onScale({ distance: v })} testid="board-grid-distance" />
+              <DecimalField className="board-grid-num" id={`${id}-distance`} lang={lang} value={st.grid.distance} onValue={(v) => p.onScale({ distance: v })} testid="board-grid-distance" />
               <input type="text" className="board-grid-unit-input" aria-label={gs.unit} maxLength={16} placeholder={gs.unitPlaceholder} value={st.grid.unit} onChange={(e) => p.onScale({ unit: e.target.value.slice(0, 16) })} data-testid="board-grid-unit" />
             </div>
             {square && (
@@ -357,32 +358,6 @@ export function GridAlignStrip(p: Props): JSX.Element {
         </button>
       </div>
     </div>
-  );
-}
-
-/** A number above zero typed freely: what is typed stays while it is not
- *  one (an empty field, "1,"), and the field shows the grid's value again
- *  when left. */
-function Decimal({ id, value, onValue, testid }: { id: string; value: number; onValue: (v: number) => void; testid: string }): JSX.Element {
-  const [text, setText] = useState<string | null>(null);
-  const v = num(text ?? "");
-  const bad = text !== null && !(v !== null && v > 0);
-  return (
-    <input
-      id={id}
-      type="text"
-      inputMode="decimal"
-      className="board-grid-num"
-      aria-invalid={bad || undefined}
-      value={text ?? String(value)}
-      onChange={(e) => {
-        setText(e.target.value);
-        const n = num(e.target.value);
-        if (n !== null && n > 0) onValue(n);
-      }}
-      onBlur={() => setText(null)}
-      data-testid={testid}
-    />
   );
 }
 

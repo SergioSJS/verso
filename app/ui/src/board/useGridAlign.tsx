@@ -20,7 +20,7 @@
 // nobody else sees the nudges (A12). Esc or *Cancelar* leaves the grid as
 // it was.
 
-import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Box, type Drift, type Grid, type Pt, type Scene, defaultGrid, gridless, isGridless } from "./scene";
@@ -34,10 +34,14 @@ import { pictureBlob } from "./pictureBlob";
 import { isVideoFile } from "./videoMap";
 import { frameBlob } from "./videoPoster";
 import { spaceHeld } from "./boardNav";
+import { fitRect } from "./play";
 import { type BoardHost } from "./types";
 
 /** A scene as the aligner reads it (sceneLayer.tsx's `Live`). */
 export type AlignLive = { id: string; name: string; box: Box; scene: Scene; map: { id: string; box: Box; file: string } | null; drift: Drift };
+
+/** What is left clear round a scene just made, a share of the view. */
+const FIT_PAD = 0.08;
 
 /** Why the aligner opened: a scene just made (the guess run), the bar's
  *  *Grade* or a drift's badge (the grid as it is). */
@@ -133,6 +137,8 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
   const update = useCallback((f: (was: Session) => Session): void => {
     setS((was) => (was ? f(was) : was));
   }, []);
+  /** The strip's line when nothing is being done: what the hand can do now. */
+  const idle = (x: Session): string => (!sceneOf(x.id)?.map ? gs.noMap : x.type === "none" ? gs.readyNone : gs.ready);
   /** A change by the person's hand: a guess that comes later never lays
    *  itself over it (its reason and chips still shown). */
   const edit = useCallback((f: (was: Session) => Session): void => {
@@ -233,7 +239,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
       measuring: null,
       corners: false,
       look: false,
-      said: sc.map ? gs.ready : gs.noMap,
+      said: !sc.map ? gs.noMap : none ? gs.readyNone : gs.ready,
       fresh: why === "made",
       touched: false,
       tools: !lies,
@@ -291,6 +297,13 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     if (!sc) return;
     const g = tidy(cur.grid);
     save(sc, cur.type === "none" ? gridless(host.lang, g) : { ...g, type: cur.type, shown: true });
+    // A scene just made is left whole in view, to be played on (a map as
+    // large as a card was a stamp in the middle of the board, 2026-12-22).
+    const v = live.current;
+    if (cur.fresh && v && v.width > 0) {
+      const c = fitRect(sc.box, v.width, v.height, FIT_PAD);
+      api.current?.updateScene({ appState: { scrollX: c.scrollX, scrollY: c.scrollY, zoom: { value: c.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
+    }
     host.status(gs.saved);
   };
 
@@ -347,7 +360,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      if (cur.measuring) return update((x) => ({ ...x, measuring: null, said: gs.ready }));
+      if (cur.measuring) return update((x) => ({ ...x, measuring: null, said: idle(x) }));
       return finish(false);
     }
     if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
@@ -379,7 +392,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
       const at = rel;
       if (!cur.measuring.a) return update((x) => ({ ...x, measuring: { ...x.measuring!, a: at }, said: gs.measureSecond }));
       const nm = cellsBetween(cur.grid, cur.measuring.a, at);
-      update((x) => ({ ...x, measuring: { ...x.measuring!, b: at, n: Math.max(cur.type === "square" ? 0 : 1, nm.n), m: nm.m } }));
+      update((x) => ({ ...x, measuring: { ...x.measuring!, b: at, n: Math.max(cur.type === "square" ? 0 : 1, nm.n), m: nm.m }, said: gs.measureCount }));
       return;
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -480,6 +493,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
         type: s.type,
         grid: s.grid,
         frame: s.frame,
+        mapped: sc.map !== null && sc.map !== undefined,
         linked: s.linked,
         busy: s.busy,
         said: s.said,
@@ -506,9 +520,9 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
         paintZoomed(im, gr, sc, s, [sc.box.x + at[0], sc.box.y + at[1]], v0.zoom * CORNER_ZOOM, phone ? CORNER_PHONE : CORNER, window.devicePixelRatio || 1, pic.current, host.dark() ? 0.02 : 0.9);
       }}
       cornerPx={phone ? CORNER_PHONE : CORNER}
-      onTools={(on) => update((x) => ({ ...x, tools: on, measuring: on ? x.measuring : null, corners: on ? x.corners : false, said: !on && x.measuring ? gs.ready : x.said }))}
+      onTools={(on) => update((x) => ({ ...x, tools: on, measuring: on ? x.measuring : null, corners: on ? x.corners : false, said: !on && x.measuring ? idle(x) : x.said }))}
       onScale={(patch) => update((x) => ({ ...x, grid: { ...x.grid, ...patch } }))}
-      onType={(t) => edit((x) => ({ ...x, type: t, grid: t === "none" ? x.grid : { ...x.grid, type: t } }))}
+      onType={(t) => edit((x) => ((y) => ({ ...y, said: x.measuring || (t === "none") === (x.type === "none") ? x.said : idle(y) }))({ ...x, type: t, grid: t === "none" ? x.grid : { ...x.grid, type: t } }))}
       onCell={(size, sizeY) => edit((x) => ({ ...x, grid: resized(x.grid, pivotOf(x), size, sizeY) }))}
       onGrow={(by) => edit((x) => ({ ...x, grid: grown(x.grid, pivotOf(x), by * step()[0]) }))}
       onLinked={(on) => edit((x) => ({ ...x, linked: on, grid: on ? resized(x.grid, pivotOf(x), x.grid.size, x.grid.size) : x.grid }))}
@@ -522,7 +536,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
         update((x) => ({ ...x, touched: false }));
         void detect(s.id, true);
       }}
-      onMeasure={() => update((x) => ({ ...x, measuring: x.measuring ? null : { a: null, b: null, n: 0, m: 0 }, said: x.measuring ? gs.ready : gs.measureFirst }))}
+      onMeasure={() => update((x) => ({ ...x, measuring: x.measuring ? null : { a: null, b: null, n: 0, m: 0 }, said: x.measuring ? idle(x) : gs.measureFirst }))}
       onMeasureCells={(n, m) => update((x) => (x.measuring ? { ...x, measuring: { ...x.measuring, n, m } } : x))}
       onMeasureApply={() =>
         edit((x) => {

@@ -33,6 +33,10 @@
 //!   holds a node that is not secret — the map a pin is grouped with
 //!   (ADR 0090 item 3) — is the map's, not the pin's, and hides nothing.
 //!
+//! A secret **group** (a scene kept from the players) hides the nodes that
+//! stand in it too, by their place (`secret_scene`): the file says nothing
+//! else of what a group holds.
+//!
 //! The index flags the same nodes (`index_split`) so that a reader's
 //! search, backlinks and counts do not see a secret pin either.
 //!
@@ -99,6 +103,40 @@ fn all<'a>(of: &'a Json, key: &'a str) -> impl Iterator<Item = &'a Json> {
 #[must_use]
 pub fn node_is_secret(node: &Json) -> bool {
     all(node, "verso").any(flags_secret)
+}
+
+/// A node's place, `[x, y, width, height]`; none without an `x` and a `y`.
+fn place_of(node: &Json) -> Option<[f64; 4]> {
+    let at = |key: &str| match all(node, key).last() {
+        Some(Json::Number(n)) => n.parse::<f64>().ok(),
+        _ => None,
+    };
+    let size = |key: &str| at(key).unwrap_or(0.0);
+    Some([at("x")?, at("y")?, size("width"), size("height")])
+}
+
+fn is_group(node: &Json) -> bool {
+    all(node, "type").any(|t| t.as_str() == Some("group"))
+}
+
+/// The boxes of the secret groups among `nodes`.
+fn boxes_of(nodes: &[&Json]) -> crate::secret_scene::SecretBoxes {
+    let mut out = crate::secret_scene::SecretBoxes::default();
+    for n in nodes {
+        if is_group(n)
+            && node_is_secret(n)
+            && let Some(place) = place_of(n)
+        {
+            out.push(place);
+        }
+    }
+    out
+}
+
+/// Whether the node is hidden: marked secret, or standing in a secret group.
+fn node_is_hidden(node: &Json, boxes: &crate::secret_scene::SecretBoxes) -> bool {
+    node_is_secret(node)
+        || (!boxes.is_empty() && place_of(node).is_some_and(|p| boxes.hold(p, is_group(node))))
 }
 
 /// The top-level keys of a board a reader is served (the rest is left out).
@@ -241,10 +279,12 @@ fn edges_of(root: &Json) -> Vec<&Json> {
 }
 
 /// What a canvas hides from a reader.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Hidden {
-    /// The ids of the secret nodes.
+    /// The ids of the secret nodes, those in a secret group with them.
     pub nodes: BTreeSet<String>,
+    /// The boxes of the secret groups.
+    pub boxes: crate::secret_scene::SecretBoxes,
     /// Whether some secret node has no id to name it by.
     pub anonymous: bool,
     /// The groups only secret nodes carry.
@@ -308,8 +348,9 @@ pub fn hidden_of_own(root: &Json, own: &dyn Fn(&str) -> bool) -> Hidden {
     let mut hidden = Hidden::default();
     let mut open: BTreeSet<&str> = BTreeSet::new();
     let mut shut: BTreeSet<&str> = BTreeSet::new();
+    hidden.boxes = boxes_of(&nodes);
     for node in &nodes {
-        let secret = node_is_secret(node);
+        let secret = node_is_hidden(node, &hidden.boxes);
         if !secret && !text_secrets(node).is_empty() {
             hidden.texts = true;
         }
@@ -583,7 +624,8 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                 // hidden one too (`token_number`, decided 2026-12-06).
                 let numbers = crate::token_number::json_numbers(items.iter());
                 items.retain(|n| {
-                    !node_is_secret(n) && !id_of(n).is_some_and(|id| hidden.fogged.contains(id))
+                    !node_is_hidden(n, &hidden.boxes)
+                        && !id_of(n).is_some_and(|id| hidden.fogged.contains(id))
                 });
                 for node in items.iter_mut() {
                     project_text(node);
@@ -759,7 +801,10 @@ pub fn index_split(text: &str) -> Option<IndexSplit> {
         .nodes()
         .iter()
         .enumerate()
-        .filter(|(_, n)| node_is_secret(n) || id_of(n).is_some_and(|id| hidden.fogged.contains(id)))
+        .filter(|(_, n)| {
+            node_is_hidden(n, &hidden.boxes)
+                || id_of(n).is_some_and(|id| hidden.fogged.contains(id))
+        })
         .map(|(i, _)| i)
         .collect();
     let whole = canvas.searchable_text();

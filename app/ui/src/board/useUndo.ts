@@ -80,10 +80,15 @@ export function useUndo({ api, container, mv, master, refused }: Deps): { run: (
     const app = sync();
     // One step: a board's, or this window's moves of one press (a group of
     // tokens stepped by the arrows is taken back together).
+    const mine = redo ? order.ownRedo() : order.ownUndo();
     const marks = redo ? order.nextRedoGroup((m) => mv.stands(m, true)) : order.nextUndoGroup((m) => mv.stands(m, false));
     const mark = marks[0];
     if (!mark) {
       forgetUndo();
+      // Said: the key looked broken where another person had moved the
+      // token since, and his step was rightly left alone (2026-12-22).
+      const s = mv.ms;
+      mv.tell(redo ? (mine ? s.redoMoved : s.redoNone) : mine ? s.undoMoved : s.undoNone);
       return tell();
     }
     if (mark.kind === "x") {

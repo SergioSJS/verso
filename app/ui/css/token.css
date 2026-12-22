@@ -209,6 +209,8 @@
 @media (pointer: coarse) {
   .board-token-hud-col, .board-token-hud[data-mode="strip"] { gap: 8px; }
   .board-token-hud-pill button { width: var(--hud); height: var(--hud); }
+  /* The number too, a press on it writes in it (it was 34 px, 2026-12-22). */
+  .board-token-hud-pill button.board-token-hud-val, .board-token-hud-pill .board-token-hud-field { height: var(--hud); }
 }
 @media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 44px; height: 44px; } .board-token-hud-size { gap: .15rem; padding-right: .25rem; } .board-token-hud-size-value { min-width: 3.4rem; } }
 

@@ -40,6 +40,10 @@ const pt = {
   undoPaused: "Não deu para desfazer: o mestre pausou a cena.",
   undoRefused: "A mesa recusou desfazer o movimento.",
   undoBusy: "Não deu para desfazer agora: há movimentos a caminho. Tente de novo.",
+  undoNone: "Nada a desfazer.",
+  redoNone: "Nada a refazer.",
+  undoMoved: "Outra pessoa mexeu no token depois: nada a desfazer.",
+  redoMoved: "Outra pessoa mexeu no token depois: nada a refazer.",
   undoneMove: (name: string) => `Desfeito: ${name} voltou.`,
   redoneMove: (name: string) => `Refeito: ${name} foi de novo.`,
   undo: "Desfazer",
@@ -91,6 +95,10 @@ const en: typeof pt = {
   undoPaused: "Could not undo: the game master paused the scene.",
   undoRefused: "The table refused to undo the move.",
   undoBusy: "Could not undo just now: moves are still on their way. Try again.",
+  undoNone: "Nothing to undo.",
+  redoNone: "Nothing to redo.",
+  undoMoved: "Someone else moved the token since: nothing to undo.",
+  redoMoved: "Someone else moved the token since: nothing to redo.",
   undoneMove: (name) => `Undone: ${name} went back.`,
   redoneMove: (name) => `Redone: ${name} went again.`,
   undo: "Undo",
@@ -132,5 +140,5 @@ export function isRefusedMoveLine(text: string): boolean {
   const there = (f: (scene: string) => string): boolean => text.endsWith(f("")) && text.length > f("").length;
   // "Not your token" too: it stayed after her own move went through (the
   // scenario test of 2026-11-22).
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.blockedMaster || text === s.blockedMasterTouch || text === s.paused || text === s.refused || text === s.notYours || text === s.noWay || there(s.pausedThere) || there(s.solo.pausedThere));
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.blockedMaster || text === s.blockedMasterTouch || text === s.paused || text === s.refused || text === s.notYours || text === s.noWay || [s.undoBlocked, s.undoPaused, s.undoRefused, s.undoBusy, s.undoNone, s.redoNone, s.undoMoved, s.redoMoved].includes(text) || there(s.pausedThere) || there(s.solo.pausedThere));
 }

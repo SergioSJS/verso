@@ -14,6 +14,7 @@ import { asDialog, closed, opened } from "../dialogs/a11y";
 import { h, ui } from "../dom";
 import { fail } from "../errors";
 import { allFiles, allNotes } from "../folder";
+import { icon } from "../icons";
 import { openNote } from "../layout/spaces";
 import { focusOnOpen } from "../screen/openFocus";
 import { allFolders, openFolders, revealInTree } from "../tree/tree";
@@ -72,7 +73,16 @@ export function showWatabouImport(folder: string, files: File[] = [], into: Into
   const box = h("div", "quick-box wb-import-box");
   const title = h("h2", "wb-import-title", ww.title);
   title.id = `wb-import-${Date.now()}`;
-  const intro = h("p", "wb-import-intro", ww.intro);
+  const intro = h("div", "wb-import-intro");
+  const how = h("ul", "wb-import-how");
+  how.append(
+    ...ww.how.map(([name, way]) => {
+      const li = h("li");
+      li.append(h("strong", "", name), `: ${way}`);
+      return li;
+    }),
+  );
+  intro.append(h("p", "", ww.intro), how);
   const drop = h("div", "wb-import-drop");
   const pick = h("input");
   pick.type = "file";
@@ -82,6 +92,9 @@ export function showWatabouImport(folder: string, files: File[] = [], into: Into
   const choose = h("button", "", ww.choose);
   choose.type = "button";
   drop.append(choose, h("span", "wb-import-hint", ww.dropHere), pick);
+  // The files taken, each with a way out: a wrong one went into the new
+  // folder, and only Cancelar took it back (2026-12-22).
+  const files_ = h("ul", "wb-import-files");
   const seen = h("ul", "wb-import-seen");
   seen.setAttribute("aria-live", "polite");
   const where = h("select");
@@ -104,7 +117,7 @@ export function showWatabouImport(folder: string, files: File[] = [], into: Into
   create.type = "button";
   create.disabled = true;
   actions.append(cancel, create);
-  box.append(title, intro, drop, seen, whereLabel, makes, problem, actions);
+  box.append(title, intro, drop, files_, seen, whereLabel, makes, problem, actions);
   shade.append(box);
   asDialog(shade, ww.title, () => close(), title.id);
   document.body.append(shade);
@@ -118,7 +131,28 @@ export function showWatabouImport(folder: string, files: File[] = [], into: Into
     closed(shade);
     if (back?.isConnected) back.focus();
   };
+  const drawFiles = (): void => {
+    files_.replaceChildren(
+      ...held.map((x) => {
+        const name = x.given.name;
+        const li = h("li", x.problem ? "is-bad" : "");
+        const out = h("button", "wb-import-out");
+        out.type = "button";
+        out.title = ww.remove(name);
+        out.setAttribute("aria-label", ww.remove(name));
+        out.append(icon("close"));
+        out.addEventListener("click", () => {
+          held = held.filter((y) => y !== x);
+          say();
+          (files_.querySelector<HTMLElement>("button") ?? choose).focus();
+        });
+        li.append(h("span", "", name), out);
+        return li;
+      }),
+    );
+  };
   const say = (): void => {
+    drawFiles();
     current = plan(held.filter((x) => x.chosen).map((x) => x.given));
     const lines: string[] = held.filter((x) => x.problem).map((x) => x.problem ?? "");
     if (current.kind === "dungeon") {

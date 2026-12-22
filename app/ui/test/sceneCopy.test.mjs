@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/sceneCopy.ts", "src/board/fog.ts", "src/board/scene.ts", "src/board/teleports.ts", "src/board/freshIds.ts", "src/watabou/draw.ts", "src/uvtt/board.ts"],
+  entryPoints: ["src/board/sceneCopy.ts", "src/board/sceneCopyStrings.ts", "src/board/fog.ts", "src/board/scene.ts", "src/board/teleports.ts", "src/board/freshIds.ts", "src/watabou/draw.ts", "src/uvtt/board.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -23,6 +23,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const sc = await import("./.bundles/sceneCopy/board/sceneCopy.mjs");
+const words = await import("./.bundles/sceneCopy/board/sceneCopyStrings.mjs");
 const tp = await import("./.bundles/sceneCopy/board/teleports.mjs");
 const fi = await import("./.bundles/sceneCopy/board/freshIds.mjs");
 const uv = await import("./.bundles/sceneCopy/uvtt/board.mjs");
@@ -113,6 +114,19 @@ describe("a scene duplicated on its board (⌘D)", () => {
     assert.equal(s.map, "wb-map-copy");
     assert.deepEqual(s.anchor.box, [0, 0, 500, 500]);
     assert.deepEqual(s.walls, sceneIn(byId(prev, "wb-scene")).walls);
+  });
+
+  test("what is said to have come with it is what came (2026-12-22: walls and teleports of a scene with none)", () => {
+    assert.deepEqual(r.said.brought, ["fog", "teleports"]);
+    const bare = [frame("nua", 0, { version: 1, grid: GRID, walls: { version: 1, segments: [] }, teleports: [] })];
+    const b = sc.fixDuplicates({ ...duplicate(bare, ["nua"], 10, 10), newId, random: seq() });
+    assert.deepEqual(b.said.brought, []);
+    const walled = [frame("murada", 0, { version: 1, grid: GRID, walls: { version: 1, segments: [{ id: "w1", line: [0, 0, 10, 0] }] } })];
+    assert.deepEqual(sc.fixDuplicates({ ...duplicate(walled, ["murada"], 10, 10), newId, random: seq() }).said.brought, ["walls"]);
+    const pt = words.sceneCopyStrings("pt-BR");
+    assert.equal(pt.copied(["Cripta"], []), "Cena colada: “Cripta”.");
+    assert.equal(pt.copied(["Cripta"], ["teleports", "fog"]), "Cena colada: “Cripta”, com névoa e teleportes.");
+    assert.equal(words.sceneCopyStrings("en").copied(["Crypt", ""], ["fog", "walls", "teleports"]), "Scenes pasted: “Crypt”, “Untitled”, with fog, walls and teleports.");
   });
 
   test("every copied node names itself", () => {

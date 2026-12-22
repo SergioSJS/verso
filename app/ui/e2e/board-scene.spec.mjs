@@ -131,8 +131,13 @@ test("a scene whose map moved inside it says so, and follows the map when asked"
   // The aligner opens with the drift's two ways beside its tools.
   await expect(page.getByTestId("board-grid-strip")).toContainText("O mapa mudou");
   await page.getByTestId("board-grid-follow").click();
-  await bySave(async () => JSON.stringify((await nodeOf(app, "cena")).verso.scene.anchor.box) === JSON.stringify([40, 20, 800, 600]));
-  expect((await nodeOf(app, "cena")).verso.scene.grid.origin).toEqual([40, 20]);
+  // The frame goes with its map (2026-12-22; it stayed behind and grew): both
+  // at (40, 20), the map and the grid in their places inside it.
+  await bySave(async () => {
+    const n = await nodeOf(app, "cena");
+    return JSON.stringify([n.x, n.y, n.width, n.height, n.verso.scene.anchor.box]) === JSON.stringify([40, 20, 800, 600, [0, 0, 800, 600]]);
+  });
+  expect((await nodeOf(app, "cena")).verso.scene.grid.origin).toEqual([0, 0]);
   await expect(needs).toHaveCount(0);
 });
 

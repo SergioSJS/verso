@@ -376,6 +376,27 @@ test("a scene cut (⌘X) goes whole, its map, token and fog with it; one ⌘Z br
   }).toEqual([1, 1, 1]);
 });
 
+test("Seguir o mapa in the scene's settings takes the walls, the stairs and the token with the grid too", async ({ app, page }) => {
+  await stage(app, page);
+  const b = board("Cripta", "Mapas/a.png", ALFA_FOG, true);
+  b.nodes[1].x = 140;
+  b.nodes[1].y = 70;
+  await app.writeOutside("Alfa.canvas", layout(b));
+  await app.folderChanged(["Alfa.canvas"]);
+  await open(app, page, "Alfa", "Cripta");
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
+  await page.getByTestId("board-grid-more").click();
+  await page.getByTestId("board-scene-follow").click();
+  await bySave(async () => {
+    const d = await fileOf(app, "Alfa.canvas");
+    const s = d.nodes.find((n) => n.id === "wb-scene");
+    const t = d.nodes.find((n) => n.id === "t1");
+    const at = (p) => [s.x + p[0], s.y + p[1]];
+    return { wall: at(s.verso.scene.walls.segments[0].line), stair: at(s.verso.scene.teleports[0].at), token: [t.x, t.y] };
+  }).toEqual({ wall: [140, 670], stair: [315, 105], token: [210, 70] });
+});
+
 test("a map moved outside Verso: Seguir o mapa takes the walls, the stairs and the token with the grid; the scene renamed from its menu", async ({ app, page }) => {
   await stage(app, page);
   const b = board("Cripta", "Mapas/a.png", ALFA_FOG, true);

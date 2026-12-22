@@ -26,7 +26,8 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isHidden } from "./hidden";
+import { hiddenData, isHidden } from "./hidden";
+import { hiddenStrings } from "./hiddenStrings";
 import { HALF, MOON, SUN } from "./lightDraw";
 import { type El } from "./model";
 import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, distinctNames, meets, playScenes, rectOf, sceneNear } from "./play";
@@ -53,6 +54,7 @@ import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { addTokenFromPicker } from "./playAdd";
 import { guardedOf, useMapGuard } from "./mapPicture";
+import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
 import { type RailState } from "./railState";
@@ -457,6 +459,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     [scenes, elements, visionIds, sp?.fog],
   );
   const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
+  const unseen = useBoardUnseen(host, master && scenes.length > 0 && !tv && host.sight?.there() === true);
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
   // In a scene with vision cover-all does nothing to see (painted fog never
   // hides sight): its exploration begun again instead, asked first (the
@@ -521,6 +524,21 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (touched) touched.current = true;
     a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === sc.id && !e.isDeleted ? newElementWith(e, { name } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   };
+  // The scenes kept from the players, marked in the chip and its menu, and
+  // the act that hides one or shows it (2026-12-22: it was only in Desenho,
+  // on the frame's own border).
+  const hs = hiddenStrings(host.lang);
+  const hides = master && writable && host.secret !== undefined;
+  const hiddenScenes = useMemo(() => new Set(hides ? elements.filter((e) => e.type === "frame" && !e.isDeleted && isHidden(e)).map((e) => e.id) : []), [hides, elements]);
+  const hideScene = (sc: PlayScene): void => {
+    const a = api.current;
+    const frame = a?.getSceneElements().find((e) => e.id === sc.id);
+    if (!a || !frame) return;
+    const on = !isHidden(frame as unknown as El);
+    if (touched) touched.current = true;
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === sc.id && !e.isDeleted ? newElementWith(e, { customData: hiddenData(e as unknown as El, on) } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    host.status((on ? hs.sceneHidden : hs.sceneShown)(sc.name));
+  };
   // The scene chip's acts (ADR 0124 item 10), for the scene it names: bring
   // everyone (Foundry's Activate), pause it, its grid (the aligner) and its
   // settings — who runs the table only.
@@ -530,6 +548,10 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
     const pz = pauseOf(sc);
     if (pz) out.push({ id: "scene-pause", ...(pz.inMenu ?? { d: ICO.pause, label: rs.scenePause }), title: pz.title, run: pz.run, testId: "board-scene-bar-scene-pause" });
+    if (hides) {
+      const off = hiddenScenes.has(sc.id);
+      out.push({ id: "scene-hide", icon: off ? "eye" : "eyeOff", label: off ? hs.sceneShow : hs.sceneHide, title: off ? hs.sceneShowTitle : hs.sceneHideTitle, run: () => hideScene(sc), testId: "board-scene-bar-scene-hide" });
+    }
     // Dia · Penumbra · Escuro as one choice, the scene's level checked (UX 5
     // and M1 of the real-app test of 2026-11-21: in Penumbra the menu offered
     // Amanhecer and Penumbra, no Anoitecer and no mark of the level).
@@ -571,6 +593,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         ps={ps}
         title={ps.title(barScene.name)}
         scenes={scenesShort}
+        hiddenScenes={hiddenScenes}
+        hiddenWord={hs.sceneMark}
         scene={barScene.id}
         onScene={toScene}
         testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
@@ -681,7 +705,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         {bringNote}
         {wh.notice}
         {rp.notes}
-        {guard.chip}
+        {guard.chip ?? unseen}
       </div>
     </>
   );

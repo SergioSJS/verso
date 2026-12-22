@@ -664,7 +664,7 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   await free.click();
   await expect(free).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("board-rail-add-token").click();
-  const field = page.getByRole("combobox", { name: "Abrir…" });
+  const field = page.getByRole("combobox", { name: "Token de qual nota?" });
   // A phone's keyboard is not raised by itself.
   if (!info.project.use.isMobile) await expect(field).toBeFocused();
   await field.fill("Pista");

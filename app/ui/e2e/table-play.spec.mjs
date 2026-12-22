@@ -110,6 +110,11 @@ test("a player's dashboard, a card shown, and one notice for many notes", async 
   // Five notes at once are one notice.
   await app.page.evaluate(() => window.__harness.play.reveal(["Mundo/A.md", "Mundo/B.md", "Mundo/C.md", "Mundo/D.md", "Mundo/E.md"]));
   await expect(app.page.locator(".notify-toast").filter({ hasText: "5 notas reveladas" })).toHaveCount(1);
+  // Creatures revealed one by one a moment later join it: one line, not a
+  // stack over the board (2026-12-22).
+  for (const f of ["F", "G"]) await app.page.evaluate((p) => window.__harness.play.reveal([p]), `Mundo/${f}.md`);
+  await expect(app.page.locator(".notify-toast").filter({ hasText: "7 notas reveladas" })).toHaveCount(1);
+  await expect(app.page.locator(".notify-toast").filter({ hasText: /revelad/ })).toHaveCount(1);
 });
 
 test("on a phone the dashboard is one column and every control is reachable", async ({ app }) => {

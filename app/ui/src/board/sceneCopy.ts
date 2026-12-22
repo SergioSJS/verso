@@ -37,6 +37,7 @@
 // Pure: no DOM, no Excalidraw. The window's hook is `sceneCopyLayer.tsx`.
 
 import { type ItemOp, FOGGED, boundsOf, itemData, itemOf, isFogItem } from "./fog";
+import type { Brought } from "./sceneCopyStrings";
 import { type CanvasNode, type El, isMap, isNode, nodeData } from "./model";
 import { isToken } from "./token";
 import { type Scene, sceneOf, withScene } from "./scene";
@@ -62,6 +63,8 @@ export type Said = {
   offers: { card: string; scene: string; name: string }[];
   /** The scenes copied, by name. */
   scenes: string[];
+  /** What came with them, of what a person draws on a scene. */
+  brought: Brought[];
   /** A line said after the fact (a map card taken as a scene's map). */
   done?: string;
 };
@@ -173,7 +176,7 @@ function cleanData(e: El): El["customData"] {
 /** The duplication made right; null when it holds nothing to change. */
 export function fixDuplicates(d: Duplication): Fixed | null {
   const lang = d.lang ?? "en";
-  const said: Said = { unlinked: 0, covered: [], refused: 0, offers: [], scenes: [] };
+  const said: Said = { unlinked: 0, covered: [], refused: 0, offers: [], scenes: [], brought: [] };
   const dups = d.next.filter((e) => d.dupToOrig.has(e.id) && !e.isDeleted);
   if (dups.length === 0) return null;
   const out = new Map<string, El>();
@@ -349,6 +352,12 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     const node = withScene(c.node, { ...c.scene, map, anchor, rest });
     put(c.el, { customData: { ...(now(c.el).customData ?? {}), canvas: node } });
     said.scenes.push(c.node.label ?? "");
+    const had = (what: Brought, is: boolean): void => {
+      if (is && !said.brought.includes(what)) said.brought.push(what);
+    };
+    had("fog", c.items > 0);
+    had("walls", isRecord(rest["walls"]) && Array.isArray(rest["walls"]["segments"]) && rest["walls"]["segments"].length > 0);
+    had("teleports", Array.isArray(rest["teleports"]) && rest["teleports"].length > 0);
   }
 
   // A map card pasted alone into another scene: offered as its map.

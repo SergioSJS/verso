@@ -359,7 +359,7 @@ test("the words, in both languages, never say where", () => {
 });
 
 test("a refusal in the status bar is known in either language, any other line is not (it is put away with the notice)", () => {
-  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "paused", "refused"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
+  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "paused", "refused", "undoBlocked", "undoRefused", "undoNone", "redoNone", "undoMoved", "redoMoved"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
   // "Esse token não é seu." too: it stayed in the status bar after her own
   // move went through (the scenario test of 2026-11-22).
   for (const s of [moveStrings("pt-BR"), moveStrings("en")]) assert.equal(isRefusedMoveLine(s.notYours), true, s.notYours);

@@ -630,7 +630,7 @@ function AreaLayer({ s, lang, api, scenes, items, may, places, runs, picked, set
   const unitOf = (n: number): string => (sc0 ? sizeText({ size: n }, sc0.grid, lang) : String(n));
   const settings = (
     <div className="board-area-settings" data-testid="board-area-settings">
-      <div className="board-area-row" role="radiogroup" aria-label={s.from}>
+      <div className="board-area-row board-area-from" role="radiogroup" aria-label={s.from}>
         <span className="board-area-label">{s.from}</span>
         {(["corner", "centre", "token"] as const).map((f) => (
           <button key={f} type="button" role="radio" aria-checked={kit.from === f} className="board-area-chip" data-testid={`board-area-from-${f}`} onClick={() => setKit((k) => ({ ...k, from: f }))}>

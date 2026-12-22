@@ -32,7 +32,7 @@ import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { drawMap, mapBytes, mapFor, mapGaveUp } from "./sceneMaps";
+import { drawMap, drawWaiting, mapBytes, mapFor, mapGaveUp } from "./sceneMaps";
 import { useTableMemory } from "./useTableMemory";
 import { type PlayerDoorsPlay, usePlayerDoors } from "./playerDoors";
 import { wallStrings } from "./wallsStrings";
@@ -42,7 +42,7 @@ import { rgba } from "./auraLayer";
 import { tokenOf } from "./token";
 import { followMapCard } from "./sceneFollow";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, anchorNow, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
-import { type AlignPreview, useGridAlign } from "./useGridAlign";
+import { type AlignLive, type AlignPreview, useGridAlign } from "./useGridAlign";
 import { type MapLock, useMapFollow } from "./useMapFollow";
 import { mapLocked, withMapLock } from "./mapLock";
 import { mapFollowStrings } from "./mapFollowStrings";
@@ -50,13 +50,16 @@ import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
 import { type MapItem, useMapMove } from "./mapMoveLayer";
 import { importVerb } from "./importPlace";
-import { mapAt } from "./maps";
+import { flagged, mapAt } from "./maps";
+import { isHidden } from "./hidden";
+import { bareUnder, leaving } from "./sceneLeaves";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
 import { type Areas_, MeasureChoice, useAreas } from "./areaLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
+import { SceneOffer } from "./sceneOffer";
 import { lightOf } from "./mapLight";
 import { pictureBlob } from "./pictureBlob";
 import { pictureSample } from "./pictureCopy";
@@ -201,7 +204,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; any: boolean; offer: (id: string | null) => void; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
@@ -306,6 +309,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const pic = mapFor(src, m.box, v, () => paint(), held);
             if (!pic) {
               if (mapGaveUp(src)) unread.push(s.id);
+              drawWaiting(mctx, m.box, v, dpr, getComputedStyle(mc).getPropertyValue("--paper-3") || "#eee");
               continue;
             }
             const lv = drawMap(mctx, pic, m.box, v, dpr);
@@ -655,6 +659,33 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The scene's node written back on its frame.
   const write = (id: string, scene: Scene | null, capture?: Capture): void => writeMany(new Map([[id, scene]]), capture);
 
+  /** *Seguir o mapa*: the grid lies on the map again, and all that stands
+   *  on it follows; the aligner's button and the scene settings' alike. */
+  const followNow = (s: AlignLive): void => {
+    const m = s.map;
+    void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => {
+      const a = api.current;
+      // The map moved outside the board's own drag: all that stands on
+      // it follows, as a drag's does (sceneFollow.ts), from where the
+      // anchor says it lay.
+      const was = s.scene.anchor?.box;
+      const out =
+        a && m && was
+          ? followMapCard({ els: a.getSceneElements() as unknown as El[], scene: s.id, frame: s.box, record: s.scene, map: m.id, from: { x: s.box.x + was[0], y: s.box.y + was[1], width: was[2], height: was[3] }, to: m.box, lang: host.lang })
+          : null;
+      if (!a || !m || !out) return write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h));
+      const frame = out.patches.get(s.id);
+      const canvas = (frame?.["customData"] as { canvas?: CanvasNode } | undefined)?.canvas;
+      if (frame && canvas) frame["customData"] = { ...(frame["customData"] as object), canvas: withScene(canvas, { ...out.scene, anchor: anchorNow(out.frame, m, h) }) };
+      a.updateScene({
+        elements: a.getSceneElementsIncludingDeleted().map((e) => {
+          const p = out.patches.get(e.id);
+          return p && !e.isDeleted ? newElementWith(e, p as never) : e;
+        }),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+    });
+  };
   // The grid aligner (decisions of 2026-11-19): its strip, its preview
   // drawn by `paint`, one write at *Pronto*.
   const align = useGridAlign({
@@ -668,31 +699,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     hashOf,
     save: (s, grid) => void anchored(s as Live, { ...s.scene, grid }).then((sc) => write(s.id, sc)),
     more: (id) => setOpen({ id }),
-    follow: (s) => {
-      const m = s.map;
-      void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => {
-        const a = api.current;
-        // The map moved outside the board's own drag: all that stands on
-        // it follows, as a drag's does (sceneFollow.ts), from where the
-        // anchor says it lay.
-        const was = s.scene.anchor?.box;
-        const out =
-          a && m && was
-            ? followMapCard({ els: a.getSceneElements() as unknown as El[], scene: s.id, frame: s.box, record: s.scene, map: m.id, from: { x: s.box.x + was[0], y: s.box.y + was[1], width: was[2], height: was[3] }, to: m.box, lang: host.lang })
-            : null;
-        if (!a || !m || !out) return write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h));
-        const frame = out.patches.get(s.id);
-        const canvas = (frame?.["customData"] as { canvas?: CanvasNode } | undefined)?.canvas;
-        if (frame && canvas) frame["customData"] = { ...(frame["customData"] as object), canvas: withScene(canvas, { ...out.scene, anchor: anchorNow(out.frame, m, h) }) };
-        a.updateScene({
-          elements: a.getSceneElementsIncludingDeleted().map((e) => {
-            const p = out.patches.get(e.id);
-            return p && !e.isDeleted ? newElementWith(e, p as never) : e;
-          }),
-          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-        });
-      });
-    },
+    follow: followNow,
     keep: (s) => void anchored(s as Live, s.scene).then((sc) => write(s.id, sc)),
   });
   alignPreview.current = align.preview;
@@ -1036,6 +1043,25 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // One button, its name shown: "Fazer uma cena", or "Transformar em cena"
   // on a map an earlier version marked (the polish round of 2026-11-19).
   const entry = entryOf(sel, data, scenes);
+  // Beside a picture just put on the board, plain to see (sceneOffer.tsx).
+  const [offered, setOffered] = useState<string | null>(null);
+  const offeredEl = offered && writable ? ((api.current?.getSceneElements() ?? []) as unknown as El[]).find((e) => e.id === offered) : undefined;
+  const offeredNode = offeredEl ? nodeData(offeredEl) : null;
+  const offer =
+    offeredEl && offeredNode && entryOf(offeredEl, offeredNode, scenes) === "picture" ? (
+      <SceneOffer
+        label={ss.makeScene}
+        title={ss.makeSceneTitle}
+        box={boxOf(offeredEl)}
+        live={live}
+        watch={watch}
+        onMake={() => {
+          setOffered(null);
+          runEntry("picture", offeredEl, offeredNode);
+        }}
+        onGone={() => setOffered(null)}
+      />
+    ) : null;
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
@@ -1107,6 +1133,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {lt.layer}
       {so.layer}
       {align.layer}
+      {offer}
     </Railed.Provider>
   ) : null;
 
@@ -1117,6 +1144,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // Token vision is the game master's (T12): at a table his alone, never a
   // co-game-master's; in a folder of this computer, its owner's.
   const sees = runs && (host.sight?.there() ? host.sight.master() : true);
+  /** The scene is hidden whole from the players (its chip's menu). */
+  const hiddenNow = (id: string): boolean => {
+    const f = elsById.current.get(id);
+    return f !== undefined && isHidden(f);
+  };
   const annotationsOf = (s: Live): string[] => annotationsIn((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, s.box);
   const clear = (s: Live): void => {
     const a = api.current;
@@ -1152,7 +1184,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true, bare: !hiddenNow(shown.id) && bareUnder(fog.play?.painted(shown.id) ?? null) }
             : undefined
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
@@ -1164,8 +1196,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow) => {
+        unmake={leaving(shown.scene.rest, fog.play?.painted(shown.id) ?? null, host.secret?.served() === true || host.sight?.there() === true, hiddenNow(shown.id))}
+        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow, cover) => {
           setOpen(null);
+          // Covered first, then vision goes: at no moment is it all shown.
+          if (cover && !fog.cover(shown)) return host.status(fogStrings(host.lang).full);
+          const scene0 = (cover ? liveOf(shown.id)?.scene : undefined) ?? shown.scene;
           const was = visionOf(shown.scene.rest);
           void (async () => {
             // A new scope merges the players' memories on the server first
@@ -1177,7 +1213,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
                 to = { ...to, scope: was.scope };
               }
             }
-            const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
+            const annotated = runs ? withAnnotate(scene0, annotate) : scene0;
             const seen = sees ? withVision(annotated, to) : annotated;
             const locked = lockNow === null ? seen : withMapLock(seen, lockNow);
             const skied = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
@@ -1192,17 +1228,26 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }}
         onFollow={() => {
           setOpen(null);
-          const m = shown.map;
-          void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(shown.id, followMap(shown.scene, shown.box, m ? { id: m.id, box: m.box } : null, h)));
+          followNow(shown);
         }}
         onKeep={() => {
           setOpen(null);
           void anchored(shown, shown.scene).then((s) => write(shown.id, s));
         }}
-        onUnmake={() => {
+        onUnmake={(hide) => {
           setOpen(null);
-          write(shown.id, null);
-          host.status(ss.sceneUnmade(shown.name));
+          const a = api.current;
+          if (!a) return;
+          a.updateScene({
+            elements: a.getSceneElementsIncludingDeleted().map((e) => {
+              const node = e.id === shown.id ? nodeData(e as unknown as El) : null;
+              if (!node) return e;
+              const plain = withScene(node, null);
+              return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: hide ? flagged(plain, { secret: true }) : plain } } as never);
+            }),
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+          sayHeld(host.status, (hide ? ss.sceneUnmadeHidden : ss.sceneUnmade)(shown.name));
         }}
       />
     ) : null;
@@ -1226,6 +1271,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
+    any: scenes.length > 0,
+    offer: setOffered,
     ground: <canvas className="board-scene-map" ref={mapCanvas} aria-hidden="true" data-testid="board-scene-map" />,
     canvasMaps,
     tokenFaces,

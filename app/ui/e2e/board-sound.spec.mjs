@@ -199,3 +199,28 @@ for (const size of [null, { width: 390, height: 844 }])
         await expect.poll(() => page.evaluate(() => document.querySelectorAll("audio.table-ambience-loop").length)).toBe(0);
       });
     });
+
+// "Nada tocando" stood in the Música tab while the scene's sound was heard
+// (the VTT review of 2026-12-22): the tab names it, and says it paused no
+// longer once it stops.
+test("the Música tab says the scene's sound that is heard, not \"Nada tocando\"", async ({ app, page }) => {
+  await openBoard(app, page);
+  const tab = async () => {
+    await page.evaluate(() => document.body.classList.remove("no-right"));
+    await page.locator("#right-tabs").getByRole("tab", { name: /^Música/ }).click();
+  };
+  await tab();
+  const now = page.locator(".music-now");
+  await expect(now.locator(".music-empty")).toContainText("Nada tocando");
+  await mode(page, "sound");
+  await page.getByTestId("board-sound-scene").click();
+  await page.getByTestId("board-sound-file").click();
+  await pick(page, "vento");
+  await page.getByTestId("board-sound-play").click();
+  await expect(now.locator(".music-scene")).toHaveText("Som da cena: vento");
+  await expect(now.locator(".music-empty")).toBeHidden();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-music-${test.info().project.name}.png` });
+  await page.getByTestId("board-sound-play").click();
+  await expect(now.locator(".music-scene")).toBeHidden();
+  await expect(now.locator(".music-empty")).toBeVisible();
+});

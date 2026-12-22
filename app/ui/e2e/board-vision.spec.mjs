@@ -186,6 +186,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-grid-more").click();
       await page.getByTestId("board-scene-vision-on").uncheck();
       await page.getByTestId("board-scene-apply").click();
+      // Asked first at a table: the players would see all of it (2026-12-22).
+      await page.getByTestId("board-scene-vision-off-anyway").click();
       await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toBeUndefined();
     });
 
