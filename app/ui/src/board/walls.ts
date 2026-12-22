@@ -224,6 +224,11 @@ export function unlockDoor(ws: Walls, id: string): Walls {
   return { ...ws, list: ws.list.map((w) => (w.id === id && w.door ? { ...w, door: { ...w.door, locked: false } } : w)) };
 }
 
+/** A door locked, shut first when it stood open (a lock holds a shut door). */
+export function lockDoor(ws: Walls, id: string): Walls {
+  return { ...ws, list: ws.list.map((w) => (w.id === id && w.door ? { ...w, door: { ...w.door, open: false, locked: true } } : w)) };
+}
+
 /** Moves a wall (both ends) or one of its ends (0 or 1) to the point(s). */
 export function moveWall(ws: Walls, id: string, to: { line: Line }): Walls {
   return edit(ws, id, { line: to.line.map(r2) as Line });

@@ -38,6 +38,7 @@ import { elementsStamp } from "./lightCache";
 import { type PlayScene, pressHeld } from "./play";
 import { DOUBLE, DRAG_FROM, type HitDoor, hitPlay } from "./playHit";
 import { cardAt, notesIn } from "./playCards";
+import { DOOR_MENU } from "./doorButtons";
 import { PING, holdState } from "./ping";
 import { reading } from "./ruler";
 import { type RailStrings } from "./railStrings";
@@ -69,6 +70,9 @@ type Props = {
   /** The doors' buttons who runs the scene opens and shuts; none for a player. */
   doors: () => HitDoor[];
   flip?: ((scene: string, wall: string) => void) | undefined;
+  /** A door's menu, for who runs the scene (a right click, a finger held,
+   *  the menu key on its button): open, shut, lock, unlock. */
+  doorItems?: { of: (scene: string, wall: string) => readonly EmptyItem[]; label: string } | undefined;
   selected: string | null;
   select: (id: string | null) => void;
   hud: string | null;
@@ -146,7 +150,27 @@ export function TokensMode(p: Props): JSX.Element {
   const heldMenu = useRef(false);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[]; label?: string } | null>(null);
+  /** The menu of a door, at a point of the window. False: it has none. */
+  const doorMenu = (d: { scene: string; wall: string }, client: { x: number; y: number }): boolean => {
+    const of = live.current.doorItems;
+    const items = of?.of(d.scene, d.wall) ?? [];
+    const r = root.current?.getBoundingClientRect();
+    if (!of || items.length === 0 || !r) return false;
+    live.current.setHud(null);
+    setMenu({ x: client.x - r.left, y: client.y - r.top, items, label: of.label });
+    return true;
+  };
+  useEffect(() => {
+    const stage = root.current?.parentElement;
+    if (!stage) return;
+    const ask = (e: Event): void => {
+      const b = (e.target as HTMLElement).getBoundingClientRect();
+      doorMenu((e as CustomEvent<{ scene: string; wall: string }>).detail, { x: b.right, y: b.bottom });
+    };
+    stage.addEventListener(DOOR_MENU, ask);
+    return () => stage.removeEventListener(DOOR_MENU, ask);
+  }, []);
   const menuBox = useRef<HTMLDivElement>(null);
   // Kept whole inside the board: a right click near its right or bottom
   // edge drew it partly outside (Fable 2026-11-22 ui M9).
@@ -289,6 +313,8 @@ export function TokensMode(p: Props): JSX.Element {
       } else if (token) {
         p.select(token);
         p.setHud(token);
+      } else if (hit && "door" in hit && doorMenu(hit.door, { x: e.clientX, y: e.clientY })) {
+        // Its menu is open.
       } else {
         p.setHud(null);
         const items = p.emptyItems?.(at, { x: e.clientX, y: e.clientY }) ?? [];
@@ -344,6 +370,10 @@ export function TokensMode(p: Props): JSX.Element {
         // A finger held on a scene's map, for who runs it: the right
         // click's menu (*Mover mapa*, its lock, and the ping among the
         // rest, 2026-11-22), never a ping the table sees by mistake.
+        if (finger && g.door && doorMenu(g.door, client)) {
+          heldMenu.current = true;
+          return;
+        }
         const items = finger ? (live.current.emptyItems?.(at, client) ?? []) : [];
         const r = root.current?.getBoundingClientRect();
         if (items.some((it) => it.id.startsWith("map-")) && r) {
@@ -633,6 +663,12 @@ export function TokensMode(p: Props): JSX.Element {
         // own time (Chrome on Android): on a scene's map, the same menu.
         const g = grab.current;
         if (!g || g.mode !== "press" || lastPointer.current !== "touch") return;
+        if (g.door && doorMenu(g.door, { x: e.clientX, y: e.clientY })) {
+          stopHold();
+          g.mode = "pinged";
+          heldMenu.current = true;
+          return;
+        }
         const at = boardAt(e);
         const items = at ? (p.emptyItems?.(at, { x: e.clientX, y: e.clientY }) ?? []) : [];
         const r = root.current?.getBoundingClientRect();
@@ -656,7 +692,7 @@ export function TokensMode(p: Props): JSX.Element {
           ref={menuBox}
           className="vtt-menu board-empty-menu"
           role="menu"
-          aria-label={p.rs.emptyMenu}
+          aria-label={menu.label ?? p.rs.emptyMenu}
           data-testid="board-empty-menu"
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
           onPointerDown={(e) => e.stopPropagation()}

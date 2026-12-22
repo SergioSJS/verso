@@ -25,6 +25,9 @@ import { DOOR_SEEN } from "./wallsDraw";
 import { doorSide } from "./playHit";
 import { type DoorSeen, type WallStrings } from "./wallsStrings";
 
+/** A door's menu asked by the keyboard, on its button: the mode opens it. */
+export const DOOR_MENU = "verso:board-door-menu";
+
 /** The icons, drawn in a 16-unit box: a door shut, ajar, a padlock, a door with a question. */
 export const ICON: Record<DoorSeen, string> = {
   shut: "M4.5 2.5h7v11h-7zM9.5 8.2v.1",
@@ -93,6 +96,12 @@ export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; 
             data-door={d.w.id}
             data-state={seen}
             onPointerDown={(e) => e.stopPropagation()}
+            // The menu key on a door (the pointer's right click is the mode's).
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.dispatchEvent(new CustomEvent(DOOR_MENU, { bubbles: true, detail: { scene: d.s.id, wall: d.w.id } }));
+            }}
             onClick={(e) => {
               e.stopPropagation();
               onToggle(d.s.id, d.w.id);

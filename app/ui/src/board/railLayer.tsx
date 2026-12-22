@@ -687,6 +687,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       groupItems={kind === "tokens" ? groupItems : undefined}
       doors={kind === "tokens" ? doors : () => []}
       flip={master ? walls?.flip : sp?.playerDoors?.turn}
+      doorItems={master && kind === "tokens" && walls ? { of: walls.doorMenu, label: walls.ws.doorMenu } : undefined}
       selected={kind === "tokens" ? (d.selected?.id ?? null) : null}
       select={kind === "tokens" ? select : () => undefined}
       pick={kind === "notes" ? select : undefined}

@@ -6949,6 +6949,13 @@ waits for his word is at the end.
 - **A whole scene is hidden or shown** in its own menu. *Mostrar tudo que está
   escondido* leaves hidden scenes as they are.
 - **A door drawn over a wall** takes the wall's place there.
+- **A door's menu in Tokens mode**, for who runs the scene (a right click, a
+  finger held, the menu key on its button): open or shut, lock or unlock (an open
+  one is shut and locked in one act), and a secret one shown to the players,
+  which takes `secret` off it in the file.
+- **Lights that stand together** each lift the darkness in full and share the
+  warmth laid over the map, so that a party's torches in one room tint it as one
+  does (`lightGlow.ts` `tintShares`).
 - **A token's light** has presets in its menu (candle, torch, lantern).
 - **The explored map in a dark scene** is drawn at 0.6 of the lift of what is in
   sight, so that it reads darker than the sight and lighter than the fog.
