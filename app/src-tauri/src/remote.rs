@@ -131,6 +131,7 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_ghost_remove"
                 | "table_sight_view"
                 | "table_sight_drag"
+                | "table_sight_route"
         )
 }
 

@@ -96,6 +96,35 @@ fn a_put_that_only_moves_a_token_is_a_move_whatever_keys_she_was_not_served() {
     assert!(token_move(&r, &key(&framed), &framed.to_string()).is_none());
 }
 
+/// An arrow the game master drew from her token to what she does not see:
+/// her token is served without it, and still moves, the arrow kept (the
+/// review of 2026-12-22: refused every move, for ever).
+#[test]
+fn a_token_tied_to_what_she_does_not_see_still_moves() {
+    let tied =
+        json!([{ "id": "arrow-seen", "type": "arrow" }, { "id": "arrow-hidden", "type": "arrow" }]);
+    let mut held = token(70, 1);
+    held["boundElements"] = tied.clone();
+    let r = room(&[scene(wall()), held]);
+    let mut hers = token(140, 2);
+    for (served, taken) in [
+        (json!([{ "id": "arrow-seen", "type": "arrow" }]), true),
+        (json!([]), true),
+        (Value::Null, true),
+        // One the room knows nothing of is no move.
+        (json!([{ "id": "arrow-new", "type": "arrow" }]), false),
+    ] {
+        hers["boundElements"] = served.clone();
+        let (k, j) = (key(&hers), hers.to_string());
+        assert_eq!(token_move(&r, &k, &j).is_some(), taken, "{served}");
+        if taken {
+            let kept: Value =
+                serde_json::from_str(&crate::board_sight::lay_back_put(&k, &j, &r)).unwrap();
+            assert_eq!(kept["boundElements"], tied, "{served}");
+        }
+    }
+}
+
 #[test]
 fn the_room_judges_a_move_and_says_blocked_or_paused() {
     let r = room(&[scene(wall()), token(70, 1)]);

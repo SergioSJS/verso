@@ -247,7 +247,7 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
             who.account.id.clone(),
         );
         let hidden = tokio::task::spawn_blocking(move || {
-            crate::campaign_serve::is_hidden(&s, &key, Some(&a), &p)
+            crate::campaign_serve::is_hidden_file(&s, &key, Some(&a), &p)
         })
         .await
         .map_err(|e| e.to_string())?;

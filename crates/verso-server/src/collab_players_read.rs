@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::key_id;
 use crate::board_sight::{Class, Entries, Sight};
@@ -313,9 +313,20 @@ pub(super) fn reader_base(shaped: &Value, text: &mut dyn FnMut(&str) -> String) 
     for n in v["nodes"].as_array_mut().into_iter().flatten() {
         let locked = n.pointer("/verso/locked") == Some(&Value::Bool(true));
         if locked {
-            // A locked card as `read_text` serves her one: its words alone.
+            // A locked card as `read_text` serves her one: its words alone;
+            // a token's public face with them (`canvas_token::face_node`),
+            // or a creature she sees was a plain card until the game
+            // master's window came, and after (the review of 2026-12-22).
+            let face = n.pointer("/verso/token").cloned();
             if let Some(o) = n.as_object_mut() {
-                o.remove("verso");
+                match face {
+                    Some(t) => {
+                        o.insert("verso".to_owned(), json!({ "locked": true, "token": t }));
+                    }
+                    None => {
+                        o.remove("verso");
+                    }
+                }
             }
             continue;
         }
@@ -491,5 +502,32 @@ mod renumber_tests {
         let mut s = sight(&[("dele", 10, stroke)]);
         renumber(&mut was, &mut s);
         assert_eq!(version(&s, "dele"), again);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The board a reader's window draws before the game master's comes: a
+    /// creature's public face stays a token's, a locked card keeps its
+    /// words alone.
+    #[test]
+    fn a_reader_is_served_a_creatures_face_before_the_game_master_comes() {
+        let shaped = json!({ "nodes": [
+            { "id": "t", "type": "text", "text": "Ogro", "x": 0, "y": 0, "width": 50, "height": 50,
+              "verso": { "locked": true, "token": { "size": 1, "name": "Ogro" }, "zqmore": 1 } },
+            { "id": "c", "type": "text", "text": "Nota oculta", "x": 0, "y": 0, "width": 50, "height": 50,
+              "verso": { "locked": true, "zqmore": 1 } },
+            { "id": "o", "type": "text", "text": "aberta", "x": 0, "y": 0, "width": 50, "height": 50 },
+        ], "edges": [] });
+        let base = reader_base(&shaped, &mut |t| t.to_uppercase());
+        let v: Value = serde_json::from_str(&base).unwrap();
+        assert_eq!(
+            v["nodes"][0]["verso"],
+            json!({ "locked": true, "token": { "size": 1, "name": "Ogro" } })
+        );
+        assert!(v["nodes"][1].get("verso").is_none());
+        assert_eq!(v["nodes"][2]["text"], "ABERTA");
     }
 }

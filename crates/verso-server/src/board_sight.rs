@@ -821,8 +821,39 @@ fn laid_back(was: &Value, json: &str) -> String {
         // points, the auras she does not see): the room's stand whole. Her
         // move dropped them, 2026-11-21 (`tests_board_auras`).
         verso_core::canvas_token::lay_back(w, n);
+        // Nor the arrows tied to it whose other end she does not see
+        // (`verso_core::board_sight::bound`): her token was refused every
+        // move, for ever, once the game master drew one (the review of
+        // 2026-12-22). A list that names something new stays hers, for the
+        // judge.
+        if verso_core::canvas_token::is_token_value(w) {
+            lay_back_bound(was, &mut now);
+        }
     }
     now.to_string()
+}
+
+/// The room's `boundElements` in the place of hers, when hers name nothing
+/// the room's do not.
+fn lay_back_bound(was: &Value, now: &mut Value) {
+    let ids = |v: &Value| -> Vec<String> {
+        v.get("boundElements")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|b| b.get("id")?.as_str())
+            .map(str::to_owned)
+            .collect()
+    };
+    let room = ids(was);
+    if room.is_empty() || !ids(now).iter().all(|i| room.contains(i)) {
+        return;
+    }
+    if let Some(o) = now.as_object_mut()
+        && let Some(b) = was.get("boundElements")
+    {
+        o.insert("boundElements".to_owned(), b.clone());
+    }
 }
 
 /// [`laid_back`] of one put, from the room's latest entry of its id.

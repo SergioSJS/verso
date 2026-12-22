@@ -1041,6 +1041,11 @@ export const commands = {
 	 */
 	tableSightDrag: (table: string | null, board: string, token: string, x: number | null, y: number | null, end: boolean | null) => typedError<SightDrag, ContractError>(__TAURI_INVOKE("table_sight_drag", { table, board, token, x, y, end })),
 	/**
+	 *  The way of a token to a place tapped (ADR 0121 item 5a), worked out on
+	 *  the server: a wall never reaches a player's window. Nothing moves.
+	 */
+	tableSightRoute: (table: string | null, board: string, token: string, x: number | null, y: number | null) => typedError<SightRoute, ContractError>(__TAURI_INVOKE("table_sight_route", { table, board, token, x, y })),
+	/**
 	 *  A scene's view in solo play (ADR 0121 item 10, no server): `elements`
 	 *  is the scene's elements as the window holds them (a JSON array: its
 	 *  frame, its tokens' cards, its fog items; 4 MB and 20,000 at most).
@@ -1057,6 +1062,12 @@ export const commands = {
 	 *  Refused on a window on a server's folder.
 	 */
 	boardSoloClear: (path: string, scene: string, clear: SoloClear) => typedError<number, ContractError>(__TAURI_INVOKE("board_solo_clear", { path, scene, clear })),
+	/**
+	 *  The way of a token to a place tapped (ADR 0121 item 5a) with no server:
+	 *  `elements` as [`board_solo_sight`]'s, the frames of the board's scenes and
+	 *  the token's card. Nothing moves. Refused on a window on a server's folder.
+	 */
+	boardSoloRoute: (elements: string, token: string, x: number | null, y: number | null) => typedError<SightRoute, ContractError>(__TAURI_INVOKE("board_solo_route", { elements, token, x, y })),
 	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
@@ -5406,6 +5417,26 @@ export type SightGlow = {
 	 *  scene's corner, its cone and the cone's middle in degrees.
 	 */
 	rings: ([(number | null), (number | null), (number | null), (number | null), (number | null), (number | null)])[],
+};
+
+/**
+ *  What `table_sight_route` answers: the way of a token to a place tapped
+ *  (ADR 0121 item 5a). Nothing has moved: the window asks first, then walks
+ *  it a step at a time, each judged as any move is.
+ */
+export type SightRoute = {
+	/**
+	 *  Whether there is a way she may be told of: none through what the
+	 *  token sees now is `false`, never why.
+	 */
+	found: boolean,
+	/**  Whether it is refused because the game master paused the scene. */
+	paused: boolean,
+	/**
+	 *  The middle of the token at each step, on the board, its own place
+	 *  left out; empty when it already stands there.
+	 */
+	way: ([(number | null), (number | null)])[],
 };
 
 /**  Why a note that links to what moved got no rewrite. */

@@ -69,9 +69,10 @@ const BRING_FOR = 4000;
 
 /** Whether the board's element `e` is still `drawn`, the element it drew of
  *  the file: but for what the board sets by itself as it draws (its
- *  repaired order, the frame it falls in, the arrows bound to it). */
+ *  repaired order, the frame it falls in, the arrows bound to it, a card's
+ *  marker gone once it is validated). */
 function sameDrawn(e: El, drawn: El): boolean {
-  const own = (x: El): El => ({ ...x, index: null, frameId: null, boundElements: null });
+  const own = (x: El): El => ({ ...x, index: null, frameId: null, boundElements: null, link: null });
   return sameSubstance(own(e), own(drawn));
 }
 
@@ -461,6 +462,10 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
 
   /** Whether this window's version of `e` is its own, still on its way. */
   mine(e: El): boolean {
+    // What this window never sends is never a change on its way: a marker
+    // her board adjusted by itself stood against the room's next version of
+    // it, and won half the time (the review of 2026-12-22).
+    if (this.mute(e)) return false;
     // One who only sees the board never draws the file in: what her board
     // drew of it, unchanged, is the file's, not hers, and the room's
     // version wins (a reload in a room no game master's window drew in:

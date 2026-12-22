@@ -500,7 +500,11 @@ function Board({
   // card, once per element; it also paints a link icon on every element
   // with a link. Once validated, the marker goes: the card stays drawn, and
   // no icon, no address in a copy. Not a change of the user's (the file
-  // never held it), so nothing is written for it.
+  // never held it), so nothing is written for it, and the card keeps its
+  // version: one more, with a nonce of this window's own, stood against
+  // the next move of that card in the room and won it half the time (the
+  // review of 2026-12-22: a creature the game master moved stayed on its
+  // old square in a player's window, about one move in five).
   const markerTimer = useRef<number | undefined>(undefined);
   const dropMarkers = useCallback((els: readonly ExcalidrawElement[]) => {
     if (!els.some((e) => e.type === "embeddable" && e.link === MARKER && !e.isDeleted)) return;
@@ -517,7 +521,7 @@ function Board({
       if (!now.some((e) => e.type === "embeddable" && e.link === MARKER)) return;
       own((b) =>
         b.updateScene({
-          elements: now.map((e) => (e.type === "embeddable" && e.link === MARKER ? newElementWith(e, { link: null }) : e)),
+          elements: now.map((e) => (e.type === "embeddable" && e.link === MARKER ? ({ ...e, link: null } as typeof e) : e)),
           captureUpdate: CaptureUpdateAction.NEVER,
         }),
       );

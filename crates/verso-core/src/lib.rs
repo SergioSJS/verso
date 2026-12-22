@@ -49,6 +49,7 @@ pub mod board_area;
 pub mod board_fog;
 pub mod board_light;
 pub mod board_move;
+pub mod board_route;
 pub mod board_sight;
 pub mod board_solo;
 pub mod board_sound;

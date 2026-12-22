@@ -844,3 +844,40 @@ fn a_live_place_after_his_drop_feeds_nothing_and_a_lapsed_one_gives_the_rooms_pl
         );
     });
 }
+
+/// The way to a place tapped (ADR 0121 item 5a): through what her token sees
+/// alone, never a word of the wall or of what stands behind it; only for a
+/// token that is hers to move; the game master's through the whole scene.
+#[test]
+fn a_way_to_a_place_tapped_is_through_what_her_token_sees() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({})).await;
+        join(&mut m.ana, SHUT).await;
+        hear(&mut m.ana, 200, SHUT).await;
+        let to =
+            |token: &str, x: i64, y: i64| json!({ "board": PATH, "token": token, "x": x, "y": y });
+        let none = json!({ "found": false, "paused": false, "way": [] });
+        // In her room: cell by cell, along the row the token is held to.
+        let (r, _) = exchange(&mut m.ana, "table_sight_route", to("t-ana", 290, 210), SHUT).await;
+        assert_eq!(
+            r["ok"],
+            json!({ "found": true, "paused": false, "way": [[220.0, 220.0], [260.0, 220.0], [300.0, 220.0]] }),
+            "{r}"
+        );
+        // Behind the shut door, and a token that is not hers: one answer.
+        for (t, x, y) in [
+            ("t-ana", 620, 200),
+            ("t-orc", 620, 240),
+            ("t-none", 180, 240),
+        ] {
+            let (r, _) = exchange(&mut m.ana, "table_sight_route", to(t, x, y), SHUT).await;
+            assert_eq!(r["ok"], none, "{t}: {r}");
+        }
+        // Paused: said so.
+        let p = json!({ "board": PATH, "scene": "s", "paused": true });
+        assert!(m.owner.call("table_pause_set", p).await.get("ok").is_some());
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        let (r, _) = exchange(&mut m.ana, "table_sight_route", to("t-ana", 290, 210), SHUT).await;
+        assert_eq!(r["ok"]["paused"], true, "{r}");
+    });
+}

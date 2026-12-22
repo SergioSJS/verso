@@ -137,6 +137,9 @@ pub struct Scene {
     pub points: Vec<crate::board_teleport::Point>,
     /// Its cell, for a token's box landing in it (`board_teleport::box_in`).
     pub cell: crate::board_teleport::Cell,
+    /// Its grid, for a way walked on it (`board_route`); `None`: played
+    /// without one.
+    pub lattice: Option<crate::board_route::Lattice>,
 }
 
 fn finite(v: &Value) -> Option<f64> {
@@ -190,6 +193,7 @@ impl Scene {
             walls,
             points: crate::board_teleport::points_of(scene, x, y),
             cell: crate::board_teleport::cell_of(scene, x, y),
+            lattice: crate::board_route::Lattice::of(scene, x, y),
         }
     }
 
@@ -265,7 +269,7 @@ fn contains(r: &Rect, p: [f64; 2]) -> bool {
 /// How far a box may stick out of the scene's (rounding, a half unit).
 const EDGE: f64 = 0.5;
 
-fn inside(inner: &Rect, outer: &Rect) -> bool {
+pub(crate) fn inside(inner: &Rect, outer: &Rect) -> bool {
     inner[0] >= outer[0] - EDGE
         && inner[1] >= outer[1] - EDGE
         && inner[2] <= outer[2] + EDGE
@@ -316,7 +320,7 @@ pub(crate) fn crosses(p: [f64; 2], q: [f64; 2], w: &[f64; 4]) -> bool {
 }
 
 /// Whether a box `r` meets the box `s`.
-fn meets(r: &Rect, s: &Rect) -> bool {
+pub(crate) fn meets(r: &Rect, s: &Rect) -> bool {
     r[0] <= s[2] && s[0] <= r[2] && r[1] <= s[3] && s[1] <= r[3]
 }
 

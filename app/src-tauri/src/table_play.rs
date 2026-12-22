@@ -12,9 +12,9 @@
 use super::*;
 use verso_contract::{
     DoorsChange, FogCleared, FogMap, FogTile, FogTileAt, FogTilesState, FogUpload,
-    InitiativeChange, SightDrag, TableDashboard, TableDoors, TableDoorsSeen, TableInitiative,
-    TableLens, TablePauses, TablePins, TableRecap, TableSession, TableShowResult, TableSight,
-    TableSummoned, TableWhere,
+    InitiativeChange, SightDrag, SightRoute, TableDashboard, TableDoors, TableDoorsSeen,
+    TableInitiative, TableLens, TablePauses, TablePins, TableRecap, TableSession, TableShowResult,
+    TableSight, TableSummoned, TableWhere,
 };
 
 fn no_table() -> ContractError {
@@ -359,5 +359,20 @@ pub fn table_sight_drag(
     end: Option<bool>,
 ) -> Result<SightDrag, ContractError> {
     let _ = (table, board, token, x, y, end);
+    Err(no_table())
+}
+
+/// The way of a token to a place tapped (ADR 0121 item 5a), worked out on
+/// the server: a wall never reaches a player's window. Nothing moves.
+#[tauri::command]
+#[specta::specta]
+pub fn table_sight_route(
+    table: Option<String>,
+    board: String,
+    token: String,
+    x: f64,
+    y: f64,
+) -> Result<SightRoute, ContractError> {
+    let _ = (table, board, token, x, y);
     Err(no_table())
 }

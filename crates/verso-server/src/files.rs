@@ -78,7 +78,7 @@ pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> Api
             who.account.id.clone(),
         );
         let hidden = tokio::task::spawn_blocking(move || {
-            crate::campaign_serve::is_hidden(&s, &key, Some(&who_is), &p)
+            crate::campaign_serve::is_hidden_file(&s, &key, Some(&who_is), &p)
         })
         .await
         .map_err(|e| e.to_string())?;

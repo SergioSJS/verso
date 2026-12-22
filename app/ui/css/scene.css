@@ -10,6 +10,9 @@
 .board-scene-light { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 /* The scenes' maps (board/sceneMaps.ts): in the cards' layer, under its plane. */
 .board-scene-map { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* Excalidraw lifts every canvas inside it (`.excalidraw canvas`, z 1): the map
+   would lie over the cards, the drawings and the arrows of its own scene. */
+.excalidraw .board-cards > .board-scene-map { z-index: 0; }
 .board-scene-tokens { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 /* A scene's weather (ADR 0121 item 11): over the map and the tokens, under the
    light's darkness (its canvas comes after), the grid and the fog. */
