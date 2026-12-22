@@ -28,6 +28,7 @@ import { sayImport } from "./importNotice";
 import { placeFile } from "./placeFile";
 import { layout, leavesUnder, openNote, paneToOpenIn, spaces } from "./layout/spaces";
 import { propVal } from "./leaves/folderView";
+import type { Leaf } from "./leaves/leaf";
 import { NoteLeaf } from "./leaves/note";
 import { redraw } from "./live";
 import { panel, plan } from "./main";
@@ -457,6 +458,21 @@ export async function renameTo(from: string, to: string, done = ""): Promise<boo
   else if (said) ui.status.textContent = said;
   return true;
 }
+/** A tab taken to its file's new name; while it reads it there, the old name
+ *  gone from the list is no access withdrawn (`Leaf.goneForThem`). */
+function follow(l: Leaf, to: string): void {
+  l.moves++;
+  l.goingTo = to;
+  l.moved(to);
+  // Some tabs do not say when they have read: a moment at the least.
+  const read = Promise.resolve(l.loading).catch(() => undefined);
+  void Promise.all([read, new Promise((r) => window.setTimeout(r, 1500))]).then(() => {
+    if (l.goingTo !== to) return;
+    l.goingTo = null;
+    // What was withdrawn meanwhile is looked for again (unshared.ts).
+    dispatchEvent(new Event("verso:tab-followed"));
+  });
+}
 /** The window follows entries the core moved: lists, tabs, open folders.
  *  What moved with them by a rule of its own — a folder's note taking the
  *  folder's new name — goes where the core put it, not where the prefix
@@ -466,13 +482,13 @@ export function followMoved(moved: { from: string; to: string }[], alsoMoved: { 
   for (const [a, b] of also) pathsMoved(a, b);
   for (const { from, to } of moved) {
     pathsMoved(from, to);
-    for (const l of leavesUnder(from)) l.moved(also.get(l.path) ?? (l.path === from ? to : to + l.path.slice(from.length)));
+    for (const l of leavesUnder(from)) follow(l, also.get(l.path) ?? (l.path === from ? to : to + l.path.slice(from.length)));
     if (openFolders.has(from)) {
       openFolders.delete(from);
       openFolders.add(to);
     }
   }
-  for (const [a, b] of also) for (const l of leavesUnder(a)) if (l.path === a) l.moved(b);
+  for (const [a, b] of also) for (const l of leavesUnder(a)) if (l.path === a) follow(l, b);
   // What a table keeps by path (who sees a file) is asked again: the renamed
   // board had the padlock of a hidden one, though its access had followed it
   // (the review of 2026-12-22).

@@ -31,13 +31,16 @@ export function dropUnshared(): void {
   // empty, and that tab must let go too (2026-11-06).
   if (!access?.table || access.seat === "master") return;
   const leaves = spaces.flatMap((sp) => sp.layout.panes().flatMap((p) => p.leaves));
-  const gone = new Set<string>();
   for (const leaf of leaves) {
-    if (leaf.unshared || leaf.path === "" || leaf.kind === "folder" || leaf.kind === "graph") continue;
-    if (!allEntries.has(leaf.path)) gone.add(leaf.path);
+    if (leaf.unshared || leaf.path === "" || leaf.kind === "folder" || leaf.kind === "graph" || allEntries.has(leaf.path)) continue;
+    const path = leaf.path;
+    void leaf.goneForThem(path).then((gone) => {
+      if (gone && leaf.path === path && !allEntries.has(path)) teardown(spaces.flatMap((sp) => sp.layout.panes().flatMap((p) => p.leaves)), new Set([path]));
+    });
   }
-  teardown(leaves, gone);
 }
+
+addEventListener("verso:tab-followed", () => dropUnshared());
 
 /** A read of `path` failed for a player in a way that veils it (leaf.ts): its
  *  tab is already neutral; the rest of the window lets go of the name too. */

@@ -26,6 +26,10 @@ export function askDiscard(): Promise<boolean> {
   return ask(t.discard, { yes: t.discardYes, no: t.cancel });
 }
 
+/** How long a file gone from a player's list waits for the word that it was
+ *  renamed, its tab hidden meanwhile. */
+const RENAME_WORD_MS = 600;
+
 /* ---------- Leaves ---------- */
 /** Numbers the ids a tab and its panel name each other by. */
 export let leafIds = 0;
@@ -177,6 +181,28 @@ export abstract class Leaf {
     this.setPreview(false);
     persistSoon();
   }
+  /** Where a rename elsewhere is taking this tab, until it has read its file
+   *  there; and how many times one did (`followMoved`). */
+  goingTo: string | null = null;
+  moves = 0;
+  private goneAsked: Promise<boolean> | null = null;
+  /** `path`, this tab's file, is not there for this person any more: what the
+   *  tab shows is hidden at once, and the answer comes a moment later. True:
+   *  it is to be torn down. False: it was renamed, and the tab goes with it —
+   *  the word of the rename may come after the list without the old name, or
+   *  after a read that failed, and the sheet a player was writing in turned
+   *  into "Sem acesso" (the play test of 2026-12-22). */
+  goneForThem(path: string): Promise<boolean> {
+    return (this.goneAsked ??= new Promise((answer) => {
+      const moves = this.moves;
+      this.el.classList.add("veiling");
+      window.setTimeout(() => {
+        this.goneAsked = null;
+        this.el.classList.remove("veiling");
+        answer(!this.unshared && moves === this.moves && (this.goingTo === null || this.goingTo === path));
+      }, RENAME_WORD_MS);
+    }));
+  }
   /** The file stopped being shared with this person (`unshare`). */
   unshared = false;
   /** Access to this tab's file was withdrawn, live (ADR 0113): nothing of
@@ -213,11 +239,14 @@ export abstract class Leaf {
     const access = folderAccessNow();
     return Boolean(access?.table) && access?.seat !== "master" && (error.kind === "not_found" || error.kind === "refused");
   }
-  /** This tab's file is veiled by a failed read: neutral at once, and the
-   *  window lets go of the name (recents, switcher, outline: unshared.ts). */
+  /** This tab's file is veiled by a failed read: neutral, and the window
+   *  lets go of the name (recents, switcher, outline: unshared.ts). */
   protected veil(path: string): void {
-    this.unshare();
-    dispatchEvent(new CustomEvent("verso:veiled", { detail: path }));
+    void this.goneForThem(path).then((gone) => {
+      if (!gone) return;
+      this.unshare();
+      dispatchEvent(new CustomEvent("verso:veiled", { detail: path }));
+    });
   }
   /** Why the last read of this tab's file failed, or null. */
   failed: ContractError["kind"] | null = null;
