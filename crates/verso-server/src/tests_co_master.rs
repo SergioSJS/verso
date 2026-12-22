@@ -332,10 +332,13 @@ fn a_co_game_master_runs_the_doors_and_the_initiative_and_a_player_is_told_nothi
         assert!(r.get("ok").is_some(), "{r}");
         let heard = hear(&mut m.ana, 400, &[]).await;
         assert_eq!(events(&heard, "table-doors").len(), 1, "{heard:?}");
-        // Bia is told nothing, not a frame, not a canary; she changes none.
-        // (The refresh any change of the table gives its players, with no path
-        // in it, and the server's own indexing, are not the doors'.)
+        // Bia is told no door and no canary; she changes none. (The refresh
+        // any change of the table gives its players, with no path in it, and
+        // the server's own indexing, are not the doors'; a scene with no fog
+        // and no vision shows her its doors, whoever has the board open, so
+        // she is told that they changed, and not which.)
         let heard = hear(&mut m.bia, 400, CANARIES).await;
+        let changed = json!({ "table": "", "board": DOORS });
         assert!(
             heard
                 .iter()

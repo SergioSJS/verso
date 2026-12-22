@@ -187,7 +187,10 @@ fn fifty_toggles_tell_the_other_master_window_each_and_a_player_none() {
         // The window that asked is not told its own change again.
         let own = hear(&mut m.owner, 200, &[]).await;
         assert!(events(&own, "table-doors").is_empty());
-        // A player is told nothing at all: no event, no frame, no canary.
+        // A player is told no change and no canary: that the board's doors
+        // are others now, alone (the scene has no fog and no vision, so she
+        // sees this one: `table_doors_seen`), and of the secret door nothing.
+        let bare = json!({ "table": "", "board": DOORS });
         for win in [&mut m.ana, &mut m.bia] {
             let heard = hear(win, 400, CANARIES).await;
             assert!(
@@ -198,8 +201,14 @@ fn fifty_toggles_tell_the_other_master_window_each_and_a_player_none() {
             let told: Vec<&Value> = heard
                 .iter()
                 .filter(|e| e["event"] != "index-progress")
+                .filter(|e| !(e["event"] == "table-doors-seen" && e["payload"] == bare))
                 .collect();
             assert!(told.is_empty(), "a player was told something: {told:?}");
+        }
+        edit(&mut m.owner, set("zqsecretdoor", true, false)).await;
+        for win in [&mut m.ana, &mut m.bia] {
+            let heard = hear(win, 400, CANARIES).await;
+            assert!(events(&heard, "table-doors-seen").is_empty(), "{heard:?}");
         }
     });
 }
