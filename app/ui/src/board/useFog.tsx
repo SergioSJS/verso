@@ -508,7 +508,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
       setTold(fs.full);
       return;
     }
-    const words = op === "covered" ? fs.allCovered(s.name) : op === "clear" ? fs.allRevealed(s.name) : op[1] === "cover" ? fs.covered : fs.revealed;
+    const words = op === "covered" ? fs.allCovered(s.name) : op === "clear" ? fs.allRevealed(s.name) : op[1] === "cover" ? (visionOf(s.scene.rest) ? fs.coveredSight : fs.covered) : fs.revealed;
     setTold(words);
     host.status(words);
     if (done === "first") askIfShown(s);

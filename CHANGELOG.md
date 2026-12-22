@@ -70,6 +70,7 @@ test release.
 - **Fixed: a tool used over a pin moved the pin.** Fog, a wall or a pen begun on top of a pin of a note took the pin along and did nothing else, and a button standing over a pin opened its note. With the hand tool, a click on a pin opens it and a drag moves the board.
 - **Fixed: the pencil of the notes a player edits went from the file list** whenever the list was drawn again (a note made or renamed, a lost connection that came back), until the page was reloaded.
 - **Hear a sound before choosing it:** in the lists of sounds (the scene's sound, a sound source, **Play a file…**) a button beside each name plays it for you alone, and **Find a sound** finds one by its name. The 58 sounds were chosen by name alone and first heard with the whole table.
+- **Covering a place in a scene with vision says what it does:** *Covered, except where a token sees now or has explored.* It said only *Covered*, and a game master thought a place in sight was hidden.
 - **The grid is aligned from a panel at the side:** its controls lay in a strip across the very map being aligned. On a phone it is still a sheet at the bottom.
 - **Fixed: a notice over the board could cover the grid aligner's buttons** when the players do not see the scene's map.
 - **Fixed: “Bia left the board” stayed in the status line** long after, over other boards too. It now goes after half a minute.

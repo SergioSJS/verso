@@ -152,6 +152,14 @@ test("@layout cells are painted by a drag as one act, and what is revealed in a 
   await page.getByTestId("board-fog").focus();
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(0);
+  // Covering says that a token still sees through it: the paint alone hides
+  // nothing in sight (the play test of 2026-12-22).
+  await page.getByTestId("board-fog-cover").click();
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 2 });
+  await page.mouse.up();
+  await expect(page.getByTestId("board-fog-told")).toHaveText("Coberto, menos onde um token vê agora ou já explorou.");
 });
 
 // Was "in Play: Névoa paints, cover and reveal all behind ⋯ …; painting

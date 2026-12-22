@@ -70,6 +70,7 @@ versão de teste.
 - **Corrigido: uma ferramenta usada por cima de um pin movia o pin.** Névoa, parede ou caneta começadas em cima do pin de uma nota levavam o pin junto e não faziam mais nada, e um botão que ficava sobre um pin abria a nota dele. Com a ferramenta de mão, um clique num pin o abre e um arraste move o board.
 - **Corrigido: o lápis das notas que um jogador edita sumia da lista de arquivos** sempre que a lista era redesenhada (uma nota criada ou renomeada, uma conexão perdida que voltava), até a página ser recarregada.
 - **Ouça um som antes de escolher:** nas listas de sons (o som da cena, uma fonte de som, **Tocar um arquivo…**), um botão ao lado de cada nome toca o som só para você, e **Buscar som** acha um pelo nome. Os 58 sons eram escolhidos só pelo nome e ouvidos pela primeira vez junto com a mesa toda.
+- **Cobrir um lugar numa cena com visão diz o que acontece:** *Coberto, menos onde um token vê agora ou já explorou.* Antes dizia só *Coberto*, e o mestre achava que um lugar à vista tinha sido escondido.
 - **A grade é alinhada num painel ao lado:** os controles ficavam numa faixa por cima do próprio mapa que se alinhava. No celular continua sendo uma folha embaixo.
 - **Corrigido: um aviso sobre o board podia cobrir os botões do alinhador da grade** quando os jogadores não veem o mapa da cena.
 - **Corrigido: “Bia saiu do board” ficava na barra de status** muito tempo depois, até em outros boards. Agora some depois de meio minuto.

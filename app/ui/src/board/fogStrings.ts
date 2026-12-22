@@ -50,6 +50,8 @@ const pt = {
   noScene: "Faça uma cena (um grupo com uma grade) para pôr névoa nela.",
   full: "A névoa desta cena já tem traços demais: cubra ou revele tudo para recomeçar.",
   covered: "Coberto.",
+  // In a scene with vision the paint never hides what a token sees or explored (DECIDED 2026-11-18).
+  coveredSight: "Coberto, menos onde um token vê agora ou já explorou.",
   revealed: "Revelado.",
   allCovered: (s: string) => `${s}: tudo coberto.`,
   allRevealed: (s: string) => `${s}: tudo revelado.`,
@@ -130,6 +132,7 @@ const en: typeof pt = {
   noScene: "Make a scene (a group with a grid) to put fog in it.",
   full: "This scene's fog already has too many strokes: cover or reveal all to start again.",
   covered: "Covered.",
+  coveredSight: "Covered, except where a token sees now or has explored.",
   revealed: "Revealed.",
   allCovered: (s) => `${s}: all covered.`,
   allRevealed: (s) => `${s}: all revealed.`,
