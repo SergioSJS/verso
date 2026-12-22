@@ -72,6 +72,9 @@ test("a whole scene is hidden from its chip's menu, marked there, in the list an
   await act.click();
   await expect.poll(async () => (await nodeOf(app, "cena")).verso.secret, { timeout: 8000 }).toBe(true);
   await expect(page.locator('.board-hidden-mark[data-id="cena"]')).toContainText("a cena Cripta");
+  // The sign stands inside the scene's corner: over it, it covered the
+  // name's first letters ("[·]tacumba", the play test of 2026-12-22).
+  expect(await page.locator('.board-hidden-mark[data-id="cena"]').evaluate((m) => m.querySelector("svg").getBoundingClientRect().top - m.getBoundingClientRect().top)).toBeGreaterThan(0);
   await expect(chip).toHaveAccessibleName(/Cripta, escondida dos jogadores/);
   await chip.click();
   await expect(page.getByTestId("board-scene-bar-scene-cena")).toContainText("escondida dos jogadores");

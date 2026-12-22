@@ -312,7 +312,7 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
     <>
       <div className="board-hidden-marks" ref={marks} data-testid="board-hidden-marks">
         {lockedOnes.map((e) => (
-          <div key={e.id} className="board-hidden-mark" data-id={e.id} title={s.markTitle}>
+          <div key={e.id} className={`board-hidden-mark${isScene(e) || e.type === "frame" ? " is-frame" : ""}`} data-id={e.id} title={s.markTitle}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
 <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
               <path d="M3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8" />
