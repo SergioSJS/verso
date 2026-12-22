@@ -1002,10 +1002,28 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .trash-tools .trash-search { flex: 1 1 14rem; min-width: 0; }
 .trash-ask { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; padding: .8rem 1rem; border-radius: 8px; background: var(--seal-wash); }
 .trash-ask p { margin: 0; flex: 1 1 100%; color: var(--ink); }
-.trash-table td.trash-name { font-weight: 500; white-space: normal; overflow-wrap: anywhere; min-width: 8rem; }
-.trash-table td.num { text-align: right; }
+/* An item is two lines: what it is under the columns' heads, and what can be done with it below. The settings
+   are about 680 px wide, and with the actions as a sixth column two of the three lay outside, past a scroll
+   nothing told of. The columns are fractions of the same width in every row, so they stand under the heads. */
+.trash-list { container-type: inline-size; }
+.trash-table, .trash-table > :is(thead, tbody) { display: block; }
+.trash-table tr { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 2fr) minmax(0, 1.4fr); }
+.trash-table tbody tr + tr { border-top: 1px solid var(--hair); }
+.trash-table thead tr { border-bottom: 1px solid var(--hair); background: var(--paper-2); }
+.trash-table tr > :is(th, td) { border-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
+.trash-table tr > th:last-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.trash-table tr > td.trash-name { font-weight: 500; }
+.trash-table tr > td.trash-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .3rem; padding: 0 .1rem .35rem; }
+@container (max-width: 34rem) {
+  .trash-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .trash-table tr { display: block; padding: .5rem .65rem .1rem; }
+  .trash-table tr > td { display: inline; padding: 0; color: var(--ink-2); }
+  .trash-table tr > td.trash-name { display: block; color: var(--ink); font-size: .88rem; }
+  .trash-table tr > td.num::before { content: " · "; }
+  .trash-table tr > td.trash-when::before { content: " · " attr(data-label) " "; text-transform: lowercase; }
+  .trash-table tr > td.trash-actions { margin-inline: -.55rem; padding: .1rem 0; }
+}
 .trash-kind { color: var(--ink-3); font-weight: 400; }
-.trash-actions { display: flex; gap: .3rem; }
 .trash-summary { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; }
 .trash-said { margin: .5rem 0 0; font-size: .88rem; color: var(--ink-2); }
 .trash-said:empty { display: none; }

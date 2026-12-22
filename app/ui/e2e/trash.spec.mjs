@@ -92,3 +92,25 @@ test("the folder's settings show the trash beside its space", async ({ app, page
   await summary.getByRole("button", { name: "Abrir a lixeira" }).click();
   await expect(page.locator(".settings-body .settings-title")).toHaveText("Lixeira");
 });
+
+// Two of the three actions lay outside the panel, past a sideways scroll
+// that nothing told of (the review of 2026-12-22).
+for (const [width, height] of [[1440, 900], [390, 780]]) {
+  test(`every action of an item is in sight at ${width} px @layout`, async ({ app, page }) => {
+    await page.setViewportSize({ width, height });
+    await folder(app);
+    await delete_(page, "Pasta/Outra.md");
+    await delete_(page, "Ideias.md");
+    await app.command("Abrir a lixeira");
+    const list = page.locator(".settings-body .trash-list");
+    await expect(list.getByRole("row", { name: /Outra/ })).toBeVisible();
+    expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const box = await list.boundingBox();
+    for (const name of ["Restaurar Outra.md", "Histórico de versões — Outra.md", "Apagar Outra.md agora"]) {
+      const b = await list.getByRole("button", { name }).boundingBox();
+      expect(b.x, name).toBeGreaterThanOrEqual(box.x);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(box.x + box.width);
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-bin-${width}.png` });
+  });
+}
