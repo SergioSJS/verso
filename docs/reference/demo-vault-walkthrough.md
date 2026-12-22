@@ -1982,8 +1982,10 @@ must be a server's, and the person its owner.
    Table*. Level: H; E: `campaign.spec.mjs`. A file moved into the folder
    from elsewhere keeps its own access and is listed as an exception. Level: H.
 8. The tree's marks. A hidden note has a padlock beside it; a note a player
-   edits has a pencil. Inside a table a player does not see the folder's own
-   padlock. Level: H (by hand; no E yet).
+   edits has a pencil, still there after a note is made or renamed and after a
+   lost connection comes back. Inside a table a player does not see the folder's
+   own padlock. Level: E for the pencil (`table-edit-marks.spec.mjs`), H for the
+   rest.
 9. The four rights (ADR 0113 K.6). In the Table window, the players list has a
    *Direitos* count per player, `0/4` for a new player; its button opens four
    switches under the row: *Imagens*, *Arquivos*, *Cria notas*, *Cria boards*,

@@ -5,7 +5,7 @@
 import { dropUnshared } from "../unshared";
 import { shareMark } from "../shares";
 import { readLinkMark } from "../readLinks";
-import { hiddenMark, tableMark } from "../campaign";
+import { fileMark, tableMark } from "../campaign";
 import { commands } from "../bindings";
 import { drawer, paintToggles } from "../chrome";
 import { h, ui } from "../dom";
@@ -107,9 +107,11 @@ export function fileRow(path: string, extra?: (b: HTMLButtonElement) => void): H
   b.append(leadIcon, nameSpan);
   const readMark = readLinkMark(path, "note");
   if (readMark) b.append(readMark);
-  // A note the table keeps hidden (ADR 0110), for the game master.
-  const hidden = hiddenMark(path);
-  if (hidden) b.append(hidden);
+  // The table's own (ADR 0110, 0113): hidden, for the game master; the pencil
+  // of a note the player edits, which only a change of the table drew, so any
+  // redraw of the list took it (2026-12-22). In the place `markCampaign` has.
+  const mark = fileMark(path);
+  if (mark) nameSpan.after(mark);
   // Drawn after the open note was marked (a folder opened later): marked here.
   if (current?.layout.activeLeaf?.path === path) b.setAttribute("aria-current", "true");
   if (isSelected(path)) b.classList.add("selected");

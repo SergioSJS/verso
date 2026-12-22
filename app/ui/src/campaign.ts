@@ -147,7 +147,7 @@ export function setStatus(next: CampaignStatus): void {
 }
 
 /** The game master's mark on a note a table keeps hidden. */
-export function hiddenMark(path: string): HTMLElement | null {
+function hiddenMark(path: string): HTMLElement | null {
   if (!hiddenFromTable(path)) return null;
   const mark = h("span", "campaign-mark hidden-mark");
   mark.setAttribute("role", "img");
@@ -159,7 +159,7 @@ export function hiddenMark(path: string): HTMLElement | null {
 
 /** A pencil on a file a player edits (ADR 0113 section F); none on the ones
  *  it only reads, and none for the game master, who edits all. */
-export function editMark(path: string): HTMLElement | null {
+function editMark(path: string): HTMLElement | null {
   if (tableViewer() !== "player" || !noteLike(path) || !tableFor(path) || !may(path, "edit")) return null;
   const mark = h("span", "campaign-mark edit-mark");
   mark.setAttribute("role", "img");
@@ -167,6 +167,12 @@ export function editMark(path: string): HTMLElement | null {
   mark.title = cp.youEdit;
   mark.append(icon("edit"));
   return mark;
+}
+
+/** What a file's row says of the table: the lock of a hidden note, for the
+ *  game master, or the pencil of one the player edits. */
+export function fileMark(path: string): HTMLElement | null {
+  return hiddenMark(path) ?? editMark(path);
 }
 
 /** The badge of a folder that is a table: a button, "Mesa" (tableChip.ts). */
@@ -184,7 +190,7 @@ export function markCampaign(): void {
   }
   for (const li of ui.treeRoot.querySelectorAll<HTMLElement>("li[data-path]")) {
     const path = li.dataset["path"] ?? "";
-    const mark = hiddenMark(path) ?? editMark(path);
+    const mark = fileMark(path);
     if (mark) li.querySelector(".row-name")?.after(mark);
   }
 }

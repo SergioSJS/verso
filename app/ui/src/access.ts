@@ -237,14 +237,30 @@ export function hearAccess(): void {
   };
   for (const name of ["readNote", "readText", "createNote", "writeText", "writeBoard"]) wrap(name, one);
   wrap("writeNote", (d) => one((d as { note?: unknown } | null)?.note));
+  /** Whether the files of the folder shown were listed: the opening lists them itself. */
+  let listed = false;
   wrap("listEntries", (d) => {
     const entries = (d as { path: string; access?: FileAccess }[]) ?? [];
-    for (const e of entries) remember(e.path, e.access);
+    let moved = false;
+    for (const e of entries) {
+      if (e.access && told.get(norm(e.path))?.level !== e.access.level) moved = true;
+      remember(e.path, e.access);
+    }
+    listed = true;
     askRights(entries.filter((e) => !e.access).map((e) => e.path));
+    if (moved) changed();
   });
-  // The person's role or the folder changed: what was said is stale.
-  onCan(forgetAccess);
+  // The person's role or the folder changed: what was said is stale. The
+  // files the window lists already are asked of again: nothing else lists
+  // them after a lost connection came back, and the pencil of the notes a
+  // player edits went from the file list until a reload (2026-12-22).
+  onCan(() => {
+    forgetAccess();
+    // A synced folder's files are asked of the host instead (`askRights`).
+    if (listed && !syncedRole) void commands.listEntries();
+  });
   addEventListener("verso:folder-shown", () => {
+    listed = false;
     told.clear();
     asked.clear();
   });
