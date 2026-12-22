@@ -92,6 +92,7 @@ const pt = {
   rulerClear: "Limpar",
   rulerDone: "Pronto",
   rulerHint: "Arraste para medir; durante o arraste, um clique marca uma curva; soltar termina",
+  rulerHintTouch: "Arraste para medir; durante o arraste, um toque com outro dedo marca uma curva; soltar termina",
   rulerNone: "Nenhuma medida",
   rulerOf: (name: string, total: string) => `${name} mede ${total}`,
 };
@@ -183,6 +184,7 @@ const en: typeof pt = {
   rulerClear: "Clear",
   rulerDone: "Done",
   rulerHint: "Drag to measure; while dragging, a click marks a corner; release to end",
+  rulerHintTouch: "Drag to measure; while dragging, a tap with another finger marks a corner; release to end",
   rulerNone: "No measure",
   rulerOf: (name, total) => `${name} is measuring ${total}`,
 };

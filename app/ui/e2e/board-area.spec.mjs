@@ -173,6 +173,9 @@ for (const theme of ["light", "dark"]) {
     await expect(pop.getByTestId("board-area-size")).toHaveText("20 ft");
     await pop.getByTestId("board-area-smaller").click();
     await expect(pop.getByTestId("board-area-size")).toHaveText("15 ft");
+    // The origins under their name, in one column: one stood beside it and two below (2026-12-22).
+    const name = await pop.locator('.board-area-from .board-area-label').boundingBox();
+    for (const o of ["corner", "centre", "token"]) expect((await pop.getByTestId(`board-area-from-${o}`).boundingBox()).y).toBeGreaterThanOrEqual(name.y + name.height - 1);
     await pop.getByTestId("board-area-from-centre").click();
     await shoot(page, info, `area-03-settings-${theme}`);
     await page.keyboard.press("Escape");

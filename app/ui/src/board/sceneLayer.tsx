@@ -32,7 +32,7 @@ import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { drawMap, mapBytes, mapFor, mapGaveUp } from "./sceneMaps";
+import { drawMap, drawWaiting, mapBytes, mapFor, mapGaveUp } from "./sceneMaps";
 import { useTableMemory } from "./useTableMemory";
 import { type PlayerDoorsPlay, usePlayerDoors } from "./playerDoors";
 import { wallStrings } from "./wallsStrings";
@@ -309,6 +309,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const pic = mapFor(src, m.box, v, () => paint(), held);
             if (!pic) {
               if (mapGaveUp(src)) unread.push(s.id);
+              drawWaiting(mctx, m.box, v, dpr, getComputedStyle(mc).getPropertyValue("--paper-3") || "#eee");
               continue;
             }
             const lv = drawMap(mctx, pic, m.box, v, dpr);
