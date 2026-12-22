@@ -28,7 +28,7 @@ import { type Weather } from "./weather";
 import { WeatherFields } from "./weatherFields";
 import { type LightLook, LightLookFields } from "./lightLookFields";
 import { type LightStrings } from "./lightStrings";
-import { distanceOf } from "./sceneDistance";
+import { DecimalField } from "./decimalField";
 
 export type SceneDialogProps = {
   ss: SceneStrings;
@@ -91,9 +91,6 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
     box.current?.querySelector<HTMLElement>("select, input, button")?.focus();
   }, []);
   const set = <K extends keyof Grid>(k: K, v: Grid[K]): void => setG((was) => ({ ...was, [k]: v }));
-  // The distance as typed (sceneDistance.ts): the field keeps the person's
-  // text while it is edited, the grid takes each value that reads.
-  const [distanceText, setDistanceText] = useState<string | null>(null);
   const size = Math.min(MAX_CELL, Math.max(MIN_CELL, g.size));
   const result = (): Grid | null => (type === "none" ? { ...g, size, shown: false, snap: false } : { ...g, type, size });
   const apply = (cover?: true): void => onApply(result(), annotate, vision ? sees : null, lockOut, skyOut, lookOut, pointerOut, cover);
@@ -169,18 +166,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
               <fieldset className="board-scene-look">
                 <legend>{ss.measures}</legend>
                 <div className="board-scene-pair">
-                  {field("distance", ss.distance, <input
-                      id={id("distance")}
-                      type="text"
-                      inputMode="decimal"
-                      value={distanceText ?? numberText(g.distance, lang)}
-                      onChange={(e) => {
-                        setDistanceText(e.target.value);
-                        const n = distanceOf(e.target.value);
-                        if (n !== null) set("distance", n);
-                      }}
-                      onBlur={() => setDistanceText(null)}
-                    />)}
+                  {field("distance", ss.distance, <DecimalField id={id("distance")} lang={lang} value={g.distance} onValue={(n) => set("distance", n)} testid="board-scene-distance" />)}
                   {field("unit", ss.unit, <input id={id("unit")} type="text" maxLength={16} value={g.unit} onChange={(e) => set("unit", e.target.value)} />)}
                 </div>
                 {(type === "square" || (gridless && g.type === "square")) &&

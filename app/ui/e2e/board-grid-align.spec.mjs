@@ -473,3 +473,69 @@ test.describe("the grid aligner over the map @layout", () => {
     await expect(strip).toBeHidden();
   });
 });
+
+// The VTT review of 2026-12-22, the small ones of the aligner: what it says
+// and offers is what there is to do now, and a number that does not serve is
+// said, never put right in silence.
+test("the aligner offers what there is: no grid to drag under Sem grade, no picture to read in a scene drawn with none, and the next step after each click of a measure", async ({ app, page }) => {
+  await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+  await grade(page);
+  await unfold(page, true);
+  const said = page.getByTestId("board-grid-said");
+  await page.getByTestId("board-grid-type-none").click();
+  await expect(said).toContainText("Sem grade: nada é desenhado nem prende");
+  await expect(page.getByTestId("board-grid-detect")).toBeVisible();
+  await page.getByTestId("board-grid-type-square").click();
+  await expect(said).toContainText("Arraste a grade");
+  // Measured: the first click, the second, and then what is between them.
+  await page.getByTestId("board-grid-measure").click();
+  await expect(said).toContainText("Clique num cruzamento");
+  const strip = await page.getByTestId("board-grid-strip").boundingBox();
+  const v = await app.view();
+  const y = (await app.isPhone()) ? strip.y - 60 : strip.y + strip.height + 60;
+  await page.mouse.click(v.left + v.width * 0.35, y);
+  await expect(said).toContainText("bem longe do primeiro");
+  await page.mouse.click(v.left + v.width * 0.65, y);
+  await expect(said).toContainText("Confira as casas entre os dois pontos e aplique");
+  await page.getByTestId("board-grid-measure").click();
+  // The cell typed: the "1" of "150" is not a cell yet, and what is too large
+  // is said and not taken.
+  const cell = page.getByTestId("board-grid-cell");
+  const was = await cell.inputValue();
+  await cell.fill("");
+  await cell.pressSequentially("150");
+  await expect(cell).toHaveValue("150");
+  await cell.fill("999999");
+  await expect(cell).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByTestId("board-grid-cell-bad")).toContainText("Escreva um número de");
+  await cell.blur();
+  await expect(cell).toHaveValue("150");
+  await expect(page.getByTestId("board-grid-cell-bad")).toContainText("“999999” não serve: ficou 150");
+  await cell.fill(was);
+  await expect(page.getByTestId("board-grid-cell-bad")).toHaveCount(0);
+  // The distance of a cell, the same in both of its places.
+  const distance = page.getByTestId("board-grid-distance");
+  await distance.fill("abc");
+  await distance.blur();
+  await expect(page.getByTestId("board-grid-distance-bad")).toContainText("“abc” não serve: ficou 1,5. Escreva um número acima de zero.");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-bad-number-${test.info().project.name}.png` });
+  await page.getByTestId("board-grid-more").click();
+  const inDialog = page.getByTestId("board-scene-distance");
+  await inDialog.fill("");
+  await inDialog.blur();
+  await expect(page.getByTestId("board-scene-distance-bad")).toContainText("Vazio não serve: ficou 1,5");
+});
+
+test("a scene drawn with no picture has nothing to detect, measure or see the corners of", async ({ app, page }) => {
+  await app.open("");
+  const group = { id: "cena", type: "group", label: "Praça", x: 0, y: 0, width: 700, height: 500, verso: { scene: { version: 1, grid: DEFAULT } } };
+  await app.writeOutside("Praca.canvas", layout({ nodes: [group, NOTE], edges: [] }));
+  await app.folderChanged(["Praca.canvas"], true);
+  await app.quickOpen("Praca");
+  await app.boardReady();
+  await grade(page);
+  await expect(page.getByTestId("board-grid-strip")).toBeVisible();
+  if ((await page.getByTestId("board-grid-tools").getAttribute("aria-expanded")) === "false") await page.getByTestId("board-grid-tools").click();
+  await expect(page.getByTestId("board-grid-cell")).toBeVisible();
+  for (const id of ["board-grid-detect", "board-grid-measure", "board-grid-corners"]) await expect(page.getByTestId(id)).toHaveCount(0);
+});

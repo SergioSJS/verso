@@ -428,6 +428,9 @@ describe("the ruler (ADR 0121 item 3, step T3)", () => {
       // The hint says how it works now: no "a tap adds a point".
       assert.doesNotMatch(s.rulerHint, /toque acrescenta|tap adds/);
       assert.match(s.rulerHint, lang === "en" ? /while dragging/ : /durante o arraste/);
+      // On a touch screen it is another finger that marks a corner, not a click.
+      assert.match(s.rulerHintTouch, lang === "en" ? /another finger/ : /outro dedo/);
+      assert.doesNotMatch(s.rulerHintTouch, /cliqu|click/);
     }
   });
 });
@@ -486,6 +489,17 @@ describe("the scene's distance per cell, as typed", () => {
   test("empty, a sign alone or words: nothing yet, never 0", () => {
     for (const s of ["", "  ", ",", ".", "-", "-1", "abc", "1,5,2", "1e3"]) assert.equal(sd.distanceOf(s), null, JSON.stringify(s));
   });
+  test("what does not serve is said, and what the field went back to (it reverted without a word, the VTT review of 2026-12-22)", () => {
+    for (const s of ["", "abc", "0", "-2"]) assert.equal(sd.within(s, 0, Infinity), null, s);
+    assert.equal(sd.within("1,5", 0, Infinity), 1.5);
+    // A cell's bounds: the "1" of "150" is not a cell yet, never the smallest one.
+    for (const s of ["1", "999999"]) assert.equal(sd.within(s, 4, 4000), null, s);
+    assert.equal(sd.within("150", 4, 4000), 150);
+    assert.equal(sd.badNumber("pt-BR", "abc", 0, Infinity), "Escreva um número acima de zero.");
+    assert.equal(sd.badNumber("pt-BR", "abc", 0, Infinity, "1,5"), "“abc” não serve: ficou 1,5. Escreva um número acima de zero.");
+    assert.equal(sd.badNumber("pt-BR", " ", 0, Infinity, "1,5"), "Vazio não serve: ficou 1,5. Escreva um número acima de zero.");
+    assert.equal(sd.badNumber("en", "999999", 4, 4000, "70"), "“999999” does not do: kept 70. Write a number from 4 to 4000.");
+  });
   test("a number is written with the language's own mark, and read back as it was", () => {
     assert.equal(sc.numberText(3.5, "pt-BR"), "3,5");
     assert.equal(sc.numberText(3.5, "en"), "3.5");
@@ -494,9 +508,10 @@ describe("the scene's distance per cell, as typed", () => {
   });
   test("the field keeps what is typed and is text with a decimal keyboard", () => {
     const src = readFileSync(new URL("../src/board/sceneDialog.tsx", import.meta.url), "utf8");
-    const field = src.slice(src.indexOf('id={id("distance")}') - 30, src.indexOf('onBlur={() => setDistanceText(null)}'));
+    assert.match(src, /<DecimalField id=\{id\("distance"\)\}/);
+    const field = readFileSync(new URL("../src/board/decimalField.tsx", import.meta.url), "utf8");
     assert.match(field, /type="text"\s+inputMode="decimal"/);
-    assert.match(field, /value=\{distanceText \?\? /);
-    assert.match(field, /if \(n !== null\) set\("distance", n\);/);
+    assert.match(field, /value=\{text \?\? /);
+    assert.match(field, /if \(n !== null\) onValue\(n\);/);
   });
 });
