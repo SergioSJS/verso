@@ -1060,10 +1060,12 @@ The board a player edits (H). Server side in `board_sight.rs` (pure) and
   the shadow only; the game master's window draws the whole when it comes, and
   the versions merge by rank.
 - **When what an element is to an account changes** — a pin made secret, a
-  card's file released or hidden, the level changed — the account's shadow is
-  closed: its windows are told the room closed (`collab-closed`) and join anew,
-  from the file, as a note's readers do (`veil_changed`; a change inside the
-  room by the game master is seen by `sync`). A game master demoted live leaves
+  card's file released or hidden — the account's shadow stays open and is told
+  that element, or its going (since 2026-12-22: closed and joined anew, the
+  player's whole board went black for one token shown). It is closed, its windows
+  told so (`collab-closed`), only when the account's access to the board itself
+  changes (`veil_changed`; a change inside the room by the game master is seen by
+  `sync`). A game master demoted live leaves
   every room as before (`demoted`).
 - **What else is cut.** The selection in a presence names an element only when
   the receiving account sees it (`presence::keep_selected`); `collab-saved`
