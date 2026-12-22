@@ -30,6 +30,7 @@ type Puts = [(String, String)];
 
 #[path = "board_far.rs"]
 pub(super) mod far;
+pub(in super::super) use far::recover;
 
 /// Where each teleported token lands (`landed`), by its id: on this board,
 /// its box there, its size in cells of that scene's cell (decided
@@ -526,7 +527,7 @@ pub(super) fn teleported(
     // her put made its tombstone here; not given, the token stands.
     let mut far_gone = BTreeMap::new();
     if let Some(g) = landed.far.values().next() {
-        far::sweep(server, &g.key, &g.folder);
+        far::sweep_held(server, &g.key, &g.folder);
     }
     for (id, g) in &landed.far {
         let element = crate::board_sight::latest_of(room, id);

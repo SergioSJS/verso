@@ -418,6 +418,57 @@ pub fn lay_annotations(
     lay_in(out, found)
 }
 
+/// Every annotation of a player that `latest` holds — the newest entry of
+/// each of the room's elements — laid in the file `out` as the room has it,
+/// inside a scene (`board_moves::lay_room`): what no window's file needs to
+/// carry. One the file already has is left as it is.
+pub fn lay_room_annotations<'a>(out: &mut Value, latest: impl Iterator<Item = &'a str>) {
+    let scenes = crate::board_scene::scenes_of_canvas(out);
+    if scenes.is_empty() {
+        return;
+    }
+    let cards = ids_of(out.get("nodes"));
+    let drawn = ids_of(out.pointer("/verso/drawing"));
+    let mut found: Vec<Found> = Vec::new();
+    for json in latest.filter(|j| j.contains(AUTHOR)) {
+        let Ok(e) = serde_json::from_str::<Value>(json) else {
+            continue;
+        };
+        let Some(id) = e.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if author_of(&e).is_none() || !is_annotation(&e) {
+            continue;
+        }
+        let card = node(&e).is_some();
+        let list = if card { &cards } else { &drawn };
+        let is = list.iter().find(|(i, _)| i == id).map(|(_, v)| v);
+        let inside = |v: &Value| crate::board_scene::in_scene(v, &scenes);
+        if !inside(&e) && !is.is_some_and(inside) {
+            continue;
+        }
+        let deleted = e.get("isDeleted").and_then(Value::as_bool) == Some(true);
+        let item = (!deleted).then(|| file_item(&e, is));
+        let same = match (is, &item) {
+            (None, None) => true,
+            (Some(a), Some(b)) if card => crate::board_scene::alike_but(a, b, &["index"]),
+            (Some(a), Some(b)) => ["version", "versionNonce"]
+                .iter()
+                .all(|k| a.get(k) == b.get(k)),
+            _ => false,
+        };
+        if !same {
+            let (top, inner) = if card {
+                ("nodes", "")
+            } else {
+                ("verso", "drawing")
+            };
+            found.push((top, inner, id.to_owned(), item));
+        }
+    }
+    lay_in(out, found);
+}
+
 /// One annotation of the room to lay in a file: the list it is kept in
 /// (`nodes`, or `drawing` under `verso`), its id, and the room's version of
 /// it as a file item (`None`: deleted).

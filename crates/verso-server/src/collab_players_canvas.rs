@@ -23,7 +23,7 @@ use crate::state::Server;
 
 /// Whether the window `client` may type in the folder: its role and its
 /// credential write.
-fn types(server: &Server, client: &str) -> bool {
+pub(super) fn types(server: &Server, client: &str) -> bool {
     let table = lock(&server.clients);
     table.get(client).is_some_and(|c| {
         let a = crate::access::asker_of(c);
@@ -136,6 +136,9 @@ pub(in super::super) fn canvas(
             return Err(refused(READS_ONLY));
         };
         let file = j.run_file(&room_now, |m| crate::board_moves::lay_moves(&d, &theirs, m));
+        // What her window is not shown, another player's move in the dark
+        // or a token come from another board, is the room's to write too.
+        let file = crate::board_moves::lay_room(&file, &room_now);
         if file != d {
             r.board.keep_now(&r.doc, file.to_string())?;
         }
@@ -154,7 +157,10 @@ pub(in super::super) fn canvas(
         })
     })?;
     match laid {
-        Some(file) => r.board.keep_now(&r.doc, file.to_string()),
+        Some(file) => {
+            let file = crate::board_moves::lay_room(&file, &room_now);
+            r.board.keep_now(&r.doc, file.to_string())
+        }
         None => {
             crate::log::warn(&format!(
                 "board room {}: a file made by account {account} was not taken: it changes what an element is to them",

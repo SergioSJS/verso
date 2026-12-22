@@ -563,3 +563,6 @@ fn a_failed_delivery_leaves_no_row_a_copied_card_is_never_replaced_and_an_old_ro
         assert_eq!(due(&m), 0);
     });
 }
+
+#[path = "board_far_alone_tests.rs"]
+mod alone;

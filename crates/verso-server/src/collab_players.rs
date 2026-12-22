@@ -69,6 +69,8 @@ mod fog;
 mod follow;
 #[path = "collab_players_moves.rs"]
 mod moves;
+#[path = "collab_players_own.rs"]
+mod own;
 #[path = "collab_players_quiet.rs"]
 mod quiet;
 #[path = "collab_players_read.rs"]
@@ -83,6 +85,7 @@ use crate::faces::{self, Told};
 use crate::table_scene_seen::{Maps, maps_of, maps_shown};
 use fog::{disk_classes, file_names_in};
 pub(crate) use fog::{over_file, vision_entries};
+pub(crate) use own::lay_on_file;
 pub(super) use quiet::presence;
 pub use read::READS_ONLY;
 #[cfg(test)]
@@ -91,6 +94,7 @@ use read::{Versions, read_cards, reader_may, reader_rev, reader_view, renumber};
 pub(super) use shadow_canvas::{canvas, whole_edits};
 use shadow_facts::{saved_for, told_facts};
 use std::time::Duration;
+pub(super) use {moves::recover, own::own_file};
 
 /// The board's own facts, as the shadow holds them.
 type Meta = BTreeMap<String, Any>;
@@ -658,6 +662,7 @@ pub fn join_shadow(
     user: &str,
     (scope, seat): (Option<&Scope>, &Seat<'_>),
 ) -> Result<CollabJoin, ContractError> {
+    recover(server, key);
     match shadow_room(server, who, (key, path), user, (scope, seat)) {
         Err(e) if e.message == super::BROKEN => {
             super::reload(server, key, path, "its state could not be made");
@@ -1463,6 +1468,8 @@ pub(super) fn update(
     } else {
         (follow::over_untold(puts_room, &untold, room_now), dels)
     };
+    let drew = judge.is_none() || !reader_may(false, (&puts_room, &dels), &facts_put, room_now);
+    r.board.drawn |= drew;
     let puts_room = moves::teleported(server, puts_room, room_now, &landed);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &moves::room_facts(&facts_put)) else {
         return Ok(false);

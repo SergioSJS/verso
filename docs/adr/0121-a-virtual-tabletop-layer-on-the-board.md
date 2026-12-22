@@ -6938,6 +6938,17 @@ waits for his word is at the end.
   The game master's window says it to him.
 - **A token that took the stairs to another board** is said to have gone there,
   with no *Desfazer*, which put a second one back.
+- **A board only players have open is written by the server itself**
+  (`verso-server/src/collab_players_own.rs`). A board's file is made by its
+  windows, and a player's window carries only what it is shown. With no game
+  master's window on the board, a token come from another board was in the
+  server's memory alone, its old board having let it go, and a restart lost it;
+  a step taken in the dark could be missing from the file too. Every token's
+  place and every player's annotation, as the room took them, now go on the
+  file seconds after, whoever's window is there; both files of a teleport are
+  written at once, looked at again until they agree, and once more when the
+  first board is opened after a start. A game master's own edits still wait for
+  a window that sees the whole board.
 - **Linking to another board** offers *No meio da cena (um ponto novo)*: an
   arrival, hidden from the players, at the free cell nearest the middle, written
   in the other board over the revision read. It is the one case in which linking

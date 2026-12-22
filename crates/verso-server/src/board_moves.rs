@@ -296,6 +296,104 @@ pub fn lay_moves(disk: &Value, theirs: &Value, m: &FileMoves<'_>) -> Value {
     out
 }
 
+/// The board file `file` with what the players changed in its room, as the
+/// room took it: every token where the room has it, one a teleport gave
+/// the board added and one it took away gone, and the players' annotations
+/// (`board_annotate::lay_room_annotations`). What a player's own window
+/// lays ([`lay_moves`]) is what it was shown: another player's step in the
+/// dark, or a token come from another board, was written by nobody while no
+/// window of the game master had the board open (2026-12-22).
+#[must_use]
+pub fn lay_room(file: &Value, room: &Entries) -> Value {
+    // The newest entry of each id: a higher version, then a lower nonce.
+    let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
+    for (k, json) in room {
+        let Some((id, v, n)) = key_of(k) else {
+            continue;
+        };
+        let at = (v, -n, json.as_str());
+        latest
+            .entry(id)
+            .and_modify(|was| {
+                if (at.0, at.1) > (was.0, was.1) {
+                    *was = at;
+                }
+            })
+            .or_insert(at);
+    }
+    let mut out = file.clone();
+    let Some(top) = out.as_object_mut() else {
+        return out;
+    };
+    let nodes = top
+        .entry("nodes")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(nodes) = nodes.as_array_mut() else {
+        return out;
+    };
+    let mut there = std::collections::BTreeSet::new();
+    nodes.retain_mut(|n| {
+        let Some(id) = n.get("id").and_then(Value::as_str).map(str::to_owned) else {
+            return true;
+        };
+        there.insert(id.clone());
+        if !verso_core::canvas_token::is_token_value(n) {
+            return true;
+        }
+        let Some(e) = latest
+            .get(id.as_str())
+            .and_then(|(_, _, json)| serde_json::from_str::<Value>(json).ok())
+        else {
+            return true;
+        };
+        if is_deleted(&e) {
+            return false;
+        }
+        for k in ["x", "y", "width", "height"] {
+            // Whole units, as a window writes a card.
+            if let (Some(is), Some(at)) = (num(n, k), num(&e, k))
+                && (is - at).abs() >= 1.0
+            {
+                n[k] = whole(at);
+            }
+        }
+        true
+    });
+    for (id, (_, _, json)) in &latest {
+        if there.contains(*id) || !json.contains("\"token\"") {
+            continue;
+        }
+        let Some(e) = serde_json::from_str::<Value>(json).ok() else {
+            continue;
+        };
+        let Some(card) = node(&e).filter(|c| verso_core::canvas_token::is_token_value(c)) else {
+            continue;
+        };
+        if is_deleted(&e) {
+            continue;
+        }
+        let mut card = card.clone();
+        card["id"] = Value::from(*id);
+        for k in ["x", "y", "width", "height"] {
+            if let Some(at) = num(&e, k) {
+                card[k] = whole(at);
+            }
+        }
+        nodes.push(card);
+    }
+    crate::board_annotate::lay_room_annotations(&mut out, latest.values().map(|l| l.2));
+    out
+}
+
+/// A board number in whole units.
+fn whole(x: f64) -> Value {
+    if x.abs() < 9.0e15 {
+        Value::from(x.round() as i64)
+    } else {
+        Value::from(x)
+    }
+}
+
 /// Whether the room's entry `key` is one a put among `ops` outranks: a
 /// later version of the same element (a move takes its older entries away
 /// as it puts the new one).

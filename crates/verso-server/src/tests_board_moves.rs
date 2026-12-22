@@ -401,7 +401,8 @@ fn every_write_path_of_a_tokens_place_ends_in_the_judge() {
 
         // The file her window makes, the game master away: a place the room
         // never accepted (back through the shut door) is not taken; the
-        // place the room accepted is.
+        // place the room accepted is, whatever her file says of it
+        // (`board_moves::lay_room`).
         let left = m.owner.call("collab_leave", json!({ "path": PATH })).await;
         assert!(left.get("ok").is_some(), "{left}");
         let (_, ana, _) = join(&mut m.ana, LEAKS).await;
@@ -424,8 +425,8 @@ fn every_write_path_of_a_tokens_place_ends_in_the_judge() {
         assert!(got.get("ok").is_some(), "{got}");
         assert_eq!(
             written_x(&mut m, "t-ana", 210).await,
-            70,
-            "through the shut door, never accepted"
+            420,
+            "through the shut door, never accepted: the room's place is written"
         );
         // One cell on, in the room: taken; the file of it takes the place.
         let (got, _) = send(&mut m.ana, &moved(&ana, "t-ana", (490, 280), 5), LEAKS).await;

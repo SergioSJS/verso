@@ -29,19 +29,28 @@
 //!    that board on its scene, the camera on her token, as a call lands her
 //!    (ADR 0124 R4).
 //!
+//! 4. **Both files written at once** ([`settle`]), off the rooms' threads: a
+//!    board only players have open has no window that makes its file, and the
+//!    token stood in the server's memory alone until the game master opened
+//!    that board — a restart lost it, the board it left having let it go
+//!    (2026-12-22, `collab_players_own.rs`).
+//!
 //! A crash between 2 and 3 leaves the token on both boards; one while the
 //! far room had not written it, on neither file but in the row. A sweep
 //! ([`sweep`]) runs just after [`SWEEP_AFTER_S`] past each far teleport
-//! (and each far teleport of the folder runs one first): of the rows older
-//! than that and younger than [`REPLAY_MOST_S`], a token on both files goes
+//! (and each far teleport of the folder runs one first), and again while a
+//! row is left: of the rows older than that and younger than
+//! [`REPLAY_MOST_S`], a token on both files goes
 //! from the board it left, a token on neither is given to the far board
-//! again from its row (by its file, only when no room of it is open); a
+//! again from its row; a
 //! row is dropped once the far board's file holds the token and the near
 //! one's does not. A delivery that fails drops its row at once, a far
 //! board holding a card of the token's id already (a copied board) is
 //! never written over, and an older row is let go, never replayed (Fable
-//! 2026-11-21 server I2). A duplicate is the worst a crash makes, never a
-//! loss.
+//! 2026-11-21 server I2). The first board opened after the server starts
+//! looks at every row left, whatever its age ([`recover`]): one is there
+//! only when the server stopped before it saw the teleport through. A
+//! duplicate is the worst a crash makes, never a loss.
 //!
 //! The room of the other board is only ever tried (`try_lock`, for a
 //! moment), never waited for while this board's is held: two teleports
@@ -443,6 +452,7 @@ pub fn deliver(server: &Server, g: &Going, (id, element): (&str, &Value)) -> boo
     // token from the board it stands on). Given: a sweep soon after sets
     // it right and drops it, not the next far teleport, whenever.
     if given {
+        settle_soon(server, &g.key, row);
         sweep_soon(server, &g.key, &g.folder);
     } else {
         let _ = server.db.far_move_done(&g.folder, id, row.at);
@@ -451,7 +461,8 @@ pub fn deliver(server: &Server, g: &Going, (id, element): (&str, &Value)) -> boo
 }
 
 /// A [`sweep`] of `folder` once its rows are due (just after
-/// [`SWEEP_AFTER_S`]), off the room's thread; none without a runtime.
+/// [`SWEEP_AFTER_S`]), off the room's thread, and again while one is left
+/// (a board whose window has not written it yet); none without a runtime.
 fn sweep_soon(server: &Server, key: &str, folder: &str) {
     let (Some(rt), Some(s)) = (server.runtime.get(), server.me()) else {
         return;
@@ -459,9 +470,67 @@ fn sweep_soon(server: &Server, key: &str, folder: &str) {
     let (key, folder) = (key.to_owned(), folder.to_owned());
     let wait = Duration::from_secs(u64::try_from(SWEEP_AFTER_S).unwrap_or(30) + 2);
     rt.spawn(async move {
-        tokio::time::sleep(wait).await;
-        let _ = tokio::task::spawn_blocking(move || sweep(&s, &key, &folder)).await;
+        for _ in 0..=(REPLAY_MOST_S / SWEEP_AFTER_S) {
+            tokio::time::sleep(wait).await;
+            let (s, key, folder) = (Arc::clone(&s), key.clone(), folder.clone());
+            let left = tokio::task::spawn_blocking(move || {
+                sweep(&s, &key, &folder);
+                s.db.far_moves_due(&folder, i64::MAX)
+                    .is_ok_and(|rows| !rows.is_empty())
+            });
+            if !left.await.unwrap_or(false) {
+                return;
+            }
+        }
     });
+}
+
+/// [`settle`] at once, off the thread that holds the near board's room.
+fn settle_soon(server: &Server, key: &str, m: FarMove) {
+    let (Some(rt), Some(s)) = (server.runtime.get(), server.me()) else {
+        return;
+    };
+    let key = key.to_owned();
+    rt.spawn_blocking(move || settle(&s, &key, &m));
+}
+
+/// The files of the two boards of `m` brought to what their open rooms
+/// hold, the far one first: each room written, by the server itself when no
+/// window of the whole board is in it. A far room that cannot be written
+/// whole (it holds edits of a window gone since) has the token's card alone
+/// laid on its file. A board with the game master's window in it is left to
+/// that window, which writes it in a moment.
+fn settle(server: &Server, key: &str, m: &FarMove) {
+    if let Some(room) = server.rooms.get(key, &m.to)
+        && file_holds(server, key, &m.to, &m.token) == Some(false)
+        && crate::collab::write(server, &room).is_err()
+    {
+        let mut r = verso_service::lock(&room);
+        let now = crate::collab::restore::entries_now_of_room(&r);
+        let card = now
+            .and_then(|e| latest_of(&e, &m.token))
+            .filter(|e| e["isDeleted"] != Value::Bool(true))
+            .and_then(|e| card_at(&m.token, &e, &crate::board_moves::rect(&e)?));
+        if let Some(card) = card {
+            let id = m.token.clone();
+            super::super::lay_on_file(server, &mut r, move |b| {
+                let Some(nodes) = b["nodes"].as_array_mut() else {
+                    return false;
+                };
+                let new = !nodes.iter().any(|n| n["id"].as_str() == Some(id.as_str()));
+                if new {
+                    nodes.push(card);
+                }
+                new
+            });
+        }
+    }
+    if let Some(room) = server.rooms.get(key, &m.from)
+        && file_holds(server, key, &m.to, &m.token) == Some(true)
+        && file_holds(server, key, &m.from, &m.token) == Some(true)
+    {
+        let _ = crate::collab::write(server, &room);
+    }
 }
 
 /// Her windows told where her token went (`board-teleport`, the call's
@@ -494,43 +563,97 @@ pub fn tell(server: &Server, g: &Going) {
     );
 }
 
-/// Whether the board `path` holds the token `id`: its room's newest entry
-/// when it is open (`None`: busy, or the room held by this very thread),
-/// else its file.
-fn holds(server: &Server, key: &str, path: &str, id: &str) -> Option<bool> {
-    match server.rooms.get(key, path) {
-        Some(room) => {
-            let r = room.try_lock().ok()?;
-            let entries = crate::collab::restore::entries_now_of_room(&r)?;
-            Some(alive(&entries, id))
-        }
-        None => file_holds(server, key, path, id),
+/// What the open room of a board says of a token.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InRoom {
+    /// No room of the board is open.
+    Closed,
+    /// The room is busy, or held by this very thread.
+    Busy,
+    /// The room holds nothing of the token, not that it went.
+    Unknown,
+    Alive,
+    Gone,
+}
+
+fn in_room(server: &Server, key: &str, path: &str, id: &str) -> InRoom {
+    let Some(room) = server.rooms.get(key, path) else {
+        return InRoom::Closed;
+    };
+    let Ok(r) = room.try_lock() else {
+        return InRoom::Busy;
+    };
+    match crate::collab::restore::entries_now_of_room(&r).map(|e| latest_of(&e, id)) {
+        None => InRoom::Busy,
+        Some(None) => InRoom::Unknown,
+        Some(Some(e)) if e["isDeleted"] == Value::Bool(true) => InRoom::Gone,
+        Some(Some(_)) => InRoom::Alive,
     }
 }
 
 /// The rows of `folder` older than [`SWEEP_AFTER_S`], set right (the
 /// module's rules): a duplicate goes from the board it left, a token on no
 /// board is given to the far board again, a row seen through is dropped.
-/// Anything busy or unreadable is left for the next sweep.
+/// Anything busy or unreadable is left for the next sweep. Run where no
+/// room is held: it writes the boards' rooms, waiting for them.
 pub fn sweep(server: &Server, key: &str, folder: &str) {
-    let Ok(rows) = server
-        .db
-        .far_moves_due(folder, crate::db::now() - SWEEP_AFTER_S)
-    else {
+    let now = crate::db::now();
+    let ages = (now - SWEEP_AFTER_S, now - REPLAY_MOST_S);
+    set_right(server, key, folder, ages, true);
+}
+
+/// [`sweep`] from a move that holds its board's room: no room is waited
+/// for, nor written (two boards' moves would wait on each other).
+pub fn sweep_held(server: &Server, key: &str, folder: &str) {
+    let now = crate::db::now();
+    let ages = (now - SWEEP_AFTER_S, now - REPLAY_MOST_S);
+    set_right(server, key, folder, ages, false);
+}
+
+/// Every row of the folder behind `key`, whatever its age, set right when
+/// the first of its boards is opened since the server started: no teleport
+/// is in flight, and a row left is one the server stopped over.
+pub fn recover(server: &Server, key: &str) {
+    if !server.rooms.first_board_of(key) {
+        return;
+    }
+    let folder = verso_service::lock(&server.keys).get(key).cloned();
+    if let Some(folder) = folder {
+        set_right(server, key, &folder, (i64::MAX, i64::MIN), true);
+    }
+}
+
+/// The rows of `folder` put `before` a time set right, those older than
+/// `oldest` let go; `free`: no room is held, one may be waited for.
+fn set_right(server: &Server, key: &str, folder: &str, (before, oldest): (i64, i64), free: bool) {
+    let Ok(rows) = server.db.far_moves_due(folder, before) else {
         return;
     };
-    let oldest = crate::db::now() - REPLAY_MOST_S;
     for m in rows {
         // Too old to replay (I2): let go as it is.
         if m.at < oldest {
             let _ = server.db.far_move_done(folder, &m.token, m.at);
             continue;
         }
-        let there = file_holds(server, key, &m.to, &m.token);
-        let here = holds(server, key, &m.from, &m.token);
-        let done = match (there, here) {
-            // On both files: the duplicate goes from the board it left.
-            (Some(true), Some(true)) if !server.rooms.has(key, &m.from) => {
+        if free {
+            settle(server, key, &m);
+        }
+        let files = (
+            file_holds(server, key, &m.to, &m.token),
+            file_holds(server, key, &m.from, &m.token),
+        );
+        let near = in_room(server, key, &m.from, &m.token);
+        let far = in_room(server, key, &m.to, &m.token);
+        let give = || {
+            (free || far == InRoom::Closed)
+                && serde_json::from_str::<Value>(&m.node)
+                    .is_ok_and(|card| given_again(server, key, &m.to, (&m.token, card), far))
+        };
+        let done = match files {
+            (Some(true), Some(false)) => true,
+            // On both files: the duplicate goes from the board it left (its
+            // room, if open, is left to write it).
+            (Some(true), Some(true)) if near == InRoom::Closed => {
                 let id = m.token.clone();
                 file_edit(server, key, &m.from, move |nodes| {
                     let n = nodes.len();
@@ -538,19 +661,51 @@ pub fn sweep(server: &Server, key: &str, folder: &str) {
                     nodes.len() != n
                 })
             }
-            (Some(true), Some(false)) | (Some(false), Some(true)) => true,
-            // On neither file: given to the far board again from its row,
-            // by its file (its room, if open, is left to write it).
-            (Some(false), Some(false)) if !server.rooms.has(key, &m.to) => {
-                serde_json::from_str::<Value>(&m.node)
-                    .is_ok_and(|card| into_file(server, key, &m.to, card))
-            }
+            // On the board it left alone: a teleport that never happened,
+            // or one whose two rooms have not written it yet.
+            (Some(false), Some(true)) => match (far, near) {
+                (InRoom::Alive | InRoom::Busy, _) | (_, InRoom::Busy) => false,
+                (InRoom::Closed | InRoom::Unknown, InRoom::Gone) => give(),
+                _ => true,
+            },
+            // On neither file: given to the far board again from its row.
+            // Its room, if open, writes it; taken off there since, it is
+            // not put back.
+            (Some(false), Some(false)) => match far {
+                InRoom::Closed | InRoom::Unknown => give(),
+                InRoom::Gone => true,
+                InRoom::Alive | InRoom::Busy => false,
+            },
             _ => false,
         };
         if done {
             let _ = server.db.far_move_done(folder, &m.token, m.at);
         }
     }
+}
+
+/// The row's `card` given to the far board `path` once more: into its file,
+/// or into its room, which is then written.
+fn given_again(
+    server: &Server,
+    key: &str,
+    path: &str,
+    (id, card): (&str, Value),
+    far: InRoom,
+) -> bool {
+    if far == InRoom::Closed {
+        return into_file(server, key, path, card);
+    }
+    let one = json!({ "nodes": [card.clone()] });
+    let entries = crate::board_sight::entries_of_canvas(&one);
+    let (Some(room), Some(e)) = (server.rooms.get(key, path), latest_of(&entries, id)) else {
+        return false;
+    };
+    // The row stays until a sweep finds it on the file.
+    if tried(&room).is_some_and(|mut r| into_room(server, &mut r, (id, &e), &card)) {
+        let _ = crate::collab::write(server, &room);
+    }
+    false
 }
 
 #[cfg(test)]

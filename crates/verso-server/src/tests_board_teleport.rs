@@ -491,7 +491,8 @@ fn a_file_never_teleports_the_room_does() {
         // window holds is made again from the file), she moves a cell in
         // the room; then her file puts the token on the hidden point
         // instead: not taken (the room teleports; a file would leave it on
-        // the point), the disk's place stays. The room's place, then, is.
+        // the point), the room's place is what is written
+        // (`board_moves::lay_room`).
         join(&mut m.ana, LEAKS).await;
         let left = m.owner.call("collab_leave", json!({ "path": PATH })).await;
         assert!(left.get("ok").is_some(), "{left}");
@@ -522,7 +523,7 @@ fn a_file_never_teleports_the_room_does() {
         };
         send_file(&mut m, (70, 70)).await;
         // Never written on the point, however long the room takes.
-        assert_eq!(written(&mut m, (70, 70)).await, at(70, 140));
+        assert_eq!(written(&mut m, (70, 70)).await, at(140, 140));
         // A plain move, room and file alike: written as before T14.
         let (got, _) = step(&mut m.ana, (210, 140), 3).await;
         assert!(got.get("ok").is_some(), "{got}");
