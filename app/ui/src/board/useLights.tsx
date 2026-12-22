@@ -78,7 +78,7 @@ export function useLights({ api, host, runs, scenes, fresh, writeMany, paint, wa
     setOpen(false);
     paint();
   };
-  const layer = on ? <LightLayer ls={ls} api={api} scenes={scenes} lights={lights} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
+  const layer = on ? <LightLayer ls={ls} lang={host.lang} api={api} scenes={scenes} lights={lights} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
   const tool: BarTool | null = can ? { id: "lights", label: ls.tool, desc: ls.toolDesc, d: SUN, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-lights" } : null;
   const daylight: Lights_["daylight"] = (id) => {
     const s = runs ? scenes.find((x) => x.id === id) : undefined;

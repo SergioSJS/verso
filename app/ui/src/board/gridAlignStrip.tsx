@@ -27,7 +27,7 @@
 // Then *Mais da cena…*, *Cancelar*, *Pronto*, in view at the sheet's foot.
 
 import { type JSX, useEffect, useId, useRef, useState } from "react";
-import { type Diagonals, type Drift, type Grid, type Pt } from "./scene";
+import { type Diagonals, type Drift, type Grid, type Pt, numberText } from "./scene";
 import { type AlignType, type MapFrame, pixelOf } from "./gridAlignModel";
 import { type GridAlignStrings } from "./gridAlignStrings";
 
@@ -283,7 +283,7 @@ export function GridAlignStrip(p: Props): JSX.Element {
               <label className="board-grid-label" htmlFor={`${id}-distance`}>
                 {gs.distance}
               </label>
-              <Decimal id={`${id}-distance`} value={st.grid.distance} onValue={(v) => p.onScale({ distance: v })} testid="board-grid-distance" />
+              <Decimal id={`${id}-distance`} lang={lang} value={st.grid.distance} onValue={(v) => p.onScale({ distance: v })} testid="board-grid-distance" />
               <input type="text" className="board-grid-unit-input" aria-label={gs.unit} maxLength={16} placeholder={gs.unitPlaceholder} value={st.grid.unit} onChange={(e) => p.onScale({ unit: e.target.value.slice(0, 16) })} data-testid="board-grid-unit" />
             </div>
             {square && (
@@ -363,7 +363,7 @@ export function GridAlignStrip(p: Props): JSX.Element {
 /** A number above zero typed freely: what is typed stays while it is not
  *  one (an empty field, "1,"), and the field shows the grid's value again
  *  when left. */
-function Decimal({ id, value, onValue, testid }: { id: string; value: number; onValue: (v: number) => void; testid: string }): JSX.Element {
+function Decimal({ id, lang, value, onValue, testid }: { id: string; lang: string; value: number; onValue: (v: number) => void; testid: string }): JSX.Element {
   const [text, setText] = useState<string | null>(null);
   const v = num(text ?? "");
   const bad = text !== null && !(v !== null && v > 0);
@@ -374,7 +374,7 @@ function Decimal({ id, value, onValue, testid }: { id: string; value: number; on
       inputMode="decimal"
       className="board-grid-num"
       aria-invalid={bad || undefined}
-      value={text ?? String(value)}
+      value={text ?? numberText(value, lang)}
       onChange={(e) => {
         setText(e.target.value);
         const n = num(e.target.value);

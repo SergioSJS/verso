@@ -17,7 +17,7 @@
 // (masterCursor.ts, ADR 0124 I6).
 
 import { type JSX, useEffect, useRef, useState } from "react";
-import { type Diagonals, type Drift, type Grid, type GridType, gridless as noGrid, isGridless, MAX_CELL, MIN_CELL } from "./scene";
+import { type Diagonals, type Drift, type Grid, type GridType, gridless as noGrid, isGridless, MAX_CELL, MIN_CELL, numberText } from "./scene";
 import { type AnnotateStrings } from "./annotateStrings";
 import { type SceneStrings } from "./sceneStrings";
 import { type SceneVision } from "./vision";
@@ -163,7 +163,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
                       id={id("distance")}
                       type="text"
                       inputMode="decimal"
-                      value={distanceText ?? String(g.distance).replace(".", lang.toLowerCase().startsWith("pt") ? "," : ".")}
+                      value={distanceText ?? numberText(g.distance, lang)}
                       onChange={(e) => {
                         setDistanceText(e.target.value);
                         const n = distanceOf(e.target.value);

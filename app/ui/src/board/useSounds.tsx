@@ -114,7 +114,7 @@ export function useSounds({ api, host, runs, scenes, doors, fresh, writeMany, pa
     paint();
   };
   const board = (): string | null => host.where?.board() ?? null;
-  const layer = on ? <SoundLayer ss={ss} api={api} board={board} scenes={scenes} sounds={sounds} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
+  const layer = on ? <SoundLayer ss={ss} lang={host.lang} api={api} board={board} scenes={scenes} sounds={sounds} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
   const tool: BarTool | null = can ? { id: "sounds", label: ss.tool, desc: ss.toolDesc, d: SPEAKER, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-sounds" } : null;
   return { draw, layer, tool };
 }

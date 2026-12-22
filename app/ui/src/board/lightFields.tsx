@@ -11,13 +11,14 @@
 import { type JSX, useState } from "react";
 import { tokenLightOf, withTokenFlicker, withTokenLight } from "./lights";
 import { type LightStrings } from "./lightStrings";
+import { numberText } from "./scene";
 import type { Token } from "./token";
 import { fieldNumber } from "./vision";
 
-export function TokenLightFields({ ls, token, onChange, unit }: { ls: LightStrings; token: Token; onChange: (t: Token) => void; unit: string }): JSX.Element {
+export function TokenLightFields({ ls, lang, token, onChange, unit }: { ls: LightStrings; lang: string; token: Token; onChange: (t: Token) => void; unit: string }): JSX.Element {
   const light = tokenLightOf(token);
-  const [bright, setBright] = useState(light ? String(light.bright) : "");
-  const [dim, setDim] = useState(light ? String(light.dim) : "");
+  const [bright, setBright] = useState(light ? numberText(light.bright, lang) : "");
+  const [dim, setDim] = useState(light ? numberText(light.dim, lang) : "");
   const num = (s: string): number => {
     const n = fieldNumber(s);
     return n === "bad" || n === null ? 0 : Math.max(0, n);

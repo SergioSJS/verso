@@ -486,6 +486,12 @@ describe("the scene's distance per cell, as typed", () => {
   test("empty, a sign alone or words: nothing yet, never 0", () => {
     for (const s of ["", "  ", ",", ".", "-", "-1", "abc", "1,5,2", "1e3"]) assert.equal(sd.distanceOf(s), null, JSON.stringify(s));
   });
+  test("a number is written with the language's own mark, and read back as it was", () => {
+    assert.equal(sc.numberText(3.5, "pt-BR"), "3,5");
+    assert.equal(sc.numberText(3.5, "en"), "3.5");
+    assert.equal(sc.numberText(1200, "pt-BR"), "1200", "a field is never grouped");
+    assert.equal(sd.distanceOf(sc.numberText(1.375, "pt-BR")), 1.375);
+  });
   test("the field keeps what is typed and is text with a decimal keyboard", () => {
     const src = readFileSync(new URL("../src/board/sceneDialog.tsx", import.meta.url), "utf8");
     const field = src.slice(src.indexOf('id={id("distance")}') - 30, src.indexOf('onBlur={() => setDistanceText(null)}'));

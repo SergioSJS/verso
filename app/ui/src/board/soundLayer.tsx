@@ -24,7 +24,7 @@ import { SOUND_RADIUS, SPEAKER, type SoundLook } from "./soundDraw";
 import { type SoundStrings } from "./soundStrings";
 import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
-import { type Pt, fromGridSpace } from "./scene";
+import { type Pt, fromGridSpace, numberText } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { SubPop } from "./subRail";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
@@ -46,6 +46,7 @@ const NO_GRID_CELL = 50;
 
 type Props = {
   ss: SoundStrings;
+  lang: string;
   api: RefObject<ExcalidrawImperativeAPI | null>;
   board: () => string | null;
   scenes: readonly TpSource[];
@@ -67,7 +68,7 @@ const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia
 /** The last file a source was put with, for the next. */
 let lastSrc: string | null = null;
 
-export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
+export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const balloon = useRef<HTMLDivElement>(null);
   const [picked, setPickedState] = useState<string | null>(null);
@@ -123,7 +124,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
   };
   const unitOf = (scene: string): string => scenesRef.current.find((s) => s.id === scene)?.scene.grid?.unit ?? "";
   const label = (src: string): string => soundLabel(src, LANG);
-  const describe = (l: BoardSound): string => ss.describe(label(l.src), `${l.radius} ${unitOf(l.scene)}`.trim());
+  const describe = (l: BoardSound): string => ss.describe(label(l.src), `${numberText(l.radius, lang)} ${unitOf(l.scene)}`.trim());
 
   /** The sound a new source plays: the last chosen, else asked (a source
    *  loops: Verso's ambiences and the folder's files, no effect). */

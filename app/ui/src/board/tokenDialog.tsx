@@ -192,10 +192,10 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           </label>
           <small>{ts.barHint}</small>
         </fieldset>
-        <TokenLightFields ls={lightStrings(host.lang)} token={t} onChange={setT} unit={vision.unit} />
+        <TokenLightFields ls={lightStrings(host.lang)} lang={host.lang} token={t} onChange={setT} unit={vision.unit} />
         </div>
         <div className="board-token-col">
-        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
+        <TokenVisionFields vs={vision.vs} lang={host.lang} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
         {host.solo?.there() === true && (
           <label className="board-scene-check" title={vision.vs.partyHint}>
             <input type="checkbox" checked={isParty(t)} onChange={(e) => setT((w) => withParty(w, e.target.checked))} data-testid="board-token-party" /> {vision.vs.party}

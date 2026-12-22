@@ -23,7 +23,7 @@ import { type LightLook, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
 import { type LightStrings } from "./lightStrings";
 import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
-import { type Pt, fromGridSpace } from "./scene";
+import { type Pt, fromGridSpace, numberText } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
 import { shiftHeld } from "./shiftHeld";
@@ -37,6 +37,7 @@ const NO_GRID_CELL = 50;
 
 type Props = {
   ls: LightStrings;
+  lang: string;
   api: RefObject<ExcalidrawImperativeAPI | null>;
   scenes: readonly TpSource[];
   lights: readonly BoardLight[];
@@ -52,7 +53,7 @@ type Props = {
 
 const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
-export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
+export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const balloon = useRef<HTMLDivElement>(null);
   const [picked, setPickedState] = useState<string | null>(null);
@@ -133,7 +134,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
   const unitOf = (scene: string): string => scenesRef.current.find((s) => s.id === scene)?.scene.grid?.unit ?? "";
   const describe = (l: BoardLight): string => {
     const u = unitOf(l.scene);
-    return ls.describe(`${l.bright} ${u}`.trim(), `${l.dim} ${u}`.trim());
+    return ls.describe(`${numberText(l.bright, lang)} ${u}`.trim(), `${numberText(l.dim, lang)} ${u}`.trim());
   };
   const sel = picked ? (lights.find((l) => l.id === picked) ?? null) : null;
   const remove = (): void => {
