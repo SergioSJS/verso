@@ -57,6 +57,7 @@ use verso_contract::{
 };
 use verso_core::board_fog::{Fogs, Raster, place_of, rect_of};
 use verso_core::fog_tiles::{self, Cover, Placed, SIDE_MOST, TILE};
+use verso_core::fog_tiles_store::FogRow;
 
 use crate::auth::Who;
 use crate::campaign;
@@ -404,16 +405,32 @@ fn drawn_scene(
 /// and every one is there: their row.
 fn ready_row(
     server: &Server,
-    key: &str,
+    place: &At,
+    at: (&str, &str),
+    source: &Source,
+) -> Result<(String, Option<FogRow>), ContractError> {
+    let (hash, row) = kept_row(server, place, at, source)?;
+    let row = row.filter(|r| r.ready && fog_tiles::size_ok(r.width, r.height));
+    Ok((hash, row))
+}
+
+/// The picture's hash and what is kept of its tiles for the scene; the
+/// tiles another scene of this table has of the same picture are its too.
+fn kept_row(
+    server: &Server,
+    place: &At,
     (board, scene): (&str, &str),
     source: &Source,
-) -> Result<(String, Option<verso_core::fog_tiles_store::FogRow>), ContractError> {
+) -> Result<(String, Option<FogRow>), ContractError> {
     let (b, s, src) = (board.to_owned(), scene.to_owned(), source.named());
-    server.service.with_key(key, move |ws| {
+    let (veil, root) = (Arc::clone(&place.veil), campaign::key(&place.root));
+    server.service.with_key(&place.key, move |ws| {
         let hash = src.hash(ws)?;
-        let row = ws
-            .fog_tiles_row(&b, &s)?
-            .filter(|r| r.hash == hash && r.ready && fog_tiles::size_ok(r.width, r.height));
+        let here = |other: &str| {
+            veil.table(other)
+                .is_some_and(|t| campaign::key(&t.root) == root)
+        };
+        let row = ws.fog_tiles_row_of((&b, &s), &hash, here)?;
         Ok((hash, row))
     })
 }
@@ -640,7 +657,7 @@ fn map(
     }
     // A picture that cannot be read is told her as tiles not there: never
     // the error, which may name the file.
-    let Ok((hash, Some(row))) = ready_row(server, &place.key, at, &sc.source) else {
+    let Ok((hash, Some(row))) = ready_row(server, place, at, &sc.source) else {
         crate::table_fog_tell::wanted(server, place, at.0);
         return Ok(empty(FogMapState::Missing));
     };
@@ -759,7 +776,7 @@ fn get(
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
     // Never the error of a picture that cannot be read: it may name it.
-    let Ok((hash, Some(row))) = ready_row(server, &place.key, (board, scene), &sc.source) else {
+    let Ok((hash, Some(row))) = ready_row(server, place, (board, scene), &sc.source) else {
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
     let Some(placed) = Placed::fitted(sc.node, row.width, row.height) else {
@@ -855,12 +872,7 @@ fn state(
     if sc.bad_crop {
         return Err(refused(BAD_CROP));
     }
-    let (b, s, src) = (board.to_owned(), scene.to_owned(), sc.source.named());
-    let (hash, row) = server.service.with_key(&place.key, move |ws| {
-        let hash = src.hash(ws)?;
-        Ok((hash, ws.fog_tiles_row(&b, &s)?))
-    })?;
-    let row = row.filter(|r| r.hash == hash);
+    let (hash, row) = kept_row(server, place, (board, scene), &sc.source)?;
     Ok(FogTilesState {
         // A drawn scene names no picture: the window cuts its drawing.
         picture: sc

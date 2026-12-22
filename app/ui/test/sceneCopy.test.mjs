@@ -116,6 +116,29 @@ describe("a scene duplicated on its board (⌘D)", () => {
     assert.deepEqual(s.walls, sceneIn(byId(prev, "wb-scene")).walls);
   });
 
+  // The play test of 2026-12-22: two scenes named "Catacumba" could not be
+  // told apart in the scene's menu.
+  test("the copy has a name of its own, and is said duplicated by it", () => {
+    const c = byId(r.elements, "wb-scene-copy");
+    assert.equal(c.name, "Cripta 2");
+    assert.equal(c.customData.canvas.label, "Cripta 2");
+    assert.deepEqual([r.said.scenes, r.said.duplicated, r.said.hidden], [["Cripta 2"], true, undefined]);
+    assert.equal(sc.freeName("Cripta", new Set(["Cripta", "Cripta 2"])), "Cripta 3");
+    assert.equal(sc.freeName("Cripta 2", new Set(["Cripta", "Cripta 2"])), "Cripta 3");
+    assert.equal(sc.freeName("Torre", new Set(["Cripta"])), "Torre");
+    assert.equal(sc.freeName("", new Set([""])), "");
+    const pt = words.sceneCopyStrings("pt-BR");
+    assert.equal(pt.duplicated(["Cripta 2"], ["walls"], false), "Cena duplicada: “Cripta 2”, com paredes.");
+    assert.equal(pt.duplicated(["Cripta 2"], [], true), "Cena duplicada: “Cripta 2”. Está escondida dos jogadores.");
+  });
+
+  test("from the scene's menu at a table it is made hidden, the original as it was", () => {
+    const h = sc.fixDuplicates({ ...duplicate(prev, ["wb-scene", "wb-map"], 10, 10), newId, random: seq(), hide: true });
+    assert.equal(byId(h.elements, "wb-scene-copy").customData.canvas.verso.secret, true);
+    assert.equal(byId(h.elements, "wb-scene").customData.canvas.verso.secret, undefined);
+    assert.equal(h.said.hidden, true);
+  });
+
   test("what is said to have come with it is what came (2026-12-22: walls and teleports of a scene with none)", () => {
     assert.deepEqual(r.said.brought, ["fog", "teleports"]);
     const bare = [frame("nua", 0, { version: 1, grid: GRID, walls: { version: 1, segments: [] }, teleports: [] })];
@@ -181,7 +204,7 @@ describe("a scene duplicated on its board (⌘D)", () => {
   });
 
   test("the scenes copied are named", () => {
-    assert.deepEqual(r.said.scenes, ["Cripta"]);
+    assert.deepEqual(r.said.scenes, ["Cripta 2"]);
     assert.deepEqual(r.said.covered, []);
   });
 });

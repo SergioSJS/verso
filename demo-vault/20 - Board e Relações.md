@@ -235,7 +235,7 @@ Um **teleporte** liga dois pontos: um token que **termina o movimento** num pont
 
 ### Copiar e colar uma cena
 
-Uma cena **inteira** se copia como qualquer coisa do board: selecione a moldura dela e use **⌘C** e **⌘V** (Ctrl no Windows e no Linux), no mesmo board ou em **outro**, ou **⌘D** (ou arraste com **Alt**) para duplicar. A cópia é uma cena **própria**:
+Uma cena **inteira** se copia como qualquer coisa do board: selecione a moldura dela e use **⌘C** e **⌘V** (Ctrl no Windows e no Linux), no mesmo board ou em **outro**, ou **⌘D** (ou arraste com **Alt**) para duplicar. Em qualquer modo, o menu do chip da cena tem **Duplicar a cena**; numa mesa a cópia nasce **escondida dos jogadores**, para você prepará-la (a versão da noite, a sala depois do desabamento) e mostrar na hora, no mesmo menu. A cópia é uma cena **própria**, com nome próprio (*Cripta 2*):
 
 1. A grade continua alinhada no **mapa da cópia**, sem pedir *realinhar*; as paredes, as portas, os tokens e a **névoa** vêm junto, apontados para ela; a névoa da original não muda.
 2. Os **teleportes** ganham pontos novos: um par copiado inteiro continua levando um ao outro, e um ponto cujo par ficou na outra cena fica desligado, dito numa linha (*1 teleporte desligado: o par ficou na outra cena*); ligue de novo com **Teleporte**.

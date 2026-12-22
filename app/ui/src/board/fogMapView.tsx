@@ -651,6 +651,13 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
             r.again = true;
             return;
           }
+          // Or the scene went — a copy taken back by ⌘Z, cut, deleted: the
+          // same, and its line goes. Kept as a failure, the scene put back
+          // by ⇧⌘Z stayed covered for a minute (the play test of 2026-12-22).
+          if (!now.current.scenes.some((x) => x.id === s.id)) {
+            say("", "");
+            continue;
+          }
           // Or the scene's picture is not there: the other scenes' are.
           if ((e as { kind?: unknown } | null)?.kind === "not_found") continue;
           // The drawing changed while it was cut: its newer signature asks

@@ -138,6 +138,39 @@ impl Workspace {
         }))
     }
 
+    /// What is kept of the tiles of a scene of a board, when they are of the
+    /// picture `hash`. Not all there, and another scene lies on the same
+    /// picture with its tiles whole, on a board `like` allows (its own
+    /// table's): they are this one's too. A scene duplicated in the middle of
+    /// the game was cut again, piece by piece, covered to every player
+    /// meanwhile (the play test of 2026-12-22).
+    pub fn fog_tiles_row_of(
+        &self,
+        (board, scene): (&str, &str),
+        hash: &str,
+        like: impl Fn(&str) -> bool,
+    ) -> Result<Option<FogRow>, CoreError> {
+        let own = self.fog_tiles_row(board, scene)?.filter(|r| r.hash == hash);
+        if hash.is_empty() || own.as_ref().is_some_and(|r| r.ready) {
+            return Ok(own);
+        }
+        let mut store = self.fog_store()?;
+        let key = fog_key(board, scene);
+        let whose = |k: &str| k.split_once('\u{0}').is_some_and(|(b, _)| like(b));
+        let Some(from) = store.same(&key, hash, whose).map_err(CoreError::Index)? else {
+            return Ok(own);
+        };
+        // Asked for now, so the last to go when room is made.
+        store.map(&from).map_err(CoreError::Index)?;
+        let bytes = store.bytes(&from).map_err(CoreError::Index)?;
+        store
+            .make_room(&key, bytes, FOG_BYTES_MOST)
+            .map_err(CoreError::Index)?;
+        store.copy(&from, &key).map_err(CoreError::Index)?;
+        drop(store);
+        Ok(self.fog_tiles_row(board, scene)?.filter(|r| r.hash == hash))
+    }
+
     /// Keep tiles of a scene's picture `hash` of `width` × `height` pixels:
     /// the tiles of another picture (or size) kept before are dropped
     /// first. `tiles` are `(level, x, y, bytes)`, each already read from its

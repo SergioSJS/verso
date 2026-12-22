@@ -21,6 +21,8 @@ const withAll = (brought: readonly Brought[], words: Record<Brought, string>, w:
 
 const pt = {
   copied: (names: readonly string[], brought: readonly Brought[]): string => `${names.length === 1 ? "Cena colada" : "Cenas coladas"}: ${named(names, "Sem nome")}${withAll(brought, { fog: "névoa", walls: "paredes", teleports: "teleportes" }, "com", "e")}.`,
+  duplicated: (names: readonly string[], brought: readonly Brought[], hidden: boolean): string =>
+    `${names.length === 1 ? "Cena duplicada" : "Cenas duplicadas"}: ${named(names, "Sem nome")}${withAll(brought, { fog: "névoa", walls: "paredes", teleports: "teleportes" }, "com", "e")}.${hidden ? (names.length === 1 ? " Está escondida dos jogadores." : " Estão escondidas dos jogadores.") : ""}`,
   unlinked: (n: number): string => `${n} ${plural(n, "teleporte desligado", "teleportes desligados")}: o par ficou na outra cena. Ligue de novo com a ferramenta Teleporte.`,
   covered: (names: readonly string[]): string => `Cena colada coberta de névoa: ${named(names, "Sem nome")}. Revele o que os jogadores podem ver.`,
   refused: "A névoa não se cola sozinha: copie a cena inteira, ou pinte com a ferramenta Névoa.",
@@ -33,6 +35,8 @@ const pt = {
 
 const en: typeof pt = {
   copied: (names: readonly string[], brought: readonly Brought[]): string => `${names.length === 1 ? "Scene pasted" : "Scenes pasted"}: ${named(names, "Untitled")}${withAll(brought, { fog: "fog", walls: "walls", teleports: "teleports" }, "with", "and")}.`,
+  duplicated: (names: readonly string[], brought: readonly Brought[], hidden: boolean): string =>
+    `${names.length === 1 ? "Scene duplicated" : "Scenes duplicated"}: ${named(names, "Untitled")}${withAll(brought, { fog: "fog", walls: "walls", teleports: "teleports" }, "with", "and")}.${hidden ? (names.length === 1 ? " It is hidden from the players." : " They are hidden from the players.") : ""}`,
   unlinked: (n: number): string => `${n} ${plural(n, "teleport", "teleports")} unlinked: the other end stayed in the other scene. Link again with the Teleport tool.`,
   covered: (names: readonly string[]): string => `Pasted scene covered in fog: ${named(names, "Untitled")}. Reveal what the players may see.`,
   refused: "Fog is not pasted on its own: copy the whole scene, or paint with the Fog tool.",

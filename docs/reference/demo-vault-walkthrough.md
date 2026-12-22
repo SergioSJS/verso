@@ -2801,6 +2801,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Co
 5. Unlock a fog stroke (Excalidraw's menu) and paste it: refused, *A névoa não se cola sozinha…*; the original's fog is unchanged. Paste a scene's map card alone into another scene: *Mapa colado em “…”* with **Usar como mapa desta cena**, which makes the grid align on it. Level: U.
 6. As a player at a table: a scene the game master pasted or duplicated shows her nothing more than its original (a copy whose fog could not come arrives covered whole and says *Cena colada coberta de névoa…* to him). Level: S, A.
 7. Import a Watabou map or a Universal VTT file now: the board's ids end in a tag of their own (`wb-scene-…`, `uv-map-…`), never the same as another import's. Level: H (`e2e/watabou-import.spec.mjs`).
+8. In Tokens mode, open the scene chip's menu and choose **Duplicar a cena** (at a table, **Duplicar a cena, escondida**): the board goes to *Cripta 2*, beside; the line says *Cena duplicada: “Cripta 2”…*, and at a table that it is hidden from the players, whose windows show nothing new; its map needs no preparing, the picture being the original's. **⌘Z**: *Desfeito: a cena “Cripta 2”*, with no word of a map that could not be prepared. Level: H, S (`tests_board_fog_tiles.rs`), A.
+9. Select a scene in Desenho and cut it (**⌘X**): the line says *A cena “Cripta” saiu do board · Desfazer*, and **Desfazer** puts back the scene, its map, walls, fog and tokens. Level: H, U (`test/tokenGone.test.mjs`).
 
 ## One way into a scene, the eye struck through, the corner's names, the teleport names and a finger's reach (lessons 20 and 24, ADR 0121 items 2, 6 and 21, the polish round of 2026-11-19)
 

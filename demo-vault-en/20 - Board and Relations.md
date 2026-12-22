@@ -235,7 +235,7 @@ A **teleport** links two points: a token that **ends its move** on a point arriv
 
 ### Copying and pasting a scene
 
-A **whole** scene is copied as anything on the board is: select its frame and use **⌘C** and **⌘V** (Ctrl on Windows and Linux), in the same board or into **another**, or **⌘D** (or drag with **Alt**) to duplicate it. The copy is a scene **of its own**:
+A **whole** scene is copied as anything on the board is: select its frame and use **⌘C** and **⌘V** (Ctrl on Windows and Linux), in the same board or into **another**, or **⌘D** (or drag with **Alt**) to duplicate it. In any mode, the menu of the scene's chip has **Duplicate the scene**; at a table the copy is made **hidden from the players**, for you to prepare (the night version, the room after the collapse) and show in its time, in the same menu. The copy is a scene **of its own**, with a name of its own (*Crypt 2*):
 
 1. Its grid stays aligned on **the copy's map**, with no *align again*; its walls, doors, tokens and **fog** come with it, pointed at it; the original's fog does not change.
 2. Its **teleports** get new points: a pair copied whole still leads each to the other, and a point whose pair stayed in the other scene is unlinked, said in a line (*1 teleport unlinked: the other end stayed in the other scene*); link it again with **Teleport**.

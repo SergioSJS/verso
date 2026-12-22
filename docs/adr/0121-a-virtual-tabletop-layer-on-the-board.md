@@ -6911,6 +6911,8 @@ waits for his word is at the end.
   path, so they follow the rename (`fog_tiles_follow`), the folder's too. Without
   it the map was covered for every player until the game master's device cut it
   again.
+- **A file gone from her window** says that the game master deleted it or stopped
+  sharing it: she is not told which, and it said "stopped sharing" of a deletion.
 - **The pin of a note she does not see** is a lock with *ainda não revelado*:
   its place and that it is a pin, nothing else.
 - **Doors**: a door is hers to see or turn when the floor straight before it, up
@@ -6952,6 +6954,16 @@ waits for his word is at the end.
   would then see what is covered, and offer to cover or to hide.
 - **A whole scene is hidden or shown** in its own menu. *Mostrar tudo que está
   escondido* leaves hidden scenes as they are.
+- **A scene duplicated from its menu** (*Duplicar a cena*) is, at a table, made
+  hidden from the players; by ⌘D, Alt-drag or a paste it is as visible as its
+  original, as before. Every copy whose name is taken on the board gets the next
+  number (*Cripta 2*).
+- **Tiles are shared by picture**: a scene whose picture another scene of the
+  same table has whole takes a copy of those tiles (`fog_tiles_row_of`), so a
+  copied scene is never covered for want of them. Never across tables of one
+  folder: who prepares one does not vouch for the other's.
+- **A scene that leaves the board** (cut, deleted) is what the line says, and its
+  *Desfazer* puts back every element that went in that change.
 - **A door drawn over a wall** takes the wall's place there.
 - **A door's menu in Tokens mode**, for who runs the scene (a right click, a
   finger held, the menu key on its button): open or shut, lock or unlock (an open

@@ -41,6 +41,7 @@ import type { Brought } from "./sceneCopyStrings";
 import { type CanvasNode, type El, isMap, isNode, nodeData } from "./model";
 import { isToken } from "./token";
 import { type Scene, sceneOf, withScene } from "./scene";
+import { hiddenData } from "./hidden";
 import { pointId } from "./teleportEdit";
 import { type Area, areaOf, boundsOf as areaBounds, isArea, outline, withArea } from "./area";
 
@@ -63,6 +64,10 @@ export type Said = {
   offers: { card: string; scene: string; name: string }[];
   /** The scenes copied, by name. */
   scenes: string[];
+  /** Made beside its original by a duplicate, not pasted. */
+  duplicated?: boolean;
+  /** The copies were made hidden from the players. */
+  hidden?: boolean;
   /** What came with them, of what a person draws on a scene. */
   brought: Brought[];
   /** A line said after the fact (a map card taken as a scene's map). */
@@ -85,6 +90,8 @@ export type Duplication = {
   lang?: string;
   /** An Alt-drag: the copies follow the pointer, never moved aside. */
   dragging?: boolean;
+  /** The scenes copied are hidden from the players as they are made. */
+  hide?: boolean;
 };
 
 /** A fog item made for a copy (an element the hook restores). */
@@ -96,6 +103,15 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = (e: Box): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** A name no scene of the board has, for a copy of `name`: "Cripta 2",
+ *  "Cripta 3". Two scenes of one name could not be told apart in the scene's
+ *  menu, his or a player's (the play test of 2026-12-22). */
+export function freeName(name: string, taken: ReadonlySet<string>): string {
+  if (name === "" || !taken.has(name)) return name;
+  const stem = name.replace(/ \d{1,3}$/, "");
+  for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}`)) return `${stem} ${n}`;
+}
 
 /** The gap left between a moved copy and the frame it would overlap. */
 const GAP = 80;
@@ -289,8 +305,18 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     }
   }
 
+  const nameOf = (e: El): string => (typeof e["name"] === "string" ? e["name"] : (nodeData(e)?.label ?? ""));
+  const names = new Set(d.prev.filter((e) => e.type === "frame" && !e.isDeleted).map(nameOf));
+  said.duplicated = copies.length > 0 && !d.dragging && stepped;
   const fresh: Fresh[] = [];
   for (const c of copies) {
+    const given = nameOf(c.el);
+    const name = freeName(given, names);
+    names.add(name);
+    if (name !== given) {
+      c.node = { ...c.node, label: name };
+      put(c.el, { name });
+    }
     const rest: Record<string, unknown> = { ...c.scene.rest };
     if (Array.isArray(rest["teleports"])) {
       rest["teleports"] = (rest["teleports"] as unknown[]).flatMap((p) => {
@@ -336,7 +362,7 @@ export function fixDuplicates(d: Duplication): Fixed | null {
       } else {
         fresh.push(freshItem(d.newId(), c.el.id, (maxN.get(c.el.id) ?? 0) + 1, ["all", "cover"], at));
         c.items += 1;
-        said.covered.push(c.node.label ?? "");
+        said.covered.push(name);
       }
     }
     if (c.items > 0) rest[FOGGED] = true;
@@ -351,7 +377,11 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     }
     const node = withScene(c.node, { ...c.scene, map, anchor, rest });
     put(c.el, { customData: { ...(now(c.el).customData ?? {}), canvas: node } });
-    said.scenes.push(c.node.label ?? "");
+    if (d.hide) {
+      put(c.el, { customData: hiddenData(now(c.el), true) });
+      said.hidden = true;
+    }
+    said.scenes.push(name);
     const had = (what: Brought, is: boolean): void => {
       if (is && !said.brought.includes(what)) said.brought.push(what);
     };

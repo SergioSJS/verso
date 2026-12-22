@@ -21,6 +21,7 @@
 import { CaptureUpdateAction, newElementWith, restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { boardApp } from "./boardHistory";
 import { type El, nodeData } from "./model";
 import { CLIPBOARD, type Said, asMapOf, carryFog, cutWith, fixDuplicates, strays } from "./sceneCopy";
 import { sceneCopyStrings } from "./sceneCopyStrings";
@@ -47,6 +48,47 @@ const newId = (): string => {
 const writable = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
+/** What stands in the scenes selected made their own (`strays`). */
+function gather(a: ExcalidrawImperativeAPI, lang: string): void {
+  const all = a.getSceneElementsIncludingDeleted() as unknown as El[];
+  const picked = a.getAppState().selectedElementIds as Record<string, boolean>;
+  const scenes = all.filter((x) => picked[x.id] && x.type === "frame" && !x.isDeleted).map((x) => x.id);
+  const fix = new Map(strays(all, scenes, lang).map((f) => [f.id, f.frameId] as const));
+  if (fix.size === 0) return;
+  a.updateScene({ elements: all.map((e) => (fix.has(e.id) ? newElementWith(e as never, { frameId: fix.get(e.id) } as never) : e)) as never, captureUpdate: CaptureUpdateAction.NEVER });
+}
+
+/** The scenes being duplicated now are hidden as they are made
+ *  (`duplicateScene`: Excalidraw calls `onDuplicate` inside its action). */
+let hiding = false;
+
+/** The scene `id` duplicated whole, as ⌘D does with it selected: the scene's
+ *  menu, where a scene is found (2026-12-22: it was only a key, in Desenho,
+ *  on the frame's own border). `hide`: the copy is made hidden from the
+ *  players. The copy's id; null when the board could not. */
+export async function duplicateScene(a: ExcalidrawImperativeAPI, root: Element | null | undefined, id: string, o: { hide: boolean; lang: string }): Promise<string | null> {
+  const app = boardApp(root?.querySelector(".excalidraw"));
+  const action = app?.actionManager.actions["duplicateSelection"];
+  if (!app || !action) return null;
+  const turn = (): Promise<void> => new Promise((r) => window.setTimeout(r, 0));
+  const picked = (ids: Record<string, true>): void => a.updateScene({ appState: { selectedElementIds: ids, selectedGroupIds: {} } as never });
+  picked({ [id]: true });
+  await turn();
+  gather(a, o.lang);
+  await turn();
+  const frames = (): string[] => a.getSceneElements().filter((e) => e.type === "frame").map((e) => e.id);
+  const before = new Set(frames());
+  hiding = o.hide;
+  try {
+    app.actionManager.executeAction(action, "api");
+  } finally {
+    hiding = false;
+  }
+  await turn();
+  picked({});
+  return frames().find((f) => !before.has(f)) ?? null;
+}
+
 export function useSceneCopy({ api, container, lang, touched, may = () => true }: Deps): {
   onDuplicate: (next: readonly unknown[], prev: readonly unknown[], data: { duplicateIdToOrigId: Map<string, string>; originalElements: Map<string, unknown> }) => unknown[] | void;
   notice: JSX.Element | null;
@@ -70,13 +112,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
     // it (`strays`): its own listeners run after these, on the scene as set.
     const settle = (): void => {
       const a = api.current;
-      if (!a || !mayRef.current()) return;
-      const all = a.getSceneElementsIncludingDeleted() as unknown as El[];
-      const picked = a.getAppState().selectedElementIds as Record<string, boolean>;
-      const scenes = all.filter((x) => picked[x.id] && x.type === "frame" && !x.isDeleted).map((x) => x.id);
-      const fix = new Map(strays(all, scenes, langRef.current).map((f) => [f.id, f.frameId] as const));
-      if (fix.size === 0) return;
-      a.updateScene({ elements: all.map((e) => (fix.has(e.id) ? newElementWith(e as never, { frameId: fix.get(e.id) } as never) : e)) as never, captureUpdate: CaptureUpdateAction.NEVER });
+      if (a && mayRef.current()) gather(a, langRef.current);
     };
     const key = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "d" && !writable(e.target)) settle();
@@ -174,6 +210,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
         newId,
         lang: langRef.current,
         dragging: down.current,
+        hide: hiding,
       });
       if (!fixed) return;
       const fresh = fixed.fresh.length > 0 ? (restoreElements(fixed.fresh as never, null, { refreshDimensions: false }) as unknown as El[]) : [];
@@ -222,7 +259,7 @@ export function useSceneCopy({ api, container, lang, touched, may = () => true }
   if (!said) return { onDuplicate, notice: null };
   const lines = [
     said.done ?? "",
-    said.scenes.length > 0 && said.covered.length === 0 ? cs.copied(said.scenes, said.brought) : "",
+    said.scenes.length > 0 && said.covered.length === 0 ? (said.duplicated ? cs.duplicated(said.scenes, said.brought, said.hidden === true) : cs.copied(said.scenes, said.brought)) : "",
     said.covered.length > 0 ? cs.covered(said.covered) : "",
     said.unlinked > 0 ? cs.unlinked(said.unlinked) : "",
     said.refused > 0 ? cs.refused : "",

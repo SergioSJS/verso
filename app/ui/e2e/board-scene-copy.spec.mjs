@@ -272,7 +272,7 @@ test("a scene duplicated in its board (⌘D): beside the original, its own map, 
   await focusBoard(page);
   await page.keyboard.press("ControlOrMeta+d");
   await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(2);
-  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena colada: “Cripta”");
+  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena duplicada: “Cripta 2”");
   const alfa = await fileOf(app, "Alfa.canvas");
   const copied = scenesOf(alfa).find((n) => n.id !== "wb-scene");
   // Beside the original, on its row, never over it (Excalidraw puts a duplicate 10 units off).
@@ -314,6 +314,25 @@ test("one ⌘Z takes a duplicated scene away whole, its fog with it", async ({ a
   await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(1);
   const alfa = await fileOf(app, "Alfa.canvas");
   expect(alfa.verso.drawing.filter((d) => d.customData?.verso?.fog).map((d) => d.id).sort()).toEqual(["fa1", "fa2"]);
+});
+
+// Only a key duplicated a scene, in Desenho, on the frame's own border (the
+// play test of 2026-12-22): the scene's menu has it, and goes there.
+test("a scene duplicated from its menu, in Tokens mode: named apart, the board gone to it, one ⌘Z takes it away by name", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  await leavePlay(page);
+  await railMode(page, "tokens");
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-copy").click();
+  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena duplicada: “Cripta 2”, com névoa, paredes e teleportes.");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).map((n) => n.label).sort()).toEqual(["Cripta", "Cripta 2"]);
+  await expect(page.getByTestId("board-scene-bar-scene")).toContainText("Cripta 2");
+  expect(await page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds))).toEqual([]);
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).map((n) => n.label)).toEqual(["Cripta"]);
+  await expect(page.getByTestId("board-token-gone")).toContainText("Desfeito: a cena “Cripta 2”");
 });
 
 // A token standing in the scene but in no frame of it — put there live by
@@ -364,6 +383,15 @@ test("a scene cut (⌘X) goes whole, its map, token and fog with it; one ⌘Z br
     const d = await fileOf(app, "Alfa.canvas");
     return [d.nodes.length, fogOf(d, "wb-scene").length];
   };
+  await bySave(left).toEqual([0, 0]);
+  // The line names the scene, and its Desfazer puts back all of it: it said
+  // the tokens alone, and put them back with no map (2026-12-22).
+  const line = page.getByTestId("board-token-gone");
+  await expect(line).toContainText("A cena “Cripta” saiu do board");
+  await page.getByTestId("board-token-gone-undo").click();
+  await bySave(left).toEqual([3, 2]);
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+z");
   await bySave(left).toEqual([0, 0]);
   await page.keyboard.press("ControlOrMeta+z");
   await bySave(left).toEqual([3, 2]);

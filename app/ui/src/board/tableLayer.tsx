@@ -47,6 +47,7 @@ import { useMoves } from "./useMoves";
 import { useUndo } from "./useUndo";
 import { downNow } from "./roomDown";
 import { nodeData } from "./model";
+import { duplicateScene } from "./sceneCopyLayer";
 import { isToken, tokenNote } from "./token";
 import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
@@ -556,6 +557,24 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === sc.id && !e.isDeleted ? newElementWith(e, { customData: hiddenData(e as unknown as El, on) } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     host.status((on ? hs.sceneHidden : hs.sceneShown)(sc.name));
   };
+  // A scene duplicated from its menu: at a table hidden from the players as
+  // it is made (it is being prepared), then the board goes there.
+  const copyMade = useRef<string | null>(null);
+  const copyScene = async (sc: PlayScene): Promise<void> => {
+    const a = api.current;
+    if (!a) return;
+    if (touched) touched.current = true;
+    copyMade.current = await duplicateScene(a, container?.current, sc.id, { hide: hides, lang: host.lang });
+    if (copyMade.current && scenesRef.current.some((s) => s.id === copyMade.current)) goToCopy();
+  };
+  const goToCopy = (): void => {
+    const id = copyMade.current;
+    copyMade.current = null;
+    if (id) toScene(id);
+  };
+  useEffect(() => {
+    if (copyMade.current && scenes.some((s) => s.id === copyMade.current)) goToCopy();
+  }, [scenes]);
   // The scene chip's acts (ADR 0124 item 10), for the scene it names: bring
   // everyone (Foundry's Activate), pause it, its grid (the aligner) and its
   // settings — who runs the table only.
@@ -597,6 +616,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const lk = sp.mapLock(sc.id);
     if (lk) out.push({ id: "scene-map-lock", icon: lk.locked ? "lock" : "unlock", label: lk.label, title: lk.title, run: lk.run, testId: "board-scene-bar-map-lock" });
     if (writable) out.push({ id: "scene-rename", d: "M11.2 2.6l2.2 2.2L5.6 12.6l-3 .8.8-3z", label: rs.sceneRename, title: rs.sceneRenameTitle, run: () => void renameScene(sc), testId: "board-scene-bar-scene-rename" });
+    if (writable) out.push({ id: "scene-copy", icon: "copy", label: hides ? rs.sceneCopyHidden : rs.sceneCopy, title: rs.sceneCopyTitle, run: () => void copyScene(sc), testId: "board-scene-bar-scene-copy" });
     out.push({ id: "scene-settings", icon: "gear", label: rs.sceneSettings, title: rs.sceneSettingsTitle, run: () => sp.settings(sc.id), testId: "board-scene-bar-scene-settings" });
     return out;
   };

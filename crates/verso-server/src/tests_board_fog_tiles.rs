@@ -278,6 +278,48 @@ fn a_board_renamed_keeps_the_map_cut_for_its_players() {
     });
 }
 
+/// A scene copied lies on the same picture: the map cut for the first is the
+/// copy's too, at once, and never of a picture changed since. It was cut
+/// again whole, the players' copy covered meanwhile (the play test of
+/// 2026-12-22).
+#[test]
+fn a_scene_on_the_same_picture_takes_the_map_already_cut() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let read = m.owner.call("read_text", json!({ "path": PATH })).await;
+        let text = read["ok"]["text"].as_str().unwrap_or_default().to_owned();
+        let copy = "Copia.canvas";
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": copy, "base64": STANDARD.encode(text) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let of_copy = json!({ "table": null, "board": copy, "scene": "s" });
+        let before = m.owner.call("table_fog_tiles", of_copy.clone()).await;
+        assert_eq!(before["ok"]["ready"], false, "{before}");
+        assert_eq!(before["ok"]["needed"], true, "{before}");
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let after = m.owner.call("table_fog_tiles", of_copy.clone()).await;
+        assert_eq!(after["ok"]["ready"], true, "{after}");
+        assert_eq!(after["ok"]["have"], done["ok"]["have"], "{after}");
+        // Another picture in its place: neither has its tiles.
+        let gone = m
+            .owner
+            .call("delete_entry", json!({ "path": "zqmapa.png" }))
+            .await;
+        assert!(gone.get("ok").is_some(), "{gone}");
+        picture(&mut m, "zqmapa.png", |_, _| [9, 9, 9]).await;
+        let changed = m.owner.call("table_fog_tiles", of_copy).await;
+        assert_eq!(changed["ok"]["ready"], false, "{changed}");
+        assert_eq!(changed["ok"]["have"], 0, "{changed}");
+    });
+}
+
 #[test]
 fn the_upload_is_bounded_and_of_the_picture_as_it_is() {
     crate::tests::block_on(async {
