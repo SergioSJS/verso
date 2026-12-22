@@ -9,8 +9,9 @@
 // players' window stays open all the while. She had a blank sheet, then
 // "O mapa desta cena não chegou para você", for good: his window asked
 // whether the players needed the map before its change was in the room, and
-// never again. Now the map reaches her at each step with nothing more done
-// by him, and the picture's file and its name never do.
+// never again. Now both sides are told while the hidden map is shown to
+// nobody, and with the vision on it reaches her with nothing more done by
+// him; the picture's file and its name never do.
 
 import { expect, test } from "@playwright/test";
 import { ADMIN, account, api, entries, invoke, seeBoard, signedIn } from "./access-helpers.mjs";
@@ -58,7 +59,7 @@ const green = (page) =>
     return n;
   });
 
-test("a map imported, the board shown, vision turned on: she sees the map at each step, and never its file", async ({ browser, page: gm }, info) => {
+test("a map imported, the board shown, vision turned on: she sees the map with nothing more done, and never its file", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
   const tag = `import-${info.project.name}`;
@@ -97,11 +98,14 @@ test("a map imported, the board shown, vision turned on: she sees the map at eac
     const board = (await entries(gm)).find((p) => p.endsWith("zqgruta.canvas"));
     const picture = board.replace(/canvas$/, "png");
 
-    // The board shown to the table; no fog and no vision: the whole map is hers.
+    // The board shown to the table; no fog and no vision say what of the
+    // hidden map she may see: none of it, and both sides are told.
     await invoke(gm, "access_set", { paths: [board], change: set("see") });
     await openBoard(ana.page, folder.id, "zqgruta");
     await seeBoard(ana.page);
-    await expect.poll(() => green(ana.page), { timeout: 60_000 }).toBeGreaterThan(10_000);
+    await expect(gm.getByTestId("board-map-unshown-chip")).toContainText("Os jogadores não veem o mapa de zqgruta", { timeout: 30_000 });
+    await expect(ana.page.getByTestId("board-fog-wait")).toContainText("o mestre ainda não o mostrou", { timeout: 30_000 });
+    expect(await green(ana.page)).toBe(0);
 
     // A token of hers put in, then vision: he does nothing else.
     await gm.getByTestId("board-rail-tokens").click();
@@ -115,6 +119,7 @@ test("a map imported, the board shown, vision turned on: she sees the map at eac
     await gm.getByTestId("board-scene-bar-more").click();
     await gm.getByTestId("board-scene-bar-vision-on").click();
     await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board, scene: await sceneOf(gm) })).ready, { timeout: 60_000 }).toBe(true);
+    await expect(gm.getByTestId("board-map-unshown-chip")).toHaveCount(0);
     await expect(ana.page.getByTestId("board-fog-map")).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => green(ana.page), { timeout: 30_000 }).toBeGreaterThan(1_000);
 

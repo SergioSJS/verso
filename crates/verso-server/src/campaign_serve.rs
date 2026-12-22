@@ -292,8 +292,8 @@ fn veil_board(
     // there at all, nor its edges.
     let mut gone: Vec<Value> = Vec::new();
     // The scenes' map cards: one whose picture she does not see is not told
-    // her at all, as the room's projection has it (`board_sight::see`): she
-    // is served its tiles (`table_fog_tiles`).
+    // her at all, as the room's projection has it (`board_sight::see`): the
+    // scene's own address answers for it (`table_fog_tiles`).
     let maps: std::collections::BTreeSet<String> = v["nodes"]
         .as_array()
         .into_iter()

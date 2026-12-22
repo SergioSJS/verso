@@ -56,7 +56,7 @@ import { sightSaid, turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { addTokenFromPicker } from "./playAdd";
-import { guardedOf, useMapGuard } from "./mapPicture";
+import { guardedOf, plainOf, useMapGuard } from "./mapPicture";
 import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
@@ -463,19 +463,15 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // (the gate's B1): a chip while one is readable (mapPicture.tsx).
   const sceneIds = useMemo(() => new Set(scenes.map((s) => s.id)), [scenes]);
   const visionIds = useMemo(() => new Set(scenes.filter((s) => hasVision(s.id)).map((s) => s.id)), [scenes, elements]);
-  const guarded = useMemo(
-    () =>
-      guardedOf(
-        scenes,
-        (id) => visionIds.has(id) || (sp?.fog?.painted(id) ?? null) !== null,
-        (id) => {
-          const p = restOf(id)?.[PLAYERS];
-          return typeof p === "string" ? p : null;
-        },
-      ),
-    [scenes, elements, visionIds, sp?.fog],
-  );
-  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
+  const [guarded, plain] = useMemo(() => {
+    const covers = (id: string): boolean => visionIds.has(id) || (sp?.fog?.painted(id) ?? null) !== null;
+    const players = (id: string): string | null => {
+      const p = restOf(id)?.[PLAYERS];
+      return typeof p === "string" ? p : null;
+    };
+    return [guardedOf(scenes, covers, players), plainOf(scenes, covers, players)] as const;
+  }, [scenes, elements, visionIds, sp?.fog]);
+  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, plain, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
   const unseen = useBoardUnseen(host, master && scenes.length > 0 && !tv && host.sight?.there() === true);
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
   // In a scene with vision cover-all does nothing to see (painted fog never

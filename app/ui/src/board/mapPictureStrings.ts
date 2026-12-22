@@ -14,6 +14,11 @@ const pt = {
   failed: "A figura do mapa não pôde ser escondida.",
   warn: (scenes: string) => `Os jogadores ainda abrem a figura do mapa de ${scenes} na pasta.`,
   warnTitle: "A cena tem visão ou névoa, mas a figura do mapa continua visível na pasta para os jogadores. Esconder a deixa “Não vê” para a mesa.",
+  unshown: (scenes: string) => `Os jogadores não veem o mapa de ${scenes}: a figura está escondida deles. Mostre o mapa inteiro, ou ligue a visão dos tokens ou a névoa e eles veem por partes.`,
+  unshownTitle: "Mostrar deixa a figura do mapa “Vê” para a mesa. Com visão ou névoa ela pode continuar escondida: os jogadores recebem só as partes que veem.",
+  show: "Mostrar o mapa",
+  shown: (scenes: string) => `Os jogadores agora veem o mapa de ${scenes}.`,
+  showFailed: "O mapa não pôde ser mostrado.",
 };
 
 const en: typeof pt = {
@@ -25,6 +30,11 @@ const en: typeof pt = {
   failed: "The map's picture could not be hidden.",
   warn: (scenes) => `Players can still open the map picture of ${scenes} in the folder.`,
   warnTitle: "The scene has vision or fog, but the map's picture still shows in the folder for the players. Hiding it makes it “Does not see” for the table.",
+  unshown: (scenes) => `The players do not see the map of ${scenes}: its picture is hidden from them. Show the whole map, or turn token vision or the fog on and they see it part by part.`,
+  unshownTitle: "Showing makes the map's picture “Sees” for the table. With vision or fog it can stay hidden: the players are served only the parts they see.",
+  show: "Show the map",
+  shown: (scenes) => `The players now see the map of ${scenes}.`,
+  showFailed: "The map could not be shown.",
 };
 
 export type MapGuardStrings = typeof pt;

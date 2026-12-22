@@ -118,6 +118,7 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       }
       const next = new Map<string, FogMap>();
       let missing = false;
+      let soon = false;
       let failed = false;
       // Every scene asked at once: one round trip for the board, not one
       // after another per scene; each scene's tiles asked for as soon as
@@ -137,7 +138,9 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
           try {
             const m = await ft.map(s.id);
             took(s.id, m);
-            missing ||= m.state === "missing" || fogMapBehind(m, s);
+            const lacks = m.state === "missing" || fogMapBehind(m, s);
+            missing ||= lacks;
+            soon ||= lacks && (s.squares !== null || m.state !== "missing");
           } catch {
             // Refused or unreachable: the map she had, else no tiles, the
             // scene drawn as served, and said as not loaded, never as having
@@ -149,7 +152,9 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       );
       if (gone) return;
       setMaps((was) => (was.size === next.size && [...next].every(([id, m]) => was.get(id) === m) ? was : next));
-      if (missing) timer = window.setTimeout(() => void ask(), 5000);
+      // One missing with no fog may just not have been shown yet: heard when
+      // it is (`heard`), and asked now and then.
+      if (missing) timer = window.setTimeout(() => void ask(), soon ? 5000 : 15000);
       else if (failed) timer = window.setTimeout(() => void ask(), 15000);
     };
     void ask();

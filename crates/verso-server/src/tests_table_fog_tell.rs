@@ -6,10 +6,11 @@
 //! play test of 2026-12-22), against a real server: a map imported with its
 //! picture hidden, the board shown to the table, token vision turned on.
 //! The players had a blank sheet, then "the map of this scene has not
-//! arrived" for good. Now a scene's map reaches them as tiles whether the
-//! picture is hidden or not, the game master's window is told that they
-//! wait for it, and theirs that it came. The picture's name and its file
-//! stay with him on every way there: every answer and event is searched.
+//! arrived" for good. Now a map hidden with nothing that says what of it
+//! they may see is told as not shown, never served; once vision or fog says
+//! so its tiles reach them, the game master's window told that they wait,
+//! and theirs that it came. The picture's name and its file stay with him
+//! on every way there: every answer and event is searched.
 
 use serde_json::{Value, json};
 use yrs::Doc;
@@ -50,8 +51,17 @@ fn scene(extra: &Value) -> Value {
 }
 
 fn board(map: Value) -> String {
+    board_of(&json!({}), map)
+}
+
+/// The same, its scene with token vision.
+fn sighted(map: Value) -> String {
+    board_of(&json!({ "vision": { "range": 2 } }), map)
+}
+
+fn board_of(extra: &Value, map: Value) -> String {
     json!({ "nodes": [
-        scene(&json!({})),
+        scene(extra),
         map,
         { "id": "lit", "type": "text", "text": "aberto", "x": 100, "y": 100, "width": 120, "height": 60 },
         { "id": "t-ana", "type": "file", "file": "Livre.md", "x": 200, "y": 300, "width": 50, "height": 50,
@@ -156,9 +166,25 @@ fn an_imported_map_shown_and_then_given_vision_reaches_the_players_with_nothing_
         no_card(&ana, "Ana, who edits it");
         let (_, bia, _) = join(&mut m.bia, CANARIES).await;
         no_card(&bia, "Bia, who only sees it");
-        // Her window asks for the map: his is told that she waits, once.
-        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "missing");
-        assert_eq!(map(&mut m.bia, CANARIES).await["state"], "missing");
+        // No fog and no vision say what of the hidden picture she may see:
+        // nothing of it is hers, and nobody is asked to cut it.
+        for win in [&mut m.ana, &mut m.bia] {
+            assert_eq!(map(win, CANARIES).await["state"], "missing");
+        }
+        assert!(told(&hear(&mut m.owner, 300, &[]).await).is_empty());
+        let state = made(&mut m, "table_fog_tiles", args("s", json!({}))).await;
+        assert_eq!(state["ok"]["needed"], false, "{state}");
+        // Vision on, in the room: he does nothing more. Her window asks for
+        // the map: his is told that she waits, once.
+        let on = scene(&json!({ "vision": { "range": 2 } }));
+        let u = put(&gm, "s", 2, 6, &crate::tests_board_fog::element(&on, "a0"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        hear(&mut m.owner, 300, &[]).await;
+        for win in [&mut m.ana, &mut m.bia] {
+            hear(win, 600, CANARIES).await;
+            assert_eq!(map(win, CANARIES).await["state"], "missing");
+        }
         assert_eq!(told(&hear(&mut m.owner, 300, &[]).await), [event()]);
         cut(&mut m).await;
         for win in [&mut m.ana, &mut m.bia] {
@@ -168,8 +194,9 @@ fn an_imported_map_shown_and_then_given_vision_reaches_the_players_with_nothing_
             assert_eq!(now["w"], 800.0, "{now}");
             let ask = args("s", json!({ "tiles": asked(SIZE) }));
             let (got, _) = exchange(win, "table_fog_tiles_get", ask, CANARIES).await;
-            assert_eq!(served(&got), every_of(SIZE).len(), "the whole map: {got}");
+            assert!(served(&got) < every_of(SIZE).len(), "masked: {got}");
         }
+        assert!(told(&hear(&mut m.owner, 300, &[]).await).is_empty());
         // The picture itself is still his alone.
         let ana_in = crate::tests::sign_in(&m.r, "ana@casa.lan", "a senha da ana").await;
         assert!(!get(&m, &ana_in.cookie, PICTURE).await.0, "her file route");
@@ -180,27 +207,84 @@ fn an_imported_map_shown_and_then_given_vision_reaches_the_players_with_nothing_
                 .await;
             assert!(got.get("err").is_some(), "{cmd}: {got}");
         }
-        // Vision on, in the room: the same tiles, masked by her sight. He
-        // does nothing more, and nobody asks him to.
-        let on = scene(&json!({ "vision": { "range": 2 } }));
-        let u = put(&gm, "s", 2, 6, &crate::tests_board_fog::element(&on, "a0"));
+    });
+}
+
+#[test]
+fn a_hidden_map_is_shown_by_its_access_and_hidden_again_when_the_vision_goes() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(&sighted(map_card(PICTURE, false)), true).await;
+        join(&mut m.ana, CANARIES).await;
+        cut(&mut m).await;
+        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "ready");
+        // Vision off: the whole map is not hers for that.
+        let u = put(
+            &gm,
+            "s",
+            2,
+            6,
+            &crate::tests_board_fog::element(&scene(&json!({})), "a0"),
+        );
         let (sent, _) = send(&mut m.owner, &u, &[]).await;
         assert!(sent.get("ok").is_some(), "{sent}");
-        for win in [&mut m.ana, &mut m.bia] {
-            hear(win, 600, CANARIES).await;
-            assert_eq!(map(win, CANARIES).await["state"], "ready");
-            let ask = args("s", json!({ "tiles": asked(SIZE) }));
-            let (got, _) = exchange(win, "table_fog_tiles_get", ask, CANARIES).await;
-            assert!(served(&got) < every_of(SIZE).len(), "masked now: {got}");
-        }
-        assert!(told(&hear(&mut m.owner, 300, &[]).await).is_empty());
+        hear(&mut m.ana, 600, CANARIES).await;
+        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "missing");
+        let ask = args("s", json!({ "tiles": asked(SIZE) }));
+        let (got, _) = exchange(&mut m.ana, "table_fog_tiles_get", ask, CANARIES).await;
+        assert_eq!(served(&got), 0, "{got}");
+        // *Mostrar o mapa*: the picture's access, the usual way.
+        let see = json!({ "paths": [PICTURE], "change": { "kind": "set",
+            "set": { "whole": "see", "rows": [] }, "secret_name": null } });
+        let shown = made(&mut m, "access_set", see).await;
+        assert!(shown.get("ok").is_some(), "{shown}");
+        hear(&mut m.ana, 600, &[]).await;
+        assert_eq!(map(&mut m.ana, &[]).await["state"], "whole");
+        let (_, ana, _) = join(&mut m.ana, &[]).await;
+        assert!(ana.element("m").is_some(), "its card is hers");
+    });
+}
+
+#[test]
+fn a_hidden_map_all_revealed_by_the_fog_is_served_whole_as_tiles() {
+    crate::tests::block_on(async {
+        // *Revelar tudo* on a scene never covered: he said they see it all.
+        let mut v: Value = serde_json::from_str(&board_of(
+            &json!({ "fogged": true }),
+            map_card(PICTURE, false),
+        ))
+        .unwrap();
+        v["verso"]["drawing"] = json!([{ "id": "f1", "type": "rectangle", "x": 0, "y": 0,
+            "width": 800, "height": 600, "version": 1, "versionNonce": 1, "isDeleted": false,
+            "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": ["all", "reveal"] } } } }]);
+        let (mut m, _) = staged(&v.to_string(), true).await;
+        join(&mut m.ana, CANARIES).await;
+        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "missing");
+        assert_eq!(told(&hear(&mut m.owner, 300, &[]).await), [event()]);
+        cut(&mut m).await;
+        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "ready");
+        let ask = args("s", json!({ "tiles": asked(SIZE) }));
+        let (got, _) = exchange(&mut m.ana, "table_fog_tiles_get", ask, CANARIES).await;
+        assert_eq!(served(&got), every_of(SIZE).len(), "the whole map: {got}");
+    });
+}
+
+#[test]
+fn a_hidden_video_map_with_no_fog_is_told_as_not_shown_and_has_no_address() {
+    crate::tests::block_on(async {
+        let video = "Mapas/zqimportado.webm";
+        let (mut m, _) = staged(&board(map_card(video, false)), true).await;
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        no_card(&ana, "Ana");
+        let got = map(&mut m.ana, CANARIES).await;
+        assert_eq!(got["state"], "missing", "{got}");
+        assert_eq!(got["video"], "", "{got}");
     });
 }
 
 #[test]
 fn a_change_of_the_picture_reaches_the_windows_open() {
     crate::tests::block_on(async {
-        let (mut m, gm) = staged(&board(map_card(PICTURE, false)), true).await;
+        let (mut m, gm) = staged(&sighted(map_card(PICTURE, false)), true).await;
         join(&mut m.ana, CANARIES).await;
         map(&mut m.ana, CANARIES).await;
         cut(&mut m).await;
@@ -228,34 +312,6 @@ fn a_change_of_the_picture_reaches_the_windows_open() {
             now["picture"], first["picture"],
             "her tiles by another name"
         );
-    });
-}
-
-#[test]
-fn tiles_of_a_picture_that_is_not_the_scenes_any_more_are_asked_for_again() {
-    crate::tests::block_on(async {
-        let (mut m, gm) = staged(&board(map_card(PICTURE, false)), true).await;
-        join(&mut m.ana, CANARIES).await;
-        // Cut before anyone asked: no player's asking is noted.
-        let state = made(&mut m, "table_fog_tiles", args("s", json!({}))).await;
-        let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
-        let up = args("s", json!({ "upload": upload(&hash, SIZE, None, green) }));
-        made(&mut m, "table_fog_tiles_put", up).await;
-        hear(&mut m.ana, 200, CANARIES).await;
-        // The map card is another picture's, hidden too: nothing of her
-        // board changes, and nothing his window sees says she needs it.
-        let card = crate::tests_board_fog::element(&map_card(OTHER, false), "a1");
-        let (sent, _) = send(&mut m.owner, &put(&gm, "m", 2, 6, &card), &[]).await;
-        assert!(sent.get("ok").is_some(), "{sent}");
-        hear(&mut m.owner, 200, &[]).await;
-        let state = made(&mut m, "table_fog_tiles", args("s", json!({}))).await;
-        assert_eq!(state["ok"]["needed"], false, "{state}");
-        assert_eq!(told(&hear(&mut m.ana, 400, CANARIES).await), [event()]);
-        // She asks, and lacks them: he is told.
-        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "missing");
-        assert_eq!(told(&hear(&mut m.owner, 300, &[]).await), [event()]);
-        cut(&mut m).await;
-        assert_eq!(map(&mut m.ana, CANARIES).await["state"], "ready");
     });
 }
 

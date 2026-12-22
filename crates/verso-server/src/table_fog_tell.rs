@@ -10,13 +10,11 @@
 //! looked again, and both players stood before a covered scene for good.
 //!
 //! - [`wanted`]: a player asked for a scene's map and its tiles are not
-//!   there. Noted, so that the game master's window is answered that they
-//!   are needed ([`is_wanted`]) whatever the reason, and his windows are
-//!   told to look again, at most every few seconds a board.
-//! - [`changed`]: the tiles are all there, or are of a picture that is not
-//!   the scene's any more: the players' windows that see the board are told
-//!   to ask how its maps stand. A window kept the old picture for as long as
-//!   it was open.
+//!   there: the game master's windows are told to look again, at most every
+//!   few seconds a board.
+//! - [`changed`]: the tiles are all there: the players' windows that see the
+//!   board are told to ask how its maps stand. A window kept the old picture
+//!   for as long as it was open.
 //!
 //! One event, `table-fog-map`, of the table and the board as each window
 //! names them: no scene, no picture, no name.
@@ -32,36 +30,19 @@ use crate::state::Server;
 use crate::table_doors_seen::{hers, windows};
 use crate::table_play::At;
 
-/// A scene (its folder's key, its board, its id) some player lacked tiles
-/// of, and when she last asked.
-type Wanted = HashMap<(String, String, String), Instant>;
-static WANTED: Mutex<Option<Wanted>> = Mutex::new(None);
 /// When the game master's windows were last told, by the folder's key and
 /// the board.
 static TOLD: Mutex<Option<HashMap<(String, String), Instant>>> = Mutex::new(None);
 
-/// How long a player's asking stands: her window asks every five seconds
-/// while it lacks the tiles.
-const WANTED_FOR: Duration = Duration::from_secs(60);
 /// The game master's windows are told of a board at most this often: a
 /// little under the players' own beat.
 const TOLD_EVERY: Duration = Duration::from_secs(4);
-/// The most scenes and boards noted.
+/// The most boards noted.
 const KEPT_MOST: usize = 1024;
 
-/// A player's window asked for the map of `scene` and its tiles are not
-/// there.
-pub(crate) fn wanted(server: &Server, place: &At, (board, scene): (&str, &str)) {
+/// A player's window asked for a map of `board` and its tiles are not there.
+pub(crate) fn wanted(server: &Server, place: &At, board: &str) {
     let now = Instant::now();
-    {
-        let mut kept = lock(&WANTED);
-        let kept = kept.get_or_insert_with(HashMap::new);
-        kept.retain(|_, at| now.duration_since(*at) < WANTED_FOR);
-        if kept.len() < KEPT_MOST {
-            let at = (place.key.clone(), board.to_owned(), scene.to_owned());
-            kept.insert(at, now);
-        }
-    }
     {
         let mut told = lock(&TOLD);
         let told = told.get_or_insert_with(HashMap::new);
@@ -83,17 +64,8 @@ pub(crate) fn wanted(server: &Server, place: &At, (board, scene): (&str, &str)) 
     );
 }
 
-/// Whether a player lacked the tiles of `scene` a moment ago.
-pub(crate) fn is_wanted(place: &At, (board, scene): (&str, &str)) -> bool {
-    let at = (place.key.clone(), board.to_owned(), scene.to_owned());
-    lock(&WANTED)
-        .as_ref()
-        .and_then(|k| k.get(&at))
-        .is_some_and(|t| t.elapsed() < WANTED_FOR)
-}
-
-/// The tiles of a scene of `board` are there, or are another picture's now:
-/// the players' windows that see the board ask again.
+/// The tiles of a scene of `board` are there: the players' windows that see
+/// the board ask again.
 pub(crate) fn changed(server: &Server, place: &At, board: &str) {
     let mut sees: HashMap<String, bool> = HashMap::new();
     for w in windows(server, place, "") {

@@ -185,6 +185,17 @@ struct Scene {
     /// The players are served the map as tiles: some square is covered, or
     /// the scene names a players' picture.
     needed: bool,
+    /// The scene's fog was painted and covers nothing now: whoever does not
+    /// see the picture is served all of it as tiles, so they are made
+    /// whether a player here needs them or not.
+    revealed: bool,
+    /// The asker does not see the map's picture, and nothing of the scene
+    /// says what of it she may: no fog, no vision, no players' picture. An
+    /// import leaves it so ("the players do not see this picture yet"), and
+    /// a map shown whole is not the game master's to find out afterwards:
+    /// nothing of it is served, her window says it has not come, and his
+    /// offers to show it (2026-12-22, `mapPicture.tsx`).
+    unshown: bool,
     /// The scene's squares when some are covered; `None` with `needed`
     /// for a players' picture with no fog. `Err`: read twice (the room's
     /// versions of its node) — every tile covered.
@@ -266,8 +277,7 @@ impl Source {
 /// The scene `scene` of the board's elements and its map; `None` when it
 /// is no scene or names no picture map. A scene or a map card deleted in
 /// the open room (a tombstone) is none (Fable 2026-11-22 server B1).
-/// `hidden`: whether the asker does not see a file of the folder. A map
-/// picture they do not see is served as tiles, fog or none (2026-12-22).
+/// `hidden`: whether the asker does not see a file of the folder.
 fn scene_of(
     els: &[(String, Value)],
     scene: &str,
@@ -316,11 +326,12 @@ fn scene_of(
     // her nothing (fails closed).
     let crop = verso_core::scene_anchor::card_crop(&map.1);
     let cropped = verso_core::scene_anchor::has_crop(&map.1);
-    let needed = fog.is_some()
-        || cropped
-        || fogs.withheld.iter().any(|m| m == map_id)
-        // Her card of it is not on her board (`board_sight::hidden_maps`).
-        || (!verso_core::video_map::is_video(file) && hidden(file));
+    let withheld = fogs.withheld.iter().any(|m| m == map_id);
+    let revealed =
+        fog.is_none() && verso_core::board_fog::is_painted(scene, s, els.iter().map(|(_, v)| v));
+    let kept = fog.is_none() && !withheld && hidden(file);
+    let unshown = kept && !revealed;
+    let needed = fog.is_some() || cropped || withheld || kept;
     // The map card no longer where the scene's record says (dragged and its
     // scene not yet following it, moved in Obsidian): the fog and the
     // memories lie over other pixels of it, so no tile is served (ADR 0121
@@ -345,6 +356,8 @@ fn scene_of(
         source: Source::Picture(picture, crop.part()),
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed,
+        revealed,
+        unshown,
         fog,
         video,
         card: Some(map_id.to_owned()),
@@ -377,6 +390,8 @@ fn drawn_scene(
         source: Source::Drawing(stamp),
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed: fog.is_some(),
+        revealed: false,
+        unshown: false,
         fog,
         video: None,
         card: None,
@@ -490,7 +505,7 @@ pub(crate) fn scene_video(
     let hidden = |f: &str| map_hidden(server, place, f);
     let found = scene_of(&els, scene, &eyes, &hidden);
     match as_served(server, place, (&board, scene), found) {
-        Some(sc) if !whole(place) && !sc.needed => sc
+        Some(sc) if !whole(place) && !sc.needed && !sc.unshown => sc
             .video
             .ok_or_else(|| refused("this scene's map is no video")),
         _ => Err(refused("this scene hides something from you now")),
@@ -600,6 +615,9 @@ fn map(
     let Some(sc) = found else {
         return Ok(empty(FogMapState::None));
     };
+    if sc.unshown {
+        return Ok(empty(FogMapState::Missing));
+    }
     // A video map that hides nothing from a player: drawn from the scene's
     // own address in the map node's box (the window fits it as the card
     // is, `object-fit: contain`), never from its path (B1 of 2026-11-21).
@@ -623,7 +641,7 @@ fn map(
     // A picture that cannot be read is told her as tiles not there: never
     // the error, which may name the file.
     let Ok((hash, Some(row))) = ready_row(server, &place.key, at, &sc.source) else {
-        crate::table_fog_tell::wanted(server, place, at);
+        crate::table_fog_tell::wanted(server, place, at.0);
         return Ok(empty(FogMapState::Missing));
     };
     let Some(p) = Placed::fitted(sc.node, row.width, row.height) else {
@@ -737,7 +755,7 @@ fn get(
     // A scene with no covered square and no players' picture serves its
     // map node whole: its tiles, asked for while the window still draws
     // them, are served clear (nothing more than the node).
-    let Some(sc) = found else {
+    let Some(sc) = found.filter(|sc| !sc.unshown) else {
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
     // Never the error of a picture that cannot be read: it may name it.
@@ -842,16 +860,7 @@ fn state(
         let hash = src.hash(ws)?;
         Ok((hash, ws.fog_tiles_row(&b, &s)?))
     })?;
-    let kept = row.is_some();
     let row = row.filter(|r| r.hash == hash);
-    // A player waits for them, whatever the reason (`table_fog_tell`).
-    let needed = sc.needed || crate::table_fog_tell::is_wanted(place, (board, scene));
-    if kept && row.is_none() && !needed {
-        // Of a picture that is not the scene's any more, and nothing seen
-        // here asks for the new one: a player who was served the old one
-        // says whether she needs it.
-        crate::table_fog_tell::changed(server, place, board);
-    }
     Ok(FogTilesState {
         // A drawn scene names no picture: the window cuts its drawing.
         picture: sc
@@ -860,7 +869,7 @@ fn state(
             .and_then(|p| place.rel(p))
             .unwrap_or_default(),
         hash,
-        needed,
+        needed: sc.needed || sc.revealed,
         ready: row.as_ref().is_some_and(|r| r.ready),
         have: row
             .as_ref()

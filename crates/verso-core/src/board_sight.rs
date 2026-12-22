@@ -572,12 +572,12 @@ pub fn map_of_scene(v: &Value) -> Option<&str> {
 
 /// The map cards of the scenes she is served whose picture's file she does
 /// not see. Such a card is not shown her locked — the scene was a blank
-/// sheet with a lock on it, and nobody was told why (2026-12-22): who shows
-/// a scene means its map to be seen, so it is withheld as a fogged map is
-/// (Gone, in `Sight::fogged`) and she is served its picture as tiles by the
-/// scene's own address (`table_fog_tiles`), never its file nor its name.
-/// Shown it or not is still the scene's to say: one secret, or a card that
-/// is, serves her nothing.
+/// sheet with a lock on it, and nobody was told why (2026-12-22): it is
+/// withheld as a fogged map is (Gone, in `Sight::fogged`), and what she has
+/// of the map is what the scene's own address answers (`table_fog_tiles`):
+/// tiles of what the scene's vision or fog leaves her, or that it has not
+/// been shown — never its file nor its name. A secret scene's, or a card
+/// that is secret, is not told her at all.
 fn hidden_maps(
     parsed: &[(&str, &str, Arc<Value>)],
     gone: &BTreeSet<String>,
@@ -688,7 +688,7 @@ fn see_as(
     let fogs = crate::board_fog::Fogs::of_seen(parsed.iter().map(|(_, id, v)| (*id, &**v)), eyes);
     let mut fogged = BTreeSet::new();
     // A map whose picture's file she does not see goes with what the fog
-    // hides: she is served it as tiles too.
+    // hides: the scene's address answers for it.
     let unseen_maps = if eyes.no_table {
         Vec::new()
     } else {
@@ -1076,7 +1076,7 @@ mod cursor_tests {
     fn a_scenes_map_whose_picture_she_does_not_see_is_withheld_as_a_fogged_one_is() {
         let entries = entries_of_canvas(&hidden_map(false));
         let sight = see(&entries, &lock);
-        // Gone for the fog's sake: served as tiles (`table_scene_seen`).
+        // As gone for the fog: the scene's address answers (`table_scene_seen`).
         assert_eq!(sight.class["m"], Class::Gone);
         assert!(sight.fogged.contains("m") && sight.fogged.contains("e"));
         // Any other card of it is the locked card it was.

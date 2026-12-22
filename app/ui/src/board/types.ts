@@ -338,7 +338,15 @@ export type BoardHost = {
    *  already (then the first stroke asks nothing); false when unknown.
    *  `changed`: told when the table's access may have changed (a hide, a
    *  release); returns its undo. */
-  fogPicture?: { hide: (path: string) => Promise<boolean>; hidden?: (path: string) => Promise<boolean>; changed?: (then: () => void) => () => void };
+  fogPicture?: {
+    hide: (path: string) => Promise<boolean>;
+    hidden?: (path: string) => Promise<boolean>;
+    changed?: (then: () => void) => () => void;
+    /** The picture "Sees" for the table. */
+    show?: (path: string) => Promise<boolean>;
+    /** Whether the board itself is shown to someone at the table. */
+    boardShown?: () => Promise<boolean>;
+  };
   /** Whether any player of the board's table sees it (null: not known, or no
    *  player yet), the access dialog that shows it to them, and word that the
    *  access may have changed (returns its undo). Absent where nobody sets it. */
