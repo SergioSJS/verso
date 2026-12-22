@@ -275,6 +275,8 @@
    corner, lit or put out by a click; the selected token's reach. */
 .board-token-flames { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
 .board-token-flame { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid oklch(75% 0.02 70); background: oklch(20% 0.01 60 / .85); color: oklch(78% 0.02 70); pointer-events: auto; cursor: pointer; will-change: transform; }
+/* Too small a token for a button on it: the flame is seen, the press is the token's. */
+.board-token-flame.is-sign { border-width: 1px; pointer-events: none; }
 .board-token-flame svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .board-token-flame.is-lit { border-color: #f59e0b; color: #fbbf24; }
 .board-token-flame.is-lit svg { fill: #f59e0b; stroke: #fde68a; }

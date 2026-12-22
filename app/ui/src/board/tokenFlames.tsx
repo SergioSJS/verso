@@ -36,8 +36,16 @@ export function flamesOf(elements: readonly El[], name: (id: string) => string):
   return out;
 }
 
-/** A flame's side on the screen: a third of its token, a floor to click. */
-export const flameSide = (tokenWidth: number, zoom: number): number => Math.round(Math.max(16, 0.32 * tokenWidth * zoom));
+/** The smallest token, in the screen's pixels, whose flame is clicked: its
+ *  16 px leave the token's middle free. On a smaller one they stood over it and
+ *  took its drag (the play test of 2026-12-22: at 24 % a goblin with a torch
+ *  could not be moved), so there the flame is a sign, and the token's. */
+const CLICKED_FROM = 30;
+export const flameClicked = (tokenWidth: number, zoom: number): boolean => tokenWidth * zoom >= CLICKED_FROM;
+
+/** A flame's side on the screen: a third of its token, with a floor to click
+ *  or, where it is only a sign, one to be seen. */
+export const flameSide = (tokenWidth: number, zoom: number): number => Math.round(Math.max(flameClicked(tokenWidth, zoom) ? 16 : 8, 0.32 * tokenWidth * zoom));
 
 export function TokenFlames({ flames, selected, gridOf, watch, ls, onToggle }: {
   flames: readonly Flame[];
@@ -71,6 +79,7 @@ export function TokenFlames({ flames, selected, gridOf, watch, ls, onToggle }: {
         b.style.width = px;
         b.style.height = px;
       }
+      b.classList.toggle("is-sign", !flameClicked(f.box.width, v.zoom));
       // At the token's top right, a little inside its box.
       const sx = (f.box.x + f.box.width + v.scrollX) * v.zoom - side * 0.75;
       const sy = (f.box.y + v.scrollY) * v.zoom - side * 0.25;
@@ -113,7 +122,7 @@ export function TokenFlames({ flames, selected, gridOf, watch, ls, onToggle }: {
           <button
             key={f.id}
             type="button"
-            className={`board-token-flame${f.lit ? " is-lit" : ""}`}
+            className={`board-token-flame${f.lit ? " is-lit" : ""}${lastView.current && !flameClicked(f.box.width, lastView.current.zoom) ? " is-sign" : ""}`}
             aria-pressed={f.lit}
             aria-label={label}
             title={label}

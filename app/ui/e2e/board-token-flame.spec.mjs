@@ -47,6 +47,40 @@ test("the token selected shows its light's reach; a player is shown no flame", a
   await expect(page.locator(".board-token-flame")).toHaveCount(0);
 });
 
+// The play test of 2026-12-22: at 24 % the flame's 16 px stood over the whole
+// token, and a goblin with a torch could not be dragged.
+test("on a token drawn small the flame is a sign: the press and the drag are the token's", async ({ app, page }) => {
+  await furnish(app, { seat: "owner", board: withTorch() });
+  const flame = page.locator('.board-token-flame[data-token="t1"]');
+  const zoomTo = (z) =>
+    page.evaluate((value) => {
+      const a = window.__VERSO_TEST__.board;
+      const s = a.getAppState();
+      a.updateScene({ appState: { zoom: { value }, scrollX: s.width / 2 / value - 700, scrollY: s.height / 2 / value - 500 } });
+    }, z);
+  await zoomTo(0.3);
+  await expect(flame).toHaveClass(/is-sign/);
+  expect((await flame.boundingBox()).width).toBeLessThanOrEqual(8);
+  const token = await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const s = a.getAppState();
+    const e = a.getSceneElements().find((x) => x.id === "t1");
+    const at = (x, y) => [(x + s.scrollX) * s.zoom.value + s.offsetLeft, (y + s.scrollY) * s.zoom.value + s.offsetTop];
+    return { corner: at(e.x + e.width * 0.65, e.y + e.height * 0.25), to: at(e.x + e.width * 0.65 - 140, e.y + e.height * 0.25 - 140) };
+  });
+  await page.mouse.move(...token.corner);
+  await page.mouse.down();
+  await page.mouse.move(...token.to, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "t1").x)).toBe(140);
+  expect(await lightInFile(app)).toEqual({ bright: 2, dim: 4 });
+  // Large again, it is a button.
+  await zoomTo(1);
+  await expect(flame).not.toHaveClass(/is-sign/);
+  await flame.click();
+  await expect(flame).toHaveAttribute("aria-pressed", "false");
+});
+
 // 2026-12-22: the menu of a right click opened under the tokens' flames,
 // which stood on its words and took its clicks.
 test("a menu opened over a flame is over it: its item takes the click", async ({ app, page }) => {
