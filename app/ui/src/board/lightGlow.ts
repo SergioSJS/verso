@@ -70,6 +70,37 @@ export function memoryLift(player: number, laid: number): number {
  *  and how strongly it warms the map in its colour. */
 const LIFT = 1;
 const TINT = 0.3;
+
+const holds = (poly: readonly number[], x: number, y: number): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i]!, poly[i + 1]!, poly[j]!, poly[j + 1]!];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+const kept = new WeakMap<readonly GmLight[], readonly number[]>();
+/** How strongly each light warms the map, so that lights standing together
+ *  warm it as much as one does: laid one over the other, the torches of a
+ *  party in one room turned the map and every face orange (2026-12-22).
+ *  `m` counts the lights at a light's centre: itself, and each other that
+ *  reaches it, less the farther it stands; `m` of its share laid over each
+ *  other come to `TINT`. The darkness is still lifted by each in full. */
+export function tintShares(lights: readonly GmLight[]): readonly number[] {
+  const had = kept.get(lights);
+  if (had) return had;
+  const out = lights.map((l) => {
+    let m = 1;
+    for (const o of lights) {
+      if (o === l || !(o.r > 0)) continue;
+      const far = Math.hypot(o.x - l.x, o.y - l.y) / o.r;
+      if (far < 1 && holds(o.poly, l.x, l.y)) m += 1 - far;
+    }
+    return 1 - (1 - TINT) ** (1 / m);
+  });
+  kept.set(lights, out);
+  return out;
+}
 /** A light with no colour is warm: a torch's. */
 export const WARM = "#ffad4d";
 /** How long a new level takes to settle (E), in milliseconds. */
@@ -341,15 +372,15 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
       }
       ctx.fill();
     }
-    const glows = (draw: (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded?: boolean) => void, k: number): void => {
-      for (const l of s.lights) {
+    const glows = (draw: (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded?: boolean) => void, k: number, shares: readonly number[] | null = null): void => {
+      for (const [i, l] of s.lights.entries()) {
         const f = t !== null && l.flicker ? wavered(t, phaseOf(l.id)) : 1;
         const g = 1 + (f - 1) * 0.5;
         const r = l.r * g * z;
         const cx = X(l.x);
         const cy = Y(l.y);
         if (cx + r < 0 || cy + r < 0 || cx - r > W || cy - r > H) continue;
-        ctx.globalAlpha = Math.min(1, k * f);
+        ctx.globalAlpha = Math.min(1, (shares?.[i] ?? k) * f);
         drawGmLight(ctx, l, cx, cy, g * z);
       }
       if (s.glow) {
@@ -364,7 +395,7 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
     glows(put, LIFT);
     // Warmed in the light's colour over the map.
     ctx.globalCompositeOperation = "source-over";
-    glows(put, TINT);
+    glows(put, TINT, s.lights.length > 1 ? tintShares(s.lights) : null);
     ctx.restore();
   }
   ctx.globalAlpha = 1;

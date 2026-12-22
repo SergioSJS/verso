@@ -315,6 +315,28 @@ describe("what is remembered of a dark scene (the review of 2026-12-22)", () => 
   test("no darkness, nothing lifted", () => assert.equal(gl.memoryLift(0, 0), 0));
 });
 
+describe("lights standing together (lightGlow.ts)", () => {
+  const torch = (id, x, y, r = 100) => ({ id, x, y, r, bright: 50, color: null, flicker: true, poly: [x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r] });
+  const laid = (shares) => 1 - shares.reduce((k, a) => k * (1 - a), 1);
+  test("a light alone warms the map in full, three in one place no more than it", () => {
+    const [one] = gl.tintShares([torch("a", 0, 0)]);
+    assert.ok(one > 0.2);
+    const three = gl.tintShares([torch("a", 0, 0), torch("b", 0, 0), torch("c", 0, 0)]);
+    assert.ok(Math.abs(laid(three) - one) < 1e-9);
+    // Side by side: a little over one's, far from the three laid whole.
+    const near = laid(gl.tintShares([torch("a", 0, 0), torch("b", 10, 0), torch("c", 0, 10)]));
+    assert.ok(near >= one && near < one * 1.15, String(near));
+  });
+  test("out of reach, or behind a wall, each warms its own room in full", () => {
+    const [one] = gl.tintShares([torch("a", 0, 0)]);
+    assert.deepEqual(gl.tintShares([torch("a", 0, 0), torch("b", 101, 0)]), [one, one]);
+    const wall = { ...torch("b", 20, 0), poly: [10, -100, 120, -100, 120, 100, 10, 100] };
+    const [a, b] = gl.tintShares([{ ...torch("a", 0, 0), poly: [-100, -100, 10, -100, 10, 100, -100, 100] }, wall]);
+    assert.equal(a, one);
+    assert.equal(b, one);
+  });
+});
+
 describe("a light's rings (lightEdge.ts)", () => {
   const ring = { x: 40, y: 40, bright: 16, dim: 32, angle: 360, facing: 0 };
   test("bright falls into dim with no jump, gone at the reach (the review of 2026-12-22)", () => {

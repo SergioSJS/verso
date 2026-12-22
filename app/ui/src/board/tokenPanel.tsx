@@ -580,7 +580,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                   </div>
                   {onMark && (
                     <button type="button" role="menuitem" className="vtt-menu-item" title={ps.statesTitle} onClick={(e) => { setMenu("states"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} data-testid="board-token-panel-states">
-                      <Ico d={MARK_LOOK.prone.d} />
+                      <Ico name="tag" />
                       <span>{ps.states}</span>
                     </button>
                   )}

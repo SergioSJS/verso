@@ -281,5 +281,7 @@
 .board-token-flame:hover { background: oklch(14% 0.01 60 / .95); }
 .board-token-flame:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .board-token-reach { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.board-token-reach circle { fill: rgb(217 119 6 / .08); stroke: rgb(217 119 6 / .85); stroke-width: 1.5; stroke-dasharray: 6 5; }
-.board-token-reach circle[data-ring="bright"] { fill: rgb(217 119 6 / .1); stroke-dasharray: none; stroke-width: 1; }
+/* The reach is a line alone (2026-12-22): filled, it laid orange over the
+   faces and the map under it, on top of the light's own glow. */
+.board-token-reach circle { fill: none; stroke: rgb(217 119 6 / .85); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.board-token-reach circle[data-ring="bright"] { stroke-dasharray: none; stroke-width: 1; }

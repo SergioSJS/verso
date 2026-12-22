@@ -107,6 +107,8 @@ test("an invitation made for another e-mail is not taken by a signed-in account"
   await page.getByLabel("Senha nova").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page).not.toHaveURL(/invite/);
+  // The folder is open: from here on the browser is one an account was used in.
+  await expect(page.locator("#folder")).toHaveText("Demo", { timeout: 30_000 });
   const other = await makeLink(admin, `outra-${info.project.name}@verso.test`, "reader");
   await page.goto(other);
   await expect(page.getByText("Este convite é para", { exact: false })).toBeVisible();

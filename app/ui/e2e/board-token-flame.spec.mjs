@@ -47,6 +47,23 @@ test("the token selected shows its light's reach; a player is shown no flame", a
   await expect(page.locator(".board-token-flame")).toHaveCount(0);
 });
 
+// 2026-12-22: the menu of a right click opened under the tokens' flames,
+// which stood on its words and took its clicks.
+test("a menu opened over a flame is over it: its item takes the click", async ({ app, page }) => {
+  await furnish(app, { seat: "owner", board: withTorch() });
+  const flame = page.locator('.board-token-flame[data-token="t1"]');
+  await expect(flame).toBeVisible();
+  const f = await flame.boundingBox();
+  // On the empty floor just up and left of the flame: the menu covers it.
+  await page.mouse.click(f.x - 40, f.y - 60, { button: "right" });
+  const menu = page.getByTestId("board-empty-menu");
+  await expect(menu).toBeVisible();
+  const m = await menu.boundingBox();
+  const at = { x: f.x + f.width / 2, y: f.y + f.height / 2 };
+  expect(at.x > m.x && at.x < m.x + m.width && at.y > m.y && at.y < m.y + m.height, "the menu lies over the flame").toBe(true);
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest(".board-empty-menu") !== null, at)).toBe(true);
+});
+
 // The real-Mac review of 2026-11-24: the flame stayed where its token had
 // been and caught up only once the move stopped. On the board a drag in
 // Tokens mode holds the token where it stands (a ghost travels, the drop is
