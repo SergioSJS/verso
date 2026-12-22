@@ -565,6 +565,19 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.pushTimer = window.setTimeout(() => this.push(), PUSH_EVERY);
   }
 
+  /** What a drag here moves that goes only with what follows it, once it is
+   *  let go (`keepBack`). */
+  private kept: ReadonlySet<string> = new Set();
+  /** `ids` wait here until `keepBack(null)`: a scene's map dragged went out a
+   *  step ahead of its scene, and the room had it for a moment out of its
+   *  place in it — another shape of the scene, on which every player's
+   *  explored map is forgotten (the play test of 2026-12-22). */
+  keepBack(ids: readonly string[] | null): void {
+    const had = this.kept.size > 0;
+    this.kept = new Set(ids ?? []);
+    if (had && this.kept.size === 0) this.pushSoon();
+  }
+
   /** What waits to go out, now. */
   push(): void {
     window.clearTimeout(this.pushTimer);
@@ -586,6 +599,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       const sent = this.putRanks.get(e.id);
       const r = rankOf(e);
       if (sent && sent.version === r.version && sent.nonce === r.nonce) return false;
+      // A scene's map on its way: with its scene, once let go (`keepBack`).
+      if (this.kept.has(e.id) && !e.isDeleted) return false;
       // A player's token being dragged goes on its drop, never on the way:
       // the drop is the move the room judges (ADR 0121 T10, item 10).
       if (this.shadow && this.dragging?.[e.id] && isToken(nodeData(e))) return false;

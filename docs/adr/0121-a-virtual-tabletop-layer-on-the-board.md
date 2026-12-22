@@ -7028,6 +7028,13 @@ waits for his word is at the end.
   note took the board's own tab. What a board opens beside goes to one pane kept
   for it, not to one more split each time. What is picked and in sight stays in
   sight when the board's pane gets narrower.
+- **A map moved with its scene keeps what was explored.** The memories hold on
+  the scene's shape (`table_shapes`: the group's size, the card's box in it),
+  and the map card went to the room ahead of its group: another shape for an
+  instant, on which they were forgotten for good. The window now keeps the card
+  back until its scene follows (`keepBack`), and the server forgets only after
+  the other shape stood for ten seconds (`MISFIT_FOR`); until then the memories
+  are not served, as before, and come back with the shape.
 - **A press is a pin's only on the board itself:** an editor's tool, a pen or a
   button that stands over a pin keeps its press. With the hand tool a click opens
   the pin and a drag moves the board.

@@ -112,6 +112,15 @@ type ShapeKey = (String, String, String, String);
 static SHAPES: Mutex<Option<HashMap<ShapeKey, Option<String>>>> = Mutex::new(None);
 const SHAPES_KEPT: usize = 4096;
 
+/// Since when each scene has been seen on another shape than its memories'.
+/// A map moved with its scene can come in two steps — the card, then its
+/// group and what stands in it (a window of an older version, a board
+/// written by another program): for that moment the memories do not hold,
+/// and are not served, but nobody's explored map is forgotten for it.
+static MISFITS: Mutex<Option<HashMap<ShapeKey, Instant>>> = Mutex::new(None);
+/// How long another shape stands before the memories are made anew on it.
+const MISFIT_FOR: Duration = Duration::from_secs(10);
+
 /// The last view of each viewer, by (room key, board, account, scene): the
 /// same `Arc` while it shows the same.
 /// (room key, board, account, scene).
@@ -323,6 +332,35 @@ impl Vision {
             .is_some_and(|k| k.as_deref() == Some(now.as_str()))
     }
 
+    /// Whether the scene has stood on another shape long enough for its
+    /// memories to be made anew on it; `fits`: it has its own again.
+    fn misfit(&self, scene: &str, fits: bool) -> bool {
+        let key: ShapeKey = (
+            self.folder.clone(),
+            self.root.clone(),
+            self.board.clone(),
+            scene.to_owned(),
+        );
+        let mut all = guard(&MISFITS);
+        let map = all.get_or_insert_with(HashMap::new);
+        if fits {
+            map.remove(&key);
+            return false;
+        }
+        if map.len() >= SHAPES_KEPT {
+            map.clear();
+        }
+        let over = map
+            .entry(key.clone())
+            .or_insert_with(Instant::now)
+            .elapsed()
+            >= MISFIT_FOR;
+        if over {
+            map.remove(&key);
+        }
+        over
+    }
+
     /// The scene's memories made anew on its shape now: its explored areas
     /// and ghosts forgotten (the map card was resized or moved inside its
     /// group: they lie over other pixels of it now), the shape kept.
@@ -443,7 +481,7 @@ impl Vision {
         // Memories made on another shape of the scene: forgotten when sight
         // is written; on a read, not served (nothing is written then).
         let mut fits = self.fits(server, &sc.id);
-        if !fits && write {
+        if write && self.misfit(&sc.id, fits) {
             self.reshape(server, &sc.id);
             fits = self.fits(server, &sc.id);
         }
@@ -869,6 +907,17 @@ pub(crate) fn players_of(server: &Server, view: &Veil, path: &str) -> Vec<String
 fn first_player(server: &Server, view: &Veil, t: &TokenAt, board: &str) -> Option<String> {
     let players = players_of(server, view, t.note.as_deref()?);
     seers_of(&players, view, t, board).into_iter().next()
+}
+
+/// The scenes on another shape than their memories' have stood on it long
+/// enough (`MISFIT_FOR`), as if the time had gone by.
+#[cfg(test)]
+pub(crate) fn misfits_over(folder: &str) {
+    if let Some(m) = guard(&MISFITS).as_mut() {
+        for (_, since) in m.iter_mut().filter(|((f, ..), _)| f == folder) {
+            *since = since.checked_sub(MISFIT_FOR).unwrap_or(*since);
+        }
+    }
 }
 
 /// A unit's memory forgotten from what is kept in memory (after a reset, a

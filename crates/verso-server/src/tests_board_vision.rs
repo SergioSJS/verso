@@ -607,9 +607,26 @@ fn her_memory_goes_when_the_map_card_is_resized_inside_its_group() {
         );
         // Her own sight stays: her own square, west of the wall.
         assert!(!covered_at(&ana, 180.0, 200.0), "her sight");
-        // The shape her memory is made on now, kept on the server.
-        let kept = m.r.server.db.scene_shape(&m.id, "", (PATH, "s")).unwrap();
-        assert_eq!(kept.as_deref(), Some("800x400@0,0,400x400"));
+        // Not forgotten at once: put back, as an undo or the scene that
+        // follows its map a step later does, it is hers again.
+        let shape = |m: &Mesa| m.r.server.db.scene_shape(&m.id, "", (PATH, "s")).unwrap();
+        assert_eq!(shape(&m).as_deref(), Some("800x400@0,0,800x400"));
+        let whole = json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 400 });
+        let u = put(&gm, "m", 3, 7, &element(&whole, "a1"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert!(!covered_at(&ana, 620.0, 200.0), "explored, put back");
+        assert!(served_fog(&ana)["ghosts"].to_string().contains("t-orc"));
+        // On the other shape for good: made anew on it, the old forgotten.
+        let u = put(&gm, "m", 4, 8, &element(&card, "a1"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        crate::table_sight::misfits_over(&m.id);
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert_eq!(shape(&m).as_deref(), Some("800x400@0,0,400x400"));
     });
 }
 

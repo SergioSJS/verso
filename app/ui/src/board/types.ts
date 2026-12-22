@@ -60,6 +60,9 @@ export type BoardRoomLink = {
   scene: (elements: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>) => void;
   /** What waits to go out, now. */
   push: () => void;
+  /** Elements this window is moving that go to the room only with what
+   *  follows them, in one step (a scene's map, `useMapFollow.ts`); null: go. */
+  keepBack?: (ids: readonly string[] | null) => void;
   /** What the board changed so far goes out now, and was answered: a
    *  question to the server about it is asked after this. */
   settled?: () => Promise<void>;
