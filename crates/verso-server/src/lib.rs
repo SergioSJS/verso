@@ -536,6 +536,8 @@ mod tests_board_gone;
 #[cfg(test)]
 mod tests_board_hidden;
 #[cfg(test)]
+mod tests_board_joins;
+#[cfg(test)]
 mod tests_board_keys;
 #[cfg(test)]
 mod tests_board_landing;
