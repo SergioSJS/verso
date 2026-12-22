@@ -282,6 +282,9 @@ export function pageOrigin(url: string): string | null {
 export const isMap = (node: CanvasNode): boolean => flag(node, "map");
 /** A file card that is a pin on a map: drawn at one size at any zoom. */
 export const isPin = (node: CanvasNode): boolean => flag(node, "pin");
+/** A pin of a note this window is not served: the server gives it as a pin
+ *  that names no file (`board_sight::locked_node`, `nodeOfPin`). */
+export const isLockedPin = (node: CanvasNode): boolean => isPin(node) && node.type !== "file";
 /** A pin's key on an imported map (ADR 0120): the room's number the pin
  *  stands on, drawn as its mark; null for any other pin. */
 export function pinKey(node: CanvasNode): string | null {

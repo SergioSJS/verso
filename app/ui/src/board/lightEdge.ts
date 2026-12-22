@@ -5,8 +5,8 @@
 // A player's light drawn with straight edges (the maintainer, 2026-11-22:
 // "por que existe esse quadriculado se mandei tirar?" and "faz a luz bonita
 // em linha reta e a porra da escuridão quadriculada"). What she is served of
-// a dark scene is squares (`verso.scene.glow`: lit, and a bright core; her
-// sight's squares in `fog`): drawn one pixel a square and scaled, a wall's
+// a dark scene is squares (`verso.scene.glow`: lit, and a bright core):
+// drawn one pixel a square and scaled, a wall's
 // shadow showed as a staircase of soft squares. Now each picture is made at
 // `k` pixels a square (`edgePixels`), its edge along the chords of the
 // squares' staircase (`sightEdge.ts` `straightRegion`: the longest straight
@@ -49,9 +49,6 @@ export const edgePixels = (cols: number, rows: number): number => Math.max(1, Ma
 /** A served picture as drawn: `k` pixels a square, one pixel of edge. */
 export type EdgePicture = { image: HTMLCanvasElement; k: number };
 
-/** The picture of `alpha` per square (in `rgb` per square, 3 bytes each),
- *  `k` pixels a square: each pixel read smoothly between the squares that
- *  are on around it, cut along the chords of those squares. */
 /** A light's reach as served (`verso.scene.glow.rings`, the maintainer,
  *  2026-11-23): its centre, bright and dim radii in the raster's squares,
  *  its cone and the cone's middle in degrees. */
@@ -70,27 +67,35 @@ export function ringsOf(v: unknown): Ring[] {
   return out;
 }
 
-/** How light a point is under the rings (0…255): bright to the bright
- *  radius, falling to the dim radius and gone exactly at it — a round
- *  gradient from the radius, never the squares' steps. */
+/** Whether a ring's cone holds a point at (dx, dy) from its centre. */
+export function inCone(r: Ring, dx: number, dy: number): boolean {
+  if (r.angle >= 360) return true;
+  let a = (Math.atan2(dy, dx) * 180) / Math.PI - r.facing;
+  a = ((((a + 180) % 360) + 360) % 360) - 180;
+  return Math.abs(a) <= r.angle / 2;
+}
+
+/** How strong a light is at its bright radius, and at its dim one before
+ *  the last stretch fades. */
+const AT_BRIGHT = 0.85;
+const AT_DIM = 0.15;
+
+/** How light a point is under the rings (0…255): full at the centre, a
+ *  little less at the bright radius, falling from there to the dim radius
+ *  and gone exactly at it — a round gradient from the radii, never the
+ *  squares' steps, and with no jump at the bright radius (the review of
+ *  2026-12-22: from 1 to 0.85 there drew the bright middle as a disc with a
+ *  stepped edge; the game master's own picture of the light falls). */
 export function ringLight(rings: readonly Ring[], x: number, y: number): number {
   let best = 0;
   for (const r of rings) {
     const dx = x - r.x;
     const dy = y - r.y;
     const d = Math.hypot(dx, dy);
-    if (d >= r.dim) continue;
-    if (r.angle < 360) {
-      let a = (Math.atan2(dy, dx) * 180) / Math.PI - r.facing;
-      a = ((((a + 180) % 360) + 360) % 360) - 180;
-      if (Math.abs(a) > r.angle / 2) continue;
-    }
+    if (d >= r.dim || !inCone(r, dx, dy)) continue;
     let v: number;
-    if (d <= r.bright) v = 1;
-    else {
-      const t = (d - r.bright) / Math.max(1e-6, r.dim - r.bright);
-      v = 0.15 + 0.7 * (1 - t);
-    }
+    if (d <= r.bright) v = 1 - (1 - AT_BRIGHT) * (d / r.bright) * (d / r.bright);
+    else v = AT_BRIGHT - (AT_BRIGHT - AT_DIM) * ((d - r.bright) / Math.max(1e-6, r.dim - r.bright));
     // The last stretch fades to nothing at the dim radius: a soft round edge.
     const edge = Math.min(1, (r.dim - d) / FADE);
     v *= edge * edge * (3 - 2 * edge);
@@ -136,30 +141,24 @@ export function ringDisc(rings: readonly Ring[], x: number, y: number): number {
     const dx = x - r.x;
     const dy = y - r.y;
     const d = Math.hypot(dx, dy);
-    if (d >= r.dim) continue;
-    if (r.angle < 360) {
-      let a = (Math.atan2(dy, dx) * 180) / Math.PI - r.facing;
-      a = ((((a + 180) % 360) + 360) % 360) - 180;
-      if (Math.abs(a) > r.angle / 2) continue;
-    }
+    if (d >= r.dim || !inCone(r, dx, dy)) continue;
     const e = Math.min(1, (r.dim - d) / FADE);
     best = Math.max(best, e * e * (3 - 2 * e));
   }
   return Math.round(255 * best);
 }
 
-/** `edgePicture`'s ways with the rings: `light` draws a light's gradient
- *  (the glow); `disc` her sight in the squares the lights hold (`lit`),
- *  round at the lights' reach, as it is elsewhere (her darkvision). */
-export type RingWay = { way: "light" } | { way: "disc"; lit: Uint8Array };
-
-export function edgePicture(alpha: Uint8ClampedArray, rgb: Uint8ClampedArray, cols: number, rows: number, k: number = edgePixels(cols, rows), rings: readonly Ring[] = [], ringWay: RingWay = { way: "light" }): EdgePicture | null {
+/** The picture of `alpha` per square (in `rgb` per square, 3 bytes each),
+ *  `k` pixels a square: each pixel read smoothly between the squares that
+ *  are on around it, cut along the chords of those squares; with the
+ *  lights' reach (`rings`), each light's own gradient instead. */
+export function edgePicture(alpha: Uint8ClampedArray, rgb: Uint8ClampedArray, cols: number, rows: number, k: number = edgePixels(cols, rows), rings: readonly Ring[] = []): EdgePicture | null {
   if (typeof document === "undefined") return null;
   const lit = new Uint8Array(cols * rows);
   for (let i = 0; i < lit.length; i++) lit[i] = alpha[i]! > 0 ? 1 : 0;
   // With the lights' reach, the round edge is the rings': the squares their
   // edge crosses beside her lit squares are drawn too.
-  const on = rings.length > 0 && ringWay.way === "light" ? ringEdges(lit, cols, rows, rings) : lit;
+  const on = rings.length > 0 ? ringEdges(lit, cols, rows, rings) : lit;
   // The light read smoothly across the squares that are on (the real-Mac
   // review of 2026-11-23: a torch's bright core was drawn square by square,
   // its edge in steps): each square's light the bell-weighted mean of the
@@ -216,14 +215,7 @@ export function edgePicture(alpha: Uint8ClampedArray, rgb: Uint8ClampedArray, co
       // to each light's centre; else the squares' read smoothly.
       const px = (X - 1 + 0.5) / k;
       const py = (Y - 1 + 0.5) / k;
-      const level =
-        rings.length === 0
-          ? a / w
-          : ringWay.way === "light"
-            ? ringLight(rings, px, py)
-            : ringWay.lit[Math.min(rows - 1, Math.max(0, Math.floor(py))) * cols + Math.min(cols - 1, Math.max(0, Math.floor(px)))]
-              ? Math.round((ringDisc(rings, px, py) * (a / w)) / 255)
-              : a / w;
+      const level = rings.length === 0 ? a / w : ringLight(rings, px, py);
       data[p * 4 + 3] = Math.round((level * c) / 255);
     }
   const image = document.createElement("canvas");

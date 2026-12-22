@@ -71,7 +71,7 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
     const grouped = newElementWith(el, { groupIds: [group] } as never);
     const elements = [...scene().map((e) => (e.id === map.id && !e.groupIds.includes(group) ? newElementWith(e, { groupIds: [...e.groupIds, group] }) : e)), grouped];
     a.updateScene({ elements, appState: { selectedElementIds: { [grouped.id]: true } } as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-    host.status(ms.pinned(nodeName(node, host.strings)));
+    host.status((host.unreleased?.is(path) ? ms.pinnedHidden : ms.pinned)(nodeName(node, host.strings)));
   };
   return {
     toBack: (id: string): void => change(id, (x) => x, "back"),

@@ -83,15 +83,16 @@
    own row has Desfazer (a board with a scene; the phone's top bar presses
    them still, hidden), and its "?" on every board (its help is in the ☰
    menu). The foot's line of what to do shows for 6 s when a mode or its
-   words change, then leaves; a question, a chip and the rail's note stay. */
+   words change, then leaves; a question with its words (they left its two
+   buttons alone, 2026-12-22), a chip and the rail's note stay. */
 .excalidraw[data-rail-mode] .undo-redo-buttons, .board-canvas .excalidraw .help-icon { display: none !important; }
-.board-edit-foot .board-edit-hint-text:not(.board-rail-note) { display: inline-block; max-width: 60rem; max-height: 6rem; vertical-align: middle; animation: board-hint-out .3s ease-in 6s forwards; }
+.board-edit-foot .board-edit-hint:not(.board-edit-ask) .board-edit-hint-text:not(.board-rail-note) { display: inline-block; max-width: 60rem; max-height: 6rem; vertical-align: middle; animation: board-hint-out .3s ease-in 6s forwards; }
 .board-edit-foot .board-edit-hint:not(:has(> :not(.board-edit-hint-text):not(.board-edit-count))):not(:has(.board-rail-note)) { animation: board-hint-out .3s ease-in 6s forwards; }
 /* Its height goes too: at no width its words wrapped one a line, and the
    status beside it ("Mapa pronto para os jogadores") stood in a tall empty
    box (M8 of the real-app test of 2026-11-21). */
 @keyframes board-hint-out { to { opacity: 0; visibility: hidden; max-width: 0; max-height: 0; padding-inline: 0; overflow: hidden; } }
-@media (prefers-reduced-motion: reduce) { .board-edit-foot .board-edit-hint-text:not(.board-rail-note), .board-edit-foot .board-edit-hint { animation-delay: 6s !important; } }
+@media (prefers-reduced-motion: reduce) { .board-edit-foot .board-edit-hint:not(.board-edit-ask) .board-edit-hint-text:not(.board-rail-note), .board-edit-foot .board-edit-hint { animation-delay: 6s !important; } }
 /* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-bottom-bar { visibility: hidden; }
@@ -308,3 +309,6 @@
 .excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions,
 .excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions-container,
 .excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .compact-shape-actions { visibility: hidden; }
+/* Excalidraw's own icon buttons say `visibility: visible`, and so showed
+   alone in a hidden panel (a pen's "Pressure", 2026-12-22). */
+.excalidraw[data-rail-mode]:is([data-rail-seat="reader"], :not([data-rail-mode="draw"])) :is(.App-menu__left, .selected-shape-actions, .selected-shape-actions-container, .compact-shape-actions) .ToolIcon_type_button--show { visibility: inherit; }

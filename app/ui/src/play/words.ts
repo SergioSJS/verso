@@ -53,7 +53,8 @@ export function templatePlaces(root: string): string[] {
 }
 
 /** A revealed pin as a canvas node, as the board reads a pin: with the note
- *  it opens only when the server said the player sees it. */
+ *  it opens only when the server said the player sees it, and a locked pin
+ *  (`isLockedPin`) when not. */
 export function nodeOfPin(p: TablePin): CanvasNode {
   const verso: Record<string, unknown> = { pin: true };
   if (p.key) verso["key"] = p.key;

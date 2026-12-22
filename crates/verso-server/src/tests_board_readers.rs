@@ -417,6 +417,33 @@ fn a_board_nobody_drew_in_yet_is_followed_from_the_file_as_she_reads_it() {
     });
 }
 
+/// A text card the game master locked in its place carries `verso.locked`,
+/// as a locked card does: taken for one, its secret block was served whole to
+/// a player who opened the board before his window drew it in (2026-12-22).
+#[test]
+fn a_text_card_locked_in_its_place_loses_its_secret_block_before_anyone_drew_the_board_in() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let board = json!({ "nodes": [
+            { "id": "note", "type": "text", "text": "palavra\n> [!secret] zqblock\n> do mestre", "x": 0, "y": 200, "width": 200, "height": 100, "verso": { "locked": true } },
+        ], "edges": [] })
+        .to_string();
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": PATH, "base64": STANDARD.encode(board) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        access(&m, &[]);
+        let (joined, bia, _) = join(&mut m.bia, READER_LEAKS).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        let base: Value = serde_json::from_str(&bia.base()).unwrap();
+        assert_eq!(base["nodes"][0]["text"], "palavra\n", "{base}");
+    });
+}
+
 #[test]
 fn an_edit_of_what_she_does_not_see_sends_her_nothing() {
     crate::tests::block_on(async {

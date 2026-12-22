@@ -367,3 +367,25 @@ describe("a player whose scene's map has not reached her", () => {
     assert.match(pt.waiting, /não chegou para você/);
   });
 });
+
+describe("what a tile on its way leaves bare (the review of 2026-12-22)", () => {
+  // 8 × 4 squares of 10 units from (100, 0); a tile over the left 6 × 3.
+  const sq = (covered) => ({ x: 100, y: 0, step: 10, cols: 8, rows: 4, covered: Uint8Array.from([...covered.join("")], (c) => (c === "#" ? 1 : 0)) });
+  const box = { x: 100, y: 0, w: 60, h: 30 };
+  const was = sq(["########", "##....##", "########", "########"]);
+  test("the squares covered when it was cut and open now, as runs along the rows", () => {
+    const now = sq(["##....##", "#......#", "########", "########"]);
+    assert.deepEqual(t.bareRuns(was, now, box), [
+      { x: 120, y: 0, w: 40, h: 10 },
+      { x: 110, y: 10, w: 10, h: 10 },
+    ]);
+  });
+  test("nothing where the same is open, or where less is", () => {
+    assert.deepEqual(t.bareRuns(was, was, box), []);
+    assert.deepEqual(t.bareRuns(was, sq(["########", "########", "########", "########"]), box), []);
+  });
+  test("the box whole when nothing was drawn there; nothing under a tile cut with no fog", () => {
+    assert.deepEqual(t.bareRuns(null, was, box), [box]);
+    assert.deepEqual(t.bareRuns({ ...was, covered: null }, was, box), []);
+  });
+});

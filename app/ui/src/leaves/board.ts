@@ -9,7 +9,7 @@ import { boardWhere } from "../play/where";
 import { boardFogTiles } from "../play/fogTilesHost";
 import { boardSight } from "../play/sightHost";
 import { boardSolo } from "../play/soloHost";
-import { tablePlayersAt } from "../campaign";
+import { hiddenFromTable, releaseNotes, tableFor, tablePlayersAt } from "../campaign";
 import { boardPins } from "../play/pins";
 import { historyField, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
@@ -458,6 +458,14 @@ export class BoardLeaf extends TextLeaf {
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
       players: () => tablePlayersAt(this.path),
+      unreleased: tableFor(this.path) && {
+        is: (path) => hiddenFromTable(listed(path)),
+        release: (path) => releaseNotes([listed(path)], true),
+        changed: (then) => {
+          addEventListener("verso:campaign-status", then);
+          return () => removeEventListener("verso:campaign-status", then);
+        },
+      },
       // The fog's map picture set to "Does not see" (ADR 0121 T11a, Q6b), as the import does.
       fogPicture: {
         hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok",

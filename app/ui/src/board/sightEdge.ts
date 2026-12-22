@@ -231,12 +231,19 @@ export function chordsOf(cols: number, rows: number, on: Uint8Array, loop: Float
 }
 
 /** A closed outline's corners cut (Chaikin, twice): a round edge drawn
- *  round, a long straight one left straight. A cut corner may leave the
- *  squares by a little; only the pixels of the squares in sight are ever
- *  drawn from it, so it shows nothing more. */
+ *  round, a long straight one left straight. An inner corner (a turn away
+ *  from the squares: the end of a wall, where its shadow begins) is kept:
+ *  cut, the outline left the squares there and their own steps were drawn
+ *  beside the wall's end (the review of 2026-12-22). */
 function smoothed(p: Float64Array, hard: readonly boolean[] = []): Float64Array {
   let cur = Array.from(p);
-  let keep = cur.length / 2 === hard.length ? [...hard] : new Array<boolean>(cur.length / 2).fill(false);
+  const m = cur.length / 2;
+  let keep = Array.from({ length: m }, (_, i) => {
+    if (m === hard.length && hard[i]) return true;
+    const a = (i + m - 1) % m;
+    const b = (i + 1) % m;
+    return (cur[2 * i]! - cur[2 * a]!) * (cur[2 * b + 1]! - cur[2 * i + 1]!) - (cur[2 * i + 1]! - cur[2 * a + 1]!) * (cur[2 * b]! - cur[2 * i]!) < -EPS;
+  });
   for (let pass = 0; pass < 2; pass++) {
     const n = cur.length / 2;
     if (n < 3) break;

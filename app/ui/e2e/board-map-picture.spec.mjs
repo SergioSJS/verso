@@ -98,6 +98,47 @@ test.describe("the map picture of a scene with vision", () => {
     await expect(chip).toHaveCount(0);
   });
 
+  // The review of 2026-12-22: the fog's question lost its words after 6 s,
+  // leaving two buttons, and stood under the chip that says the same.
+  test("the fog's first stroke asks once: its words stay, the chip steps back, and comes again when the answer is not now", async ({ app, page }, info) => {
+    await openBoard(app, [scene({ vision: {} }), MAP, ANA]);
+    const chip = page.getByTestId("board-map-guard-chip");
+    await expect(chip).toBeVisible();
+    await app.railMode("fog");
+    await page.getByTestId("board-fog-cover").click();
+    await page.getByTestId("board-fog-shape-rect").click();
+    const at = (x, y) =>
+      page.evaluate(([bx, by]) => {
+        const s = window.__VERSO_TEST__.board.getAppState();
+        const r = document.querySelector(".excalidraw").getBoundingClientRect();
+        return { x: r.left + (bx + s.scrollX) * s.zoom.value, y: r.top + (by + s.scrollY) * s.zoom.value };
+      }, [x, y]);
+    const a = await at(300, 200);
+    const b = await at(400, 300);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    await page.mouse.up();
+    const ask = page.getByTestId("board-fog-ask");
+    await expect(ask).toBeVisible();
+    await expect(chip).toBeHidden();
+    // Past the 6 s after which a mode's line leaves.
+    await page.evaluate(() => document.getAnimations().forEach((x) => {
+      try {
+        x.finish();
+      } catch {
+        /* an endless one */
+      }
+    }));
+    const words = ask.locator(".board-edit-hint-text");
+    await expect(words).toBeVisible();
+    expect((await words.boundingBox()).width).toBeGreaterThan(120);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fog-ask-once-${info.project.name}.png` });
+    await ask.getByRole("button").nth(1).click();
+    await expect(ask).toHaveCount(0);
+    await expect(chip).toBeVisible();
+  });
+
   test("a picture hidden already: nothing asked, no chip", async ({ app, page }) => {
     await openBoard(app, [scene({ vision: {} }), MAP, ANA]);
     await page.evaluate((p) => window.__harness.core.handlers.access_set({ paths: [p], change: { kind: "set", set: { whole: "none", rows: [] }, secret_name: null } }), PIC);

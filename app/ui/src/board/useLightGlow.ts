@@ -8,7 +8,7 @@
 // clipped by the walls that stop light (the walls as played, doors
 // included); for anyone else, the darkness the scene is served as
 // (`verso.scene.gloom`) and the glow she is served (`verso.scene.glow`),
-// her sight and her own tokens lifting it a part. A new level eases in for
+// her sight, what she remembers and her own tokens lifting it a part. A new level eases in for
 // a second; a flicker paints this canvas alone a few times a second, never
 // under `prefers-reduced-motion`, never while the tab is hidden, never
 // while no flickering scene is on the screen. The scenes as lit are made
@@ -19,11 +19,11 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { DoorPlay } from "../bindings";
-import { bitsOf } from "./fog";
+import { bitsOf, fogOf } from "./fog";
 import { LastShown, Memo, Served, WallGen, elementsStamp, flickersInView } from "./lightCache";
 import { lostGeneration } from "./canvasLoss";
 import { darknessOf, toneOf } from "./lightLook";
-import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, squareColours } from "./lightGlow";
+import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, type Veil, drawLight, glowAlpha, squareColours } from "./lightGlow";
 import { edgePicture, ringsOf } from "./lightEdge";
 import { type LightSrc, heldLights, inBox, segsOf } from "./gmLights";
 import { levelOf, scaleOf } from "./lights";
@@ -32,7 +32,7 @@ import { type El, nodeData } from "./model";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { isToken } from "./token";
-import { sightBitsOf } from "./vision";
+import { visionOf } from "./vision";
 
 type Src = LightSrc;
 
@@ -46,6 +46,9 @@ type Deps = {
   /** Whether a token's note is the viewer's own (she moves it). */
   movable: ((note: string) => boolean) | undefined;
   live: RefObject<ViewNow | null>;
+  /** The veil a viewer's squares of a scene are drawn with now: a player's,
+   *  the game master's token view in fog mode (`drawLight`). */
+  veil: (scene: string) => Veil | null;
 };
 
 export type LightGlow_ = {
@@ -64,14 +67,16 @@ const reduced = (): boolean => typeof window !== "undefined" && window.matchMedi
 
 const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 
-export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps): LightGlow_ {
+export function useLightGlow({ api, runs, scenes, doors, movable, live, veil }: Deps): LightGlow_ {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const deps = useRef({ runs, scenes, doors, movable });
   deps.current = { runs, scenes, doors, movable };
-  // Pictures kept by key: a player's glow's, her sight's (a light of his
-  // is drawn from its polygon, `drawGmLight`).
+  const veilNow = useRef(veil);
+  veilNow.current = veil;
+  // Pictures kept by key: a player's glow's (a light of his is drawn from
+  // its polygon, `drawGmLight`).
   const polys = useRef(new Map<string, readonly number[]>());
-  const served = useRef(new Served<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number }>(6));
+  const served = useRef(new Served<PlayerGlow>(6));
   // The canvases' generation the pictures were made in (canvasLoss.ts).
   const gen = useRef(lostGeneration());
   // What the lit scenes are made of, kept between paints (I2, I3, M11).
@@ -80,7 +85,6 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
   const walls = useRef(new WeakMap<Src, { doors: ReadonlyMap<string, DoorPlay>; segs: Seg[]; key: string }>());
   const gens = useRef(new WallGen());
   const lastGlow = useRef(new LastShown<PlayerGlow>());
-  const lastSight = useRef(new LastShown<{ image: HTMLCanvasElement; k: number; step: number }>());
   // The darkness each scene shows now, and where it eases to.
   const fades = useRef(new Map<string, { from: number; to: number; t0: number }>());
   const frame = useRef(0);
@@ -89,7 +93,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
 
   /** A served picture by key; `"wait"` while it is decoded (the scene keeps
    *  the one it showed before, `LastShown`). */
-  const decode = (key: string, make: () => Promise<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null>): PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null | "wait" =>
+  const decode = (key: string, make: () => Promise<PlayerGlow | null>): PlayerGlow | null | "wait" =>
     // A few kept, never one the scenes need now (lightCache.ts `Served`).
     served.current.get(key, make, () => {
       decoded.current++;
@@ -136,7 +140,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
             }
             list.push({ id: l.id, x: l.x, y: l.y, r, bright: l.bright * k, color: l.color, flicker: l.flicker, poly });
           }
-        out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(s.scene.rest), gm: true, lights: list, glow: null, sight: null, own: [] });
+        out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(s.scene.rest), gm: true, lights: list, glow: null, sees: false, own: [] });
       }
       return out;
     }
@@ -169,32 +173,13 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
             }
             const pic = a ? edgePicture(glowAlpha(a, c, cols, rows), squareColours(a.length, WARM, hued), cols, rows, undefined, rings) : null;
             return pic ? { ...pic, step, waver } : null;
-          }) as PlayerGlow | null | "wait",
+          }),
         );
         if (glow) glow = { ...glow, waver };
       } else lastGlow.current.take(s.id, null);
-      let sight: { image: HTMLCanvasElement; k: number; step: number } | null = null;
-      const fog = rest["fog"] as Record<string, unknown> | undefined;
-      const sb = sightBitsOf(fog);
-      // Her sight round at the lights' reach where they light it (the
-      // maintainer, 2026-11-23); her darkvision's squares as served.
-      const gr = gloom > 0 && g && typeof g["lit"] === "string" ? ringsOf(g["rings"]) : [];
-      const glit = gr.length > 0 && g ? (g["lit"] as string) : null;
-      if (gloom > 0 && sb && fog && typeof fog["cols"] === "number" && typeof fog["rows"] === "number" && typeof fog["step"] === "number") {
-        const [cols, rows, step] = [fog["cols"], fog["rows"], fog["step"]];
-        sight = lastSight.current.take(
-          s.id,
-          decode(`s|${cols}|${rows}|${sb}|${glit ?? ""}|${JSON.stringify(g?.["rings"] ?? null)}`, async () => {
-            const a = await bitsOf(sb, cols * rows);
-            if (!a) return null;
-            const alpha = new Uint8ClampedArray(a.length);
-            for (let i = 0; i < a.length; i++) alpha[i] = a[i] ? 255 : 0;
-            const held = glit ? await bitsOf(glit, cols * rows) : null;
-            const pic = held ? edgePicture(alpha, new Uint8ClampedArray(a.length * 3), cols, rows, undefined, gr, { way: "disc", lit: held }) : edgePicture(alpha, new Uint8ClampedArray(a.length * 3), cols, rows);
-            return pic ? { ...pic, step } : null;
-          }),
-        );
-      } else lastSight.current.take(s.id, null);
+      // Her sight lifts a part of the darkness (`drawLight`), where she is
+      // served a fog with vision: without one the whole scene stays dark.
+      const sees = gloom > 0 && fogOf(rest["fog"])?.kind === "served" && visionOf(rest) !== null;
       const own: Box[] = [];
       if (gloom > 0 && mine)
         for (const e of els) {
@@ -203,7 +188,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
           const b = boxOf(e);
           if (inBox(s.box, b.x + b.width / 2, b.y + b.height / 2)) own.push(b);
         }
-      out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(rest), gm: false, lights: [], glow, sight, own });
+      out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(rest), gm: false, lights: [], glow, sees, own });
     }
     return out;
   };
@@ -255,7 +240,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
       return f.from + (f.to - f.from) * e;
     };
     const flicker = !still && flickersInView(all, v) && typeof document !== "undefined" && !document.hidden;
-    const ms = drawLight(ctx, all, dark, v, dpr, flicker ? (now - t0.current) / 1000 : null);
+    const ms = drawLight(ctx, all, dark, v, dpr, flicker ? (now - t0.current) / 1000 : null, (id) => veilNow.current(id));
     c.dataset["lightMs"] = (ms + making).toFixed(2);
     c.dataset["litMs"] = making.toFixed(2);
     c.dataset["lit"] = String(all.filter((s) => s.gloom > 0).length);

@@ -35,6 +35,7 @@ import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { lostGeneration, onCanvasesLost } from "./canvasLoss";
 import { servedRound } from "./lightEdge";
+import type { Veil } from "./lightGlow";
 import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
 import { drawDrawing } from "./drawnRender";
@@ -86,6 +87,9 @@ export type Fog_ = {
   said: string;
   /** A player's squares of each fogged scene, as the tiles need them. */
   squares: ReadonlyMap<string, Squares>;
+  /** The veil her squares of a scene with vision are drawn with now (the
+   *  light's darkness is lifted by it, `lightGlow.ts`). */
+  veilOf: (scene: string) => Veil | null;
   /** The play view's quick fog (ADR 0121 P0, the game master's): a scene's
    *  painted fog (a token under it is dimmed), its count in words, cover
    *  or reveal it all, and the full editor (on the board). */
@@ -144,7 +148,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
   const decodedRef = useRef(decoded);
   decodedRef.current = decoded;
-  const preview = useRef<{ scene: string; op: FogOp } | null>(null);
+  const preview = useRef<{ scene: string; op: FogOp; points?: number | undefined } | null>(null);
   const drawn = useRef<readonly FogDrawn[]>([]);
 
   const gm = writable && host.tokens?.master() === true;
@@ -302,13 +306,19 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   // A co-game-master's window is refused by the server (item 22): told by the seat itself.
   const upload = useFogUpload(host, uploads, gm && (host.tokens?.seat ? host.tokens.seat() === "master" : true), fs);
 
+  const veilOf: Fog_["veilOf"] = (id) => {
+    const f = fogs.find(({ s }) => s.id === id);
+    if (f?.fog?.kind !== "served" || visionOf(f.s.scene.rest) === null) return null;
+    return shownOf(f.s, f.fog);
+  };
+
   const draw: Fog_["draw"] = (ctx, v, dpr, gm) => {
     const p = preview.current;
     const ids = drawnOf.current;
-    let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op } : d)) : drawn.current;
+    let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op, points: p.points } : d)) : drawn.current;
     // A scene's first stroke: no fog yet to draw it over.
     const bare = p && !ids.includes(p.scene) ? scenesRef.current.find((x) => x.id === p.scene) : undefined;
-    if (p && bare) list = [...list, { id: bare.id, box: bare.box, painted: NO_FOG, preview: p.op }];
+    if (p && bare) list = [...list, { id: bare.id, box: bare.box, painted: NO_FOG, preview: p.op, points: p.points }];
     const ms = drawFogs(ctx, list, v, dpr, on ? PAINTING : gm);
     ctx.canvas.dataset["fogMs"] = ms.toFixed(2);
     // How many decoded pictures of a player's squares are held (one a scene,
@@ -428,7 +438,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   /** A scene just made of a video covered whole, as a Watabou import is
    *  (UX 3 of 2026-11-21): the players see nothing of it until he reveals. */
   const cover = (s: FogSource): boolean => put(s, ["all", "cover"]) !== "full";
-  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, play, cover };
+  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, veilOf, play, cover };
 }
 
 type LayerProps = {
@@ -437,7 +447,7 @@ type LayerProps = {
   host: BoardHost;
   scenes: readonly FogSource[];
   put: (s: FogSource, op: FogOp | ["all", Sense]) => Put;
-  preview: RefObject<{ scene: string; op: FogOp } | null>;
+  preview: RefObject<{ scene: string; op: FogOp; points?: number | undefined } | null>;
   paint: () => void;
   /** The bar's count of a scene's fog. */
   countOf: (scene: string) => string;
@@ -509,8 +519,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     });
   };
 
-  const setPreview = (s: FogSource | undefined, op: FogOp | null): void => {
-    preview.current = s && op ? { scene: s.id, op } : null;
+  const setPreview = (s: FogSource | undefined, op: FogOp | null, points = 0): void => {
+    preview.current = s && op ? { scene: s.id, op, points } : null;
     paint();
   };
 
@@ -549,6 +559,13 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   const strokeOf = (s: FogSource, d: { start: Pt; points: Pt[] }, end: Pt): FogOp =>
     shape === "brush" ? ["brush", sense, size, thin(d.points, size)] : ["rect", sense, Math.min(d.start[0], end[0]), Math.min(d.start[1], end[1]), Math.abs(end[0] - d.start[0]), Math.abs(end[1] - d.start[1])];
   const onMove = (e: ReactPointer): void => {
+    // A polygon's last side follows a mouse (a finger has no place between
+    // its touches).
+    if (shape === "poly") {
+      const p = e.pointerType === "touch" ? null : at(e);
+      if (p && scene && poly.length > 0) setPreview(scene, ["poly", sense, [...poly.flat(), ...rel(scene, p)]], poly.length);
+      return;
+    }
     const d = drag.current;
     if (!d || !scene) return;
     const p = at(e);
@@ -563,6 +580,9 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     setPreview(scene, ["brush", sense, size, [...d.thin, ...end]]);
   };
   const onUp = (e: ReactPointer): void => {
+    // A polygon's point is placed as the pointer comes down: its preview
+    // stays when it goes up (it was taken away at every point).
+    if (shape === "poly") return;
     const d = drag.current;
     drag.current = null;
     const p = at(e);
@@ -619,7 +639,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     else if (shape !== "cells") setPreview(undefined, null);
   }, [cell, shape, grid, scene, sense]);
   useEffect(() => {
-    if (shape === "poly" && scene && poly.length >= 2) setPreview(scene, ["poly", sense, poly.flat()]);
+    if (shape === "poly") setPreview(scene, poly.length > 0 ? ["poly", sense, poly.flat()] : null, poly.length);
   }, [poly, shape, scene, sense]);
   useEffect(() => () => setPreview(undefined, null), []);
 
@@ -680,7 +700,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   // Only what applies now: a polygon's last point taken back, the polygon closed.
   const chips = shape === "poly" ? [...(poly.length > 0 ? [{ label: fs.undoPoint, run: () => setPoly((p) => p.slice(0, -1)), testId: "board-fog-back" }] : []), ...(poly.length >= 3 ? [{ label: fs.finish, run: finish, testId: "board-fog-finish" }] : [])] : [];
   const askBox = ask ? (
-    <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={fs.mapAsk} data-testid="board-fog-ask">
+    <div className="board-edit-hint board-edit-ask is-map-ask" role="alertdialog" aria-label={fs.mapAsk} data-testid="board-fog-ask">
       <span className="board-edit-hint-text">{fs.mapAsk}</span>
       <button type="button" className="board-edit-chip" onClick={() => hide(ask)} data-testid="board-fog-hide">
         {fs.mapHide}
@@ -704,6 +724,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={() => {
+        if (shape === "poly") return;
         drag.current = null;
         setPreview(undefined, null);
       }}

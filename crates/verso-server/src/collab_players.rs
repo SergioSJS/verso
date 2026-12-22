@@ -570,7 +570,7 @@ fn make(
         Some(rv) => {
             let texts = rv.texts;
             let words = |t: &str| texts.get(t).cloned().unwrap_or_default();
-            (rv.rev, read::reader_base(&shaped, &mut |t| words(t)))
+            (rv.rev, read::reader_base(&shaped, &disk, &mut |t| words(t)))
         }
         None => (board_sight::revision_of(&shown), shaped.to_string()),
     };
@@ -815,8 +815,8 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
                 None => t.to_owned(),
             };
             let told_base = match &disk {
-                Some((shaped, _)) if !seeded => Some(match &s.scope {
-                    _ if s.read_only => read::reader_base(shaped, &mut card),
+                Some((shaped, of_file)) if !seeded => Some(match &s.scope {
+                    _ if s.read_only => read::reader_base(shaped, of_file, &mut card),
                     Some(scope) => {
                         let mut shaped = shaped.clone();
                         share_board::canvas_out(

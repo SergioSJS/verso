@@ -57,7 +57,7 @@ import { type Moves } from "./useMoves";
 import { useWalk } from "./useWalk";
 import { WalkLayer, padToken } from "./walkLayer";
 import { duplicateTokens, pasteTokens, tokensInClipboard } from "./tokenAdd";
-import { type NotesActs, noteOf } from "./railNotes";
+import { type NotesActs, noteOf, useUnreleased } from "./railNotes";
 import { type TokenGroup } from "./tokenGroup";
 import { hitToken } from "./playHit";
 import { boardNumbering, labelsOf, tokensOf } from "./token";
@@ -143,6 +143,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const active = scenes.length > 0 && !d.hidden && !d.tv;
   const pings = usePings({ host, rs, scenes, live: d.live, watch: d.watch });
+  const unreleased = useUnreleased(host, d.selected);
 
   // What the scenes offer now: the editors (who runs the scene), the ruler.
   const anyId = scenes[0]?.id;
@@ -746,6 +747,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
                 if (s?.pin && s.secret) host.pins?.reveal?.(s.id, document.querySelector<HTMLElement>('[data-testid="board-rail-notes-reveal"]'), () => n.secret(s.id));
               }, disabled: !(noteSel?.pin && noteSel.secret), icon: "eye" as const, testId: "board-rail-notes-reveal" }]
             : []),
+          ...(unreleased !== null ? [{ id: "release", label: rs.notesRelease, title: rs.notesReleaseTitle, run: () => void host.unreleased?.release(unreleased), icon: "unlock" as const, testId: "board-rail-notes-release" }] : []),
         ]
       : d.writable
         ? [{ id: "card", label: rs.notesCard, title: rs.notesCardTitle, run: () => void n.card(), icon: "note" as const, testId: "board-rail-notes-card" }]

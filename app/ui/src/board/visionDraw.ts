@@ -26,7 +26,7 @@ import { bitsOf } from "./fog";
 import { type Look, PX, SOLID, softPixels } from "./softMask";
 import { type EdgeShape, straightEdge, straightRegion } from "./sightEdge";
 import type { SightGlow } from "../bindings";
-import { type Ring, ringDisc, servedRound } from "./lightEdge";
+import { type Ring, inCone, ringDisc, servedRound } from "./lightEdge";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
@@ -48,6 +48,8 @@ const soft = new WeakSet<CanvasImageSource>();
  *  square is touched by it, in squares. */
 const RING_IN = 1.7;
 const RING_OUT = 1.5;
+/** How far past the reach what lies beyond it is looked for, in turn. */
+const BEYOND = [0.1, 0.6, 1.1, RING_OUT] as const;
 const EPS = 1e-9;
 
 /** The picture of a viewer's squares (see `layerOf`): covered solid,
@@ -62,7 +64,7 @@ function roundSight(pic: { width: number; data: Uint8ClampedArray }, cols: numbe
   const PW = pic.width;
   const out = new Uint32Array(pic.data.buffer, pic.data.byteOffset, pic.data.byteLength >> 2);
   const toneOf = (kind: number): number => (kind === 1 ? look.covered : kind === 2 ? look.explored : -1);
-  const kindAt = (x: number, y: number): number => layer[Math.min(rows - 1, Math.max(0, Math.floor(y))) * cols + Math.min(cols - 1, Math.max(0, Math.floor(x)))]!;
+  const squareAt = (x: number, y: number): number => Math.min(rows - 1, Math.max(0, Math.floor(y))) * cols + Math.min(cols - 1, Math.max(0, Math.floor(x)));
   for (let r = 0; r < rows; r++)
     for (let q = 0; q < cols; q++) {
       const i = r * cols + q;
@@ -89,17 +91,29 @@ function roundSight(pic: { width: number; data: Uint8ClampedArray }, cols: numbe
           // What lies beyond the circle, straight out from its centre: the
           // fade is wider than a square, so the squares beside are not all
           // it crosses (a torch's circle in small teeth). In sight there
-          // (darkvision): the light is no edge.
-          let beyond = beside;
-          if (beyond < 0)
-            for (const g of rings) {
-              const dx = px - g.x;
-              const dy = py - g.y;
-              const d = Math.hypot(dx, dy);
-              if (g.angle < 360 || d < EPS || Math.abs(d - g.dim) > RING_OUT) continue;
-              const f = (g.dim + RING_OUT) / d;
-              beyond = Math.max(beyond, toneOf(kindAt(g.x + dx * f, g.y + dy * f)));
+          // (her darkvision, another light): the light is no edge, whatever
+          // lies beside the square (the review of 2026-12-22: a dark band
+          // between a token's darkvision and a torch's circle, by a wall).
+          // Off every circle (a cone's sides), the squares beside say it.
+          let beyond = -1;
+          let told = false;
+          for (const g of rings) {
+            const dx = px - g.x;
+            const dy = py - g.y;
+            const d = Math.hypot(dx, dy);
+            if (d < EPS || Math.abs(d - g.dim) > RING_OUT || !inCone(g, dx, dy)) continue;
+            told = true;
+            // The first square out there that no light holds: a wall a square
+            // further on is not what this edge borders.
+            for (const out of BEYOND) {
+              const f = (g.dim + out) / d;
+              const j = squareAt(g.x + dx * f, g.y + dy * f);
+              if (out < RING_OUT && layer[j] === 0 && lit[j]) continue;
+              beyond = Math.max(beyond, toneOf(layer[j]!));
+              break;
             }
+          }
+          if (!told) beyond = beside;
           if (beyond < 0) continue;
           // The veil's colour with it (`PX`): a pixel that was clear holds
           // no colour, and its alpha alone drew it black (the real-Mac

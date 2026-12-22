@@ -37,7 +37,8 @@ import { SHADE } from "./softMask";
 
 /** A scene's fog as the canvas draws it. */
 export type FogDrawn =
-  | { id: string; box: Box; painted: Painted; preview: FogOp | null }
+  /** `points`: how many points of a polygon are placed, a dot on each. */
+  | { id: string; box: Box; painted: Painted; preview: FogOp | null; points?: number | undefined }
   | { box: Box; squares: { cols: number; rows: number; step: number; image: CanvasImageSource } | null; own: readonly Box[] };
 
 /** How the game master's own painted fog is drawn (see above): not at all
@@ -46,7 +47,8 @@ export type FogDrawn =
  *  their boxes), whose players' view is drawn by token vision. */
 export type GmVeil = { mode: "none" | "painting" | "players"; vision: readonly Box[] };
 
-const FOG = "rgb(28,30,40)";
+/** The fog's colour, solid. */
+export const FOG = "rgb(28,30,40)";
 /** How opaque his strokes are while he paints them: he reads the map
  *  through them. An even shade, no pattern; chosen 2026-11-19 (it was
  *  0.62, hatched, and shown at all times). */
@@ -92,8 +94,10 @@ export function fogKeptCount(canvas: HTMLCanvasElement): number {
 }
 
 /** The shape being painted, live (a preview, not his fog yet): the fog's
- *  shade for a cover, a light one for a reveal, and a dashed edge round it. */
-function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number, dpr: number): void {
+ *  shade for a cover, a light one for a reveal, and a dashed edge round it;
+ *  `points`: a dot on each of a polygon's points placed, from the first (a finger's polygon
+ *  was placed blind: the review of 2026-12-22). */
+function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number, dpr: number, points: number): void {
   const cover = o[1] === "cover";
   c.save();
   c.globalCompositeOperation = "source-over";
@@ -117,6 +121,19 @@ function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => n
       c.closePath();
     }
     c.stroke();
+    if (o[0] === "poly") {
+      c.setLineDash([]);
+      c.fillStyle = EDGE;
+      c.strokeStyle = FOG;
+      c.lineWidth = Math.max(1, 1.5 * dpr);
+      const pts = o[2];
+      for (let i = 0; i < Math.min(points * 2, pts.length); i += 2) {
+        c.beginPath();
+        c.arc(X(pts[i]!), Y(pts[i + 1]!), 5 * dpr, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      }
+    }
   }
   c.restore();
 }
@@ -188,7 +205,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
   // His painted fog: the scenes in view, as the mode shows them.
   const mode = gm?.mode ?? "none";
   const alpha = mode === "painting" ? PAINT_ALPHA : PLAYERS_ALPHA;
-  const his: { box: Box; painted: Painted; preview: FogOp | null }[] = [];
+  const his: { box: Box; painted: Painted; preview: FogOp | null; points?: number | undefined }[] = [];
   for (const s of scenes) {
     if (!("painted" in s) || !inView(s.box)) continue;
     if (mode === "none" || (mode === "players" && gm?.vision.some((x) => sameBox(x, s.box)))) continue;
@@ -244,13 +261,13 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       } else k = undefined;
     }
     if (k) ctx.drawImage(k.image, 0, 0);
-    for (const { box: b, preview } of his) {
+    for (const { box: b, preview, points } of his) {
       if (!preview) continue;
       ctx.save();
       ctx.beginPath();
       ctx.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
       ctx.clip();
-      previewShape(ctx, preview, (x) => sx(b.x + x), (y) => sy(b.y + y), z, dpr);
+      previewShape(ctx, preview, (x) => sx(b.x + x), (y) => sy(b.y + y), z, dpr, points ?? 0);
       ctx.restore();
     }
   } else {

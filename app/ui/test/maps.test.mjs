@@ -34,6 +34,12 @@ const BOARD = {
 const restored = (doc) => m.toElements(doc).map((e) => ({ isDeleted: false, ...e }));
 
 describe("flags under verso", () => {
+  test("a pin that names no file is one whose note this window is not served", () => {
+    assert.equal(m.isLockedPin({ id: "p", type: "text", text: "🔒 (ainda não revelado)", verso: { locked: true, pin: true } }), true);
+    assert.equal(m.isLockedPin(BOARD.nodes[1]), false, "a pin of a note she sees");
+    assert.equal(m.isLockedPin({ id: "p", type: "text", text: "🔒 (ainda não revelado)", verso: { locked: true } }), false, "a locked card");
+  });
+
   test("a node's flags are read as true, and a secret one that is not false counts", () => {
     assert.equal(m.isMap(BOARD.nodes[0]), true);
     assert.equal(m.isPin(BOARD.nodes[1]), true);

@@ -290,8 +290,34 @@ pub fn key_of(key: &str) -> Option<(&str, i64, i64)> {
     Some((id, version, nonce))
 }
 
+/// Whether `node` (a node of a board's file, or the one an element carries)
+/// is a pin on a map (ADR 0090).
+#[must_use]
+pub fn is_pin(node: &Value) -> bool {
+    node.pointer("/verso/pin") == Some(&Value::Bool(true))
+}
+
+/// The locked text card standing for `node`, a card of a file the window it
+/// goes to is not told: its id, place and size, the words, and that a pin is
+/// a pin (the window draws it as one, with a lock; it was a card with its
+/// words cut, 2026-12-22). Nothing else: no name, no path, no room's key, no
+/// colour.
+#[must_use]
+pub fn locked_node(node: &Value, words: &str) -> Value {
+    let mut out = json!({
+        "id": node["id"], "type": "text",
+        "x": node["x"], "y": node["y"], "width": node["width"], "height": node["height"],
+        "text": words, "verso": { "locked": true },
+    });
+    if is_pin(node) {
+        out["verso"]["pin"] = json!(true);
+    }
+    out
+}
+
 /// The locked card an element is to a player who does not see `file`: the
-/// same id, the same place and size, the words every veiled card has.
+/// same id, the same place and size, the words every veiled card has; a
+/// pin's still says it is a pin, and its box shows nothing (`locked_node`).
 pub fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
     let mut m = Map::new();
     for k in [
@@ -333,6 +359,11 @@ pub fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
             "text": text,
         } }),
     );
+    if node(v).is_some_and(is_pin) {
+        m["customData"]["canvas"]["verso"] = json!({ "pin": true });
+        m.insert("strokeColor".to_owned(), json!("transparent"));
+        m.insert("backgroundColor".to_owned(), json!("transparent"));
+    }
     Value::Object(m)
 }
 
@@ -836,11 +867,7 @@ pub fn shape_canvas_seen(
                         continue;
                     }
                     let text = n["file"].as_str().and_then(lock).unwrap_or_default();
-                    kept.push(json!({
-                        "id": n["id"], "type": "text",
-                        "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
-                        "text": text, "verso": { "locked": true },
-                    }));
+                    kept.push(locked_node(&n, &text));
                 }
             }
         }
