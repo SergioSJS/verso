@@ -20,7 +20,7 @@
 // nobody else sees the nudges (A12). Esc or *Cancelar* leaves the grid as
 // it was.
 
-import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Box, type Drift, type Grid, type Pt, type Scene, defaultGrid, gridless, isGridless } from "./scene";
@@ -34,10 +34,14 @@ import { pictureBlob } from "./pictureBlob";
 import { isVideoFile } from "./videoMap";
 import { frameBlob } from "./videoPoster";
 import { spaceHeld } from "./boardNav";
+import { fitRect } from "./play";
 import { type BoardHost } from "./types";
 
 /** A scene as the aligner reads it (sceneLayer.tsx's `Live`). */
 export type AlignLive = { id: string; name: string; box: Box; scene: Scene; map: { id: string; box: Box; file: string } | null; drift: Drift };
+
+/** What is left clear round a scene just made, a share of the view. */
+const FIT_PAD = 0.08;
 
 /** Why the aligner opened: a scene just made (the guess run), the bar's
  *  *Grade* or a drift's badge (the grid as it is). */
@@ -291,6 +295,13 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     if (!sc) return;
     const g = tidy(cur.grid);
     save(sc, cur.type === "none" ? gridless(host.lang, g) : { ...g, type: cur.type, shown: true });
+    // A scene just made is left whole in view, to be played on (a map as
+    // large as a card was a stamp in the middle of the board, 2026-12-22).
+    const v = live.current;
+    if (cur.fresh && v && v.width > 0) {
+      const c = fitRect(sc.box, v.width, v.height, FIT_PAD);
+      api.current?.updateScene({ appState: { scrollX: c.scrollX, scrollY: c.scrollY, zoom: { value: c.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
+    }
     host.status(gs.saved);
   };
 

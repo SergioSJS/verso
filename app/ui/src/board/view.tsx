@@ -724,9 +724,10 @@ function Board({
     if (els.length === 0) return;
     a.updateScene({
       elements: [...a.getSceneElementsIncludingDeleted(), ...els],
-      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.mode !== "draw") } as never,
+      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.mode !== "draw" && scenes.any) } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+    scenes.offer(els.length === 1 ? els[0]!.id : null);
   };
 
   const addFile = async (): Promise<void> => {

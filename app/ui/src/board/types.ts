@@ -329,6 +329,10 @@ export type BoardHost = {
    *  `changed`: told when the table's access may have changed (a hide, a
    *  release); returns its undo. */
   fogPicture?: { hide: (path: string) => Promise<boolean>; hidden?: (path: string) => Promise<boolean>; changed?: (then: () => void) => () => void };
+  /** Whether any player of the board's table sees it (null: not known, or no
+   *  player yet), the access dialog that shows it to them, and word that the
+   *  access may have changed (returns its undo). Absent where nobody sets it. */
+  shownTo?: { anyone: () => Promise<boolean | null>; show: () => void; changed: (then: () => void) => () => void };
   /** A fogged map's tiles (ADR 0121 item 9, T11b): a table's on a server.
    *  A player's `map` and `tiles` (masked on the server); the game master's
    *  `state` and `put` (his device cuts and uploads). Each throws when the

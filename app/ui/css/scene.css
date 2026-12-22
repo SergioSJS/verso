@@ -20,6 +20,12 @@
 .board-scene-badges { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .board-scene-badge { position: absolute; left: 0; top: 0; will-change: transform; }
 .board-scene-needs { display: inline-block; margin: .35rem; padding: .25rem .55rem; border-radius: 6px; font: .8rem var(--ui); color: var(--ink); background: var(--seal-wash); border: 1px solid color-mix(in oklch, var(--seal) 45%, transparent); pointer-events: auto; max-width: min(22rem, calc(100vw - 2rem)); }
+/* *Fazer uma cena* beside a picture just put on the board (sceneOffer.tsx). */
+.board-scene-offer { position: absolute; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: .45rem; min-height: 2.2rem; padding: .35rem .8rem; border-radius: 8px; border: 1px solid var(--seal); background: var(--seal); color: var(--paper); font: 600 .88rem var(--ui); white-space: nowrap; cursor: pointer; pointer-events: auto; box-shadow: 0 8px 20px -10px oklch(0% 0 0 / .55); will-change: transform; }
+.board-scene-offer:hover { filter: brightness(1.08); }
+.board-scene-offer:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.board-scene-offer .vtt-ico { width: 1rem; height: 1rem; }
+@media (pointer: coarse) { .board-scene-offer { min-height: 44px; } }
 button.board-scene-needs { cursor: pointer; min-height: 2rem; }
 button.board-scene-needs::before { content: "⚠ "; }
 .board-scene-dialog .board-export-box { width: min(30rem, 100%); padding-bottom: 0; }

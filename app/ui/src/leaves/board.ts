@@ -82,6 +82,7 @@ import type { BoardSession } from "../boardRoom";
 import { atTable, may, seat } from "../access";
 import { a as attachText } from "../attach";
 import { attachSub, imageRoute } from "../board/imageRoute";
+import { openAccess } from "../accessDialog";
 import { NoteAccess } from "../noteAccess";
 import { type CollabHandlers, type CollabSession, joinCollab, ySyncAnnotation } from "../collab";
 import { ordered } from "../board/roomModel";
@@ -475,11 +476,16 @@ export class BoardLeaf extends TextLeaf {
           const set = got.status === "ok" ? got.data[0]?.set : undefined;
           return set !== undefined && set.whole === "none" && set.rows.every((r) => r.level === "none");
         },
-        // The access heard changing (campaign.ts hears the same events).
-        changed: (then) => {
-          const stops = ["access-changed", "campaign-changed"].map((name) => listen(name, () => then()));
-          return () => void Promise.all(stops).then((fs) => fs.forEach((f) => f()));
+        changed: accessHeard,
+      },
+      shownTo: {
+        anyone: async () => {
+          const got = await commands.accessGet([this.path]);
+          const info = got.status === "ok" ? got.data[0] : undefined;
+          return info?.manage && info.players.length > 0 ? info.players.some((p) => (info.set.rows.find((r) => r.account === p.id)?.level ?? info.set.whole) !== "none") : null;
         },
+        show: () => void openAccess([this.path]),
+        changed: accessHeard,
       },
       web: {
         gate: (url) => pictureGate(url),
@@ -1323,6 +1329,12 @@ export async function renderReading(el: HTMLElement, html: string, source: strin
 }
 
 /** A path as the folder lists it (its case), or as given. */
+/** `then` on each word that the table's access may have changed (campaign.ts
+ *  hears the same events); returns its undo. */
+const accessHeard = (then: () => void): (() => void) => {
+  const stops = ["access-changed", "campaign-changed"].map((name) => listen(name, () => then()));
+  return () => void Promise.all(stops).then((fs) => fs.forEach((f) => f()));
+};
 const listedHere = (path: string): string => listedPath(path, [allNotes, allFiles]) ?? path;
 /** How the core draws the map picture at `path` (ADR 0090 item 4). */
 async function openMap(path: string): Promise<MapInfo> {

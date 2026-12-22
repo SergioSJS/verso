@@ -54,6 +54,7 @@ import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { addTokenFromPicker } from "./playAdd";
 import { guardedOf, useMapGuard } from "./mapPicture";
+import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
 import { type RailState } from "./railState";
@@ -458,6 +459,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     [scenes, elements, visionIds, sp?.fog],
   );
   const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
+  const unseen = useBoardUnseen(host, master && scenes.length > 0 && !tv && host.sight?.there() === true);
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
   // In a scene with vision cover-all does nothing to see (painted fog never
   // hides sight): its exploration begun again instead, asked first (the
@@ -703,7 +705,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         {bringNote}
         {wh.notice}
         {rp.notes}
-        {guard.chip}
+        {guard.chip ?? unseen}
       </div>
     </>
   );

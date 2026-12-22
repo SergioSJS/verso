@@ -59,6 +59,7 @@ import { RulerLayer } from "./rulerLayer";
 import { type Areas_, MeasureChoice, useAreas } from "./areaLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
+import { SceneOffer } from "./sceneOffer";
 import { lightOf } from "./mapLight";
 import { pictureBlob } from "./pictureBlob";
 import { pictureSample } from "./pictureCopy";
@@ -203,7 +204,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; any: boolean; offer: (id: string | null) => void; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
@@ -1041,6 +1042,25 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // One button, its name shown: "Fazer uma cena", or "Transformar em cena"
   // on a map an earlier version marked (the polish round of 2026-11-19).
   const entry = entryOf(sel, data, scenes);
+  // Beside a picture just put on the board, plain to see (sceneOffer.tsx).
+  const [offered, setOffered] = useState<string | null>(null);
+  const offeredEl = offered && writable ? ((api.current?.getSceneElements() ?? []) as unknown as El[]).find((e) => e.id === offered) : undefined;
+  const offeredNode = offeredEl ? nodeData(offeredEl) : null;
+  const offer =
+    offeredEl && offeredNode && entryOf(offeredEl, offeredNode, scenes) === "picture" ? (
+      <SceneOffer
+        label={ss.makeScene}
+        title={ss.makeSceneTitle}
+        box={boxOf(offeredEl)}
+        live={live}
+        watch={watch}
+        onMake={() => {
+          setOffered(null);
+          runEntry("picture", offeredEl, offeredNode);
+        }}
+        onGone={() => setOffered(null)}
+      />
+    ) : null;
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
@@ -1112,6 +1132,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {lt.layer}
       {so.layer}
       {align.layer}
+      {offer}
     </Railed.Provider>
   ) : null;
 
@@ -1249,6 +1270,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
+    any: scenes.length > 0,
+    offer: setOffered,
     ground: <canvas className="board-scene-map" ref={mapCanvas} aria-hidden="true" data-testid="board-scene-map" />,
     canvasMaps,
     tokenFaces,
