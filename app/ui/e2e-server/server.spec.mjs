@@ -952,7 +952,8 @@ test("two windows on one board: a card moved in one and a text added in the othe
 
   // The other window is there: on this one's board, its pointer not drawn
   // (one's own other window, the same account: ADR 0124, UX 7 of the
-  // real-app test of 2026-11-21), and its name in words in the tab.
+  // real-app test of 2026-11-21), and said in the tab as
+  // his own other window, not as another person (2026-12-22).
   const spot = await onBoard(other, 100, 100);
   await other.mouse.move(spot.x, spot.y);
   await other.mouse.move(spot.x + 20, spot.y + 10, { steps: 3 });
@@ -966,7 +967,7 @@ test("two windows on one board: a card moved in one and a text added in the othe
       { timeout: 20_000 },
     )
     .toEqual({ there: true, pointer: false });
-  await expect(page.locator(".live-mark:visible").first()).toContainText(/ao vivo, com admin/i);
+  await expect(page.locator(".live-mark:visible").first()).toContainText("ao vivo, só você (também em outra janela)");
   await other.close();
   expect(errors).toEqual([]);
   expect(otherErrors).toEqual([]);

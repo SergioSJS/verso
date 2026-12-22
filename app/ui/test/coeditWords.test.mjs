@@ -20,6 +20,9 @@ describe("A live note's state, in words", () => {
   test("live: alone, with others by name, a reader said", () => {
     assert.equal(liveLine({ kind: "live", others: [], reader: false }, "pt-BR"), "ao vivo, só você");
     assert.equal(liveLine({ kind: "live", others: ["Ana", "Bia"], reader: false }, "pt-BR"), "ao vivo, com Ana e Bia");
+    // One person with two windows is one person (2026-12-22).
+    assert.equal(liveLine({ kind: "live", others: [], reader: false, mine: true }, "pt-BR"), "ao vivo, só você (também em outra janela)");
+    assert.equal(liveLine({ kind: "live", others: ["Ana"], reader: false, mine: true }, "en"), "live, with Ana");
     assert.equal(liveLine({ kind: "live", others: ["Ana", "Bia", "Caio"], reader: false }, "en"), "live, with Ana, Bia and Caio");
     assert.equal(liveLine({ kind: "live", others: [], reader: true }, "en"), "live, alone (reading only)");
   });
