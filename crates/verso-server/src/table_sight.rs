@@ -79,6 +79,8 @@ pub(crate) struct Vision {
     /// Each scene's shape now (`scene_anchor::shape_of`): its memories hold
     /// only when they were made on it.
     shapes: HashMap<String, String>,
+    /// The note of each token of the board, in a scene with vision or not.
+    notes: HashMap<String, String>,
 }
 
 /// A unit of a scope as worked out now.
@@ -214,6 +216,13 @@ impl Vision {
         for t in scenes.iter_mut().flat_map(|s| s.tokens.iter_mut()) {
             t.secret |= secret.contains(t.id.as_str());
         }
+        let notes = els
+            .iter()
+            .filter(|(_, v, _)| {
+                crate::board_sight::node(v).is_some_and(verso_core::canvas_token::is_token_value)
+            })
+            .filter_map(|(id, v, _)| Some((id.clone(), crate::board_sight::file_of(v)?.to_owned())))
+            .collect();
         let shapes = scenes
             .iter()
             .filter_map(|sc| {
@@ -264,6 +273,7 @@ impl Vision {
             glows: Mutex::default(),
             units: Mutex::default(),
             shapes,
+            notes,
         })
     }
 
@@ -409,13 +419,14 @@ impl Vision {
     }
 
     /// A unit of a scene's scope, its tokens `tokens`, worked out now; its
-    /// memory written when `write`.
+    /// memory written when `write`, no ghost of a token `mine` says is the
+    /// unit's own.
     fn unit(
         &self,
         server: &Server,
         sc: &VisionScene,
-        unit: &str,
-        tokens: &[&TokenAt],
+        (unit, tokens): (&str, &[&TokenAt]),
+        mine: &dyn Fn(&TokenAt) -> bool,
         write: bool,
     ) -> Arc<UnitNow> {
         let at = (sc.id.clone(), unit.to_owned());
@@ -516,7 +527,7 @@ impl Vision {
                 let Some(t) = sc.tokens.iter().find(|t| &t.id == id) else {
                     continue;
                 };
-                if t.secret {
+                if t.secret || mine(t) {
                     continue;
                 }
                 let g = Ghost {
@@ -639,7 +650,13 @@ impl Vision {
             let mut ghosts: BTreeMap<String, Ghost> = BTreeMap::new();
             let mut seen: HashSet<String> = HashSet::new();
             for (unit, tokens) in Self::units_of(sc, account, view, &self.board) {
-                let u = self.unit(server, sc, &unit, &tokens, write);
+                // The party's own are its other players' to have seen last.
+                let mine = |t: &TokenAt| match unit.split_once(':') {
+                    Some(("t", id)) => t.id == id,
+                    Some(_) => t.note.as_deref().is_some_and(|n| view.moves_token(n)),
+                    None => false,
+                };
+                let u = self.unit(server, sc, (&unit, &tokens), &mine, write);
                 insight.or(&u.insight);
                 explored.or(&u.explored);
                 seen.extend(u.seen.iter().cloned());
@@ -649,7 +666,7 @@ impl Vision {
             }
             let ghosts: Vec<Ghost> = ghosts
                 .into_values()
-                .filter(|g| !seen.contains(&g.id))
+                .filter(|g| !seen.contains(&g.id) && !self.hers(&g.id, view))
                 .collect();
             let made =
                 SceneView::new(insight, Some(&explored), ghosts).with_glow(self.lit(sc).as_deref());
@@ -680,6 +697,14 @@ impl Vision {
         Arc::new(eyes)
     }
 
+    /// Whether the token `id` stands on the board and is moved by the viewer
+    /// of `view`: she is served it wherever it stands, lit or in the dark, so
+    /// it is never a thing she saw last (its ghost lay over it: the play test
+    /// of 2026-12-22).
+    fn hers(&self, id: &str, view: &Veil) -> bool {
+        self.notes.get(id).is_some_and(|n| view.moves_token(n))
+    }
+
     /// One token's sight alone, its scope's memory and ghosts as its
     /// player would be served them (the game master's token view, item 10;
     /// nothing is written).
@@ -697,6 +722,7 @@ impl Vision {
         if let Some(p) = self.sight(sc, t) {
             p.or_into(&mut insight);
         }
+        let player = first_player(server, view, t, &self.board);
         let unit = match (sc.settings.scope, &t.through) {
             // No player sees through it: no memory of anyone's.
             (_, Through::Master) => String::new(),
@@ -704,7 +730,7 @@ impl Vision {
             (Scope::Party, _) => "party".to_owned(),
             // Per player: the first player who sees through it (a token is
             // one player's in practice), else its own memory is none.
-            (Scope::Player, _) => match first_player(server, view, t, &self.board) {
+            (Scope::Player, _) => match &player {
                 Some(a) => format!("p:{a}"),
                 None => String::new(),
             },
@@ -734,6 +760,12 @@ impl Vision {
                 .ghosts_of(&self.folder, &self.root, spot)
                 .unwrap_or_default()
         };
+        // Its player's own tokens are no ghosts of hers (`eyes`).
+        let hers = player.map(|a| view.view(&a));
+        let ghosts = ghosts
+            .into_iter()
+            .filter(|g| g.id != token && !hers.as_ref().is_some_and(|v| self.hers(&g.id, v)))
+            .collect();
         Some(SceneView::new(insight, explored.as_ref(), ghosts).with_glow(self.lit(sc).as_deref()))
     }
 
