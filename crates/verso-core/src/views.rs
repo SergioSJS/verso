@@ -110,6 +110,9 @@ impl Workspace {
         eyes: Option<&bases::BaseEyes<'_>>,
     ) -> Result<bases::BaseResult, CoreError> {
         let sees = |p: &str| query.sees(p) && eyes.is_none_or(|e| e.sees(p));
+        // A share's window has the shared folder as its root: the facts are
+        // told by its paths (`bases::place`).
+        let place = query.place();
         let text = match (&query.text, &query.path) {
             (Some(text), _) => text.clone(),
             (None, Some(path)) if query.reader => self.reader_read_text(path)?.text,
@@ -165,7 +168,7 @@ impl Workspace {
             .iter()
             .filter(|e| e.kind != FileKind::Folder && sees(&e.path))
             .map(|e| bases::FileFacts {
-                path: e.path.clone(),
+                path: place.shown(&e.path),
                 size: e.len,
                 ctime: local(e.created).or_else(|| local(e.modified)),
                 mtime: local(e.modified),
@@ -178,7 +181,7 @@ impl Workspace {
             .filter(|(path, _)| sees(path))
             .map(|(path, (_, facts))| {
                 let facts = veiled.get(path).or(projected.get(path)).unwrap_or(facts);
-                (path.clone(), facts)
+                (place.shown(path), facts)
             })
             .collect();
         let index = &self.index;
@@ -209,22 +212,39 @@ impl Workspace {
         })
         .map(|l| {
             (
-                l.from,
+                place.shown(&l.from),
                 bases::LinkFact {
                     target: l.target,
                     alias: l.alias,
                     embed: l.embed,
                     // A note the query does not see is not reached.
-                    resolved: l.resolved.filter(|p| sees(p)),
+                    resolved: l.resolved.filter(|p| sees(p)).map(|p| place.shown(&p)),
                 },
             )
         })
         .collect();
         let resolver = |from: &str, target: &str| -> Option<String> {
-            reached(from, target).filter(|p| sees(p))
+            let from = place.real(from);
+            // A path written in the window's terms, before the target as is.
+            let placed = (!place.whole() && target.contains('/'))
+                .then(|| reached(&from, &place.real(target)))
+                .flatten()
+                .filter(|p| sees(p));
+            placed
+                .or_else(|| reached(&from, target).filter(|p| sees(p)))
+                .map(|p| place.shown(&p))
         };
         let facts = bases::Facts::new(files, notes, links, &resolver);
-        Ok(bases::run(&base, query, &facts))
+        if place.whole() {
+            return Ok(bases::run(&base, query, &facts));
+        }
+        let asked = bases::BaseQuery {
+            this: query.this.as_deref().map(|t| place.shown(t)),
+            ..query.clone()
+        };
+        let mut answer = bases::run(&base, &asked, &facts);
+        place.restore(&mut answer);
+        Ok(answer)
     }
 
     /// Bring [`Self::base_facts`] level with the index: notes gone are

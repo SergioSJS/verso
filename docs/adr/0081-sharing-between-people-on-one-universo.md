@@ -281,7 +281,11 @@ carried a recommendation; the maintainer decided. Open items answered
     share's; a base through the share is evaluated over the shared folder
     (and its attachments folder) alone, so its rows, total, property
     names, formulas (a backlink from outside included) and summaries
-    are the share's; tags, backlinks, outgoing links and the graph were
+    are the share's — and since 2026-12-23 it speaks the window's paths:
+    `file.path` and `file.folder` named the folders above the shared one,
+    and a sub-folder's own page, which filters by the window's path, was
+    empty; a folder named in a base of the owner's by the owner's path is
+    still found; tags, backlinks, outgoing links and the graph were
     already filtered — and what cannot be scoped is zero, never the
     folder's total: an index run's counts pushed with a change; a walk's
     progress crosses without its count, and the window says

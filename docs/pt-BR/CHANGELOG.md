@@ -590,6 +590,7 @@ versão de teste.
 - **Corrigido: um cartão feito no Obsidian para um título, um bloco ou uma página de PDF mostrava o arquivo inteiro:** ele mostra só aquela parte e abre o arquivo nela, e um alfinete também. Um trecho incorporado numa nota, visto no cartão dela, é só o trecho, não a nota inteira. Se o título ou o bloco mudou de nome, o cartão avisa em cima da nota inteira, e escrever no cartão começa no título dele.
 - **Corrigido: a página de uma pasta ficava como estava quando um arquivo era criado, movido ou apagado em outro lugar**, com a contagem e a lista atrás da árvore de arquivos. Na mesa, a página de uma pasta aberta por um jogador acompanha o que o mestre dá e tira nela; quando nada da pasta é mais dele, a aba diz isso e perde o nome da pasta.
 - **Corrigido: a tabela de arquivos na página de uma pasta, para um jogador, dizia "not found"** em toda pasta da mesa sem uma nota de pasta que ele veja.
+- **Corrigido: numa pasta compartilhada com você, as tabelas de arquivos (bases) diziam o nome das pastas do dono acima dela** numa coluna de *caminho* ou de *pasta*. Agora dizem o caminho como você o vê, e a página de uma subpasta lista os arquivos dela (vinha vazia).
 - **Corrigido: o primeiro toque de um jogador num board podia errar o token no celular:** "Você só lê esta pasta" aparecia por um instante acima do board e o empurrava para baixo. A frase não aparece mais num board com cena, onde ele move o token.
 
 ## 0.9.0-beta.4 — 2026-11-16

@@ -590,6 +590,7 @@ test release.
 - **Fixed: a card made in Obsidian for one heading, one block or one page of a PDF showed the whole file:** it shows that part alone and opens the file there, and so does a pin. A section embedded in a note's card is that section, not the whole note. If the heading or the block was renamed since, the card says so over the whole note, and typing in the card starts at its heading.
 - **Fixed: a folder's page stayed as it was when a file was made, moved or deleted elsewhere**, its count and its list behind the file tree's. At a table, a player's page of a folder follows what the game master gives and takes there; when nothing of the folder is hers any more, the tab says so and drops the folder's name.
 - **Fixed: the table of files on a player's folder page read "not found"** in every folder of a table without a folder note she sees.
+- **Fixed: a folder shared with you, whose tables of files (bases) named the owner's folders above it** in a *path* or *folder* column. They now say the path as you see it, and the page of a sub-folder lists its files (it was empty).
 - **Fixed: a player's first touch on a board could miss her token on a phone:** "You only read this folder" showed for a moment above the board and pushed it down. It no longer shows on a board with a scene, where she moves her token.
 
 ## 0.9.0-beta.4 — 2026-11-16
