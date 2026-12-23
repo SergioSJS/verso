@@ -148,7 +148,19 @@ reader, since the list says the same in order
 1. `[OPEN]` A reminder before an event. Notifications exist
    ([0084](0084-notifications-in-the-window.md)); when one is due, and on which of a
    person's devices, has not been decided.
-2. `[OPEN]` Bringing in and sending out `.ics` files.
+2. `[OPEN]` Google Calendar and Outlook (the maintainer, 2026-12-23: *"rola de
+   ter algum modo de syncar o calendário google e outlook?"*). Three ways were
+   put to him, the first recommended to begin with; he has not chosen:
+   - **Read by link:** the calendar's secret `.ics` address (Google) or its
+     published one (Outlook) is read now and then, and its events show in a
+     colour of their own, read only. The address is a secret and stays on the
+     device, never in the folder; a work account may have it turned off.
+   - **Published by a UniVerso:** an `.ics` address of the folder's events,
+     that Google and Outlook subscribe to. The server has to be reachable from
+     the internet, and they read it again when they choose.
+   - **Both ways**, by each one's API: a sign-in with each, an application
+     registered with each, conflicts, and the repeats translated.
+   Bringing in and sending out a single `.ics` file belongs here too.
 3. `[OPEN]` A calendar of an invented world, with its own months and weeks.
 4. `[OPEN]` Dates of tasks (`- [ ]`), which [0093](0093-periodic-notes.md) and
    this ADR both leave alone.
