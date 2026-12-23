@@ -740,7 +740,7 @@ function Board({
     if (path) drop.addPicked(path);
   };
   const stair = useRef({ busy: 0, next: 0 });
-  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask });
+  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask, locked: () => readOnly || asReader !== null });
   const { sceneAt, addPath, takeFiles, onFiles } = drop;
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const textCard = textCardActions({ api, host, locked: () => readOnly || asReader !== null, add, sceneAt, lastTap, touched });

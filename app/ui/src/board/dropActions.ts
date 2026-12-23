@@ -18,6 +18,9 @@ import { type DropChoice } from "./dropAsk";
 import { dropAskStrings } from "./dropAskStrings";
 import { imageFileName } from "./imageRoute";
 import { pinMapAt as mapAt } from "./maps";
+import { picturesOf } from "./drawingPictures";
+import { pasteDrawing } from "./pastedDrawing";
+import { CLIPBOARD } from "./sceneCopy";
 import { noteName, withToken } from "./token";
 import { asNewToken, sceneAtPoint } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
@@ -46,12 +49,14 @@ export type DropDeps = {
   ask: () => ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null;
   /** The user acted on the board: the view is theirs from now on. */
   touched: RefObject<boolean>;
+  /** Whether nothing may be put on the board now (read only, or seen as a reader). */
+  locked: () => boolean;
 };
 
 /** A note dropped on a scene, waiting for the drop's answer. */
 type Dropped = { path: string; x: number; y: number };
 
-export function dropActions({ api, host, center, add, byId, pin, stair, touched, ask }: DropDeps) {
+export function dropActions({ api, host, center, add, byId, pin, stair, touched, ask, locked }: DropDeps) {
   const s = host.strings;
   // A picture or PDF dropped or pasted from outside is copied into the
   // folder (beside the board, in the attachments folder) and shown by a
@@ -205,7 +210,17 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
     touched.current = true;
     const list = "dataTransfer" in ev ? ev.dataTransfer?.files : ev.clipboardData?.files;
     // A card being edited takes a file as its note's text does.
-    if (!list || list.length === 0 || (ev.target as Element | null)?.closest?.(".board-card-slot.is-active")) return;
+    if ((ev.target as Element | null)?.closest?.(".board-card-slot.is-active")) return;
+    if (!list || list.length === 0) {
+      // A drawing from Excalidraw that brings pictures.
+      const text = "clipboardData" in ev ? ev.clipboardData?.getData(CLIPBOARD) || ev.clipboardData?.getData("text/plain") || "" : "";
+      const pictures = picturesOf(text);
+      if (pictures.size === 0 || locked()) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      void pasteDrawing(text, pictures, ev.target, host.saveImage);
+      return;
+    }
     ev.stopPropagation();
     ev.preventDefault();
     const at = "dataTransfer" in ev ? ev : null;
