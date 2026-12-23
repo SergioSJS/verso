@@ -14,6 +14,7 @@ import { listen } from "@tauri-apps/api/event";
 import { commands, type ContractError, type ServerAccount, type ServerBack, type ServerFolder, type ServerGone, type ServerSignInFailed } from "../bindings";
 import { h, ui } from "../dom";
 import { dropFogTiles } from "../board/fogTiles";
+import { ask } from "../dialog";
 import { signedOutOf } from "../errorKinds";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, busy, clearFailure, reachParts, reachSentence, reachStrings, sayFailure } from "../reach";
@@ -89,6 +90,10 @@ const pt = {
   syncedWithThis: (local: string) => `sincronizada com ${local}`,
   openFolder: "Abrir uma pasta",
   signOut: "Sair",
+  signOutOf: (host: string) => `Sair: ${host}`,
+  signOutAsk: (host: string, paired: boolean) =>
+    `Sair: ${host}? As pastas que sincronizam com ele param de sincronizar, e os arquivos continuam neste computador.${paired ? " Para voltar, será preciso parear de novo, com o código que aquele computador mostra." : ""}`,
+  signOutNo: "Continuar conectado",
   gone: "A conexão com o servidor caiu; tentando de novo…",
   back: "Conectado ao servidor de novo.",
   goneSession: "O servidor encerrou a sessão deste computador: conecte de novo.",
@@ -145,6 +150,10 @@ const en: typeof pt = {
   syncedWithThis: (local: string) => `synced with ${local}`,
   openFolder: "Open a folder",
   signOut: "Sign out",
+  signOutOf: (host: string) => `Sign out: ${host}`,
+  signOutAsk: (host: string, paired: boolean) =>
+    `Sign out: ${host}? The folders that sync with it stop syncing, and their files stay on this computer.${paired ? " To come back you will have to pair again, with the code that computer shows." : ""}`,
+  signOutNo: "Stay connected",
   gone: "The connection to the server dropped; trying again…",
   back: "Connected to the server again.",
   goneSession: "The server ended this computer's session: connect again.",
@@ -474,9 +483,12 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>, connectAgain
   const who = h("p", "srv-who", a.paired ? pairStrings().who : s.as(a.name, a.email));
   const out = h("button", "btn quiet", s.signOut);
   out.type = "button";
+  out.setAttribute("aria-label", s.signOutOf(host));
+  // Asked first: one press lost a pairing that only the computer at home can
+  // give back (on a real phone, 2026-12-23).
   // A fogged map's tiles this account was served go with it (ADR 0121 T11b,
   // item 14): the next account on this device finds none.
-  out.addEventListener("click", () => void commands.serverSignOut(a.url).then(() => (dropFogTiles(), redraw())));
+  out.addEventListener("click", () => void ask(s.signOutAsk(host, a.paired === true), { yes: s.signOut, no: s.signOutNo }).then((yes) => (yes ? commands.serverSignOut(a.url).then(() => (dropFogTiles(), redraw())) : undefined)));
   const head = h("header", "srv-head");
   const names = h("div", "");
   names.append(title, who);

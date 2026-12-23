@@ -135,3 +135,40 @@ test("@layout the panel's fold has its icon in the middle of the finger's target
   });
   expect(Math.max(...off)).toBeLessThan(1.5);
 });
+
+test("signing out is asked first: one press never loses a server, least of all a computer at home, which has to be paired again", async ({ app, page }) => {
+  // On a real phone (2026-12-23) a press on the wrong Sair lost the pairing.
+  const HOME = "https://verso-0123456789abcdef0123.home.arpa:7340";
+  await app.open("?host=mobile");
+  await signedIn(page);
+  await page.evaluate(
+    ([url, home]) => {
+      const h = window.__harness.core.handlers;
+      window.__left = [];
+      h.server_accounts = () =>
+        [
+          { url: home, email: "sergio@casa.lan", name: "Sérgio", paired: true },
+          { url, email: "ana@casa.lan", name: "Ana" },
+        ].filter((a) => !window.__left.includes(a.url));
+      h.server_sign_out = ({ url: u }) => (window.__left.push(u), null);
+    },
+    [URL, HOME],
+  );
+  await servers(app, page);
+  const home = page.locator(`section.srv[data-url="${HOME}"]`);
+  const q = page.getByRole("alertdialog");
+  await home.getByRole("button", { name: /^Sair: / }).click();
+  await expect(q).toContainText("os arquivos continuam neste celular");
+  await expect(q).toContainText("será preciso parear de novo");
+  await q.getByRole("button", { name: "Continuar conectado" }).click();
+  await expect(home).toBeVisible();
+  expect(await app.calls("server_sign_out")).toEqual([]);
+  // A server signed in to with a code or a password: nothing about pairing.
+  const other = page.locator(`section.srv[data-url="${URL}"]`);
+  await other.getByRole("button", { name: "Sair: 192.168.1.9:7340" }).click();
+  await expect(q).not.toContainText("parear");
+  await q.getByRole("button", { name: "Sair" }).click();
+  await expect(other).toHaveCount(0);
+  await expect(home).toBeVisible();
+  expect((await app.calls("server_sign_out")).map((c) => c.url)).toEqual([URL]);
+});
