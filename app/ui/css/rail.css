@@ -237,7 +237,7 @@
 .excalidraw:has(> .board-rail.is-phone) .board-sub-group { min-width: 0; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col, .excalidraw:has(> .board-rail.is-phone) .board-sub-group { flex-direction: row; gap: 0; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col { overflow-x: auto; overflow-y: hidden; }
-.excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group, .excalidraw:has(> .board-rail.is-phone) .board-sub-group + * { margin: 0 0 0 1px; padding: 0 0 0 2px; border-top: 0; border-left: 1px solid var(--hair); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group { margin: 0 0 0 1px; padding: 0 0 0 2px; border-top: 0; border-left: 1px solid var(--hair); }
 /* A lone tool after a group keeps its own frame, as in the column. */
 .excalidraw:has(> .board-rail.is-phone) .board-sub-group + .board-sub-btn { margin: 0 0 0 2px; padding: 0; border: 2px solid transparent; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-group + .board-sub-btn:is([aria-pressed="true"], [aria-expanded="true"]) { border-color: var(--seal); }
