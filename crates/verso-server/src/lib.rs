@@ -587,6 +587,8 @@ mod tests_board_teleport;
 #[cfg(test)]
 mod tests_board_tokens;
 #[cfg(test)]
+mod tests_board_torch;
+#[cfg(test)]
 mod tests_board_two_players;
 #[cfg(test)]
 mod tests_board_undo;

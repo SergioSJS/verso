@@ -615,6 +615,14 @@ pub fn check_with(
                 return Err(TOKEN);
             }
             let scenes = judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
+            // Her torch, in a paused scene, stays as it is: a put that stays
+            // in place is no move, and the judge below would let it by.
+            if crate::board_moves::torch_turned(room, k, json)
+                && verso_core::board_move::scene_at(scenes, &from)
+                    .is_some_and(|s| (m.play.paused)(&s.id))
+            {
+                return Err(verso_core::board_move::PAUSED);
+            }
             // Her undo of her last move (decided 2026-11-19, `board_undo`):
             // judged as a move back, a teleport's across scenes, never
             // firing a point; refused with a plain move's words.

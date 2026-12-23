@@ -99,6 +99,8 @@ type Deps = {
   container?: RefObject<HTMLDivElement | null>;
   /** Set when the person changed the board: what the board then saves. */
   touched?: { current: boolean };
+  /** Filled with the asking of a torch of hers lit or put out (useMoves.ts), for the token's buttons, drawn before this layer. */
+  torch?: { current: (id: string, lit: boolean) => void } | undefined;
   /** What the scenes give the table (doors, quick fog, the grid's aligner,
    *  token vision, the editors). */
   sp?: ScenesPlay;
@@ -127,7 +129,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, sp, watch, rail, notes, group }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
+export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, torch, sp, watch, rail, notes, group }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const tv = useMemo(tvOf, []);
@@ -137,6 +139,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // Tokens moved by keys and drops, and the scene's pause (ADR 0121 T10):
   // the player window moves nothing.
   const mv = useMoves({ api, host, scenes, elements, master, container: tv ? undefined : container, touched });
+  if (torch) torch.current = mv.torch;
   // Whose the tokens are: who moves one, or — in *See as player*, where
   // nothing moves — what the server told of the player's sheets.
   const looks = host.looks;

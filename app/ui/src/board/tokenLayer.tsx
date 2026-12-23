@@ -40,7 +40,7 @@ import { withMark } from "./tokenState";
 import { duplicateTokens } from "./tokenAdd";
 import { type TokenGroup } from "./tokenGroup";
 import { TokenFlames, flamesOf } from "./tokenFlames";
-import { carriedKind, carryRadii, levelOf, withCarry, withTokenLightOn } from "./lights";
+import { carriedKind, carryRadii, levelOf, torchOf, withCarry, withTokenLightOn } from "./lights";
 import { distanceText } from "./ruler";
 import { lightStrings } from "./lightStrings";
 import { type BoardHost } from "./types";
@@ -100,6 +100,8 @@ type Deps = {
    *  right click opens the token's floating buttons: the token they are
    *  open for (null: none). Undefined: they open with the selection. */
   hud?: string | null | undefined;
+  /** Asks for a torch of hers lit or put out (useMoves.ts `torch`). */
+  torch?: { current: (id: string, lit: boolean) => void } | undefined;
 };
 
 /** A card just made a token by "Tornar token", until its dialog closes:
@@ -111,7 +113,7 @@ type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () 
  *  now (after it drew). */
 type PanelExtra = { onClose?: () => void; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null; group: TokenGroup | undefined } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud, torch }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null; group: TokenGroup | undefined } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -397,6 +399,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         }
         unseen={unseen(node, token)}
         light={master ? lightOn(id, token, { x: el.x + el.width / 2, y: el.y + el.height / 2 }) : null}
+        torch={master || !torch || torchOf(token) === null ? null : { lit: torchOf(token) === true, turn: (lit) => torch.current(id, lit) }}
         onMark={master ? (m) => write(id, { ...token, marks: withMark(token.marks ?? [], m) }, false) : undefined}
         creature={note !== null && ownsHp(note, token)}
         shared={labels.shared.has(id)}

@@ -22,6 +22,8 @@
 //! ([`sized_right`], asked by the check once the move is judged; a token's
 //! size is in cells, the maintainer's rule of 2026-11-19: her undo of a
 //! teleport brings it back at the first scene's size), never to any other.
+//! The light it carries, lit or put out by its owner ([`torch_turned`], the
+//! maintainer, 2026-12-23), goes the same way: a put that may stay in place.
 
 use std::collections::BTreeMap;
 
@@ -165,8 +167,11 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
             o.remove("frameId");
         }
     }
+    // Its light, lit or put out by its owner, is no other change either
+    // (`torch_turned`, judged beside the move).
+    let at_rest = relit(now.clone(), torch_in(&was));
     if now.get("id").and_then(Value::as_str) != Some(id)
-        || !crate::board_scene::alike_but(&was, &now, &MOVE_NOISE)
+        || !crate::board_scene::alike_but(&was, &at_rest, &MOVE_NOISE)
     {
         return None;
     }
@@ -181,6 +186,35 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
     // A new size only as the scene it ends in sizes the token: judged by
     // the check after the move (`sized_right`).
     Some((note, from, to))
+}
+
+/// Whether the light an element's token carries is lit (`None`: it has none).
+fn torch_in(v: &Value) -> Option<bool> {
+    node(v).and_then(verso_core::canvas_token::torch_lit)
+}
+
+/// The element with its token's light lit or put out as `lit` says; as it is
+/// when it says so already, or carries none.
+fn relit(mut v: Value, lit: Option<bool>) -> Value {
+    if let (Some(lit), Some(is)) = (lit, torch_in(&v))
+        && is != lit
+        && let Some(n) = v.pointer_mut("/customData/canvas")
+    {
+        verso_core::canvas_token::set_torch(n, lit);
+    }
+    v
+}
+
+/// Whether the put `json` at the room's key `key`, a move ([`token_move`]),
+/// lights its token's torch or puts it out: its owner may (the maintainer,
+/// 2026-12-23), as she moves it, and not while the scene is paused.
+#[must_use]
+pub fn torch_turned(room: &Entries, key: &str, json: &str) -> bool {
+    let Some(was) = key_of(key).and_then(|(id, _, _)| latest_of(room, id)) else {
+        return false;
+    };
+    let now = serde_json::from_str(&crate::board_sight::lay_back_put(key, json, room));
+    now.is_ok_and(|now: Value| torch_in(&now) != torch_in(&was))
 }
 
 /// The scenes of a room as the judge needs them: each scene node's latest
@@ -297,7 +331,8 @@ pub fn lay_moves(disk: &Value, theirs: &Value, m: &FileMoves<'_>) -> Value {
 }
 
 /// The board file `file` with what the players changed in its room, as the
-/// room took it: every token where the room has it, one a teleport gave
+/// room took it: every token where the room has it, its torch lit or out as
+/// there, one a teleport gave
 /// the board added and one it took away gone, and the players' annotations
 /// (`board_annotate::lay_room_annotations`). What a player's own window
 /// lays ([`lay_moves`]) is what it was shown: another player's step in the
@@ -356,6 +391,12 @@ pub fn lay_room(file: &Value, room: &Entries) -> Value {
             {
                 n[k] = whole(at);
             }
+        }
+        // Her torch, lit or put out by its owner in the room.
+        if let (Some(is), Some(lit)) = (verso_core::canvas_token::torch_lit(n), torch_in(&e))
+            && is != lit
+        {
+            verso_core::canvas_token::set_torch(n, lit);
         }
         true
     });

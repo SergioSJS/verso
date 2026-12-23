@@ -96,6 +96,88 @@ fn a_put_that_only_moves_a_token_is_a_move_whatever_keys_she_was_not_served() {
     assert!(token_move(&r, &key(&framed), &framed.to_string()).is_none());
 }
 
+/// Her own token's torch (the maintainer, 2026-12-23): lit or put out as a
+/// put of hers, moved or not, never while the scene is paused, never on
+/// another's token, and written in the file as the room has it.
+#[test]
+fn her_torch_is_lit_and_put_out_by_her_and_not_while_paused() {
+    let carried = |x: i64, version: i64, light: Value| {
+        let mut t = token(x, version);
+        t["customData"]["canvas"]["verso"]["token"]["light"] = light;
+        t
+    };
+    let lit = json!({ "bright": 4, "dim": 8, "color": "#d00d00" });
+    let mut out = lit.clone();
+    out["off"] = json!(true);
+    let hers = |x: i64, version: i64, word: &str| {
+        let mut t = token(x, version);
+        let cut = t["customData"]["canvas"]["verso"]["token"]
+            .as_object_mut()
+            .unwrap();
+        cut.remove("light");
+        cut.insert("torch".to_owned(), json!(word));
+        (key(&t), t.to_string())
+    };
+    let door = |_: &str, _: &str| None;
+    let no_scene = |_: &str| false;
+    let this_scene = |s: &str| s == "s";
+    let lock = |_: &str| None;
+    for (was, word, want) in [(&lit, "out", &out), (&out, "lit", &lit)] {
+        let r = room(&[scene(wall()), carried(70, 1, was.clone())]);
+        let sight = see(&r, &lock);
+        for x in [70, 140] {
+            let (k, j) = hers(x, 2, word);
+            let (note, from, to) = token_move(&r, &k, &j).unwrap();
+            assert_eq!(note, "Livre.md");
+            assert_eq!((from[0], to[0]), (70.0, x as f64));
+            assert!(torch_turned(&r, &k, &j));
+            // As the room keeps it: the light whole, turned.
+            let kept: Value =
+                serde_json::from_str(&crate::board_sight::lay_back_put(&k, &j, &r)).unwrap();
+            assert_eq!(
+                &kept["customData"]["canvas"]["verso"]["token"]["light"],
+                want
+            );
+            assert!(!kept.to_string().contains("torch"));
+            let judged = |mine: bool, paused: &dyn Fn(&str) -> bool| {
+                let may = |_: &str| mine;
+                let own = |_: &str| mine;
+                let play = Play {
+                    door: &door,
+                    paused,
+                };
+                check_with(
+                    &[Op::Put(k.clone(), j.clone())],
+                    &r,
+                    &sight,
+                    &BTreeMap::new(),
+                    (&lock, &|_| true),
+                    Some(&Moves {
+                        may_move: &may,
+                        play: &play,
+                        annotator: None,
+                        own: &own,
+                        undos: None,
+                    }),
+                )
+            };
+            assert_eq!(judged(true, &no_scene), Ok(()), "{word} at {x}");
+            assert_eq!(judged(true, &this_scene), Err(PAUSED), "{word} at {x}");
+            assert_eq!(judged(false, &no_scene), Err(TOKEN), "{word} at {x}");
+        }
+        // The file as the room has it, nothing else of the light touched.
+        let now = room(&[scene(wall()), carried(70, 2, want.clone())]);
+        let file =
+            json!({ "nodes": [carried(70, 1, was.clone())["customData"]["canvas"].clone()] });
+        let laid = lay_room(&file, &now);
+        assert_eq!(&laid["nodes"][0]["verso"]["token"]["light"], want);
+    }
+    // A step of hers that leaves it as it is turns nothing.
+    let r = room(&[scene(wall()), carried(70, 1, lit)]);
+    let (k, j) = hers(140, 2, "lit");
+    assert!(token_move(&r, &k, &j).is_some() && !torch_turned(&r, &k, &j));
+}
+
 /// An arrow the game master drew from her token to what she does not see:
 /// her token is served without it, and still moves, the arrow kept (the
 /// review of 2026-12-22: refused every move, for ever).

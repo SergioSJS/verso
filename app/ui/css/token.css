@@ -133,6 +133,8 @@
 .board-token-hud-col { display: flex; flex-direction: column; gap: 6px; }
 .board-token-hud .vtt-btn.board-token-hud-btn { width: var(--hud); min-width: var(--hud); height: var(--hud); min-height: var(--hud); padding: 0; border-radius: 50%; color: var(--ink); background: var(--paper); border-color: color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); }
 .board-token-hud .vtt-btn.board-token-hud-btn[aria-pressed="true"], .board-token-hud .vtt-btn.board-token-hud-btn[aria-expanded="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
+/* Her light, lit: the flame filled, as the game master's on the token. */
+.board-token-hud-torch.is-lit svg { fill: #f59e0b; stroke: #92400e; }
 .board-token-hud-pill { display: inline-flex; align-items: center; gap: 2px; height: var(--hud); padding: 0 3px; border-radius: 999px; background: var(--paper); border: 1px solid color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); white-space: nowrap; }
 .board-token-hud-pill button { display: grid; place-items: center; width: calc(var(--hud) - 6px); height: calc(var(--hud) - 6px); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .board-token-hud-pill button:hover { background: var(--paper-3, var(--paper-2)); }

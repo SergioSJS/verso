@@ -28,7 +28,7 @@ import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, use
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
-import { SUN } from "./lightDraw";
+import { FLAME, SUN } from "./lightDraw";
 import { CARRY_ICO, CARRY_KINDS, type Carry } from "./lights";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, barMax, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
@@ -99,6 +99,10 @@ export type TokenPanelProps = {
   /** What it carries lit (lights.ts), and a choice of it; `day`: its scene
    *  is in daylight, where no light shows. The game master's. */
   light?: { now: Carry | "other" | null; day: boolean; radii: (k: Carry) => string; set: (k: Carry | null) => void } | null;
+  /** Whether the light her token carries is lit, and its turning (the
+   *  maintainer, 2026-12-23): its owner's; the game master has his own
+   *  (`light`, and the flame on the token). */
+  torch?: { lit: boolean; turn: (lit: boolean) => void } | null;
   /** A copy of it on the nearest free cell (tokenAdd.ts). */
   onCopy?: (() => void) | null;
 };
@@ -253,7 +257,7 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask" | "states" | "light";
 
-export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, unseen = false, onMark, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, creature = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null, onCopy = null, light = null }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, unseen = false, onMark, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, creature = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null, onCopy = null, light = null, torch = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
@@ -420,6 +424,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
           <VttButton icon={hidden || unseen ? "eyeOff" : "eye"} label={hidden || unseen ? ps.show : ps.hide} title={hidden ? ps.showTitle : unseen ? ps.unseenTitle : ps.hideTitle} pressed={hidden || unseen} compact onClick={onHide} className={btnCls} testId="board-token-panel-hide" />
         )}
         {seen && <VttButton icon="note" label={ps.noteShort} title={ps.openNoteTitle} compact onClick={() => host.openFile(note, false)} className={btnCls} testId="board-token-panel-open" />}
+        {torch && movable && <VttButton d={FLAME} label={torch.lit ? ps.torchOut : ps.torchLight} title={torch.lit ? ps.torchOutTitle : ps.torchLightTitle} compact onClick={() => torch.turn(!torch.lit)} className={`${btnCls} board-token-hud-torch${torch.lit ? " is-lit" : ""}`} testId="board-token-panel-torch" />}
       </div>
       {pillShown && (
         <div className="board-token-hud-pill" data-hud="pill" role="group" aria-label={said || label} title={showBar && bar ? hpLabel(bar) : said || label}>

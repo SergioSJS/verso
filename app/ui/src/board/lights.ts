@@ -267,6 +267,17 @@ export function tokenLightOn(t: Token): boolean {
   return isRecord(v) && v["off"] !== true;
 }
 
+/** Whether the light of a token of hers is lit, in a player's window: all
+ *  she is told of it (`verso.token.torch`, the server's word for the token's
+ *  owner alone, `canvas_token.rs`); null when it carries none. */
+export function torchOf(t: Token): boolean | null {
+  const w = t.rest["torch"];
+  return w === "lit" ? true : w === "out" ? false : null;
+}
+
+/** Her token with its light as she turned it: her word, judged by the room. */
+export const withTorch = (t: Token, lit: boolean): Token => ({ ...t, rest: { ...t.rest, torch: lit ? "lit" : "out" } });
+
 /** The token's light lit or put out, its radii kept. */
 export function withTokenLightOn(t: Token, on: boolean): Token {
   const v = t.rest["light"];

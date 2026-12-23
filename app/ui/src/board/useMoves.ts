@@ -47,7 +47,8 @@ import { moveFree } from "./moveFree";
 import { type Rect, judgeMove, sceneAt } from "./moveJudge";
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
-import { tokenNote, tokenOf } from "./token";
+import { torchOf, withTorch } from "./lights";
+import { tokenNote, tokenOf, withToken } from "./token";
 import { coveredBy, keepInView } from "./viewPan";
 import { PAD_BTN, padRing, padSteps } from "./walk";
 import { moveFar, tokenCells } from "./teleports";
@@ -99,6 +100,8 @@ export type Moves = {
    *  repeat, one waiting at most, dropped by `letGo` of the same key. */
   nudge: (id: string, d: readonly [number, number], key: string, held: boolean) => void;
   letGo: (key: string) => void;
+  /** The light of a token of hers lit or put out (tokenPanel.tsx). */
+  torch: (id: string, lit: boolean) => void;
   /** A line said as a move's refusal is. */
   tell: (text: string) => void;
   /** A key press on the token `id`: whether it was a move key. */
@@ -467,6 +470,27 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     return p;
   };
 
+  /** The light of a token of hers lit or put out (the maintainer,
+   *  2026-12-23): asked of the room as a move that stays in place, after
+   *  the moves waiting, and refused with a move's words. */
+  const torch = (id: string, lit: boolean): void =>
+    queue.current?.push(() => {
+      const a = api.current;
+      const all = a?.getSceneElementsIncludingDeleted();
+      const cur = all?.find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
+      const node = cur ? nodeData(cur) : null;
+      const token = tokenOf(node);
+      if (!a || !all || !cur || !node || !token || torchOf(token) === null || torchOf(token) === lit) return null;
+      if (!movable(cur) || !host.room?.moveToken || downNow(host.room)) return null;
+      replaying.current = false;
+      const scene = sceneOfEl(cur);
+      if (scene && pausedRef.current.has(scene.id)) return Promise.resolve<MoveAnswer>("paused");
+      const next = newElementWith(cur as never, { customData: { ...(cur["customData"] as object | undefined), canvas: withToken(node, withTorch(token, lit)) } } as never) as unknown as El;
+      const asked = host.room.moveToken(next);
+      a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+      return asked;
+    });
+
   /** A move of this window's own taken back, or given again: its token to
    *  where it stood (an undo) or to where it went (a redo; a teleport's
    *  redo steps onto its point again), after the moves waiting. */
@@ -797,6 +821,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     hop,
     nudge,
     letGo: (key) => queue.current?.letGo(key),
+    torch,
     tell: say,
     step,
     placed,
