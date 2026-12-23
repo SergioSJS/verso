@@ -57,6 +57,7 @@ pub mod board_sound;
 pub mod board_teleport;
 pub mod board_teleport_far;
 pub mod board_vision;
+pub mod calendars;
 pub mod canvas;
 pub mod canvas_keys;
 pub mod canvas_over;

@@ -572,6 +572,14 @@ test release.
 - **Events, made on the calendar:** **New event**, the **+** of a day, or a drag over the hours of the week make one, with an hour or without, for one day or several, repeating every week, month or year. An event is a note like any other. Drag it to another day or hour and its date changes, with **Undo**; one that repeats can be called off for a single day.
 - **Sums with dates:** the calendar's field answers “today + 45 days”, “10 business days before 12/25” or “1/10 to 1/25”, and picking several days says how many they are. Holidays are not taken out.
 - **Changed: a click on a day of the calendar picks it** and shows what it has, instead of creating that day's note. The note is made from **Create the day's note**, under the month, or with a double click.
+- **Your Google or Outlook calendar, inside Verso's:** **What shows › Subscribe to a calendar…** takes the calendar's secret address (the box says where Google, Outlook and iCloud keep it) and its events stand among your notes', each at the hour it is where you are. Verso only reads it. A click on an event says what it has, and **Make a note of it…** gives it a note of yours. The address stays in the device's keychain, never in the folder. In the app, on the computer and on the phone; not in the browser.
+- **A player lights and puts out the torch of their own token,** from its buttons, and is told whether it is lit.
+- **In the dark, a token feels the shut door it touches:** the player used to have no word that a door was there.
+- **Deleting a scene with fog or vision asks first,** and says what the players would come to see. It used to uncover everything at once.
+- **Fixed: players went on seeing the grid where the map used to be:** when a scene's map moves and its grid still has to be aligned, their boards stop drawing it, as the game master's does.
+- **Fixed: a player who edits the board could find a hidden group by trying:** a card dropped over it was refused. It is taken now, and the player sees it as any other.
+- **The still picture kept for a video map is out of the way:** it no longer shows in the file list or in searches, and it is moved, renamed and deleted with its video.
+- **The buttons of every dialog have one height:** **Cancel** was another size, with another letter and no line, beside the button that does it.
 - **Fixed: a card dragged in a base could go back to where it was** when a note changed during the drag, as happens with several people in one folder. The view now waits until the card is let go.
 
 ## 0.9.0-beta.4 — 2026-11-16

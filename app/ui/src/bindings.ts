@@ -531,7 +531,7 @@ export const commands = {
 	 *  moment there, and what the browser would otherwise swallow — a
 	 *  script error, a rejected promise. The source is the window's, the
 	 *  text is the window's; nothing else is added and nothing is sent
-	 *  anywhere (`log.rs`).
+	 *  anywhere.
 	 */
 	logWrite: (level: string, message: string) => typedError<null, ContractError>(__TAURI_INVOKE("log_write", { level, message })),
 	/**
@@ -539,6 +539,23 @@ export const commands = {
 	 *  the user can read it before it goes anywhere.
 	 */
 	logRead: () => typedError<string, ContractError>(__TAURI_INVOKE("log_read")),
+	/**
+	 *  The calendars of other services this device reads, in the order they
+	 *  were added.
+	 */
+	calendarLinks: () => typedError<CalendarLink[], ContractError>(__TAURI_INVOKE("calendar_links")),
+	/**
+	 *  Read the calendar at an address and go on reading it. The address goes
+	 *  to the system's keychain and is never answered back.
+	 */
+	calendarLinkAdd: (address: string, name: string) => typedError<CalendarAnswer, ContractError>(__TAURI_INVOKE("calendar_link_add", { address, name })),
+	/**  What a calendar has now, asked of its service. */
+	calendarLinkRead: (id: string) => typedError<CalendarAnswer, ContractError>(__TAURI_INVOKE("calendar_link_read", { id })),
+	/**
+	 *  Give a calendar another name, or stop reading it (`name` null): its
+	 *  address leaves the keychain. Nothing changes at its service.
+	 */
+	calendarLinkChange: (id: string, name: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("calendar_link_change", { id, name })),
 	/**
 	 *  The window's language, for the native menu ("pt" or "en"); pushed at
 	 *  start-up and when the setting changes.
@@ -2252,6 +2269,49 @@ export type Block = {
 export type BlockKind = "paragraph" | "list" | "table" | "heading" | "quote" | "code";
 
 /**
+ *  What came of adding or reading one: the calendar and its text, or why
+ *  not.
+ */
+export type CalendarAnswer = {
+	link: CalendarLink | null,
+	/**  The iCalendar file as it came; the window reads it. */
+	text: string | null,
+	problem: CalendarProblem | null,
+};
+
+/**
+ *  A calendar this device reads. Its address is a password to it: it stays
+ *  in the system's keychain and never comes back to the window.
+ */
+export type CalendarLink = {
+	id: string,
+	/**  The person's name for it, or the one the calendar gives itself. */
+	name: string,
+	/**  Where it is read from (`calendar.google.com`), never the address. */
+	host: string,
+};
+
+/**  Why a calendar was not added or not read. */
+export type CalendarProblem = 
+/**  Not an `https` or `webcal` address. */
+"not_an_address" | 
+/**
+ *  Something answered, and it is no calendar: the page of one, most
+ *  often.
+ */
+"not_a_calendar" | 
+/**  More than the app reads. */
+"too_big" | 
+/**  The address no longer opens it: it was reset, or typed wrong. */
+"gone" | 
+/**  No answer, or the service out of order. */
+"unreachable" | 
+/**  The system's keychain could not keep the address, or give it back. */
+"no_keyring" | 
+/**  This device no longer has its address. */
+"forgotten";
+
+/**
  *  Who has access to a note of a table (`campaign_access`, ADR 0110
  *  item 4 as amended 2026-10-23): the note's audience and, per player, what
  *  they can do. To the game master every player is listed, those without
@@ -2538,7 +2598,14 @@ export type Can =
  *  *Open another folder…* out there; the desktop's is the system's
  *  folder picker.
  */
-"shared_storage";
+"shared_storage" | 
+/**
+ *  Read a calendar of another service by its secret `.ics` address
+ *  (ADR 0127 item 8): this app's alone, on every system — a page may
+ *  not ask another site for it, and a server never fetches an address
+ *  it is given. Where it is absent the calendar offers no subscription.
+ */
+"calendar_links";
 
 export type Capabilities = Capabilities_Serialize | Capabilities_Deserialize;
 

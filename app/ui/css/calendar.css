@@ -164,6 +164,27 @@
 .cal-key-dot { flex: none; width: 9px; height: 9px; border-radius: 999px; background: var(--ev); }
 .cal-key-name { min-width: 0; overflow-wrap: anywhere; }
 .cal-key-count { margin-left: auto; font-size: .76rem; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+/* The calendars of other services, in the same list. */
+.cal-links-head { margin-top: .6rem; }
+.cal-links { margin-top: 0; }
+.cal-links li { display: flex; flex-wrap: wrap; align-items: center; border-radius: 7px; }
+.cal-links li:hover { background: var(--paper-3); }
+.cal-links label { flex: 1; min-width: 0; }
+.cal-links li:hover .cal-row-menu { opacity: 1; }
+.cal-link-state { flex-basis: 100%; margin: 0 0 .25rem 1.5rem; font-size: .76rem; line-height: 1.4; color: var(--ink-3); }
+.cal-link-state.wrong { color: var(--danger); }
+.cal-link-add { display: flex; align-items: center; gap: .45rem; margin-top: .35rem; padding: .3rem .1rem; font-size: .84rem; color: var(--ink-2); }
+.cal-link-add .icon { width: 14px; height: 14px; }
+.cal-link-where summary { font-size: .84rem; color: var(--ink-2); cursor: pointer; }
+.cal-link-where dl { margin: .4rem 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem .7rem; font-size: .82rem; line-height: 1.45; }
+.cal-link-where dt { font-weight: 600; color: var(--ink-2); }
+.cal-link-where dd { margin: 0; color: var(--ink-2); }
+.cal-link-box .cal-form-line { align-items: baseline; }
+.cal-link-said { margin: 0; min-width: 0; font-size: .92rem; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
+a.cal-link-said { color: var(--seal); text-decoration-color: color-mix(in srgb, var(--seal) 45%, transparent); text-underline-offset: 2px; }
+.confirm-box .cal-link-when { font-weight: 600; }
+.cal-link-when::first-letter { text-transform: uppercase; }
+.confirm-box .cal-link-text { max-height: 14rem; overflow-y: auto; padding: .5rem .6rem; border-radius: 7px; background: var(--paper-2); font-size: .88rem; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .cal-panel { padding: 0 .35rem .8rem; }
 
 /* The small month: the side panel's, and a narrow tab's. */
@@ -190,6 +211,7 @@
 .cal-form-hint { flex: 1 1 8rem; font-size: .8rem; color: var(--ink-3); }
 .confirm-box .cal-form-wrong { font-size: .86rem; color: var(--danger); }
 .cal-form .confirm-actions { margin-top: .4rem; }
+.cal-form > .cal-form-hint { flex: none; line-height: 1.5; color: var(--ink-2); }
 
 @media (pointer: coarse) {
   .cal { --line: 24px; --top: 34px; }
@@ -205,7 +227,7 @@
      here it says which it is, until it is being filled. */
   .cal-form-in.blank:not(:focus-within) input { color: transparent; }
   .cal-form-in.blank:not(:focus-within)::after { content: attr(data-hint); position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
-  .cal-keys label, .cal-shown > summary { min-height: 44px; display: flex; align-items: center; }
+  .cal-keys label, .cal-shown > summary, .cal-link-add, .cal-link-where summary { min-height: 44px; display: flex; align-items: center; }
   .cal-keys input { width: 20px; height: 20px; }
 }
 @media (max-width: 480px) { .cal-form-line { grid-template-columns: minmax(0, 1fr); } }

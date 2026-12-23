@@ -11,6 +11,7 @@ import { h } from "../dom";
 import { icon } from "../icons";
 import { type Answer, calc } from "./calc";
 import { DAY, partsOf, weekFirst } from "./days";
+import type { LinkShown } from "./linked";
 import { type CalItem, onDay, type Shown, shownIn } from "./model";
 import { type CalHost, heading, moveKey, redraw, row, type Stepped, tint, weekNumber } from "./parts";
 
@@ -21,6 +22,9 @@ export type SideHost = CalHost & {
   /** The date properties there are, and turning one on or off; absent in a
    *  base, whose calendar is of one. */
   keys?: { list(): KeyShown[]; toggle(key: string, on: boolean): void };
+  /** The calendars of other services (linked.ts); absent where there can be
+   *  none: a base, a page of a server's. */
+  links?: { may(): boolean; list(): LinkShown[]; toggle(id: string, on: boolean): void; add(): void; menu(l: LinkShown, x: number, y: number): void };
   /** What was done, said in the status line. */
   status(text: string): void;
   /** The last reading was not answered: what shows is from before. */
@@ -218,8 +222,9 @@ export class CalendarSide {
   private drawKeys(): void {
     const { host } = this, { s } = host.words;
     const keys = host.keys?.list() ?? [];
-    this.shown.hidden = keys.length === 0;
-    if (keys.length === 0) return;
+    const more = host.links?.may() ?? false, links = more ? host.links!.list() : [];
+    this.shown.hidden = keys.length === 0 && !more;
+    if (this.shown.hidden) return;
     const sum = h("summary", "", s.shown);
     sum.title = s.shownHint;
     const ul = h("ul", "cal-keys");
@@ -235,8 +240,45 @@ export class CalendarSide {
       li.append(label);
       ul.append(li);
     }
-    const at = [...this.shown.querySelectorAll("input")].indexOf(document.activeElement as HTMLInputElement);
-    this.shown.replaceChildren(sum, ul);
-    if (at >= 0) this.shown.querySelectorAll("input")[at]?.focus();
+    const reached = (): HTMLElement[] => [...this.shown.querySelectorAll<HTMLElement>("input, button")];
+    const at = reached().indexOf(document.activeElement as HTMLElement);
+    this.shown.replaceChildren(sum, ul, ...(more ? this.others(links) : []));
+    if (at >= 0) reached()[at]?.focus();
+  }
+  /** The other calendars, each turned on or off in this folder, and one more. */
+  private others(links: LinkShown[]): HTMLElement[] {
+    const { host } = this, { s } = host.words;
+    const ul = h("ul", "cal-keys cal-links");
+    ul.setAttribute("aria-label", s.links);
+    for (const l of links) {
+      const li = h("li");
+      tint(li, host.hue(l.key));
+      const label = h("label");
+      const box = h("input");
+      box.type = "checkbox";
+      box.checked = l.on;
+      box.addEventListener("change", () => host.links!.toggle(l.link.id, box.checked));
+      label.append(box, h("span", "cal-key-dot"), h("span", "cal-key-name", l.link.name));
+      label.title = l.link.host;
+      const dots = h("button", "cal-row-menu ghost iconic");
+      dots.type = "button";
+      dots.append(icon("more"));
+      dots.title = s.linkMenuOf(l.link.name);
+      dots.setAttribute("aria-label", dots.title);
+      dots.setAttribute("aria-haspopup", "menu");
+      dots.addEventListener("click", () => { const r = dots.getBoundingClientRect(); host.links!.menu(l, r.left, r.bottom + 2); });
+      li.append(label, dots);
+      if (l.on && (l.reading || l.problem)) {
+        const why = h("p", `cal-link-state${l.problem && !l.reading ? " wrong" : ""}`, l.reading ? s.linkReading : s.linkWrong[l.problem!]);
+        why.setAttribute("role", "status");
+        li.append(why);
+      }
+      ul.append(li);
+    }
+    const add = h("button", "ghost cal-link-add");
+    add.type = "button";
+    add.append(icon("plus"), h("span", "", s.linkAddMore));
+    add.addEventListener("click", () => host.links!.add());
+    return [...(links.length > 0 ? [heading(3, "cal-head cal-links-head", s.links), ul] : []), add];
   }
 }

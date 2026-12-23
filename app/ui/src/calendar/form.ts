@@ -6,16 +6,14 @@
 // back, and the folder a new one goes in. What it answers is written as the
 // note's properties (write.ts); every way out but the yes button is a no.
 
-import { inTurn } from "../dialog";
+import { boxAnswers, boxLine as line, openBox } from "./box";
 import { h } from "../dom";
-import { focusOnOpen } from "../screen/openFocus";
 import { isoOf, parseIso } from "./days";
 import { type Rule, writeRule, parseRule } from "./repeat";
 import { type Draft, endsFirst, hourText, minutesOf } from "./write";
 import type { Words } from "./words";
 
 const RULES = ["daily", "weekly", "every 2 weeks", "monthly", "yearly"];
-let made = 0;
 
 export type FormOptions = {
   words: Words;
@@ -28,19 +26,8 @@ export type FormOptions = {
 };
 
 export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
-  return inTurn(() => new Promise<Draft | null>((resolve) => {
-    const { s } = o.words;
-    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const id = `cal-form-${++made}`;
-    const shade = h("div", "confirm");
-    const box = h("form", "confirm-box cal-form");
-    box.noValidate = true;
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    const title = h("h2", "", o.editing ? s.editEvent : s.newEvent);
-    title.id = id;
-    box.setAttribute("aria-labelledby", id);
-
+  const { s } = o.words;
+  return openBox<Draft>(o.editing ? s.editEvent : s.newEvent, ({ el: box, refuse, finish }, id) => {
     const field = (type: string, value: string, label: string): HTMLInputElement => {
       const i = h("input");
       i.type = type;
@@ -54,13 +41,6 @@ export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
       w.dataset["hint"] = i.type === "time" ? s.hintHour : s.hintDay;
       w.append(i);
       return w;
-    };
-    const line = (label: string, ...fields: HTMLElement[]): HTMLElement => {
-      const r = h("div", "cal-form-line");
-      const box = h("div", "cal-form-fields");
-      box.append(...fields);
-      r.append(h("span", "cal-form-label", label), box);
-      return r;
     };
     const name = field("text", d.name, s.name);
     name.autocomplete = "off";
@@ -86,27 +66,15 @@ export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
     known.id = `${id}-folders`;
     known.append(...o.folders.map((f) => { const op = h("option"); op.value = f; return op; }));
     folder.setAttribute("list", known.id);
-    const wrong = h("p", "cal-form-wrong");
-    wrong.setAttribute("role", "alert");
-    wrong.hidden = true;
 
     const lasts = o.editing?.lasts ?? true;
-    const no = h("button", "ghost", s.cancel);
-    no.type = "button";
-    const yes = h("button", "save", o.editing ? s.save : s.create);
-    yes.type = "submit";
-    const actions = h("div", "confirm-actions");
-    actions.append(no, yes);
     box.append(
-      title,
       ...(o.editing ? [h("p", "cal-form-of", d.name)] : [line(s.name, name)]),
       line(s.starts, part(day), part(at)),
       ...(lasts ? [line(s.ends, part(endDay), part(endAt)), line(s.repeats, repeat), untilLine] : []),
       ...(o.editing ? [] : [line(s.folder, folder, known)]),
-      wrong,
-      actions,
+      boxAnswers(s.cancel, o.editing ? s.save : s.create, () => finish(null)).row,
     );
-    shade.append(box);
 
     const read = (): Draft | null => {
       const from = parseIso(day.value);
@@ -114,16 +82,10 @@ export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
       const rule: Rule | null = repeat.value ? parseRule(repeat.value) : null;
       return { name: name.value.trim(), folder: folder.value.trim().replace(/^\/+|\/+$/g, ""), day: from, at: minutesOf(at.value), endDay: parseIso(endDay.value), endAt: minutesOf(endAt.value), rule, until: rule ? parseIso(until.value) : null };
     };
-    const refuse = (text: string, where: HTMLElement): void => {
-      wrong.textContent = text;
-      wrong.hidden = false;
-      where.focus();
-    };
     const paint = (): void => {
       untilLine.hidden = repeat.value === "";
       endDay.min = day.value;
       for (const w of box.querySelectorAll<HTMLElement>(".cal-form-in")) w.classList.toggle("blank", w.querySelector("input")!.value === "");
-      wrong.hidden = true;
     };
     let was = parseIso(day.value);
     day.addEventListener("change", () => {
@@ -136,18 +98,7 @@ export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
     box.addEventListener("change", paint);
     paint();
 
-    let done = false;
-    const finish = (value: Draft | null): void => {
-      if (done) return;
-      done = true;
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("focusin", onFocus, true);
-      shade.remove();
-      if (back?.isConnected) back.focus({ preventScroll: true });
-      resolve(value);
-    };
-    box.addEventListener("submit", (e) => {
-      e.preventDefault();
+    return { first: o.editing ? day : name, select: !o.editing, yes: () => {
       // An hour half typed is no hour to the page: said, not left out.
       const half = [day, at, endDay, endAt, until].find((i) => i.validity.badInput && i.getClientRects().length > 0);
       if (half) return refuse(s.halfDate, half);
@@ -159,33 +110,6 @@ export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
       const why = o.editing ? null : o.wrong(v);
       if (why) return refuse(why, name);
       finish(v);
-    });
-    no.addEventListener("click", () => finish(null));
-    shade.addEventListener("mousedown", (e) => {
-      if (e.target !== shade) return;
-      e.preventDefault();
-      finish(null);
-    });
-    // While it is open no key reaches the app behind it; Tab stays in it.
-    const onKey = (e: KeyboardEvent): void => {
-      e.stopPropagation();
-      if (e.key === "Escape") {
-        e.preventDefault();
-        finish(null);
-      } else if (e.key === "Tab") {
-        const all = [...box.querySelectorAll<HTMLElement>("input, select, button")].filter((x) => x.getClientRects().length > 0);
-        const first = all[0], last = all[all.length - 1];
-        // A date's own parts are walked by the browser: only the ends turn.
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-      }
-    };
-    const onFocus = (e: FocusEvent): void => {
-      if (!box.contains(e.target as Node)) focusOnOpen(o.editing ? day : name);
-    };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("focusin", onFocus, true);
-    document.body.append(shade);
-    focusOnOpen(o.editing ? day : name, { select: !o.editing });
-  }));
+    } };
+  });
 }

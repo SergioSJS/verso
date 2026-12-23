@@ -109,6 +109,21 @@ Holidays are **not** taken out of the weekdays.
 - The month's name, at the top, opens the month's note; the year, the year's (when turned on).
 - **Today** goes back to today.
 
+### Subscribing to a Google, Outlook or other calendar
+
+Verso shows another calendar's events beside your notes. It **only reads**: nothing you do here changes the calendar over there.
+
+1. In the calendar's side column, under **From other calendars**, click **Subscribe to a calendar…**.
+2. Paste its **secret address**, which ends in `.ics`. **Where is that address?** shows the way in Google, Outlook and iCloud.
+3. Give it a name, if you want another one, and click **Subscribe**.
+
+Events from outside have their calendar's **colour** and cannot be dragged. A click on one shows its time, its place and its link; **Make a note of it…** makes a note with the same date, which is yours from then on. The calendar is read again by itself while it is open; its **⋯** has **Read again**, **Rename…** and **Stop reading…**.
+
+- The address is a **password**: whoever has it reads the whole calendar. Verso keeps it in this device's keychain, never in the folder; so subscribe again on each device.
+- The box beside its name says whether it shows **in this folder**: the work one can stay out of the RPG vault.
+- A public **holidays** calendar is subscribed to in the same way.
+- It works in the app, on a computer and on a phone; not in a folder opened in the browser.
+
 ### By keyboard
 
 The arrows walk the days, with `Shift` they pick several, `Page Up` and `Page Down` change the month and `Enter` makes an event (in the right panel, it opens the day's note). On an event in the list, `Alt` with the arrows takes it to another day. In the panel, `←` on the first day of a week reaches its number.

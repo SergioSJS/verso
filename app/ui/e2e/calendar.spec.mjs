@@ -3,6 +3,7 @@
 // agenda, and in a base; an event made, dragged, repeated, called off for a
 // day; and the sums between two dates.
 
+import { shoot } from "./board-rail-kit.mjs";
 import { test, expect } from "./fixtures.mjs";
 
 const note = (props, title) => `---\n${Object.entries(props).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n# ${title}\n`;
@@ -397,4 +398,137 @@ test("on a small screen the month is small and the day's list under it; nothing 
   await form.getByLabel("Nome").fill("Festa");
   await form.getByRole("button", { name: "Criar" }).tap();
   await expect(tab.locator(".cal-picked")).toContainText("Festa");
+});
+
+/* ---- Another service's calendar (ADR 0127 item 8) ---- */
+const SECRET = "https://calendar.google.com/calendar/ical/ana/private-zqsecret/basic.ics";
+async function subscribe(app, page, tab, name = "") {
+  await tab.locator(".cal-shown summary").click();
+  await tab.getByRole("button", { name: "Assinar um calendário…" }).click();
+  const box = page.getByRole("dialog", { name: "Assinar um calendário" });
+  await box.getByLabel("Endereço").fill(SECRET);
+  if (name) await box.getByLabel("Nome").fill(name);
+  await box.getByRole("button", { name: "Assinar", exact: true }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page.getByTestId("move-toast")).toContainText(`“${name || "Família"}” assinado: só leitura.`);
+}
+test.describe("another service's calendar", () => {
+  test.use({ timezoneId: "America/Sao_Paulo" });
+
+  test("subscribed by its secret address: its events stand among the notes', at this window's hours, and only read", async ({ app, page }, info) => {
+    await start(app);
+    const tab = await openTab(app);
+    await subscribe(app, page, tab);
+    // Six in the evening in Lisbon is three here; one was moved, one is off.
+    const items = tab.locator(".cal-item");
+    await expect(items.filter({ hasText: "Aula de violão (véspera)" })).toHaveText("13:00Aula de violão (véspera)");
+    await expect(items.filter({ hasText: "15:00Aula de violão" })).toHaveCount(3);
+    await expect(items.filter({ hasText: "Praia" })).toHaveCount(2);
+    // The address was sent once, and is nowhere in the page nor in what it keeps.
+    expect(await app.calls("calendar_link_add")).toEqual([{ address: SECRET, name: "" }]);
+    expect(await page.evaluate(() => JSON.stringify(localStorage) + document.documentElement.outerHTML)).not.toContain("zqsecret");
+
+    // A press opens what it says, not a note; it is not dragged.
+    await items.filter({ hasText: "(véspera)" }).click();
+    const box = page.getByRole("dialog", { name: "Aula de violão (véspera)" });
+    await expect(box).toContainText("quarta-feira, 23 de dezembro de 2026 · 13:00–14:00");
+    await expect(box).toContainText("Família");
+    await page.keyboard.press("Escape");
+    await cell(tab, "2026-12-17").click({ position: { x: 5, y: 5 } });
+    const row = tab.locator(".cal-picked .cal-row", { hasText: "Aula de violão" });
+    await expect(row).toContainText("toda semana · Família");
+    await row.locator(".cal-row-main").click();
+    const said = page.getByRole("dialog", { name: "Aula de violão" });
+    await expect(said).toContainText("Rua das Flores, 12");
+    await expect(said).toContainText("Levar as partituras\ne o afinador");
+    await shoot(page, info, "cal-link-event");
+    await said.getByRole("link").click();
+    expect(await app.calls("open_url")).toEqual([{ url: "https://escola.example/violao" }]);
+
+    // A note of it: its name, its day and hours, and nothing sent back.
+    await said.getByRole("button", { name: "Criar uma nota dele…" }).click();
+    const form = page.getByRole("dialog", { name: "Novo evento" });
+    await expect(form.getByLabel("Nome")).toHaveValue("Aula de violão");
+    await expect(form.getByLabel("Hora em que termina")).toHaveValue("16:00");
+    await form.getByLabel("Pasta").fill("Vida");
+    await form.getByRole("button", { name: "Criar" }).click();
+    await expect.poll(() => app.file("Vida/Aula de violão.md")).toContain("date: 2026-12-17T15:00:00\nend: 2026-12-17T16:00:00");
+    expect(await app.file("Vida/Aula de violão.md")).toContain("# Aula de violão\n\nRua das Flores, 12\n\nhttps://escola.example/violao\n");
+  });
+
+  test("an address that is no calendar says why and keeps what was typed; one that stops answering keeps what was read", async ({ app, page }, info) => {
+    await start(app);
+    const tab = await openTab(app);
+    await tab.locator(".cal-shown summary").click();
+    await tab.getByRole("button", { name: "Assinar um calendário…" }).click();
+    const box = page.getByRole("dialog", { name: "Assinar um calendário" });
+    const wrong = box.getByRole("alert");
+    const address = box.getByLabel("Endereço");
+    await page.keyboard.press("Enter");
+    await expect(wrong).toHaveText("Cole um endereço que comece com https:// ou webcal://.");
+    await address.fill("https://calendar.google.com/pagina");
+    await page.keyboard.press("Enter");
+    await expect(wrong).toContainText("O certo termina em .ics.");
+    await expect(address).toHaveValue("https://calendar.google.com/pagina");
+    await address.fill("https://calendar.google.com/trocado.ics");
+    await expect(wrong).toBeHidden();
+    await page.keyboard.press("Enter");
+    await expect(wrong).toContainText("não abre mais o calendário");
+    await box.getByText("Onde fica esse endereço?").click();
+    await expect(box).toContainText("Endereço secreto no formato iCal");
+    await shoot(page, info, "cal-link-ask");
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    expect(await tab.locator(".cal-links").count()).toBe(0);
+
+    await tab.locator(".cal-shown summary").click();
+    await subscribe(app, page, tab, "Casa");
+    await expect(tab.locator(".cal-item", { hasText: "Praia" })).toHaveCount(2);
+    await page.evaluate(() => { window.__harness.core.calendarLinks.problem = "unreachable"; });
+    const menu = async (item) => {
+      await tab.getByRole("button", { name: "Opções do calendário Casa" }).click();
+      await page.getByRole("menuitem", { name: item }).click();
+    };
+    await menu("Ler de novo");
+    await expect(tab.locator(".cal-link-state")).toHaveText("Não houve resposta. Confira a internet e tente de novo.");
+    await shoot(page, info, "cal-link-tab");
+    await expect(tab.locator(".cal-item", { hasText: "Praia" })).toHaveCount(2);
+
+    // Off in this folder, on again; renamed; no longer read.
+    await tab.getByRole("checkbox", { name: "Casa" }).uncheck();
+    await expect(tab.locator(".cal-item", { hasText: "Praia" })).toHaveCount(0);
+    await page.evaluate(() => { window.__harness.core.calendarLinks.problem = null; });
+    await tab.getByRole("checkbox", { name: "Casa" }).check();
+    await expect(tab.locator(".cal-item", { hasText: "Praia" })).toHaveCount(2);
+    await menu("Parar de ler…");
+    await page.getByRole("button", { name: "Parar de ler", exact: true }).click();
+    await expect(tab.locator(".cal-item", { hasText: "Praia" })).toHaveCount(0);
+    await expect(tab.locator(".cal-links")).toHaveCount(0);
+    expect(await app.calls("calendar_link_change")).toEqual([{ id: "c1", name: null }]);
+  });
+
+  test("on a small screen: subscribed from the list under the days, and what an event says fits @layout", async ({ app, page }, info) => {
+    await start(app);
+    const tab = await openTab(app);
+    await subscribe(app, page, tab);
+    await shoot(page, info, "cal-link-small-list");
+    await tab.locator(".cal-next .cal-row", { hasText: "Praia" }).locator(".cal-row-main").click();
+    await expect(page.getByRole("dialog", { name: "Praia" })).toContainText("26 de dezembro de 2026 a 28 de dezembro de 2026");
+    await shoot(page, info, "cal-link-small-event");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+  });
+
+  test("a page has no way to read one, and offers none", async ({ app, page }) => {
+    await start(app);
+    // As the page a server gives is told (capabilities without the word).
+    await page.evaluate(() => {
+      const h = window.__harness.core.handlers, was = h.capabilities;
+      h.capabilities = (a) => { const c = was(a); return { ...c, can: c.can.filter((x) => x !== "calendar_links") }; };
+      dispatchEvent(new Event("verso:folder-shown"));
+    });
+    const tab = await openTab(app);
+    await tab.locator(".cal-shown summary").click();
+    await expect(tab.getByRole("button", { name: "Assinar um calendário…" })).toHaveCount(0);
+  });
 });

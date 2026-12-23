@@ -34,6 +34,18 @@ export type CalItem = {
   names: Names;
   /** A note this person may change. */
   movable: boolean;
+  /** Of another service's calendar (linked.ts): no note, only read. */
+  linked?: Linked;
+};
+export type Linked = {
+  calendar: string;
+  place: string;
+  text: string;
+  url: string;
+  /** Its rule is one that is not read here: only the first time shows. */
+  odd: boolean;
+  /** The times it shows between two days, both counted; null: once. */
+  times: ((from: number, to: number, most: number) => { start: number; end: number }[]) | null;
 };
 export type Names = { end: string; repeat: string; until: string; except: string };
 /** One time an item shows. */
@@ -127,6 +139,13 @@ function lastDay(start: number, item: Pick<CalItem, "end" | "start" | "time" | "
 export function shownIn(items: readonly CalItem[], from: number, to: number, most = Infinity): Shown[] {
   const out: Shown[] = [];
   for (const item of items) {
+    if (item.linked?.times) {
+      for (const t of item.linked.times(from, to, most)) {
+        const last = lastDay(t.start, { ...item, ...t });
+        if (last >= from) out.push({ item, first: dayAt(t.start), last, ...t });
+      }
+      continue;
+    }
     const first = dayAt(item.start), span = lastDay(item.start, item) - first;
     const put = (day: number): void => {
       const start = item.start + (day - first) * DAY;

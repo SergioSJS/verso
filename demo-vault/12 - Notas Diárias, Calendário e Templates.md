@@ -109,6 +109,21 @@ Os feriados **não** são descontados dos dias úteis.
 - O nome do mês, no alto, abre a nota do mês; o ano, a do ano (quando ligado).
 - **Hoje** volta para o dia de hoje.
 
+### Assinar um calendário do Google, Outlook ou outro
+
+O Verso mostra os eventos de outro calendário junto das suas notas. Ele **só lê**: nada do que você faz aqui muda o calendário de lá.
+
+1. Na coluna do lado do calendário, em **De outros calendários**, clique em **Assinar um calendário…**.
+2. Cole o **endereço secreto** dele, que termina em `.ics`. **Onde fica esse endereço?** mostra o caminho no Google, no Outlook e no iCloud.
+3. Dê um nome, se quiser outro, e clique em **Assinar**.
+
+Os eventos de fora têm a **cor** do calendário deles e não se arrastam. Um clique num deles mostra a hora, o lugar e o link; **Criar uma nota dele…** faz uma nota com a mesma data, que passa a ser sua. O calendário é lido de novo sozinho enquanto está aberto; o **⋯** dele tem **Ler de novo**, **Mudar o nome…** e **Parar de ler…**.
+
+- O endereço é uma **senha**: quem o tem lê o calendário inteiro. O Verso o guarda no chaveiro deste aparelho, nunca na pasta; por isso, assine de novo em cada aparelho.
+- A caixinha ao lado do nome diz se ele aparece **nesta pasta**: o do trabalho pode ficar fora do cofre de RPG.
+- Um calendário público de **feriados** se assina do mesmo jeito.
+- Funciona no app, no computador e no celular; numa pasta aberta pelo navegador, não.
+
 ### Pelo teclado
 
 As setas andam pelos dias, com `Shift` escolhem vários, `Page Up` e `Page Down` mudam o mês e `Enter` cria um evento (no painel da direita, abre a nota do dia). Num evento da lista, `Alt` com as setas o leva para outro dia. No painel, `←` no primeiro dia de uma semana chega ao número dela.

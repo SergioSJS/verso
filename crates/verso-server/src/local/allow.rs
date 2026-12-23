@@ -238,6 +238,12 @@ pub const REFUSED: &[&str] = &[
     "web_url",
     "device_name",
     "set_device_name",
+    // The calendars this computer reads by a secret address (ADR 0127 item
+    // 8): the person's own, never a remote phone's, which reads its own.
+    "calendar_links",
+    "calendar_link_add",
+    "calendar_link_read",
+    "calendar_link_change",
     "folder_sync",
     "folder_sync_cloud_cancel",
     "folder_sync_cloud_check",
@@ -598,6 +604,7 @@ mod tests {
             "server_sign_in",
             "folder_sync_start",
             "server_copy_make",
+            "calendar_link_read",
             "folder_sync_cloud_check",
             "folder_sync_cloud_start",
             "folder_sync_cloud_cancel",

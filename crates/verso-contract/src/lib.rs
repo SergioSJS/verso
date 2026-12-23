@@ -55,6 +55,8 @@ pub use campaign::{
     CampaignAccess, CampaignAudience, CampaignChanged, CampaignGrant, CampaignInvite, CampaignNote,
     CampaignPerson, CampaignPlayer, CampaignStatus, CampaignTable, TableHost,
 };
+mod calendar;
+pub use calendar::{CalendarAnswer, CalendarLink, CalendarProblem};
 mod capabilities;
 pub use capabilities::{Can, Capabilities, Host};
 mod audio_share;

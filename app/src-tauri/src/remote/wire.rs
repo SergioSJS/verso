@@ -32,13 +32,7 @@ pub(crate) fn http() -> Result<reqwest::blocking::Client, ContractError> {
 pub(crate) fn http_within(
     total: std::time::Duration,
 ) -> Result<reqwest::blocking::Client, ContractError> {
-    let builder = reqwest::blocking::Client::builder()
-        .user_agent(concat!("Verso/", env!("CARGO_PKG_VERSION")))
-        .timeout(total)
-        // Several addresses may be tried (dns.rs): the time to connect is
-        // shared among them, and the whole request ends within `total`.
-        .connect_timeout(total.mul_f32(0.75))
-        .dns_resolver(Arc::new(dns::Resolver));
+    let builder = builder_within(total);
     #[cfg(test)]
     let builder = lock(&TEST_ROOT).iter().try_fold(builder, |b, pem| {
         reqwest::Certificate::from_pem(pem)
@@ -46,6 +40,18 @@ pub(crate) fn http_within(
             .map_err(|e| failed(e.to_string()))
     })?;
     builder.build().map_err(|e| failed(e.to_string()))
+}
+
+/// What every client of the app's starts from: its name, its time, its way
+/// of finding a name (dns.rs).
+pub(crate) fn builder_within(total: std::time::Duration) -> reqwest::blocking::ClientBuilder {
+    reqwest::blocking::Client::builder()
+        .user_agent(concat!("Verso/", env!("CARGO_PKG_VERSION")))
+        .timeout(total)
+        // Several addresses may be tried (dns.rs): the time to connect is
+        // shared among them, and the whole request ends within `total`.
+        .connect_timeout(total.mul_f32(0.75))
+        .dns_resolver(Arc::new(dns::Resolver))
 }
 
 /// A certificate the tests' clients trust besides the system's.

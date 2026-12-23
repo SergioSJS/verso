@@ -33,6 +33,9 @@ export type CalHost = {
   /** Its end put elsewhere. */
   resize(s: Shown, end: number): Promise<boolean>;
   menu(s: Shown, x: number, y: number): void;
+  /** What an event of another service's calendar says; absent in a base,
+   *  which has none. */
+  linked?(s: Shown): void;
   /** The day's own note (ADR 0093); absent in a base. */
   daily?: { on(): boolean; has(day: number): boolean; open(day: number): void; may(): boolean };
   /** The number of the week a day is in, by the folder's rule (ADR 0093);
@@ -108,10 +111,11 @@ export function onNewDay(run: () => void): () => void {
 
 /** A press, a right click and the keys of a thing, on whatever draws it. */
 export function wire(el: HTMLElement, s: Shown, host: CalHost): void {
-  el.dataset["previewPath"] = s.item.path;
+  if (!s.item.linked) el.dataset["previewPath"] = s.item.path;
   el.addEventListener("click", (e) => {
     e.preventDefault();
-    host.open(s.item.path, e.metaKey || e.ctrlKey);
+    if (s.item.linked) host.linked?.(s);
+    else host.open(s.item.path, e.metaKey || e.ctrlKey);
   });
   el.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -146,13 +150,13 @@ export function row(s: Shown, host: CalHost, today: number, day: number | null, 
   main.type = "button";
   const when = h("span", "cal-row-when", day === null ? w.short(s.first, new Date(today * DAY).getUTCFullYear()) : s.item.time && s.first === day ? hoursOf(s, w) : w.s.allDay);
   const what = h("span", "cal-row-what");
-  what.append(h("span", "cal-row-title", s.item.title));
+  what.append(h("span", "cal-row-title", s.item.title || w.s.untitled));
   const more = [
     ...(day === null ? [w.s.rel(s.first - today), hoursOf(s, w)] : []),
     ...(s.last > s.first ? [w.span(s.first, s.last)] : []),
     ...(s.item.rule ? [w.rule(s.item.rule).toLowerCase()] : []),
     // "date" says nothing, unless the note starts on another; "prazo" does.
-    ...(many && !(s.item.own && isStart(s.item.key)) ? [s.item.key] : []),
+    ...(s.item.linked ? [s.item.linked.calendar] : many && !(s.item.own && isStart(s.item.key)) ? [s.item.key] : []),
   ].filter(Boolean);
   if (more.length > 0) what.append(h("span", "cal-row-more-text", more.join(" · ")));
   main.append(when, what);
@@ -177,7 +181,7 @@ export function mark(s: Shown, host: CalHost, hour: boolean): HTMLElement {
   tint(a, host.hue(s.item.key));
   a.classList.toggle("timed", s.item.time);
   if (hour && s.item.time) a.append(h("span", "cal-item-hour", host.words.hour(s.start)));
-  a.append(h("span", "cal-item-name", s.item.title));
+  a.append(h("span", "cal-item-name", s.item.title || host.words.s.untitled));
   const hours = hoursOf(s, host.words);
   a.title = hours ? `${hours} ${s.item.title}` : s.item.title;
   wire(a, s, host);

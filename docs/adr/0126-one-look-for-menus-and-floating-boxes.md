@@ -81,6 +81,14 @@ A line between two parts, a heading or a note, the answers to a question
 (*Remove* · *Cancel*), the menu bar of Windows and Linux, and rows put inside
 Excalidraw's own right-click menu, whose rows have none.
 
+The answers to a question have one shape too (the maintainer on 2026-12-23,
+of *Cancel* beside *Delete the scene*: *"por que cada botão tem altura
+diferente? provavelmente temos esse problema em outros modais"*): every row of
+them, in any dialog, is dressed by `app/ui/css/answers.css` and by nothing
+else — one height (44 px under a finger), one letter, one corner and a line;
+the one that does it is filled. The ring of the focus is drawn inside the
+button, since around it, it read as a taller one.
+
 ### 7. Seen before it is called done `[DECIDED 2026-12-23]`
 
 A new menu, panel or bar is looked at in a picture, in the light and the dark
@@ -93,8 +101,9 @@ theme, on a desktop and on a 390 px phone.
 - **`scripts/check-ui-shape.mjs`**, in `scripts/check.sh` and in the CI: a
   menu's row written by hand outside the shared pieces fails, and so does a
   floating box that wraps its row, and a field drawn with the page's
-  hairline. Its short lists of exceptions carry a reason for each. Seen
-  failing on the code of the day before.
+  hairline, and a dialog's own rule for the size of its answers. Its short
+  lists of exceptions carry a reason for each. Seen failing on the code of the
+  day before.
 
 ## Discarded alternatives
 

@@ -145,6 +145,52 @@ how many things it has; the grid's drawing itself is hidden from a screen
 reader, since the list says the same in order
 ([0035](0035-cross-cutting-requirements.md)).
 
+### 8. Another service's calendar, read by its secret link `[DECIDED 2026-12-23]`
+
+That it is read, and by a link, is the maintainer's (*"rola de ter algum modo
+de syncar o calendário google e outlook?"*, and *"pode ser"* to reading
+first). How, below, is the author's, built the same night and not yet seen by
+him.
+
+Google, Outlook, iCloud and most others give a calendar an address that
+answers it as an iCalendar file (`.ics`, RFC 5545). *What shows › Subscribe to
+a calendar…* takes one, and its events stand among the notes'.
+
+- **Only read.** Nothing is sent to the service, and an event of it is not
+  dragged, edited or written in the folder. A click says what it has (its
+  hours, its place, its text, its link), and from there a note can be made of
+  it: an ordinary event of item 2, of that one day, with no tie left to where
+  it came from.
+- **The address is a password**: whoever has it reads the calendar. It goes to
+  the system's keychain ([0019](0019-generative-opt-in-and-keychain.md) item 2,
+  [0104](0104-external-cloud-storage-transports-and-quotas.md) item 14) and
+  comes out only to be asked: never to the window, the folder, the app's own
+  files or the log, which names the service's host alone. Only `https` is
+  asked (`webcal` is that), and an answer that sends it to an address in the
+  clear is not followed. With no keychain it is kept nowhere, and that is said.
+- **The app reads it, never a page or a server** (`Can::CalendarLinks`, which
+  the desktop and the phones list). A page of a UniVerso may not ask another
+  site for a file, and a server that fetched any address it is given would
+  reach its own network's; so in a browser the calendar offers none. A window
+  of the app on a server's folder reads them as any other: they are the
+  person's, and nobody else at the folder sees them.
+- **Of this device, shown by folder.** The list of calendars is the device's;
+  each folder shows the ones turned on in it, and one is on where it was added.
+  A meeting of work does not turn up in the campaign.
+- **Read while it is looked at**: when a calendar comes on screen and what is
+  there is older than fifteen minutes, and when the person says *Read again*.
+  With none on screen nothing is asked. What was read stays when it cannot be
+  read again, and is said to be old; it is not kept past the app's closing.
+- **At the hour it is here.** Each moment is worked out in the event's own zone
+  (by its name, or by the rules the file carries, which is how Outlook writes
+  them) and said in this window's, so a weekly meeting in another country
+  changes hour here when that country's clocks change. A series ends, skips and
+  moves the days the file says. A rule with a part Verso does not read
+  (`BYWEEKNO`, `BYHOUR`…) shows its first time alone, and says so.
+- The reading of the file is Verso's own code (`ics.ts`, `rrule.ts`), tested
+  against the examples of the RFC and against Google's calendar of Brazilian
+  holidays; no dependency was added.
+
 ## Discarded alternatives
 
 - **A store of events of its own** (a table in the index, or an `.ics` in the
@@ -161,8 +207,8 @@ reader, since the list says the same in order
    person's devices, has not been decided.
 2. Google Calendar and Outlook (the maintainer, 2026-12-23: *"rola de ter algum
    modo de syncar o calendário google e outlook?"*). Three ways were put to
-   him. `[DECIDED 2026-12-23]` **Reading by link comes first** (*"pode ser"*,
-   to the recommendation): item 8. The other two stay `[OPEN]`:
+   him. **Reading by link came first**, and is item 8. The other two stay
+   `[OPEN]`:
    - **Published by a UniVerso:** an `.ics` address of the folder's events,
      that Google and Outlook subscribe to. The server has to be reachable from
      the internet, and they read it again when they choose.
@@ -178,8 +224,10 @@ reader, since the list says the same in order
 - New code in `app/ui/src/calendar/`: `days`, `calc`, `repeat`, `model` and
   `write` are pure and tested by themselves
   (`app/ui/test/calendar.test.mjs`); the drawing is tested in
-  `app/ui/e2e/calendar.spec.mjs`. No new command in the contract, no new
-  dependency.
+  `app/ui/e2e/calendar.spec.mjs`. No new dependency. Items 1 to 7 need no
+  command of their own; item 8 has four (`calendar_links`,
+  `calendar_link_add`, `calendar_link_read`, `calendar_link_change`), the
+  app's alone and refused to a paired phone.
 - What a base's calendar and the window's calendar can do comes from the same
   view: a function given to one is the other's too.
 - The rule of repetition is Verso's own words, not an `RRULE`: exporting to

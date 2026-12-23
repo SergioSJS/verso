@@ -517,7 +517,7 @@ const harness = {
     role = as;
     core.handlers["capabilities"] = () => ({
       host: "server",
-      can: [...(as === "reader" ? [] : ["write"]), "account", "windows", "web_views", "updates", "devtools", "local_folders", "loose_files", "terminal", ...FOLDER_CAN],
+      can: [...(as === "reader" ? [] : ["write"]), "account", "windows", "web_views", "updates", "devtools", "local_folders", "loose_files", "terminal", "calendar_links", ...FOLDER_CAN],
       latency_ms: null,
     } as Capabilities);
     // This computer's shell starts in the home directory there (ADR 0115 Q4).

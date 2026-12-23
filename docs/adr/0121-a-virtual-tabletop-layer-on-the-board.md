@@ -7061,18 +7061,37 @@ waits for his word is at the end.
 - **Exportar imagem** draws the map, the tokens round and a video's still; a
   player's has only what she is served.
 
-**`[OPEN]`, for the maintainer**
+**Asked of the maintainer, and decided on 2026-12-23.** Two he answered with a
+plain yes (3 and 4). Of 1, 2 and 5 he first said he had not understood them;
+they were put to him again with pictures and a recommendation each, beside
+other things, and he answered *"por mim tá aprovado"*. That this covered the
+three is the author's reading, told to him as such; if it was not what he
+meant, they are to be taken back.
 
-1. A shut door beside her token in the dark is not told to her: she has no sight
-   there, her own square included. Should a token feel a door it touches?
-2. Should vision, the fog mode and the pause work for the owner of a server's
-   folder that is not a table? Item 10 says no server answers solo sight; the
-   scene's settings now say so and offer to make the folder a table.
-3. Deleting a scene that has fog uncovers at once what stood under it, as its
-   file then says. Should it ask first, as *Deixar de ser cena* does?
-4. While a map moved outside Verso is stale, a player still sees the old grid:
-   her window cannot know, and telling it needs one more public key.
-5. A player who may edit the board and drops a card where a hidden group stands
-   is refused, so by trying she can find the group's outline. Taking the card
-   instead would make it vanish from her board, which tells her the same. Should
-   the card be put, shown to her, and left out of the hidden group?
+1. `[DECIDED 2026-12-23]` **A token feels the shut door it touches.** Beside a
+   door in the dark she had no sight, her own square included, and nothing told
+   her the door was there. A door against a side of her token is told to her, as
+   one she sees is, and nothing around it. A corner is no touch.
+2. `[DECIDED 2026-12-23]` **Vision, the fog mode and the pause stay a table's.**
+   For the owner of a server's folder that is not a table, the scene's settings
+   say so and offer to make the folder a table, as built.
+3. `[DECIDED 2026-12-23]` **Deleting a scene that has fog or vision asks first**
+   (*"SIM"*), whatever deletes it: the key, a cut, a menu, an undo. It says what
+   the players would come to see, and that what a device received is not taken
+   back.
+4. `[DECIDED 2026-12-23]` **A player is told that a scene's grid left its map**
+   (*"Sim"*, to a new public key): the scene she is served says `adrift`, and her
+   window draws no grid until the two match again, as the game master's does. It
+   says nothing of how or by how much. The key is never written in a file
+   (`scene_anchor.rs`).
+5. `[DECIDED 2026-12-23]` **A card dropped over a group hidden from her is taken,
+   is hers to see, and is left out of the group.** The server stamps it with
+   where it stood and what it said (`verso.over`, never served); the group's
+   hiding does not reach it while both hold, and does again once somebody else
+   moves or rewords it. She is not told that anything is there
+   (`canvas_over.rs`).
+
+Of the same day, and asked by him: **a player lights and puts out the torch of
+her own token** (*"Sim"*). She is told whether it is lit, never what it
+reaches; the room judges it as a move that stays in place, so a paused scene
+refuses it.

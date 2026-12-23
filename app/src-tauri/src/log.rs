@@ -25,6 +25,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use verso_contract::ContractError;
+
 /// Small enough to read whole and to paste into a report: past this the
 /// file becomes `verso.log.1` and the older one is dropped, so the log
 /// cannot grow without bound on a machine nobody is watching.
@@ -166,6 +168,56 @@ pub(crate) fn install_panic_hook() {
         write("PANIC", "host", &info.to_string());
         earlier(info);
     }));
+}
+
+/// A line from the window into the app's log: what `fail()` shows for a
+/// moment there, and what the browser would otherwise swallow — a
+/// script error, a rejected promise. The source is the window's, the
+/// text is the window's; nothing else is added and nothing is sent
+/// anywhere.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn log_write(level: String, message: String) -> Result<(), ContractError> {
+    let level = match level.as_str() {
+        "PANIC" | "ERROR" | "WARN" | "INFO" => level,
+        _ => "ERROR".to_owned(),
+    };
+    write(&level, "window", &message);
+    Ok(())
+}
+
+/// The end of the log and where it lives: what a bug report carries, so
+/// the user can read it before it goes anywhere.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn log_read() -> Result<String, ContractError> {
+    // The report may be pasted somewhere public: the home directory is
+    // the user's name, more often than not. It is `~` wherever it appears,
+    // the log's own lines included; with no home known, the log is named
+    // by its file alone, never by an absolute path (ADR 0026 rule 4).
+    let home = std::env::var("HOME").unwrap_or_default();
+    let hidden = |text: &str| {
+        if home.len() > 1 {
+            text.replace(&home, "~")
+        } else {
+            text.to_owned()
+        }
+    };
+    let where_ = path().map_or_else(String::new, |p| {
+        let shown = hidden(&p.display().to_string());
+        if shown.starts_with('~') {
+            shown
+        } else {
+            p.file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        }
+    });
+    let tail = hidden(&tail(16 * 1024));
+    Ok(if where_.is_empty() {
+        tail
+    } else {
+        format!("{where_}\n\n{tail}")
+    })
 }
 
 #[cfg(test)]

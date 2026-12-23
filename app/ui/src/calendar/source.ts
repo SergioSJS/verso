@@ -16,6 +16,7 @@ import { periodOfPath } from "../periodic/notes";
 import { settings } from "../settings";
 import { LOCALE } from "../strings";
 import { HUES } from "../leaves/graphFolders";
+import { linkedItems, linksShown, onLinks, readLinks } from "./linked";
 import { type CalItem, isKeptDate, isStart, itemsOf } from "./model";
 import type { KeyShown } from "./side";
 import type { Mode } from "./view";
@@ -67,6 +68,7 @@ let stale = true;
 /** Every calendar, and whether it is on screen now. */
 const listeners = new Map<() => void, () => boolean>();
 const tell = (): void => { for (const run of listeners.keys()) run(); };
+onLinks(tell);
 export function listen(run: () => void, seen: () => boolean): () => void {
   listeners.set(run, seen);
   return () => void listeners.delete(run);
@@ -74,10 +76,18 @@ export function listen(run: () => void, seen: () => boolean): () => void {
 /** One of them came on screen: read what changed while none was. */
 export function wake(): void {
   if (stale || of !== currentFolder) void read();
+  void readLinks();
 }
+const seen = (): boolean => [...listeners.values()].some((s) => s());
+/** Back at the window after a while: another calendar may have changed. */
+addEventListener("focus", () => { if (seen()) void readLinks(); });
 export const readFailed = (): boolean => failed;
-export const items = (): CalItem[] => (of === currentFolder ? all.filter((i) => showsKey(i.key)) : []);
-export const hueOf = (key: string): number => hues.get(plain(key)) ?? HUES[0]!;
+export const items = (): CalItem[] => [...(of === currentFolder ? all.filter((i) => showsKey(i.key)) : []), ...linkedItems()];
+/** Another service's calendar takes the first colour the notes' dates left. */
+export const hueOf = (key: string): number => {
+  const link = linksShown().findIndex((l) => l.key === key);
+  return hues.get(plain(key)) ?? HUES[link < 0 ? 0 : (hues.size + link) % HUES.length]!;
+};
 /** The date properties there are, what a note starts with first. */
 export function keys(): KeyShown[] {
   const by = new Map<string, KeyShown>();
@@ -125,7 +135,7 @@ async function read(): Promise<void> {
 function soon(): void {
   stale = true;
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => { if ([...listeners.values()].some((seen) => seen())) wake(); }, PAUSE);
+  timer = window.setTimeout(() => { if (seen()) wake(); }, PAUSE);
 }
 for (const news of ["verso:notes-changed", "verso:room-saved", "verso:access-changed", "verso:files-listed"]) addEventListener(news, soon);
 

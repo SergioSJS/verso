@@ -572,6 +572,14 @@ versão de teste.
 - **Eventos, criados no calendário:** **Novo evento**, o **+** de um dia ou arrastar sobre as horas da semana criam um, com hora ou sem, de um dia ou de vários, que se repete toda semana, todo mês ou todo ano. Um evento é uma nota como qualquer outra. Arraste para outro dia ou outra hora e a data dele muda, com **Desfazer**; um que se repete pode deixar de acontecer num dia só.
 - **Contas com datas:** o campo do calendário responde “hoje + 45 dias”, “10 dias úteis antes de 25/12” ou “10/01 a 25/01”, e escolher vários dias diz quantos são. Feriados não são descontados.
 - **Mudou: um clique num dia do calendário escolhe o dia** e mostra o que ele tem, em vez de criar a nota daquele dia. A nota se cria em **Criar a nota do dia**, embaixo do mês, ou com um clique duplo.
+- **O seu calendário do Google ou do Outlook, dentro do calendário do Verso:** **O que aparece › Assinar um calendário…** recebe o endereço secreto do calendário (a caixa diz onde o Google, o Outlook e o iCloud o guardam), e os eventos dele aparecem entre os das suas notas, cada um na hora em que é aí onde você está. O Verso só lê. Um clique num evento mostra o que ele tem, e **Criar uma nota dele…** dá a ele uma nota sua. O endereço fica no chaveiro do aparelho, nunca na pasta. No app, no computador e no celular; no navegador, não.
+- **O jogador acende e apaga a tocha do próprio token,** nos botões dele, e vê se ela está acesa.
+- **No escuro, o token sente a porta fechada em que encosta:** antes, nada dizia ao jogador que havia uma porta ali.
+- **Apagar uma cena com névoa ou visão pergunta antes,** e diz o que os jogadores passariam a ver. Antes, tudo era descoberto na hora.
+- **Corrigido: os jogadores continuavam vendo a grade onde o mapa estava antes:** quando o mapa de uma cena muda de lugar e a grade ainda precisa ser alinhada, o board deles para de desenhá-la, como o do mestre.
+- **Corrigido: um jogador que edita o board podia achar um grupo oculto por tentativa:** um cartão solto em cima dele era recusado. Agora ele é aceito, e o jogador o vê como qualquer outro.
+- **A imagem parada que o Verso guarda de um mapa em vídeo saiu do caminho:** ela não aparece mais na lista de arquivos nem nas buscas, e é movida, renomeada e apagada junto com o vídeo.
+- **Os botões de todos os diálogos têm a mesma altura:** **Cancelar** tinha outro tamanho, outra letra e nenhuma linha, ao lado do botão que faz.
 - **Corrigido: um cartão arrastado numa base podia voltar para onde estava** quando uma nota mudava durante o arraste, como acontece com várias pessoas na mesma pasta. A visão agora espera o cartão ser solto.
 
 ## 0.9.0-beta.4 — 2026-11-16

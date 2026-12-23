@@ -64,6 +64,7 @@ import type {
 } from "../bindings";
 import { type BaseFiles, queryBase } from "./bases";
 import { Bin } from "./trash";
+import { CalendarLinks } from "./calendarLinks";
 import { Clouds } from "./cloud";
 import { CloudFiles } from "./cloudFiles";
 import { LocalServerHarness } from "./localServer";
@@ -205,6 +206,7 @@ export class Core {
   /** The folder's sync (ADR 0079), as a test sets it: the harness has no
    *  server, so what crosses is whatever a test says (`sync-status`). */
   sync: SyncStatus = Core.syncOff();
+  readonly calendarLinks = new CalendarLinks(); // ADR 0127 item 8
   readonly clouds = new Clouds(this, () => Core.syncOff()); // ADR 0104
   readonly cloudFiles = new CloudFiles(() => this.sync, (st) => (this.sync = st)); // ADR 0043
   /** This computer's name as the person set it in Settings › Servers;
@@ -1329,6 +1331,7 @@ export class Core {
       return { fresh: true, files };
     },
     ...this.clouds.handlers(),
+    ...this.calendarLinks.handlers(),
     ...this.cloudFiles.handlers(), // ADR 0043
     // The focuses file named without a path (a hidden entry never crosses
     // the contract): the harness keeps the content in the `.icloud` stand-in.
@@ -1346,7 +1349,7 @@ export class Core {
     capabilities: (): Capabilities => ({
       // Seated, the window's side is its own server, as the host forwards it.
       host: this.localServer.isSeated() ? "server" : "desktop",
-      can: ["write", "reveal", "copy_path", "windows", "web_views", "agents", "updates", "devtools", "local_folders", "loose_files", "link", "discover", "serve_away", ...FOLDER_CAN, "terminal", "audio_share"],
+      can: ["write", "reveal", "copy_path", "windows", "web_views", "agents", "updates", "devtools", "local_folders", "loose_files", "link", "discover", "serve_away", ...FOLDER_CAN, "terminal", "audio_share", "calendar_links"],
       latency_ms: null,
       // A server's size cap for a bin (ADR 0080), set by a test.
       ...(this.trashCap === null ? {} : { trash_cap: this.trashCap }),

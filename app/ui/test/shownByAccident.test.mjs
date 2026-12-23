@@ -33,14 +33,19 @@ describe("vision off", () => {
 
 describe("a scene that stops being one", () => {
   test("a bare scene goes with no question", () => {
-    assert.deepEqual(m.leaving({ grid: {} }, null, true, false), { loses: false, shows: false });
-    assert.deepEqual(m.leaving({ walls: [], lights: [] }, null, true, false), { loses: false, shows: false });
+    assert.deepEqual(m.leaving({ grid: {} }, null, true, false), { loses: false, shows: false, dark: false });
+    assert.deepEqual(m.leaving({ walls: [], lights: [] }, null, true, false), { loses: false, shows: false, dark: false });
   });
   test("what was made for it is lost, and what fog or vision hid is shown to the players of a served board", () => {
-    assert.deepEqual(m.leaving({ walls: [1] }, null, true, false), { loses: true, shows: false });
-    assert.deepEqual(m.leaving({ vision: { scope: "party" } }, null, true, false), { loses: true, shows: true });
-    assert.deepEqual(m.leaving({}, painted("covered"), true, false), { loses: true, shows: true });
-    assert.deepEqual(m.leaving({}, painted("clear"), true, false), { loses: true, shows: false });
+    assert.deepEqual(m.leaving({ walls: [1] }, null, true, false), { loses: true, shows: false, dark: false });
+    assert.deepEqual(m.leaving({ vision: { scope: "party" } }, null, true, false), { loses: true, shows: true, dark: true });
+    assert.deepEqual(m.leaving({}, painted("covered"), true, false), { loses: true, shows: true, dark: true });
+    assert.deepEqual(m.leaving({}, painted("clear"), true, false), { loses: true, shows: false, dark: false });
+  });
+  test("fog or vision is said whoever would see it, as its deletion asks for it anywhere", () => {
+    assert.equal(m.leaving({ vision: { scope: "party" } }, null, false, false).dark, true);
+    assert.equal(m.leaving({}, painted("covered"), true, true).dark, true);
+    assert.equal(m.leaving({ walls: [1] }, null, true, false).dark, false);
   });
   test("nobody is shown anything where no server serves the board, nor of a scene hidden whole", () => {
     assert.equal(m.leaving({ vision: { scope: "party" } }, painted("covered"), false, false).shows, false);

@@ -112,6 +112,11 @@ pub enum Can {
     /// *Open another folder…* out there; the desktop's is the system's
     /// folder picker.
     SharedStorage,
+    /// Read a calendar of another service by its secret `.ics` address
+    /// (ADR 0127 item 8): this app's alone, on every system — a page may
+    /// not ask another site for it, and a server never fetches an address
+    /// it is given. Where it is absent the calendar offers no subscription.
+    CalendarLinks,
 }
 
 impl Can {
