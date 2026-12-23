@@ -72,6 +72,24 @@ export function placeInView(x: number, y: number, w: number, h: number, above = 
   return { left, top: Math.max(box.top + margin, top) };
 }
 
+/** Whether this window is the app on an iPad or iPhone: an iPad's web view
+ *  says it is a Mac, which has no touch screen. */
+export function iosApp(app: boolean, platform: string, touchPoints: number): boolean {
+  return app && /Mac|iPhone|iPad|iPod/.test(platform) && touchPoints > 1;
+}
+
+/** The page's `viewport` line with the page's own zoom held at 1. As an app
+ *  leaves the screen iPadOS takes its picture upright and sideways, and the
+ *  web view, turned and turned back, kept the zoom of the sideways one
+ *  (1389 / 970 = 1.43) while the page was drawn at 1: it then took the
+ *  right and the foot of the window for off screen, and drew no layer that
+ *  lay there — the tabs, the scene's buttons, the rail of tools — each still
+ *  there under the finger (the maintainer's iPad, 2026-12-23; twice in two
+ *  tries, and none in two with this). */
+export function heldZoom(content: string): string {
+  return /maximum-scale/.test(content) ? content : content.replace(/initial-scale=1(\.0)?/, "$&, maximum-scale=1");
+}
+
 /** Run `fn` whenever what the screen shows moves or changes size (the
  *  keyboard opening, a pinch, a rotation). */
 export function onViewport(fn: () => void): void {

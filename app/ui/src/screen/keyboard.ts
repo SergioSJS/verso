@@ -14,6 +14,7 @@
 
 import { startCompletion } from "@codemirror/autocomplete";
 import { EditorView, runScopeHandlers, type Rect } from "@codemirror/view";
+import { isTauri } from "@tauri-apps/api/core";
 import { h } from "../dom";
 import { icon } from "../icons";
 import { MAC } from "../platform";
@@ -21,7 +22,7 @@ import { t } from "../strings";
 import { blockBar, type BlockBar } from "./blockbar";
 import { st } from "./strings";
 import { keyboardUp } from "./pill";
-import { keyboardInset, onViewport, visibleBox } from "./viewport";
+import { heldZoom, iosApp, keyboardInset, onViewport, visibleBox } from "./viewport";
 
 /** Made on install: the editor's extensions load this module in tests
  *  that have no page. */
@@ -220,6 +221,7 @@ export function tooltipSpace(): Rect {
 
 export function installKeyboard(): void {
   resizeToKeyboard();
+  holdPageZoom();
   bar = build();
   touchScreen = window.matchMedia("(pointer: coarse)");
   document.addEventListener("focusin", paint);
@@ -246,4 +248,12 @@ function resizeToKeyboard(): void {
   if (!/Android/.test(navigator.userAgent) || !("virtualKeyboard" in navigator)) return;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (meta && !meta.content.includes("interactive-widget")) meta.content += ", interactive-widget=resizes-content";
+}
+
+/** On an iPad, the app left and come back to had no tabs, no tools and no
+ *  bar at the foot (see `heldZoom`). In the app alone: in a browser a pinch
+ *  over the page is the reader's, and the browser puts its own zoom right. */
+function holdPageZoom(): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta && iosApp(isTauri(), navigator.platform, navigator.maxTouchPoints)) meta.content = heldZoom(meta.content);
 }
