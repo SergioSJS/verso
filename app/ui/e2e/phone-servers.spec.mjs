@@ -9,7 +9,7 @@
 // settings nor the last folder's "no connection"; and what a finger presses
 // is a finger's size, its words and its icon in the middle.
 
-import { expect, test } from "./fixtures.mjs";
+import { deviceWord, expect, test } from "./fixtures.mjs";
 
 const URL = "http://192.168.1.9:7340";
 
@@ -45,7 +45,7 @@ test("@layout a session the server ended is said as that, and connecting again i
   await ended(page);
   await servers(app, page);
   const list = page.getByRole("list", { name: /192\.168\.1\.9:7340/ });
-  await expect(list.getByRole("alert")).toContainText("O servidor encerrou a sessão deste celular: conecte de novo.");
+  await expect(list.getByRole("alert")).toContainText(`O servidor encerrou a sessão deste ${deviceWord(page)}: conecte de novo.`);
   await expect(list.getByRole("alert")).not.toContainText("sign in first");
   await expect(list.getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
   await list.getByRole("button", { name: "Conectar de novo" }).click();
@@ -158,7 +158,7 @@ test("signing out is asked first: one press never loses a server, least of all a
   const home = page.locator(`section.srv[data-url="${HOME}"]`);
   const q = page.getByRole("alertdialog");
   await home.getByRole("button", { name: /^Sair: / }).click();
-  await expect(q).toContainText("os arquivos continuam neste celular");
+  await expect(q).toContainText(`os arquivos continuam neste ${deviceWord(page)}`);
   await expect(q).toContainText("será preciso parear de novo");
   await q.getByRole("button", { name: "Continuar conectado" }).click();
   await expect(home).toBeVisible();

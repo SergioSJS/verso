@@ -56,10 +56,13 @@ impl Sidecar {
         std::fs::rename(&temporary, Self::path_for(index))
     }
 
-    /// Read the sidecar of the index at `index`.
+    /// Read the sidecar of the index at `index`; its folder is where it is
+    /// now (an update of an iOS app moves it: `installs.rs`).
     pub fn read(index: &Path) -> std::io::Result<Self> {
         let text = std::fs::read_to_string(Self::path_for(index))?;
-        Ok(serde_json::from_str(&text)?)
+        let mut read: Self = serde_json::from_str(&text)?;
+        read.folder = crate::installs::here(read.folder);
+        Ok(read)
     }
 }
 
@@ -79,12 +82,15 @@ pub fn known_folders(config: &Path) -> Vec<PathBuf> {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(sidecar) = Sidecar::read(&path) else {
             continue;
         };
-        let Ok(sidecar) = serde_json::from_str::<Sidecar>(&text) else {
+        // An index left under the key an earlier version made for the
+        // folder (an iOS app's, with the install's name in it) names
+        // nothing that key opens.
+        if path.file_stem().and_then(|s| s.to_str()) != Some(&crate::key_for(&sidecar.folder)) {
             continue;
-        };
+        }
         found.push((sidecar.indexed_at, sidecar.folder));
     }
     found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
@@ -311,7 +317,7 @@ pub(crate) fn read_recent_files(config: &Path) -> Vec<PathBuf> {
     std::fs::read_to_string(config.join("recent-files.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Files>(&text).ok())
-        .map(|f| f.files)
+        .map(|f| f.files.into_iter().map(crate::installs::here).collect())
         .unwrap_or_default()
 }
 

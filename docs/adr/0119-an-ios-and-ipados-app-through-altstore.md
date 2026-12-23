@@ -309,10 +309,13 @@ one place, so the question only says it and the size — beside
 by 0079 and opening offline; the window on the server stays the second
 choice, online only. The host takes `Documents` from Tauri's
 `document_dir` as `ios.rs` does for its own folder; a copy there opens as
-any folder of the app. Not built in: following a copy after an install
-moves the container (the sync's state and the last folder are kept by the
-folder's path, as for `Documents/Verso` today) — said in the report of
-that day, not decided.*
+any folder of the app. Not built in then: following a copy after an
+install moves the container (the sync's state and the last folder were kept
+by the folder's path, as for `Documents/Verso`). Built 2026-12-23, after it
+was seen on the maintainer's iPad: an update left the copy out of the list
+and its sync stopped in silence. A folder's key leaves the install's name
+out of its path, and a path written down is followed into the container of
+now (`crates/verso-core/src/installs.rs`).*
 
 ### 9. What the build must change (the code at `c2940cfb6`, facts)
 
@@ -646,6 +649,10 @@ iOS suspende"*):
     on the disk, unused, since removing them needs a disk exception in
     verso-core), and the folders ticked to serve follow into this
     install's container.
+    Since 2026-12-23 the folders themselves follow (their index, history,
+    sync, tabs), under a key that does not name the install; what a build
+    before that left under the old kind of key is left out of the list and
+    stays on the disk.
 - The release `.ipa` (`9131de267`): the `cdylib` now links on iOS
   (`-undefined dynamic_lookup`, iOS only), and the Swift halves of Tauri's
   plugins, which Swift's release configuration made local, are built

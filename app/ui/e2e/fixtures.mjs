@@ -425,6 +425,11 @@ export async function settledBox(page, locator, { reads = 5, within = 30_000 } =
   }
 }
 
+/** What a phone's app calls the device it runs on: a "celular", and a
+ *  "aparelho" on a tablet's screen, 600 px or more on its short side
+ *  (phoneWords.ts) — which a desktop-sized window of these tests is. */
+export const deviceWord = (page) => (Math.min(...Object.values(page.viewportSize())) >= 600 ? "aparelho" : "celular");
+
 /** The note in front put in a mode by its name (Leitura, Editar, Fonte):
  *  by its own mode buttons, or, on a phone, where they fold into the top
  *  bar, by the sheet of the tabs button (2026-11-14). */

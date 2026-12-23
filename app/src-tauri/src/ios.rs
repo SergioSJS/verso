@@ -43,7 +43,7 @@ pub(crate) fn setup(app: &tauri::App) {
     };
     verso_core::set_host_config_dir(data.join("config"));
     log::open();
-    forget_old_containers(&data);
+    name_the_installs(&data);
     keep_secrets();
     let _ = APP.set(app.handle().clone());
     remember_device_name();
@@ -248,12 +248,12 @@ pub(crate) fn containers(data: &std::path::Path) -> Option<(PathBuf, PathBuf)> {
     (under.file_name()? == "Application").then(|| (container.to_path_buf(), under.to_path_buf()))
 }
 
-/// The folders opened before at an earlier install's container path are
-/// not offered (iOS moves the container at each install, the data with
-/// it; seen on the maintainer's iPad, five such paths in one day): the
-/// core is told where the installs live (ADR 0119 Phase 0). Their indexes
-/// stay on the disk, unused; removing them asks for a disk exception.
-fn forget_old_containers(data: &std::path::Path) {
+/// The core is told where the installs live: iOS moves the container at
+/// each install, the data with it (seen on the maintainer's iPad, five such
+/// paths in one day), and a folder inside is the same folder after it, with
+/// the same key — its index, its history, its sync and its tabs go on
+/// (ADR 0119 Phase 0, amended 2026-12-23).
+fn name_the_installs(data: &std::path::Path) {
     if let Some((container, under)) = containers(data) {
         verso_core::set_installs(under, container);
     }
