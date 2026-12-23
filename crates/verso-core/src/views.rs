@@ -186,12 +186,13 @@ impl Workspace {
             .collect();
         let index = &self.index;
         // Where a link leads, whoever asks.
+        let file = self.file_resolver();
         let reached = |from: &str, target: &str| -> Option<String> {
             index
                 .resolve_from(from, target)
                 .ok()
                 .flatten()
-                .or_else(|| self.resolve_file(from, target))
+                .or_else(|| file(from, target))
         };
         let links = if query.reader {
             self.index.reader_all_links()
@@ -250,7 +251,7 @@ impl Workspace {
     /// Bring [`Self::base_facts`] level with the index: notes gone are
     /// dropped, notes whose hash changed are read again from the index's
     /// copy of their text.
-    fn refresh_base_facts(&mut self) -> Result<(), CoreError> {
+    pub(crate) fn refresh_base_facts(&mut self) -> Result<(), CoreError> {
         let hashes = self.index.note_hashes().map_err(CoreError::Index)?;
         let present: HashSet<&str> = hashes.iter().map(|(p, _)| p.as_str()).collect();
         self.base_facts.retain(|p, _| present.contains(p.as_str()));

@@ -270,3 +270,28 @@ fn version_15_is_carried_to_version_16_with_the_boards_read_again() {
     assert_eq!(index.stamp_of("Nota.md").unwrap(), Some(stamp()));
     assert_ne!(index.stamp_of("Mesa.canvas").unwrap(), Some(stamp()));
 }
+
+/// An index of a newer version is told apart without opening it: opening
+/// makes it anew in this version's shape. One of this version, one that is
+/// not there and a file that is no index are not newer.
+#[test]
+fn an_index_of_a_newer_version_is_told_apart_and_left_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("i.sqlite");
+    assert!(!Index::is_newer(&path));
+    drop(Index::open(&path).unwrap());
+    assert!(!Index::is_newer(&path));
+    let newer = (verso_index::SCHEMA_VERSION + 1).to_string();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute("UPDATE meta SET value = ?1 WHERE key = 'schema'", [&newer])
+        .unwrap();
+    drop(conn);
+    assert!(Index::is_newer(&path));
+    let said: String = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT value FROM meta WHERE key = 'schema'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(said, newer);
+}

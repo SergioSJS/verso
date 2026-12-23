@@ -653,6 +653,26 @@ fn an_attachment_resolves_by_name_or_stem_and_reads_through_the_core() {
         Some("assets/deep/mapa.png")
     );
     assert_eq!(ws.resolve_file("Nota.md", "nada"), None);
+    let file = ws.file_resolver();
+    for target in [
+        "Mapa",
+        "MAPA.PNG",
+        "assets/deep/mapa.png",
+        "assets/mapa",
+        "deep/Mapa",
+        "nada",
+        "",
+        "assets/",
+        "mapa.png|300",
+        ".",
+    ] {
+        assert_eq!(
+            file("Nota.md", target),
+            ws.resolve_file("Nota.md", target),
+            "{target}"
+        );
+    }
+    drop(file);
     assert_eq!(ws.read_file("assets/Mapa.png").unwrap(), b"PNG?");
     assert!(ws.read_file("../fora").is_err());
     // Frontmatter as properties: a mapping or a list that is not all
@@ -687,7 +707,12 @@ fn an_embed_resolves_from_its_note_by_the_rule_of_q12() {
     let _nb = note(b.path(), "Nota.md", "![[foto.png]]\n");
     let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
     ws.index().unwrap();
-    let from = |ws: &Workspace, s: &str, t: &str| ws.resolve_file(s, t);
+    // Asked one by one or for the whole folder's links, the answer is one.
+    let from = |ws: &Workspace, s: &str, t: &str| {
+        let one = ws.resolve_file(s, t);
+        assert_eq!(ws.file_resolver()(s, t), one, "{s} {t}");
+        one
+    };
     // The note's own folder first; elsewhere the fewest segments, then
     // byte order (`a/` before `b/`).
     assert_eq!(

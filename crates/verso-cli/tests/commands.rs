@@ -121,7 +121,7 @@ fn index_search_and_backlinks_in_both_languages() {
     let (code, out, err) = verso(config.path(), "pt_BR", &["backlinks", v, "Nada"]);
     assert_eq!(code, 0);
     assert!(out.is_empty(), "{out}");
-    assert_eq!(err.trim(), "nota desconhecida: Nada (indexe a pasta?)");
+    assert_eq!(err.trim(), "nota desconhecida: Nada");
 
     // A note path that leaves the folder is refused as such, not as a
     // failed index (exit 2, usage).
@@ -299,4 +299,32 @@ fn a_first_argument_that_names_a_directory_opens_it_and_open_needs_its_folder() 
     let (code, _, err) = verso_in(here, config.path(), "pt_BR", &["open"]);
     assert_eq!(code, 2, "{err}");
     assert!(err.starts_with("falta a pasta"), "{err}");
+}
+
+/// `search` and `backlinks` look at the folder before they answer
+/// (2026-12-23): one never indexed had "no note found" for an answer, and a
+/// changed one what it said the last time.
+#[test]
+fn a_question_is_answered_of_the_folder_as_it_is_now() {
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let v = vault.path().to_str().unwrap();
+    let _a = note(
+        vault.path(),
+        "Taverna.md",
+        "Um grifo. [[Ninguém]] ![[mapa.png]]\n",
+    );
+    let _p = note(vault.path(), "mapa.png", "png");
+    let (code, out, err) = verso(config.path(), "en", &["search", v, "grifo"]);
+    assert_eq!(
+        (code, out.trim()),
+        (0, "Taverna.md: Um [grifo]. [[Ninguém]] ![[mapa.png]]"),
+        "{err}"
+    );
+    let _b = note(vault.path(), "Porto.md", "Ver [[Taverna]].\n");
+    let (_, out, _) = verso(config.path(), "en", &["backlinks", v, "Taverna"]);
+    assert_eq!(out.trim(), "Porto.md: 1:5  [[Taverna]]");
+    // The picture is there: only the note nobody wrote is missing.
+    let (_, out, _) = verso(config.path(), "en", &["backlinks", v, "--unresolved"]);
+    assert_eq!(out.trim(), "Ninguém  (1)");
 }

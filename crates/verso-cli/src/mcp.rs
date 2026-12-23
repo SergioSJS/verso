@@ -5,10 +5,10 @@
 //! `verso mcp <folder>` (Phase 1, feature 6; ADR 0066) and `verso mcp
 //! --all` (ADR 0054, revised 2026-10-08): a read-only MCP server over
 //! stdio, spawned by the client as a child process, for one folder or for
-//! every folder marked visible to agents. Ten tools — search, read_note,
+//! every folder marked visible to agents. Eleven tools — search, read_note,
 //! links, backlinks, unresolved, list_notes, index, since ADR 0066
-//! read_board and query_base, and list_folders — answer from
-//! `verso-core`; nothing here touches the folder or the index file (ADR
+//! read_board and query_base, list_folders, and since 2026-12-23
+//! list_dates — answer from `verso-core`; nothing here touches the folder or the index file (ADR
 //! 0026 rule 5). stdout carries the protocol: everything said to a human
 //! goes to stderr.
 //!
@@ -19,10 +19,13 @@
 //! start, an `index` tool, `stale` on `read_note`). The tool descriptions
 //! are English only: whether they are bilingual is `[OPEN]` (memo §7).
 //!
-//! What the server hands over: every note the walk lists (ADR 0044).
-//! Spec Q9 (per-block visibility) has no syntax yet, so nothing in a note
-//! is hidden from the client — the only mitigation is which folder is
-//! opened (memo §3.5).
+//! What the server hands over: every note the walk lists (ADR 0044), its
+//! secret blocks (ADR 0087) and the hidden things of a board (ADR 0121)
+//! included and marked as such, so that an agent asked for something the
+//! players will read knows what to leave out. The folder is its owner's; a
+//! reader's or a player's copy on their device has none of it, since the
+//! server never sent it. The mitigation is which folder is opened (memo
+//! §3.5).
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -53,6 +56,14 @@ pub const BASE_ROWS_MAX: usize = 1000;
 /// The most cards, and the most drawn texts, `read_board` returns.
 pub const BOARD_MAX: usize = 2000;
 
+/// The most dates `list_dates` returns in one call.
+pub const DATES_MAX: usize = 500;
+
+/// What `list_folders` says when no folder is visible.
+const NO_FOLDER: &str = "No folder is visible to agents yet. The person marks one in Verso: with the folder open, \
+Settings › Terminal and agents › This folder is visible to agents (in Portuguese, Ajustes › Terminal e agentes › \
+Esta pasta é visível para agentes). It is read at the next call: nothing has to be restarted.";
+
 mod shapes;
 pub use shapes::*;
 
@@ -61,11 +72,14 @@ const INSTRUCTIONS: &str = "Verso: read-only access to folders of Markdown notes
 `list_folders` names the folders this server answers for: one, for a folder's own server, or every folder its owner marked visible \
 to agents, for the server for all of Verso — there, pass `folder` (the key, or a name only one folder bears) to every tool. \
 A note is named by its path relative to the folder, with `.md` (as `list_notes` and `search` print it). \
-`read_note` gives a note's properties and tags; `list_notes` filters by `tag` or `property`. A link held by a frontmatter \
+`read_note` gives a note's properties and tags; `list_notes` filters by `tag` or `property`; `list_dates` gives what has a date between two days (events, sessions, deadlines). A link held by a frontmatter \
 property is a typed relation: `links` and `backlinks` give its `relation` (the property's key). `read_board` reads a \
-board's cards, edges (with their relation) and drawn texts; `query_base` evaluates a base as the app shows it. \
+board's cards, edges (with their relation) and drawn texts, and, of a tabletop scene, its grid, light, doors and tokens; `query_base` evaluates a base as the app shows it. \
 `list_notes` filters and `query_base` answer from the index, as `search` does. A typed note (its `type:` naming a \
 `verso-schema` block of the folder) comes with `note_type`: its schema, declared properties and whether each fits. \
+Some things are kept from the players of a game: the lines in `secrets` of `read_note`, and what `read_board` marks `hidden`. \
+The person you answer may read them; never put them in a text meant for the players, and say so when you quote one. \
+A `search` hit may come from such a block: read the note before you quote it. \
 Cite a block by its `^id` when `read_note` lists one at that line; otherwise cite `path`, `line` and `col` \
 (1-based; `col` counts Unicode characters) as `read_note` numbers them. `search`, `links`, `backlinks` and \
 `unresolved` answer from an index built when the server started; `read_note` reads the file now and says \
@@ -307,8 +321,16 @@ impl Server {
                 if let Some(ws) = open.get(&key) {
                     return Ok((Arc::clone(ws), key));
                 }
-                let mut ws =
-                    Workspace::reopen(&key, self.config.as_deref()).map_err(|e| fail(&e, None))?;
+                let config = self.config.as_deref();
+                let path = Workspace::folder_of(&key, config).map_err(|e| fail(&e, None))?;
+                if Workspace::index_is_newer(&path, config).unwrap_or(false) {
+                    return Err(refuse(
+                        "outdated_server",
+                        None,
+                        "Verso was updated while this server kept running: ask the person to quit this program and open it again",
+                    ));
+                }
+                let mut ws = Workspace::reopen(&key, config).map_err(|e| fail(&e, None))?;
                 ws.index().map_err(|e| fail(&e, None))?;
                 let ws = Arc::new(Mutex::new(ws));
                 open.insert(key.clone(), Arc::clone(&ws));
@@ -355,7 +377,8 @@ impl Server {
 
     #[tool(
         description = "The folders this server answers for, by name and key: pass one as `folder` to the other tools (required by the server for all of Verso). A folder is listed only when its owner marked it visible to agents.",
-        output_schema = answer_schema::<FoldersResult>()
+        output_schema = answer_schema::<FoldersResult>(),
+        annotations(title = "Folders", read_only_hint = true, open_world_hint = false)
     )]
     fn list_folders(&self) -> Result<Json<FoldersResult>, CallToolResult> {
         let folders = self.folders()?;
@@ -365,12 +388,16 @@ impl Server {
             "-",
             &folders.len().to_string(),
         );
-        Ok(Json(FoldersResult { folders }))
+        // None is what the server for all of Verso starts with: said, so
+        // that the agent can tell the person what to do.
+        let hint = folders.is_empty().then(|| NO_FOLDER.to_owned());
+        Ok(Json(FoldersResult { folders, hint }))
     }
 
     #[tool(
         description = "Full-text search over the notes: every word must occur (accents and case ignored). Returns note paths with a snippet; `limit` defaults to 20 and is capped at 100. Answers from the index.",
-        output_schema = answer_schema::<SearchResult>()
+        output_schema = answer_schema::<SearchResult>(),
+        annotations(title = "Search the notes", read_only_hint = true, open_world_hint = false)
     )]
     fn search(
         &self,
@@ -396,8 +423,9 @@ impl Server {
     }
 
     #[tool(
-        description = "Read a note's text as numbered lines (cite `line` as given, 1-based), with its headings and `^id` blocks and their positions, its frontmatter properties (typed), its tags, and its type when a schema types it (`note_type`: the declared properties, each present or not, fitting its kind or not). At most 400 lines per call: use `from_line`/`to_line` for the rest. `stale: true` means the index is behind this file. A placeholder (content not downloaded) is an error, not an empty note. A board's lines can be read too; `read_board` gives its structure.",
-        output_schema = answer_schema::<ReadResult>()
+        description = "Read a note's text as numbered lines (cite `line` as given, 1-based), with its headings and `^id` blocks and their positions, its frontmatter properties (typed), its tags, the lines kept from the players or readers (`secrets`), and its type when a schema types it (`note_type`: the declared properties, each present or not, fitting its kind or not). At most 400 lines per call: use `from_line`/`to_line` for the rest. `stale: true` means the index is behind this file. A placeholder (content not downloaded) is an error, not an empty note. A board's lines can be read too; `read_board` gives its structure.",
+        output_schema = answer_schema::<ReadResult>(),
+        annotations(title = "Read a note", read_only_hint = true, open_world_hint = false)
     )]
     fn read_note(
         &self,
@@ -427,6 +455,14 @@ impl Server {
             // From the text just read, as the properties are: the index's
             // copy may be behind it.
             let tags = verso_core::tags_of(&text.text);
+            let secrets = verso_core::secret::Secrets::of(&text.text)
+                .lines()
+                .into_iter()
+                .map(|(first_line, last_line)| SecretOut {
+                    first_line,
+                    last_line,
+                })
+                .collect();
             let line_count = text.lines.len();
             // The window as asked is checked before it is clamped, so an
             // empty answer is never given for a window that made no sense:
@@ -506,6 +542,7 @@ impl Server {
                     })
                     .collect(),
                 tags,
+                secrets,
                 note_type: text.note_type.map(type_out),
             }))
         })
@@ -513,7 +550,8 @@ impl Server {
 
     #[tool(
         description = "The links a note or a board makes, in document order, each with the note it resolves to (or null when no note answers to it), its position, and `relation`: the frontmatter property that holds it (a typed relation), or null for a link of the body. Answers from the index.",
-        output_schema = answer_schema::<LinksResult>()
+        output_schema = answer_schema::<LinksResult>(),
+        annotations(title = "Links of a note", read_only_hint = true, open_world_hint = false)
     )]
     fn links(
         &self,
@@ -549,7 +587,8 @@ impl Server {
 
     #[tool(
         description = "The notes and boards that link to this note (embeds count), each with the position of the link and `relation`: the frontmatter property that holds it (a typed relation), or null for a link of the body. Answers from the index.",
-        output_schema = answer_schema::<BacklinksResult>()
+        output_schema = answer_schema::<BacklinksResult>(),
+        annotations(title = "Who links to a note", read_only_hint = true, open_world_hint = false)
     )]
     fn backlinks(
         &self,
@@ -581,8 +620,9 @@ impl Server {
     }
 
     #[tool(
-        description = "Link targets that resolve to no note, with how many links name each, vault-wide. Answers from the index.",
-        output_schema = answer_schema::<UnresolvedResult>()
+        description = "The links that lead nowhere: targets no note and no file of the folder answers to, with how many links name each, vault-wide. Answers from the index.",
+        output_schema = answer_schema::<UnresolvedResult>(),
+        annotations(title = "Links that lead nowhere", read_only_hint = true, open_world_hint = false)
     )]
     fn unresolved(
         &self,
@@ -604,7 +644,8 @@ impl Server {
 
     #[tool(
         description = "Every note and board the index knows, by path relative to the folder, in path order; at most 5000 per call. With `tag`, `property` (and `value`), only the notes that match: a tag holds its nested tags, a list property holds each item, case ignored. With `type`, only the notes whose `type:` is that name. Answers from the index: call `index` after the folder changed.",
-        output_schema = answer_schema::<ListResult>()
+        output_schema = answer_schema::<ListResult>(),
+        annotations(title = "List the notes", read_only_hint = true, open_world_hint = false)
     )]
     fn list_notes(
         &self,
@@ -661,8 +702,51 @@ impl Server {
     }
 
     #[tool(
-        description = "Read a board (`.canvas`) from its file now: its cards (notes, files, texts, web pages, groups — with their box and group), its edges (from and to by card id, sides, label, and the typed relation an edge stands for) and the texts written in its drawing.",
-        output_schema = answer_schema::<BoardResult>()
+        description = "The dates of the notes between two days, both counted: every frontmatter property that holds a date (an event, a session, a deadline), as the calendar shows them, by when each starts. `property` asks for one alone; without it, dates a tool keeps of the file (`created`, `modified`) are left out. A thing that comes back has `repeat`, its rule as written, and `start` is its first time: work out from the rule, `until` and `except` whether it falls on the days asked. The days a note lasts count. At most 500 (`truncated`). Answers from the index; calendars of other services are not here.",
+        output_schema = answer_schema::<DatesResult>(),
+        annotations(title = "What has a date", read_only_hint = true, open_world_hint = false)
+    )]
+    fn list_dates(
+        &self,
+        Parameters(p): Parameters<DatesParams>,
+    ) -> Result<Json<DatesResult>, CallToolResult> {
+        let asked = format!("{} to {}", p.from, p.to);
+        self.guarded(("list_dates", p.folder.as_deref(), asked.as_str()), |ws| {
+            let (from, to) = (p.from.trim(), p.to.trim());
+            if !verso_core::is_day(from) || !verso_core::is_day(to) || to < from {
+                return Err(refuse(
+                    "bad_dates",
+                    None,
+                    "from and to are days, YYYY-MM-DD, and to is not before from",
+                ));
+            }
+            let mut dates = ws
+                .dates(from, to, p.property.as_deref())
+                .map_err(|e| fail(&e, None))?;
+            let truncated = dates.len() > DATES_MAX;
+            dates.truncate(DATES_MAX);
+            Ok(Json(DatesResult {
+                dates: dates
+                    .into_iter()
+                    .map(|d| DateOut {
+                        path: d.path,
+                        property: d.property,
+                        start: d.start,
+                        end: d.end,
+                        repeat: d.repeat,
+                        until: d.until,
+                        except: d.except,
+                    })
+                    .collect(),
+                truncated,
+            }))
+        })
+    }
+
+    #[tool(
+        description = "Read a board (`.canvas`) from its file now: its cards (notes, files, texts, web pages, groups — with their box, group, colour and the part of the file they show), its edges (from and to by card id, sides, label, and the typed relation an edge stands for) and the texts written in its drawing. A group that is a tabletop scene has `scene` (grid, light, weather, walls, doors, teleports, sounds, as the file starts them: what changed while playing is the table's), and a card that is a token has `token` (its number among those of one name, its marks, its own hit points — otherwise they are in its note's properties). `hidden: true`, and `hidden_annotations`, are what the players do not see. What a card does not have is left out.",
+        output_schema = answer_schema::<BoardResult>(),
+        annotations(title = "Read a board", read_only_hint = true, open_world_hint = false)
     )]
     fn read_board(
         &self,
@@ -672,29 +756,16 @@ impl Server {
             let (path, mut board) = ws
                 .read_board(&p.path)
                 .map_err(|e| fail(&e, Some(&p.path)))?;
-            let truncated = board.cards.len() > BOARD_MAX || board.annotations.len() > BOARD_MAX;
+            let truncated = board.cards.len() > BOARD_MAX
+                || board.annotations.len() > BOARD_MAX
+                || board.hidden_annotations.len() > BOARD_MAX;
             board.cards.truncate(BOARD_MAX);
             board.annotations.truncate(BOARD_MAX);
+            board.hidden_annotations.truncate(BOARD_MAX);
             Ok(Json(BoardResult {
                 path,
                 truncated,
-                cards: board
-                    .cards
-                    .into_iter()
-                    .map(|c| CardOut {
-                        id: c.id,
-                        kind: c.kind,
-                        text: c.text,
-                        file: c.file,
-                        url: c.url,
-                        label: c.label,
-                        x: c.x,
-                        y: c.y,
-                        width: c.width,
-                        height: c.height,
-                        group: c.group,
-                    })
-                    .collect(),
+                cards: board.cards.into_iter().map(card_out).collect(),
                 edges: board
                     .edges
                     .into_iter()
@@ -709,13 +780,15 @@ impl Server {
                     })
                     .collect(),
                 annotations: board.annotations,
+                hidden_annotations: board.hidden_annotations,
             }))
         })
     }
 
     #[tool(
         description = "Evaluate a base (`.base`) as the app shows it: its views, the view evaluated (the first, or `view` by name), the columns, and the rows — each file's path and one value per column — in their groups, with the total before the view's limit. Dates are ISO strings in UTC, durations milliseconds, a link `{link, path}`; at most 1000 rows (`truncated`). Answers from the index, as the app does: call `index` after the folder changed.",
-        output_schema = answer_schema::<BaseOut>()
+        output_schema = answer_schema::<BaseOut>(),
+        annotations(title = "Query a base", read_only_hint = true, open_world_hint = false)
     )]
     fn query_base(
         &self,
@@ -814,7 +887,14 @@ impl Server {
 
     #[tool(
         description = "Refresh the index from the folder (only what changed is re-read) and report what the run did. The only operation that writes, and it writes the index file outside the folder, never a note.",
-        output_schema = answer_schema::<IndexResult>()
+        output_schema = answer_schema::<IndexResult>(),
+        annotations(
+            title = "Refresh the index",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     fn index(
         &self,
