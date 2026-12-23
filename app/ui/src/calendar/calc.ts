@@ -4,12 +4,13 @@
 
 // What a date written by hand means, and what is asked of dates: "25/12",
 // "hoje + 45", "sexta", "daqui a 6 semanas", "10 dias úteis antes de 25/12",
-// "quantos dias até 01/03", "10/01 a 25/01". Portuguese and English are read
+// "quantos dias até 01/03", "10/01 a 25/01", "desde sexta". Portuguese and English are read
 // whatever the window's language, which only decides whether 3/4 is April or
-// March. A day without its year is the next one there is. Pure: the answer is
+// March. A day without its year is the next one there is, or the last one
+// after "since". Pure: the answer is
 // a day or a stretch between two, and the words are the window's.
 
-import { addMonths, addWorkdays, dayOf, exact, monthDays, partsOf, weekdayOf } from "./days";
+import { addMonths, addWorkdays, dayOf, exact, partsOf, weekdayOf } from "./days";
 
 export type Answer = { kind: "day"; day: number } | { kind: "span"; from: number; to: number };
 export type CalcOptions = { today: number; lang: "pt-BR" | "en" };
@@ -71,14 +72,20 @@ function readMoves(text: string, bare: boolean): Read<Move[]> {
   return alone ? { value: [{ n: Number(alone[1]), unit: "day" }], rest: text.slice(alone[0].length) } : null;
 }
 
-/** A day named, `after`: the one a day without a year is not before. */
-function readDay(text: string, o: CalcOptions, after: number): Read<number> {
+/** Where a day that does not say its year, its month or its week is looked
+ *  for: the next one from `at`, that day too; or, `back`, the last one up to
+ *  it. `past`: a weekday that is `at` itself is another week's — the second
+ *  of a stretch, "since friday" on a Friday. */
+type From = { at: number; back?: boolean; past?: boolean };
+
+function readDay(text: string, o: CalcOptions, from: From): Read<number> {
   const take = (re: RegExp): RegExpExecArray | null => re.exec(text);
   const left = (m: RegExpExecArray): string => text.slice(m[0].length).trimStart();
-  const { y: year } = partsOf(after);
+  const { y: year } = partsOf(from.at), step = from.back ? -1 : 1;
+  const fits = (day: number): boolean => (from.back ? day <= from.at : day >= from.at);
   const next = (month: number, d: number): number | null => {
     // 29 February waits for the year that has it.
-    for (let y = year; y < year + 9; y++) { const at = exact(y, month, d); if (at !== null && at >= after) return at; }
+    for (let k = 0; k < 9; k++) { const at = exact(year + k * step, month, d); if (at !== null && fits(at)) return at; }
     return null;
   };
   const full = (y: string): number => (y.length > 2 ? Number(y) : Number(y) + (Number(y) >= 70 ? 1900 : 2000));
@@ -109,18 +116,25 @@ function readDay(text: string, o: CalcOptions, after: number): Read<number> {
   m = take(new RegExp(`^(?:(?:n?a|n?o|esta|este|this|on) )?(?:(proxim[ao]|next|ultim[ao]|last) )?(${WEEKDAY})(?![a-z])(?:-feira)?(?: (que vem|passad[ao]))?`));
   if (m) {
     const w = indexIn(DAYS, m[2]!);
-    const ahead = (w - weekdayOf(o.today) + 7) % 7;
-    if (/^(ultim|last)/.test(m[1] ?? "") || /^passad/.test(m[3] ?? "")) return found(o.today + ahead - 7, m);
-    return found(o.today + (ahead === 0 && (m[1] || m[3]) ? 7 : ahead), m);
+    // "Next" and "last" are said from today, wherever the stretch begins.
+    const said = Boolean(m[1] || m[3]), at = said ? o.today : from.at;
+    const ahead = (w - weekdayOf(at) + 7) % 7;
+    if (/^(ultim|last)/.test(m[1] ?? "") || /^passad/.test(m[3] ?? "")) return found(at + ahead - 7, m);
+    if (!said && from.back) return found(at + (ahead === 0 && !from.past ? 0 : ahead - 7), m);
+    return found(at + (ahead === 0 && (said || from.past) ? 7 : ahead), m);
   }
   m = take(/^(?:o )?(fim|final|end) (?:do |of (?:the )?)?(mes|month|ano|year)(?![a-z])/);
-  if (m) { const p = partsOf(o.today); return found(/^(mes|month)$/.test(m[2]!) ? dayOf(p.y, p.m, monthDays(p.y, p.m)) : dayOf(p.y, 11, 31), m); }
+  if (m) {
+    const p = partsOf(o.today), month = /^(mes|month)$/.test(m[2]!);
+    const end = (k: number): number => (month ? dayOf(p.y, p.m + k + 1, 1) : dayOf(p.y + k + 1, 0, 1)) - 1;
+    return found(end(from.back && end(0) > from.at ? -1 : 0), m);
+  }
   m = take(/^(?:o )?(?:dia|day|the) (\d{1,2})(?:st|nd|rd|th)?(?!\d)/);
   if (m) {
-    const at = partsOf(after);
+    const at = partsOf(from.at);
     for (let k = 0; k < 13; k++) {
-      const first = dayOf(at.y, at.m + k, 1), p = partsOf(first), day = exact(p.y, p.m + 1, Number(m[1]));
-      if (day !== null && day >= after) return found(day, m);
+      const p = partsOf(dayOf(at.y, at.m + k * step, 1)), day = exact(p.y, p.m + 1, Number(m[1]));
+      if (day !== null && fits(day)) return found(day, m);
     }
   }
   return null;
@@ -128,7 +142,7 @@ function readDay(text: string, o: CalcOptions, after: number): Read<number> {
 
 /** A day with what is added to it or taken away: "25/12 - 10 dias + 1 mês",
  *  "daqui a 45 dias", "2 semanas antes de sexta". */
-function readPlace(text: string, o: CalcOptions, after: number): Read<number> {
+function readPlace(text: string, o: CalcOptions, from: From): Read<number> {
   let t = text;
   let at: number | null = null;
   const ahead = /^(?:daqui (?:a |ha )?|dentro de |em |in |within )/.exec(t);
@@ -149,12 +163,12 @@ function readPlace(text: string, o: CalcOptions, after: number): Read<number> {
     if (ago) return { value: lead.value.reduce((d, m) => moved(d, m, -1), o.today), rest: lead.rest.slice(ago[0].length) };
     const side = /^(antes|depois|apos|before|after|from) (?:d[aeo] |of )?/.exec(lead.rest);
     if (!side) return null;
-    const r = readDay(lead.rest.slice(side[0].length), o, after);
+    const r = readDay(lead.rest.slice(side[0].length), o, from);
     if (!r) return null;
     const sign = /^(antes|before)$/.test(side[1]!) ? -1 : 1;
     return { value: lead.value.reduce((d, m) => moved(d, m, sign), r.value), rest: r.rest };
   }
-  const named = readDay(t, o, after);
+  const named = readDay(t, o, from);
   if (named) { at = named.value; t = named.rest; }
   else if (/^[+-]/.test(t)) at = o.today;
   if (at === null) return null;
@@ -162,7 +176,7 @@ function readPlace(text: string, o: CalcOptions, after: number): Read<number> {
     const sign = /^(\+|-|mais|menos|plus|minus)(?![a-z]) ?/.exec(t);
     if (!sign) break;
     // "10/01 - 25/01" is a stretch between two days, not ten days less.
-    const r = readMoves(t.slice(sign[0].length), !readDay(t.slice(sign[0].length), o, at));
+    const r = readMoves(t.slice(sign[0].length), !readDay(t.slice(sign[0].length), o, { at }));
     if (!r) break;
     at = r.value.reduce((d, m) => moved(d, m, /^(-|menos|minus)$/.test(sign[1]!) ? -1 : 1), at);
     t = r.rest.trimStart();
@@ -181,22 +195,38 @@ export function calc(text: string, o: CalcOptions): Answer | null {
     return days.every((d) => Math.abs(d) < FAR) ? a : null;
   };
   if (until) {
-    const r = readPlace(t.slice(until[0].length), o, o.today);
+    const r = readPlace(t.slice(until[0].length), o, { at: o.today });
     return r && r.rest === "" ? near({ kind: "span", from: o.today, to: r.value }) : null;
   }
   if (asked) t = t.slice(asked[0].length);
-  const between = /^(?:entre|between|de|desde|from|since) (?:o dia |dia )?/.exec(t);
-  const first = readPlace(between ? t.slice(between[0].length) : t, o, o.today);
+  const between = /^(?:entre|between|de|do|da|desde|from|since) (?:[oa]s? )?/.exec(t);
+  const start = between ? t.slice(between[0].length) : t;
+  // "10 a 25 de janeiro", "do dia 5 ao dia 9 de março": the month is said
+  // once, at the end, and is the first day's too.
+  const bare = /^(?:dias? |the )?(\d{1,2})(?:st|nd|rd|th)? ?(?:ate|ao?|e|to|and|-)(?![a-z]) ?(?!(?:o |the )?(?:dia )?\d{1,2}(?:st|nd|rd|th)?$)/.exec(start);
+  const last = bare ? readPlace(start.slice(bare[0].length), o, { at: o.today }) : null;
+  if (last && last.rest.trim() === "") {
+    const p = partsOf(last.value), from = exact(p.y, p.m + 1, Number(bare![1]));
+    if (from !== null && from <= last.value) return near({ kind: "span", from, to: last.value });
+  }
+  const first = readPlace(start, o, { at: o.today });
   if (!first) return null;
   const rest = first.rest.trim();
   if (rest === "") {
     // "Desde 10/01": the last one there was, up to today.
-    if (/^(desde|since)/.test(t)) return near({ kind: "span", from: first.value > o.today ? addMonths(first.value, -12) : first.value, to: o.today });
+    if (/^(desde|since)/.test(t)) {
+      const since = readPlace(start, o, { at: o.today, back: true, past: true });
+      return since && since.value <= o.today ? near({ kind: "span", from: since.value, to: o.today }) : null;
+    }
     if (between || asked) return null;
     return near({ kind: "day", day: first.value });
   }
-  const to = /^(?:ate|a|e|to|until|till|and|x|\.\.\.?|->|-|:)(?![a-z])(?: o| a)?(?: dia)? ?/.exec(rest);
+  const to = /^(?:ate|ao?|e|to|until|till|and|x|\.\.\.?|->|-|:)(?![a-z])(?: [oa](?= ))? ?/.exec(rest);
   if (!to) return null;
-  const second = readPlace(rest.slice(to[0].length), o, first.value);
-  return second && second.rest.trim() === "" ? near({ kind: "span", from: first.value, to: second.value }) : null;
+  const second = readPlace(rest.slice(to[0].length), o, { at: first.value, past: true });
+  if (!second || second.rest.trim() !== "") return null;
+  // "10/01 a hoje": the last day is a known one, and the first is the one
+  // before it.
+  const before = second.value < first.value ? readPlace(start, o, { at: second.value, back: true }) : null;
+  return near({ kind: "span", from: before && before.value <= second.value ? before.value : first.value, to: second.value });
 }

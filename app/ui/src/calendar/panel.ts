@@ -7,6 +7,7 @@
 // goes to a date or works one out. Its button opens the calendar in a tab, on
 // the same day.
 
+import { afterPress, holdPresses } from "../bases/drag";
 import { h } from "../dom";
 import { icon } from "../icons";
 import { currentFolder } from "../folder";
@@ -15,6 +16,7 @@ import { todayDay } from "./days";
 import { windowHost, words } from "./host";
 import { MiniMonth } from "./mini";
 import type { GridState } from "./month";
+import { onNewDay } from "./parts";
 import { CalendarSide } from "./side";
 import { items, listen, wake } from "./source";
 
@@ -45,7 +47,9 @@ export class CalendarPanel {
     }, [open]);
     this.side = new CalendarSide(host, false, { pick: (from, to) => pick(from, to, true, Math.min(from, to)) });
     this.el.append(this.mini.el, this.side.el);
-    listen(() => this.paint(), () => this.el.isConnected && this.el.clientWidth > 0);
+    holdPresses(this.el);
+    listen(() => afterPress(this, () => this.paint()), () => this.el.isConnected && this.el.clientWidth > 0);
+    onNewDay(() => { if (this.el.isConnected) this.draw(); });
   }
   /** Shown, or the folder changed. */
   draw(): void {

@@ -148,6 +148,9 @@ export function askEvent(d: Draft, o: FormOptions): Promise<Draft | null> {
     };
     box.addEventListener("submit", (e) => {
       e.preventDefault();
+      // An hour half typed is no hour to the page: said, not left out.
+      const half = [day, at, endDay, endAt, until].find((i) => i.validity.badInput && i.getClientRects().length > 0);
+      if (half) return refuse(s.halfDate, half);
       const v = read();
       if (!v) return refuse(s.noDay, day);
       if (!o.editing && v.name === "") return refuse(s.noName, name);

@@ -152,6 +152,7 @@
 .cal-answer-head button { flex: none; padding: .15rem; color: var(--ink-3); }
 .cal-answer-head .icon { width: 14px; height: 14px; }
 .cal-answer p { margin: .15rem 0 0; font-size: .8rem; line-height: 1.45; color: var(--ink-2); }
+.cal-answer p.cal-answer-hint { font-size: .74rem; color: var(--ink-3); }
 .cal-picked .cal-answer { margin-bottom: .4rem; }
 .cal-side-head { display: flex; align-items: baseline; min-width: 0; margin-bottom: .15rem; }
 .cal-side-head .cal-head { margin: 0; }

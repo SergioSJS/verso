@@ -20,7 +20,8 @@ import { NoteLeaf } from "./leaves/note";
 import { panel } from "./main";
 import { showMenu } from "./menu";
 import { opening } from "./opening";
-import { setNoteProperties, setNoteProperty } from "./organize/frontmatter";
+import { showMoveToast } from "./moveToast";
+import { changeNoteProperties, setNoteProperty } from "./organize/frontmatter";
 import { saveSettings, settings } from "./settings";
 import { refreshBestiary } from "./statblock/bestiary";
 import { baseStrings, LOCALE, t } from "./strings";
@@ -68,7 +69,12 @@ export function baseHost(): BaseHost {
     remote: () => settings.remoteContent,
     // A reader on a server changes no note from a base (ADR 0076 item 11).
     setProperty: (path, key, value) => (may(path, "edit") ? setNoteProperty(path, key, value) : Promise.resolve(false)),
-    setProperties: (path, values) => (may(path, "edit") ? setNoteProperties(path, values.map(([key, value]) => [key, { op: "set", value }])) : Promise.resolve(false)),
+    change: async (path, edits, said) => {
+      const back = may(path, "edit") ? await changeNoteProperties(path, edits) : null;
+      if (back) showMoveToast(said(), () => void back());
+      return back !== null;
+    },
+    edits: (path) => may(path, "edit"),
     newNote: (folder, props) => (may(folder, "createNote") ? newNoteWith(folder, props) : Promise.resolve(null)),
     menu: showMenu,
     status: (m) => void (ui.status.textContent = m),

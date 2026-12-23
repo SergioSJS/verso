@@ -55,7 +55,10 @@ export const dayAt = (ms: number): number => Math.floor(ms / DAY);
 
 const plain = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\s_-]+/g, "");
 const PT_START = ["data", "inicio", "datainicio", "comeco", "quando"];
-const START = new Set(["date", "start", "startdate", "datestart", "when", ...PT_START]);
+/** The names a start has, the surest first: with a `start` in it, a note's
+ *  `date` is a day like another. */
+const STARTS = ["start", "startdate", "datestart", "inicio", "datainicio", "comeco", "date", "data", "when", "quando"];
+const START = new Set(STARTS);
 const END = new Set(["end", "enddate", "dateend", "fim", "datafim", "termino"]);
 const REPEAT = new Set(["repeat", "repete", "repetir", "repeticao", "recurrence", "recorrencia"]);
 const UNTIL = new Set(["until", "repeatuntil", "repeteate", "ate"]);
@@ -80,9 +83,9 @@ export function itemsOf(path: string, title: string, props: Props, movable: bool
   const until = dateOf(named(UNTIL)?.[1]), out = named(EXCEPT)?.[1];
   const have = { end: ends?.[0], repeat: named(REPEAT)?.[0], until: named(UNTIL)?.[0], except: named(EXCEPT)?.[0] };
   const dated = props.flatMap(([k, c]) => (dateOf(c) && !UNTIL.has(plain(k)) && !EXCEPT.has(plain(k)) ? [k] : []));
-  // What the note starts on: named so, or the one date it has.
-  const begins = dated.filter(isStart), left = dated.filter((k) => !END.has(plain(k)) && !isKeptDate(k));
-  const starts = begins.length > 0 ? begins : left.length === 1 ? left : [];
+  // The one the note starts on: named so, or the one date it has.
+  const begins = dated.filter(isStart).sort((a, b) => STARTS.indexOf(plain(a)) - STARTS.indexOf(plain(b))), left = dated.filter((k) => !END.has(plain(k)) && !isKeptDate(k));
+  const starts = begins.length > 0 ? begins.slice(0, 1) : left.length === 1 ? left : [];
   const items: CalItem[] = [];
   for (const [key, cell] of props) {
     if (!dated.includes(key) || (starts.length > 0 && END.has(plain(key)))) continue;
@@ -120,7 +123,8 @@ function lastDay(start: number, item: Pick<CalItem, "end" | "start" | "time" | "
   return dayAt(start + length);
 }
 
-export function shownIn(items: readonly CalItem[], from: number, to: number): Shown[] {
+/** `most`: no more than so many of each, for a stretch of any length. */
+export function shownIn(items: readonly CalItem[], from: number, to: number, most = Infinity): Shown[] {
   const out: Shown[] = [];
   for (const item of items) {
     const first = dayAt(item.start), span = lastDay(item.start, item) - first;
@@ -128,7 +132,7 @@ export function shownIn(items: readonly CalItem[], from: number, to: number): Sh
       const start = item.start + (day - first) * DAY;
       out.push({ item, first: day, last: day + span, start, end: item.end + (day - first) * DAY });
     };
-    if (item.rule) for (const day of daysOf(first, item.rule, item.until, new Set(item.except), from - span, to)) put(day);
+    if (item.rule) for (const day of daysOf(first, item.rule, item.until, new Set(item.except), from - span, to, most)) put(day);
     else if (first <= to && first + span >= from) put(first);
   }
   return out.sort(inOrder);
@@ -198,4 +202,27 @@ export function writeDate(ms: number, time: boolean): string {
   const two = (n: number): string => String(n).padStart(2, "0");
   const min = Math.floor((ms - dayAt(ms) * DAY) / 60_000);
   return `${String(y).padStart(4, "0")}-${two(m + 1)}-${two(d)}${time ? `T${two(Math.floor(min / 60))}:${two(min % 60)}:00` : ""}`;
+}
+
+/** A date as somebody wrote it: its day, its hour when it has one, and
+ *  whether it says of which zone. */
+const STAMP = /^(["']?)(\d{4}-\d{2}-\d{2})(?:([T ])(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?/;
+export type Stamp = { ms: number; time: boolean; zone: boolean };
+export function stampOf(raw: string): Stamp | null {
+  const m = STAMP.exec(raw), day = m ? parseIso(m[2]!) : null;
+  if (!m || day === null) return null;
+  const time = m[3] !== undefined;
+  return { ms: day * DAY + Number(m[4] ?? 0) * HOUR + Number(m[5] ?? 0) * 60_000 + Number(m[6] ?? 0) * 1000, time, zone: time && /^(?:z|[+-]\d)/i.test(raw.slice(m[0].length)) };
+}
+/** The same date `by` milliseconds on — a day with no hour, `days` on —,
+ *  written as it was: its quotes, the seconds it says or not, its zone, the
+ *  comment after it. Null when it is no date. */
+export function shiftText(raw: string, by: number, days: number): string | null {
+  const m = STAMP.exec(raw), at = stampOf(raw);
+  if (!m || !at) return null;
+  const to = writeDate(at.time ? at.ms + by : at.ms + days * DAY, at.time);
+  const [day, hour = ""] = to.split("T");
+  if (!/^\d{4}-/.test(to)) return null;
+  const text = at.time ? `${day}${m[3]}${m[6] === undefined ? hour.slice(0, 5) : `${hour.slice(0, 6)}${m[6]}`}${/\.\d+$/.exec(m[0])?.[0] ?? ""}` : day!;
+  return `${m[1]}${text}${raw.slice(m[0].length)}`;
 }

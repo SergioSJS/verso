@@ -195,7 +195,7 @@ export function renderKanban(ctx: RenderCtx): HTMLElement {
       const li = h("li");
       const c = card(ctx, row, skip);
       // A reader on a server moves no card (ADR 0076 item 11).
-      const movable = Boolean(key && row.note && !host.readOnly?.());
+      const movable = Boolean(key && row.note && host.edits(row.path));
       const others = columns.filter((x) => x !== col);
       const moveMenu = (x: number, y: number): void =>
         host.menu(x, y, others.map((o) => [s.moveCard(o.raw === "" ? s.noneColumn : cellText(o.key, host)), () => void move(row, o), "kanban"]));

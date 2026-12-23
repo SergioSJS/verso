@@ -7,8 +7,9 @@
   the menu that took its place: the instructions should say it, "para que
   seja seguido a cada construção, tipo sempre aplicar algum ícone, sempre
   fazer esse estilo visual, justamente para não dar essa divergência". What
-  he said is marked `[DECIDED 2026-12-22]`; the rest is the author's and
-  marked `[PROPOSED]`. Written by Opus 5.6; to be read by the other model
+  he said is marked `[DECIDED 2026-12-22]`; the rest was the author's, and he
+  accepted it on 2026-12-23 over pictures of the menus on the desktop and on a
+  phone (*"por mim tá aprovado"*). Written by Opus 5.6; to be read by the other model
   ([0032](0032-author-and-reviewer-roles.md)).
 - Builds on: [0029](0029-guardrails-in-ci.md),
   [0035](0035-cross-cutting-requirements.md),
@@ -47,7 +48,7 @@ shared piece and does not draw its own.
 [`CLAUDE.md`](../../CLAUDE.md) §5 carries the rule, and
 [`AGENTS.md`](../../AGENTS.md) points to it.
 
-### 4. The shared pieces `[PROPOSED]`
+### 4. The shared pieces `[DECIDED 2026-12-23]`
 
 | For | Piece |
 |---|---|
@@ -61,7 +62,7 @@ A field inside Excalidraw's own box (the grid's aligner) leaves
 `type="text"` out: Excalidraw's rule looks for it and would dress the field
 its own way.
 
-### 5. The shape of a menu `[PROPOSED]`
+### 5. The shape of a menu `[DECIDED 2026-12-23]`
 
 - The name of what it is about on top, when the menu is of a picked thing.
 - What removes or destroys is the last row, after a line, in red.
@@ -74,18 +75,18 @@ its own way.
 - On a phone the order is the same and each row has 44 px; the arrows go from
   row to row, Esc closes it and the focus goes back.
 
-### 6. What has no icon `[PROPOSED]`
+### 6. What has no icon `[DECIDED 2026-12-23]`
 
 A line between two parts, a heading or a note, the answers to a question
 (*Remove* · *Cancel*), the menu bar of Windows and Linux, and rows put inside
 Excalidraw's own right-click menu, whose rows have none.
 
-### 7. Seen before it is called done `[PROPOSED]`
+### 7. Seen before it is called done `[DECIDED 2026-12-23]`
 
 A new menu, panel or bar is looked at in a picture, in the light and the dark
 theme, on a desktop and on a 390 px phone.
 
-### 8. What holds it `[PROPOSED]`
+### 8. What holds it `[DECIDED 2026-12-23]`
 
 - **The types.** `RowIcon`, `MenuItem` and the rows of the shared pieces
   require the icon: a row without one does not compile.

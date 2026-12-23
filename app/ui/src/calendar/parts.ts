@@ -9,7 +9,7 @@
 
 import { h } from "../dom";
 import { icon } from "../icons";
-import { DAY } from "./days";
+import { DAY, isoOf, isoWeekOf, todayDay } from "./days";
 import { isStart, type Shown } from "./model";
 import type { Words } from "./words";
 
@@ -27,14 +27,19 @@ export type CalHost = {
   open(path: string, aside: boolean): void;
   /** Null where this person makes no note. */
   create(): ((at: At) => void) | null;
-  /** Moved by so many milliseconds, with its end. */
-  move(s: Shown, by: number): Promise<void>;
+  /** Moved by so many milliseconds, with its end; `more`: from wherever it
+   *  is by then, as each press of a key asks. Whether it was. */
+  move(s: Shown, by: number, more?: boolean): Promise<boolean>;
   /** Its end put elsewhere. */
-  resize(s: Shown, end: number): Promise<void>;
+  resize(s: Shown, end: number): Promise<boolean>;
   menu(s: Shown, x: number, y: number): void;
   /** The day's own note (ADR 0093); absent in a base. */
   daily?: { on(): boolean; has(day: number): boolean; open(day: number): void; may(): boolean };
+  /** The number of the week a day is in, by the folder's rule (ADR 0093);
+   *  null while the weeks have no notes, and absent in a base: the ISO one. */
+  weekNo?(day: string): number | null;
 };
+export const weekNumber = (host: CalHost, first: number): number => host.weekNo?.(isoOf(first)) ?? isoWeekOf(first + 3);
 
 export const tint = (el: HTMLElement, hue: number): void => void el.style.setProperty("--hue", String(hue));
 
@@ -60,6 +65,47 @@ export function heading(level: 2 | 3, cls: string, text = ""): HTMLElement {
   return e;
 }
 
+/** A thing moved by the keys, told to what holds its row. */
+export type Stepped = { shown: Shown; days: number };
+
+/** Draws a list anew with the keyboard left where it was: on the same thing,
+ *  on its name or its menu, never on what took its place. Whether it is
+ *  somewhere in it; when its row is gone it stays on the box, which moves
+ *  nothing. `want`: the thing to go to instead, once it is there. */
+export function redraw(box: HTMLElement, draw: () => void, want: string | null = null): boolean {
+  const was = box.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  const row = was?.closest<HTMLElement>(".cal-row[data-item]") ?? null;
+  const id = want ?? row?.dataset["item"] ?? null;
+  const same = (): HTMLElement[] => [...box.querySelectorAll<HTMLElement>(".cal-row[data-item]")].filter((r) => r.dataset["item"] === id);
+  const rest = (): HTMLElement[] => [...box.querySelectorAll<HTMLElement>("button")].filter((b) => !b.closest(".cal-row[data-item]"));
+  const nth = row && want === null ? same().indexOf(row) : 0, at = was && !row ? rest().indexOf(was) : -1;
+  const menu = was?.classList.contains("cal-row-menu") ?? false;
+  draw();
+  if (!was) return false;
+  const now = same();
+  const to = id !== null ? (now[nth] ?? now[now.length - 1])?.querySelector<HTMLElement>(menu ? ".cal-row-menu" : ".cal-row-main") : rest()[at];
+  if (!to) box.tabIndex = -1;
+  (to ?? box).focus({ preventScroll: true });
+  return to !== undefined && to !== null;
+}
+
+/** Told when the day turns while it is open: at midnight, and when the window
+ *  comes back after a night asleep. */
+export function onNewDay(run: () => void): () => void {
+  let day = todayDay(), timer = 0;
+  const look = (): void => {
+    window.clearTimeout(timer);
+    const now = new Date();
+    timer = window.setTimeout(look, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1).getTime() - now.getTime());
+    if (day === todayDay()) return;
+    day = todayDay();
+    run();
+  };
+  look();
+  addEventListener("focus", look);
+  return () => { window.clearTimeout(timer); removeEventListener("focus", look); };
+}
+
 /** A press, a right click and the keys of a thing, on whatever draws it. */
 export function wire(el: HTMLElement, s: Shown, host: CalHost): void {
   el.dataset["previewPath"] = s.item.path;
@@ -77,7 +123,9 @@ export function wire(el: HTMLElement, s: Shown, host: CalHost): void {
     if (by !== 0 && s.item.movable) {
       e.preventDefault();
       e.stopPropagation();
-      void host.move(s, by * DAY);
+      // The list goes with it (side.ts), though this row be drawn anew by then.
+      const box = el.closest(".cal-picked");
+      void host.move(s, by * DAY, true).then((done) => { if (done) box?.dispatchEvent(new CustomEvent<Stepped>("cal-stepped", { detail: { shown: s, days: by } })); });
     } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
       const r = el.getBoundingClientRect();
@@ -87,10 +135,12 @@ export function wire(el: HTMLElement, s: Shown, host: CalHost): void {
 }
 
 /** A row of a list. `day`: the day the list is of; none, the list says each
- *  thing's own. */
-export function row(s: Shown, host: CalHost, today: number, day: number | null): HTMLLIElement {
+ *  thing's own. `many`: several dates show (`CalHost.many`), asked once a
+ *  list. */
+export function row(s: Shown, host: CalHost, today: number, day: number | null, many: boolean): HTMLLIElement {
   const { words: w } = host;
   const li = h("li", "cal-row");
+  li.dataset["item"] = s.item.id;
   tint(li, host.hue(s.item.key));
   const main = h("button", "cal-row-main");
   main.type = "button";
@@ -101,8 +151,8 @@ export function row(s: Shown, host: CalHost, today: number, day: number | null):
     ...(day === null ? [w.s.rel(s.first - today), hoursOf(s, w)] : []),
     ...(s.last > s.first ? [w.span(s.first, s.last)] : []),
     ...(s.item.rule ? [w.rule(s.item.rule).toLowerCase()] : []),
-    // "date" says nothing; "prazo" does.
-    ...(host.many() && !isStart(s.item.key) ? [s.item.key] : []),
+    // "date" says nothing, unless the note starts on another; "prazo" does.
+    ...(many && !(s.item.own && isStart(s.item.key)) ? [s.item.key] : []),
   ].filter(Boolean);
   if (more.length > 0) what.append(h("span", "cal-row-more-text", more.join(" · ")));
   main.append(when, what);

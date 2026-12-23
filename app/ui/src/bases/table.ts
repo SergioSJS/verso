@@ -223,7 +223,7 @@ function rowEl(ctx: RenderCtx, row: BaseRow): HTMLTableRowElement {
     } else {
       td.append(renderCell(cell, ctx.host, row.path));
     }
-    if (key && row.note) editable(ctx, td, row, key, cell);
+    if (key && row.note && ctx.host.edits(row.path)) editable(ctx, td, row, key, cell);
     tr.append(td);
   });
   return tr;

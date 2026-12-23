@@ -33,7 +33,12 @@ async function openTab(app) {
 }
 const day = (iso) => Date.UTC(...iso.split("-").map((n, i) => Number(n) - (i === 1 ? 1 : 0))) / 86_400_000;
 const cell = (tab, iso) => tab.locator(`.cal-day[data-day="${day(iso)}"]`);
-const middle = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+/** Asked again when it was being drawn anew. */
+const middle = async (loc) => {
+  let b = null;
+  await expect.poll(async () => (b = await loc.boundingBox())).not.toBeNull();
+  return [b.x + b.width / 2, b.y + b.height / 2];
+};
 async function drag(page, from, to) {
   await page.mouse.move(...from);
   await page.mouse.down();
@@ -143,8 +148,98 @@ test("the month from the keyboard: the arrows walk the days, Shift picks several
   await tab.getByRole("button", { name: "Hoje", exact: true }).click();
   const thing = tab.locator(".cal-picked .cal-row-main", { hasText: "Dentista" });
   await thing.focus();
+  // Each press moves it on, whatever was read back meanwhile, and the list
+  // goes with it: the keys never pass to what took its place.
   await page.keyboard.press("Alt+ArrowDown");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect.poll(() => app.file("Vida/Dentista.md")).toContain("date: 2026-12-28T09:30:00");
+  await expect(tab.locator(".cal-picked .cal-head")).toContainText("28 de dez");
+  await expect(thing).toBeFocused();
+  await page.keyboard.press("Alt+ArrowRight");
   await expect.poll(() => app.file("Vida/Dentista.md")).toContain("date: 2026-12-29T09:30:00");
+  await expect(thing).toBeFocused();
+  expect(await app.file("Vida/Viagem.md")).toBe(note({ date: "2026-12-28", end: "2027-01-03" }, "Viagem"));
+});
+
+test("a day called off, a deadline moved and the form saved can each be taken back to the letter", async ({ app, page }) => {
+  await start(app);
+  const text = "---\ndate: 2026-10-03 19:30\nend: 2026-10-03 23:59:59\nprazo: 2026-12-24\nrepeat: semanal\nexcept: [2026-12-05, natal]\n---\n# Sessão\n";
+  await app.writeOutside("Mesa/Sessão.md", text);
+  await app.folderChanged(["Mesa/Sessão.md"], true);
+  const tab = await openTab(app);
+  const undo = async () => { await page.getByTestId("move-toast-undo").click(); await expect.poll(() => app.file("Mesa/Sessão.md")).toBe(text); };
+  await cell(tab, "2026-12-26").click({ position: { x: 60, y: 6 } });
+  const row = tab.locator(".cal-picked .cal-row", { hasText: "Sessão" });
+  await row.getByRole("button", { name: "Opções de Sessão" }).click();
+  await page.getByRole("menuitem", { name: "Não acontece em 26 de dez." }).click();
+  await expect.poll(() => app.file("Mesa/Sessão.md")).toContain("except: [2026-12-05, natal, 2026-12-26]");
+  await undo();
+  await cell(tab, "2026-12-24").click({ position: { x: 60, y: 6 } });
+  await row.locator(".cal-row-main").focus();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect.poll(() => app.file("Mesa/Sessão.md")).toBe(text.replace("prazo: 2026-12-24", "prazo: 2026-12-23"));
+  await undo();
+  // The form saved as it opened writes nothing; one field, that field.
+  const writes = async () => (await app.calls("write_note")).length;
+  await cell(tab, "2026-12-26").click({ position: { x: 60, y: 6 } });
+  const form = page.getByRole("dialog", { name: "Editar evento" });
+  const ask = async () => { await row.getByRole("button", { name: "Opções de Sessão" }).click(); await page.getByRole("menuitem", { name: "Editar evento…" }).click(); };
+  const had = await writes();
+  await ask();
+  await form.getByRole("button", { name: "Salvar" }).click();
+  await expect(form).toHaveCount(0);
+  expect(await writes()).toBe(had);
+  await ask();
+  await form.getByLabel("Hora em que começa").fill("20:00");
+  await form.getByRole("button", { name: "Salvar" }).click();
+  await expect.poll(() => app.file("Mesa/Sessão.md")).toBe(text.replace("date: 2026-10-03 19:30", "date: 2026-10-03 20:00"));
+  await undo();
+  await expect(row).toContainText("19:30–23:59");
+  // Written by somebody else since: not undone over.
+  await ask();
+  await form.getByLabel("Hora em que começa").fill("20:00");
+  await form.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByTestId("move-toast-undo")).toBeVisible();
+  const theirs = text.replace("date: 2026-10-03 19:30", "date: 2026-10-10 18:00");
+  await app.writeOutside("Mesa/Sessão.md", theirs);
+  await page.getByTestId("move-toast-undo").click();
+  await expect(page.locator("#status")).toContainText("Nada foi desfeito");
+  expect(await app.file("Mesa/Sessão.md")).toBe(theirs);
+});
+
+test("a button pressed while the calendar reads the notes again still hears its click", async ({ app, page }) => {
+  await start(app);
+  const tab = await openTab(app);
+  await cell(tab, "2026-12-22").click({ position: { x: 60, y: 6 } });
+  const more = tab.locator(".cal-picked").getByRole("button", { name: "Opções de Dentista" });
+  await more.hover();
+  await page.mouse.down();
+  // Another's change arrives between the press and the release.
+  await app.writeOutside("Vida/Exame.md", note({ date: "2026-12-22" }, "Exame"));
+  await app.folderChanged(["Vida/Exame.md"], true);
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+  await expect(page.getByRole("menuitem", { name: "Editar evento…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tab.locator(".cal-picked .cal-row", { hasText: "Exame" })).toHaveCount(1);
+});
+
+test("a stretch of centuries is drawn in parts, and the day turning is seen", async ({ app, page }) => {
+  await start(app);
+  await app.writeOutside("Vida/Remédio.md", note({ date: "1900-01-01", repeat: "daily" }, "Remédio"));
+  await app.folderChanged(["Vida/Remédio.md"], true);
+  const tab = await openTab(app);
+  const field = tab.getByLabel("Ir para uma data ou calcular").first();
+  await field.fill("01/01/1900 a 01/01/2900");
+  await field.press("Enter");
+  await expect(tab.locator(".cal-picked .cal-row")).toHaveCount(60);
+  await tab.getByRole("button", { name: "Mostrar mais", exact: true }).click();
+  await expect(tab.locator(".cal-picked .cal-row")).toHaveCount(120);
+  await tab.getByRole("button", { name: "Hoje", exact: true }).click();
+  await expect(cell(tab, "2026-12-22")).toHaveClass(/\btoday\b/);
+  await page.clock.setFixedTime(new Date("2026-12-23T12:00:00"));
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await expect(cell(tab, "2026-12-23")).toHaveClass(/\btoday\b/);
 });
 
 test("the week: hours drawn make an event with them; a thing goes to another hour and ends later", async ({ app, page }) => {
@@ -164,6 +259,12 @@ test("the week: hours drawn make an event with them; a thing goes to another hou
   const now = await dentist.boundingBox();
   await drag(page, [now.x + now.width / 2, now.y + now.height - 3], [now.x + now.width / 2, now.y + now.height - 3 + hour]);
   await expect.poll(() => app.file("Vida/Dentista.md")).toContain("end: 2026-12-24T13:00:00");
+  // At a quarter past and a bit it stays there when only the day changes.
+  await app.writeOutside("Vida/Ônibus.md", note({ date: "2026-12-21T14:20:00" }, "Ônibus"));
+  await app.folderChanged(["Vida/Ônibus.md"], true);
+  const bus = await tab.locator(".cal-item.block", { hasText: "Ônibus" }).boundingBox();
+  await drag(page, [bus.x + bus.width / 2, bus.y + 12], [col.x + col.width / 2, bus.y + 14]);
+  await expect.poll(() => app.file("Vida/Ônibus.md")).toContain("date: 2026-12-24T14:20:00");
   // Two hours drawn on Monday, from nine.
   const monday = await tab.locator(`.cal-col[data-day="${day("2026-12-21")}"]`).boundingBox();
   await drag(page, [monday.x + 30, monday.y + hour * 9 + 2], [monday.x + 30, monday.y + hour * 11 + 2]);
@@ -266,6 +367,8 @@ test("a base's calendar is the same one, over its rows and its two dates", async
   await drag(page, await middle(base.locator(".cal-item", { hasText: "Dentista" })), await middle(cell(base, "2026-12-18")));
   await expect.poll(() => app.file("Vida/Dentista.md")).toContain("date: 2026-12-18T09:30:00");
   await expect(cell(base, "2026-12-18")).toHaveAttribute("aria-label", /1 evento/);
+  await page.getByTestId("move-toast-undo").click();
+  await expect.poll(() => app.file("Vida/Dentista.md")).toBe(note({ date: "2026-12-22T09:30:00" }, "Dentista"));
   await base.locator('.cal-modes [data-mode="agenda"]').click();
   await expect(base.locator(".cal-agenda")).toContainText("Viagem");
 });

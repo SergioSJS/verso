@@ -5,7 +5,7 @@
 // The days said in words: the window's language, and the sums a person asks
 // of them ("in 45 days, 6 weeks and 3 days"). Pure but for `Intl`.
 
-import { DAY, isoWeekOf, monthsBetween, workdaysBetween } from "./days";
+import { DAY, monthsBetween, workdaysBetween } from "./days";
 import type { Answer } from "./calc";
 import type { Rule } from "./repeat";
 import { writeRule } from "./repeat";
@@ -44,7 +44,7 @@ export class Words {
   rule(r: Rule): string { return this.s.rules[writeRule(r)] ?? this.s.every(r.n, r.unit); }
 
   /** What an answer is, in a line, and what else can be said of it. */
-  answer(a: Answer, today: number): { line: string; more: string[] } {
+  answer(a: Answer, today: number, weekOf: (day: number) => number): { line: string; more: string[] } {
     const s = this.s;
     const between = (from: number, to: number): string[] => {
       const n = to - from;
@@ -53,7 +53,7 @@ export class Words {
     };
     if (a.kind === "day") {
       const n = a.day - today;
-      return { line: this.full(a.day), more: [s.rel(n), ...(Math.abs(n) > 1 ? between(Math.min(a.day, today), Math.max(a.day, today)) : []), s.weekNo(isoWeekOf(a.day))] };
+      return { line: this.full(a.day), more: [s.rel(n), ...(Math.abs(n) > 1 ? between(Math.min(a.day, today), Math.max(a.day, today)) : []), s.weekNo(weekOf(a.day))] };
     }
     const from = Math.min(a.from, a.to), to = Math.max(a.from, a.to);
     const span = s.fromTo(this.long(from), this.long(to));

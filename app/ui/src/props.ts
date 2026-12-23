@@ -824,12 +824,16 @@ export class PropertiesView {
 /* ---------- The text change for one property ---------- */
 
 /** What the panel asks of a key: a new value, one item dropped (by its
- *  place in the list the row shows), items added, the key removed, or an
- *  empty key added. */
+ *  place in the list the row shows), items added, each of its values
+ *  rewritten from its own text (quotes, comment and all; null: not what was
+ *  expected), its lines put as they were, the key removed, or an empty key
+ *  added. */
 export type Edit =
   | { op: "set"; value: PropertyValue }
   | { op: "drop"; index: number }
   | { op: "add"; values: string[] }
+  | { op: "each"; each(raw: string): string | null }
+  | { op: "lines"; lines: string[] }
   | { op: "remove" }
   | { op: "create" };
 
@@ -985,16 +989,59 @@ function shapeOf(lines: string[]): Shape {
   return { kind: "block", items, indent: indent ?? "  " };
 }
 
+/** Every line as it is, and where it starts: a note may end its lines in two
+ *  ways, and each keeps its own. */
+function linesOf(doc: string): { lines: string[]; ends: string[]; at: number[] } {
+  const lines: string[] = [], ends: string[] = [], at: number[] = [0];
+  let from = 0;
+  for (const m of doc.matchAll(/\r?\n/g)) {
+    lines.push(doc.slice(from, m.index));
+    ends.push(m[0]);
+    at.push((from = m.index + m[0].length));
+  }
+  lines.push(doc.slice(from));
+  ends.push("");
+  return { lines, ends, at };
+}
+/** The frontmatter as it is written, its fences too; "" with none. */
+export function headText(doc: string): string {
+  const { lines, at } = linesOf(doc);
+  const end = frontmatterClose((i) => lines[i]);
+  return end < 0 ? "" : doc.slice(0, at[end + 1] ?? doc.length);
+}
+/** The keys of the frontmatter, in its order. */
+export function headKeys(doc: string): string[] {
+  const { lines } = linesOf(doc);
+  const end = frontmatterClose((i) => lines[i]);
+  return end < 0 ? [] : lines.slice(1, end).flatMap((l) => keyOf(l)?.key ?? []);
+}
+
+/** A key's lines with each value rewritten from its own text; null when they
+ *  are of a shape whose values have no text of their own. "changed": `each`
+ *  did not find what it expected. */
+function eachValue(own: readonly string[], head: string, each: (raw: string) => string | null): string[] | "changed" | null {
+  const out: string[] = [];
+  for (const [i, l] of own.entries()) {
+    const lead = i === 0 ? (/^[ \t]*/.exec(l.slice(head.length))?.[0] ?? "") : (/^[ \t]*-[ \t]+/.exec(l)?.[0] ?? null);
+    const from = lead === null ? l.length : (i === 0 ? head.length : 0) + lead.length;
+    const raw = l.slice(from);
+    if (raw === "" || raw.startsWith("#")) { out.push(l); continue; }
+    if (/^[{|>&*!]/.test(raw)) return null;
+    const flow = raw.startsWith("[") ? flowItems(raw) : [raw];
+    if (!flow) return null;
+    const next = flow.map(each);
+    if (next.includes(null)) return "changed";
+    out.push(l.slice(0, from) + (raw.startsWith("[") ? `[${next.join(", ")}]` : next[0]!));
+  }
+  return out;
+}
+
 /** The change to `doc` that makes `edit` to `key` — only that key's
  *  lines change — and the value the row shows afterwards (null: gone). */
 export function propertyChange(doc: string, key: string, edit: Edit): { change: Change; value: PropertyValue | null } | { refused: Refusal } {
-  const eol = doc.includes("\r\n") ? "\r\n" : "\n";
-  const lines = doc.split(/\r?\n/);
-  const offset = (line: number): number => {
-    let n = 0;
-    for (let i = 0; i < line; i++) n += (lines[i]?.length ?? 0) + eol.length;
-    return n;
-  };
+  const { lines, ends, at: starts } = linesOf(doc);
+  const eol = ends[0] || "\n";
+  const offset = (line: number): number => starts[line] ?? doc.length;
   // Where the core finds the block (./frontmatter). A file that opens
   // with a fence the core does not close gets no second block on top.
   const end = frontmatterClose((i) => lines[i]);
@@ -1011,10 +1058,16 @@ export function propertyChange(doc: string, key: string, edit: Edit): { change: 
   const at = end < 0 ? null : extent(lines, end, key);
   if (!at) return { refused: "changed" };
   const own = lines.slice(at.start, at.stop);
+  const head = keyOf(own[0] ?? "")?.head ?? `${keyName(key)}:`;
+  // A line written over another ends as that one did.
+  const replace = (from: number, to: number, next: string[]): Change => ({ from: offset(from), to: offset(to), insert: next.map((l, i) => l + (from + i < to ? ends[from + i] || eol : eol)).join("") });
+  if (edit.op === "each") {
+    const next = eachValue(own, head, edit.each);
+    return next === null || next === "changed" ? { refused: next ?? "fixed" } : { change: replace(at.start, at.stop, next), value: { kind: "empty" } };
+  }
+  if (edit.op === "lines") return { change: replace(at.start, at.stop, edit.lines), value: { kind: "empty" } };
   const shape = shapeOf(own);
   if (shape.kind === "fixed") return { refused: "fixed" };
-  const head = keyOf(own[0] ?? "")?.head ?? `${keyName(key)}:`;
-  const replace = (from: number, to: number, next: string[]): Change => ({ from: offset(from), to: offset(to), insert: next.map((l) => l + eol).join("") });
   switch (edit.op) {
     case "remove":
       return { change: replace(at.start, at.stop, []), value: null };
@@ -1042,7 +1095,11 @@ export function propertyChange(doc: string, key: string, edit: Edit): { change: 
       }
       const fresh = edit.values.map((v) => `${shape.kind === "block" ? shape.indent : "  "}- ${scalar(v)}`);
       if (shape.kind === "empty") return { change: replace(at.start, at.start + 1, [head, ...fresh]), value: listValue(edit.values) };
-      if (shape.kind !== "block") return { refused: "fixed" };
+      if (shape.kind !== "block") {
+        // One value becomes the first of the list, as it was written.
+        const one = (own[0] ?? "").slice(head.length).trim();
+        return { change: replace(at.start, at.start + 1, [head, `  - ${one}`, ...fresh]), value: listValue([one, ...edit.values]) };
+      }
       const last = shape.items[shape.items.length - 1] ?? 0;
       const after = at.start + last + 1;
       const all = [...shape.items.map((i) => (own[i] ?? "").replace(/^[ \t]*-[ \t]*/, "")), ...edit.values];

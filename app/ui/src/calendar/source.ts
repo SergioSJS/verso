@@ -34,8 +34,9 @@ const PAUSE = 300;
 
 /* ---- What this machine keeps: how it is seen and which dates show ---- */
 const KEPT = "verso.calendar";
-type Kept = { mode: Mode; on: string[]; off: string[]; folder: string | null };
-const kept: Kept = { mode: "month", on: [], off: [], folder: null };
+/** `last`: the folder the last event went in, by the folder open. */
+type Kept = { mode: Mode; on: string[]; off: string[]; last: Record<string, string> };
+const kept: Kept = { mode: "month", on: [], off: [], last: {} };
 try {
   Object.assign(kept, JSON.parse(localStorage.getItem(KEPT) ?? "{}"));
 } catch { /* no storage: as it starts */ }
@@ -46,7 +47,11 @@ export function keep(change: Partial<Kept>): void {
   } catch { /* no storage */ }
 }
 export const keptMode = (): Mode => (["month", "week", "agenda"].includes(kept.mode) ? kept.mode : "month");
-export const keptFolder = (): string | null => kept.folder;
+export const keptFolder = (): string | null => {
+  const last = kept.last[currentFolder];
+  return last !== undefined && (last === "" || allFolders.includes(last)) && may(last, "createNote") ? last : null;
+};
+export const keepFolder = (folder: string): void => keep({ last: { ...kept.last, [currentFolder]: folder } });
 /** The core reads a property ignoring its case: so do its colour and its box. */
 const plain = (key: string): string => key.toLowerCase();
 const showsKey = (key: string): boolean => kept.on.includes(plain(key)) || (!kept.off.includes(plain(key)) && !isKeptDate(key));

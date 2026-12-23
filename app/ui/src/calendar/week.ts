@@ -9,9 +9,9 @@
 
 import { pointerDrag } from "../bases/drag";
 import { h } from "../dom";
-import { DAY, isoWeekOf, partsOf, weekFirst } from "./days";
+import { DAY, partsOf, weekFirst } from "./days";
 import { type Block, blocks, type CalItem, dayAt, isWhole, lanes, type Shown, shownIn } from "./model";
-import { type CalHost, hoursOf, mark } from "./parts";
+import { type CalHost, hoursOf, mark, weekNumber } from "./parts";
 import { dayUnder, type GridActs, type GridState } from "./month";
 
 const MIN = 60_000;
@@ -48,7 +48,7 @@ export class WeekGrid {
     const shown = shownIn(items, first - 1, first + 6);
     const top = this.scroller.scrollTop;
     this.head.setAttribute("role", "grid");
-    this.head.setAttribute("aria-label", `${w.s.week}, ${w.s.weekNo(isoWeekOf(first + 3))}`);
+    this.head.setAttribute("aria-label", `${w.s.week}, ${w.s.weekNo(weekNumber(host, first))}`);
     this.head.setAttribute("aria-multiselectable", "true");
     const row = h("div", "cal-week-days");
     row.setAttribute("role", "row");
@@ -153,11 +153,12 @@ export class WeekGrid {
     el.append(h("span", "cal-item-hour", hoursOf(b.shown, this.host.words)));
     if (!b.shown.item.movable) return el;
     // By its middle to another hour or day.
-    let grabbed = 0;
-    el.addEventListener("pointerdown", (e) => void (grabbed = this.minuteAt(day, e.clientY) - (b.shown.start - day * DAY) / MIN), true);
+    // What snaps is how far it goes: a thing at 19:20 stays at a twenty past.
+    let from = 0;
+    el.addEventListener("pointerdown", (e) => void (from = this.minuteAt(day, e.clientY)), true);
     const target = (e: PointerEvent): number => {
       const d = this.dayAtX(e.clientX);
-      return d * DAY + Math.round((this.minuteAt(d, e.clientY) - grabbed) / SNAP) * SNAP * MIN;
+      return b.shown.start + (d - day) * DAY + Math.round((this.minuteAt(d, e.clientY) - from) / SNAP) * SNAP * MIN;
     };
     const ghost = h("div", "cal-item block cal-ghost");
     ghost.style.setProperty("--hue", el.style.getPropertyValue("--hue"));
@@ -186,7 +187,9 @@ export class WeekGrid {
       el.append(grip);
       grip.addEventListener("pointerdown", (e) => e.stopPropagation());
       grip.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
-      const end = (e: PointerEvent): number => Math.min(1440, Math.max(b.from + SNAP, Math.round(this.minuteAt(day, e.clientY) / SNAP) * SNAP));
+      let low = 0;
+      grip.addEventListener("pointerdown", (e) => void (low = this.minuteAt(day, e.clientY)), true);
+      const end = (e: PointerEvent): number => Math.min(1440, Math.max(b.from + SNAP, b.to + Math.round((this.minuteAt(day, e.clientY) - low) / SNAP) * SNAP));
       pointerDrag(grip, {
         label: () => b.shown.item.title,
         move: (e) => this.put(el, b.from, end(e)),
@@ -237,7 +240,7 @@ export class WeekGrid {
     col.addEventListener("dblclick", (e) => {
       if (!empty(e)) return;
       const at = Math.min(1380, Math.floor(this.minuteAt(day, e.clientY) / 30) * 30);
-      may({ from: day, to: day, start: at, end: at + 60 });
+      may({ from: day, to: at + 60 >= 1440 ? day + 1 : day, start: at, end: (at + 60) % 1440 });
     });
     const range = (e: PointerEvent): [number, number] => { const to = snap(e.clientY); return [Math.min(from, to), Math.max(from, to, Math.min(from, to) + SNAP)]; };
     const said = (a: number, b: number): string => `${this.host.words.hour(a * MIN)}–${this.host.words.hour(b * MIN)}`;

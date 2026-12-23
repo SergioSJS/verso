@@ -20,6 +20,7 @@ import { renderMap, type MapHost } from "./map";
 import { stringsFor, type BaseStrings } from "./strings";
 import { renderTable } from "./table";
 import * as Y from "./yaml";
+import type { NoteEdit } from "../organize/noteEdits";
 import { placeInView } from "../screen/viewport";
 import { danger } from "../menuDanger";
 import { fold } from "../text";
@@ -30,8 +31,12 @@ export type BaseHost = CellHost & {
   /** Write one property of a note (invariant 11: over what was read);
    *  null removes nothing and empties the value. */
   setProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean>;
-  /** Several at once, all or none: an event's start and its end. */
-  setProperties(path: string, values: [string, PropertyValue][]): Promise<boolean>;
+  /** Several at once, all or none — an event's start and its end —, said
+   *  with the way back. */
+  change(path: string, edits: NoteEdit[], said: () => string): Promise<boolean>;
+  /** Whether this person may change that note: asked before a drag of it is
+   *  offered (a player changes some of a table's notes, not all). */
+  edits(path: string): boolean;
   /** A new note in `folder` holding `props`; its path, or null. */
   newNote(folder: string, props: [string, PropertyValue][]): Promise<string | null>;
   menu(x: number, y: number, items: MenuItem[]): void;

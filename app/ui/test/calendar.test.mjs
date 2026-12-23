@@ -77,6 +77,20 @@ test("a stretch between two days", () => {
   })) assert.equal(ask(text), want, text);
 });
 
+test("since a day is since the last one there was; a stretch's second day is after its first", () => {
+  for (const [text, want] of Object.entries({
+    "desde sexta": "2026-12-18..2026-12-22", "desde segunda": "2026-12-21..2026-12-22", "desde terça": "2026-12-15..2026-12-22", "desde sexta passada": "2026-12-18..2026-12-22",
+    "desde o dia 5": "2026-12-05..2026-12-22", "desde o dia 25": "2026-11-25..2026-12-22", "desde 29/02": "2024-02-29..2026-12-22", "desde março": "2026-03-01..2026-12-22", "desde o fim do mês": "2026-11-30..2026-12-22", "desde 25/12/2025": "2025-12-25..2026-12-22", "desde ontem": "2026-12-21..2026-12-22",
+    "do dia 28 ao dia 5": "2026-12-28..2027-01-05", "10 a 25 de janeiro": "2027-01-10..2027-01-25", "de 23 a 25/12": "2026-12-23..2026-12-25", "entre os dias 3 e 9 de março de 2027": "2027-03-03..2027-03-09",
+    "segunda a sexta": "2026-12-28..2027-01-01", "sexta a segunda": "2026-12-25..2026-12-28", "sexta a sexta": "2026-12-25..2027-01-01", "hoje até sexta": "2026-12-22..2026-12-25", "hoje até próxima sexta": "2026-12-22..2026-12-25",
+    "10/01 até hoje": "2026-01-10..2026-12-22", "sexta até hoje": "2026-12-18..2026-12-22", "dia 28 até ontem": "2026-11-28..2026-12-21", "01/03/2027 a 01/03/2026": "2027-03-01..2026-03-01",
+  })) assert.equal(ask(text), want, text);
+  assert.equal(ask("since the 5th", "en"), "2026-12-05..2026-12-22");
+  assert.equal(ask("since friday", "en"), "2026-12-18..2026-12-22");
+  assert.equal(ask("from the 5th to the 9th of March 2027", "en"), "2027-03-05..2027-03-09");
+  for (const text of ["desde amanhã", "desde 01/03/2030", "desde"]) assert.equal(ask(text), null, text);
+});
+
 test("the same in English, where 3/4 is March", () => {
   for (const [text, want] of Object.entries({
     "today": "2026-12-22", "day after tomorrow": "2026-12-24", "3/4": "2027-03-04", "25/12": "2026-12-25", "Dec 25": "2026-12-25", "March 1, 2027": "2027-03-01", "1st of March 2027": "2027-03-01",
@@ -123,6 +137,8 @@ test("a note's dates are its properties, each a thing; the end is of the one tha
   // With no name of the kind, the one date there is starts it; of two, none.
   assert.deepEqual(thing("x", { criado: "2026-01-01", viagem: "2026-12-26", fim: "2026-12-28", repeat: "anual" }).map((i) => [i.key, i.own, i.endKey]), [["criado", false, null], ["viagem", true, "fim"]]);
   assert.deepEqual(thing("x", { prazo: "2026-01-01", entrega: "2026-12-26" }).map((i) => i.own), [false, false]);
+  // One start a note: a `start` before a `date`, which is then a day like another.
+  assert.deepEqual(thing("x", { date: "2026-12-01", start: "2026-12-26", end: "2026-12-28" }).map((i) => [i.key, i.own, i.endKey]), [["date", false, null], ["start", true, "end"]]);
   // Its own names are the ones written.
   assert.deepEqual(thing("x", { data: "2026-01-01", "repete": "semanal" })[0].names, { end: "fim", repeat: "repete", until: "until", except: "except" });
   assert.deepEqual(thing("x", { date: "amanhã", titulo: "2026" }), []);
@@ -166,7 +182,7 @@ test("a moment is written as a property and read back", () => {
 // What the calendar writes, read over a note's text (src/calendar/write.ts,
 // src/organize/noteEdits.ts).
 const W = await load("write");
-const { withEdits } = await load("../organize/noteEdits");
+const { withEdits, undone } = await load("../organize/noteEdits");
 const props = (text) => text.split("\n---\n")[0].replace("---\n", "");
 const over = (text, edits) => {
   const r = withEdits(text, edits);
@@ -176,25 +192,97 @@ const over = (text, edits) => {
 };
 const HOUR = 3_600_000;
 
+/** A note's text with the edits made, and what taking them back leaves. */
+const back = (text, edits, meanwhile = (t) => t) => {
+  const r = withEdits(text, edits);
+  assert.ok("text" in r, JSON.stringify(r));
+  return undone(meanwhile(r.text), text, r.text);
+};
+const list = (...days) => ({ kind: "list", value: days.map((value) => ({ kind: "text", value })) });
+
 test("a thing moved takes its end and the days it skips along, and goes back to where it was", () => {
-  const text = "---\ntitle: Sessão # à noite\ndate: 2026-12-26T19:30:00\nend: 2026-12-27T01:00:00\nrepeat: semanal\nexcept:\n  - 2027-01-02\n---\n# T\n";
-  const [s] = thing("Sessão", { date: "2026-12-26T19:30", end: "2026-12-27T01:00", repeat: "semanal", except: { kind: "list", value: [{ kind: "text", value: "2027-01-02" }] } });
-  const moved = over(text, W.movedBy(s, D.DAY + HOUR));
-  assert.equal(moved, "title: Sessão # à noite\ndate: 2026-12-27T20:30:00\nend: 2026-12-28T02:00:00\nrepeat: semanal\nexcept:\n  - 2027-01-03");
+  const text = "---\ntitle: Sessão # à noite\ndate: 2026-12-26T19:30:00\nend: 2026-12-27T01:00:00\nrepeat: semanal\nuntil: 2027-02-06\nexcept:\n  - 2027-01-02\n---\n# T\n";
+  const [s] = thing("Sessão", { date: "2026-12-26T19:30", end: "2026-12-27T01:00", repeat: "semanal", until: "2027-02-06", except: list("2027-01-02") });
+  const day1 = W.movedBy(s, D.DAY + HOUR);
+  assert.equal(over(text, day1.edits), "title: Sessão # à noite\ndate: 2026-12-27T20:30:00\nend: 2026-12-28T02:00:00\nrepeat: semanal\nuntil: 2027-02-07\nexcept:\n  - 2027-01-03");
+  assert.equal(M.writeDate(day1.start, true), "2026-12-27T20:30:00");
   // Another hour of the same day skips the same days.
-  assert.match(over(text, W.movedBy(s, HOUR)), /except:\n {2}- 2027-01-02$/);
-  assert.equal(over(`---\n${moved}\n---\n# T\n`, W.asItWas(s)), props(text));
+  assert.match(over(text, W.movedBy(s, HOUR).edits), /until: 2027-02-06\nexcept:\n {2}- 2027-01-02$/);
+  assert.deepEqual(back(text, day1.edits), { text });
+});
+
+test("a date is moved as it was written: its quotes, no seconds, its zone, the comment after it", () => {
+  const [s] = thing("x", { date: "2026-12-26T19:30", end: "2026-12-26T23:00" });
+  const go = (date, end, by) => over(`---\ndate: ${date}\nend: ${end}\n---\n# T\n`, W.movedBy(s, by).edits);
+  assert.equal(go("2026-12-26 19:30", '"2026-12-26 23:00"', D.DAY), 'date: 2026-12-27 19:30\nend: "2026-12-27 23:00"');
+  assert.equal(go("2026-12-26T22:30:00Z # combinado", "2026-12-27T02:00:00.500+00:00", -HOUR), "date: 2026-12-26T21:30:00Z # combinado\nend: 2026-12-27T01:00:00.500+00:00");
+  // An end with no hour goes by days, not by the hour.
+  assert.equal(go("2026-12-26T19:30", "2026-12-27", -HOUR), "date: 2026-12-26T18:30\nend: 2026-12-27");
+});
+
+test("the days of a series keep their place in it: by month too, and what is no date stays", () => {
+  const [m] = thing("x", { date: "2027-01-30", repeat: "mensal", until: "2027-05-15", except: list("2027-02-28", "natal", "2027-03-02") });
+  const text = "---\ndate: 2027-01-30\nrepeat: mensal\nuntil: 2027-05-15\nexcept: [2027-02-28, natal, 2027-03-02]\n---\n# T\n";
+  assert.equal(over(text, W.movedBy(m, -2 * D.DAY).edits), "date: 2027-01-28\nrepeat: mensal\nuntil: 2027-05-13\nexcept: [2027-02-28, natal, 2027-02-28]");
+  const falls = (i) => M.shownIn([i], day("2027-01-01"), day("2027-12-31")).length;
+  const [after] = thing("x", { date: "2027-01-28", repeat: "mensal", until: "2027-05-13", except: list("2027-02-28") });
+  assert.deepEqual([falls(m), falls(after)], [3, 3]);
+});
+
+test("a press of a key moves a thing from where it is by then; a drag puts it where it was let go", () => {
+  const [s] = thing("x", { date: "2026-12-26" });
+  const now = "---\ndate: 2026-12-27\n---\n# T\n";
+  const step = W.movedBy(s, D.DAY), drop = W.movedBy(s, D.DAY * 3, true);
+  assert.equal(over(now, step.edits), "date: 2026-12-28");
+  assert.equal(M.writeDate(step.start, false), "2026-12-28");
+  assert.equal(over(now, drop.edits), "date: 2026-12-29");
+  // Its date gone meanwhile: nothing is written.
+  assert.deepEqual(withEdits("---\ndate: logo\n---\n# T\n", step.edits), { refused: "changed" });
+  assert.deepEqual(withEdits("---\na: 1\n---\n# T\n", step.edits), { refused: "changed" });
+});
+
+test("undone, the properties are what they were to the letter; what was written since is not undone over", () => {
+  const text = "---\ndate: 2026-12-26 19:30\nend: 2026-12-26 23:00\nprazo: 2026-12-24\nexcept: [2027-01-02, natal]\nrepeat: semanal\n---\n# T\n";
+  const [s, prazo] = thing("x", { date: "2026-12-26T19:30", end: "2026-12-26T23:00", prazo: "2026-12-24", repeat: "semanal", except: list("2027-01-02", "natal") });
+  assert.equal(prazo.key, "prazo");
+  // A deadline beside it, moved and put back, leaves the end alone.
+  assert.deepEqual(back(text, W.movedBy(prazo, D.DAY).edits), { text });
+  // A day called off comes back; what was in the list is not touched.
+  assert.match(over(text, W.without(s, day("2027-01-09"))), /except: \[2027-01-02, natal, 2027-01-09\]/);
+  assert.deepEqual(back(text, W.without(s, day("2027-01-09"))), { text });
+  // The first one ever called off: the key goes with it.
+  const plain = "---\ndate: 2026-12-26\nrepeat: semanal\n---\n# T\n";
+  assert.equal(over(plain, W.without(s, day("2027-01-09"))), "date: 2026-12-26\nrepeat: semanal\nexcept:\n  - 2027-01-09");
+  assert.deepEqual(back(plain, W.without(s, day("2027-01-09"))), { text: plain });
+  // One day alone, written with no list, becomes the first of one.
+  assert.equal(over(plain.replace("---\n#", "except: 2027-01-02\n---\n#"), W.without(s, day("2027-01-09"))), "date: 2026-12-26\nrepeat: semanal\nexcept:\n  - 2027-01-02\n  - 2027-01-09");
+  // Something else of the note written since stays; the same thing is not undone.
+  const moved = W.movedBy(s, D.DAY).edits;
+  assert.deepEqual(back(text, moved, (t) => t.replace("---\n# T", "status: ok\n---\n# T\nmais").replace("prazo: 2026-12-24", "prazo: 2026-12-31")), { text: text.replace("---\n# T", "status: ok\n---\n# T\nmais").replace("prazo: 2026-12-24", "prazo: 2026-12-31") });
+  assert.deepEqual(back(text, moved, (t) => t.replace("date: 2026-12-27", "date: 2026-12-30")), { refused: "stale" });
+  // A note that had no properties has none again.
+  assert.deepEqual(back("# T\n", [["date", { op: "set", value: { kind: "text", value: "2026-12-26" } }]]), { text: "# T\n" });
+});
+
+test("a note whose lines end in two ways keeps each of them", () => {
+  const text = "---\ntitle: a\r\ndate: 2026-12-26\nend: 2026-12-27\r\nx: 1\n---\r\ncorpo\nmais\r\n";
+  const [s] = thing("x", { date: "2026-12-26", end: "2026-12-27" });
+  const r = withEdits(text, W.movedBy(s, D.DAY).edits);
+  assert.equal(r.text, "---\ntitle: a\r\ndate: 2026-12-27\nend: 2026-12-28\r\nx: 1\n---\r\ncorpo\nmais\r\n");
+  assert.deepEqual(undone(r.text, text, r.text), { text });
 });
 
 test("a thing drawn longer has an end; as short as its hour, none; put back, none it had not", () => {
   const text = "---\ndate: 2026-12-26T19:30:00\n---\n# T\n";
   const [s] = thing("x", { date: "2026-12-26T19:30" });
   const [at] = M.shownIn([s], day("2026-12-26"), day("2026-12-26"));
-  const longer = over(text, W.resized(s, at, s.start + 2 * HOUR));
+  const edits = W.resized(s, at, s.start + 2 * HOUR), longer = over(text, edits);
   assert.equal(longer, "date: 2026-12-26T19:30:00\nend: 2026-12-26T21:30:00");
-  assert.equal(over(`---\n${longer}\n---\n# T\n`, W.asItWas(s)), props(text));
+  assert.deepEqual(back(text, edits), { text });
   const [e] = thing("x", { date: "2026-12-26T19:30", end: "2026-12-26T21:30" });
-  assert.equal(over(`---\n${longer}\n---\n# T\n`, W.resized(e, M.shownIn([e], day("2026-12-26"), day("2026-12-26"))[0], e.start)), props(text));
+  const [shown] = M.shownIn([e], day("2026-12-26"), day("2026-12-26"));
+  assert.equal(over(`---\n${longer}\n---\n# T\n`, W.resized(e, shown, e.start)), props(text));
+  assert.equal(over("---\ndate: 2026-12-26T19:30\nend: '2026-12-26 21:30'\n---\n# T\n", W.resized(e, shown, e.end + HOUR)), "date: 2026-12-26T19:30\nend: '2026-12-26 22:30'");
 });
 
 test("the form says of a thing what it says of itself, and written unchanged changes nothing", () => {
@@ -203,11 +291,18 @@ test("the form says of a thing what it says of itself, and written unchanged cha
     { date: "2026-12-26", end: "2026-12-29" },
     { date: "2026-12-26T09:00:00" },
     { date: "2026-12-26T09:00:00", end: "2026-12-28T09:00:00" },
+    // What the form cannot say it leaves: seconds, a space, an end that says
+    // nothing, a rule Verso does not read and what hangs from it.
+    { date: "2026-12-26 09:00:30", end: "2026-12-26 23:59:59" },
+    { date: "2026-12-26T09:00", end: "2026-12-26" },
+    { date: "2026-12-26", repeat: "quando der", until: "2027-02-01" },
+    { date: "2026-12-26", until: "2027-02-01" },
   ];
   for (const c of cases) {
     const text = `---\n${Object.entries(c).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n# T\n`;
     const [i] = thing("T", c);
-    assert.equal(over(text, W.written(W.draftOf(i, "T", ""), i, "date")), props(text));
+    assert.deepEqual(W.written(W.draftOf(i, "T", ""), i, "date"), []);
+    assert.equal(over(text, []), props(text));
   }
   // An evening that ends past midnight says its hour alone.
   assert.equal(W.draftOf(thing("T", cases[0])[0], "T", "").endDay, null);
@@ -219,6 +314,15 @@ test("the form written: a new event, a rule taken away with what hangs from it, 
   assert.equal(over(none, W.written(draft, null, "data")), `tags: a\ndata: 2026-12-26T19:30:00\nfim: 2026-12-27T01:00:00\nrepeat: ${writeRule(draft.rule)}\nuntil: 2027-02-01`);
   const [r] = thing("T", { date: "2026-12-26", repeat: "semanal", until: "2027-02-01", except: { kind: "list", value: [{ kind: "text", value: "2027-01-02" }] } });
   assert.equal(over("---\ndate: 2026-12-26\nrepeat: semanal\nuntil: 2027-02-01\nexcept: [2027-01-02]\n---\n# T\n", W.written({ ...W.draftOf(r, "T", ""), rule: null }, r, "date")), "date: 2026-12-26");
+  // One field changed writes that one, as the note writes it.
+  const [f] = thing("T", { date: "2026-12-26T19:30", end: "2026-12-26T23:00", repeat: "semanal", until: "2027-02-01", except: list("2027-01-02") });
+  const own = "---\ndate: 2026-12-26 19:30\nend: 2026-12-26 23:00\nrepeat: semanal\nuntil: 2027-02-01\nexcept: [2027-01-02]\n---\n# T\n";
+  const set = (change) => over(own, W.written({ ...W.draftOf(f, "T", ""), ...change }, f, "date"));
+  assert.equal(set({ at: 20 * 60 }), props(own).replace("19:30", "20:00"));
+  assert.equal(set({ endAt: 60 }), props(own).replace("2026-12-26 23:00", "2026-12-27 01:00"));
+  assert.equal(set({ until: day("2027-03-01") }), props(own).replace("2027-02-01", "2027-03-01"));
+  assert.equal(set({ day: day("2026-12-27") }), props(own).replaceAll("2026-12-26", "2026-12-27").replace("2027-01-02", "2027-01-03"));
+  assert.equal(set({ at: null, endAt: null }), props(own).replace("date: 2026-12-26 19:30\nend: 2026-12-26 23:00", "date: 2026-12-26"));
   assert.equal(W.endsFirst({ ...draft, endDay: day("2026-12-25") }), true);
   assert.equal(W.endsFirst({ ...draft, endDay: day("2026-12-26"), endAt: 600 }), true);
   assert.equal(W.endsFirst(draft), false);

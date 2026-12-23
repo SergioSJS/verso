@@ -6,7 +6,7 @@
 // column, an event to another day —, the lines of those keys alone. Pure.
 
 import type { PropertyValue } from "../bindings";
-import { type Edit, propertyChange } from "../props";
+import { type Edit, headKeys, headText, keyText, propertyChange } from "../props";
 
 export type NoteEdit = [key: string, edit: Edit];
 
@@ -44,3 +44,24 @@ export function withEdits(text: string, edits: readonly NoteEdit[]): { text: str
 /** `text` with `key` holding `value`: the key's lines only (props.ts), the
  *  key made when absent. */
 export const withProperty = (text: string, key: string, value: PropertyValue): { text: string } | { refused: string } => withEdits(text, [[key, { op: "set", value }]]);
+
+/** `text` with the change that took `before` to `after` taken back. While the
+ *  properties are as they were left, they are put back to the letter; when
+ *  something else of them changed meanwhile, only the lines of the keys that
+ *  change touched, and only if they still say what it wrote. Nothing is
+ *  undone over what somebody wrote since: "stale". */
+export function undone(text: string, before: string, after: string): { text: string } | { refused: string } {
+  const now = headText(text), left = headText(after), was = headText(before);
+  if (now === left) return { text: was + text.slice(now.length) };
+  let out = text;
+  for (const key of new Set([...headKeys(before), ...headKeys(after)])) {
+    const own = keyText(before, key), wrote = keyText(after, key);
+    if (own === wrote) continue;
+    if (keyText(text, key) !== wrote) return { refused: "stale" };
+    const edits: NoteEdit[] = own === null ? [[key, { op: "remove" }]] : [...(wrote === null ? [[key, { op: "create" }] as NoteEdit] : []), [key, { op: "lines", lines: own.split("\n") }]];
+    const next = withEdits(out, edits);
+    if ("refused" in next) return next;
+    out = next.text;
+  }
+  return { text: out };
+}

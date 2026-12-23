@@ -39,7 +39,7 @@ export function afterPress(who: object, run: () => void): void {
   if (held === null) run();
   else waiting.set(who, run);
 }
-function letGo(mine: symbol): void {
+function letGo(mine: symbol, ms = 0): void {
   // The click of this same release still finds what it was over.
   window.setTimeout(() => {
     if (held !== mine) return;
@@ -47,7 +47,24 @@ function letGo(mine: symbol): void {
     const runs = [...waiting.values()];
     waiting.clear();
     for (const run of runs) run();
-  }, 0);
+  }, ms);
+}
+
+/** Any press in `box` holds what draws it anew, not only a drag's: a button
+ *  replaced between the finger down and up never hears its click. */
+export function holdPresses(box: HTMLElement): void {
+  box.addEventListener("pointerdown", (e) => {
+    const mine = (held = Symbol("press"));
+    const up = (u: PointerEvent): void => {
+      if (u.pointerId !== e.pointerId) return;
+      removeEventListener("pointerup", up, true);
+      removeEventListener("pointercancel", up, true);
+      // A finger's click comes after its release, on its own.
+      letGo(mine, u.pointerType === "mouse" ? 0 : 60);
+    };
+    addEventListener("pointerup", up, true);
+    addEventListener("pointercancel", up, true);
+  }, true);
 }
 
 export function pointerDrag(handle: HTMLElement, opts: PointerDragOptions): void {

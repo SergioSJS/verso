@@ -7,14 +7,14 @@
 // room. The calendar's own tab and a base's `calendar` layout (ADR 0053) are
 // this same view over different things.
 
-import { afterPress } from "../bases/drag";
+import { afterPress, holdPresses } from "../bases/drag";
 import { h } from "../dom";
 import { icon } from "../icons";
-import { addMonths, isoWeekOf, partsOf, todayDay, weekFirst } from "./days";
+import { addMonths, partsOf, todayDay, weekFirst } from "./days";
 import { MiniMonth, type MiniHost } from "./mini";
 import { type CalItem, onDay, shownIn } from "./model";
 import { type GridActs, gridKey, type GridState, MonthGrid } from "./month";
-import { heading, row } from "./parts";
+import { heading, onNewDay, redraw, row, weekNumber } from "./parts";
 import { CalendarSide, type SideHost } from "./side";
 import { WeekGrid } from "./week";
 
@@ -56,7 +56,10 @@ export class CalendarView {
   private readonly next = this.tool("chevron");
   private readonly modes = h("div", "modes cal-modes");
   private readonly sized: ResizeObserver;
+  private readonly turned: () => void;
   private size = "";
+  /** What the list in the main place is of: the mode and its first day. */
+  private listed = "";
   constructor(private readonly host: ViewHost, private readonly o: ViewOptions) {
     const { s } = host.words;
     const today = todayDay();
@@ -115,6 +118,7 @@ export class CalendarView {
       this.bar.append(plus);
     }
     this.el.append(this.bar, this.main, this.side.el);
+    holdPresses(this.el);
     // A frame later: what is drawn changes the size that is being watched.
     let frame = 0;
     this.sized = new ResizeObserver(() => {
@@ -122,6 +126,7 @@ export class CalendarView {
       frame = requestAnimationFrame(() => this.measure());
     });
     this.sized.observe(this.el);
+    this.turned = onNewDay(() => this.draw());
   }
   /** Drawn for the room there is; nothing before there is any. */
   private measure(): void {
@@ -132,6 +137,7 @@ export class CalendarView {
   }
   destroy(): void {
     this.sized.disconnect();
+    this.turned();
     this.month.destroy();
     this.week.destroy();
   }
@@ -197,6 +203,8 @@ export class CalendarView {
   /** Whether the day is on what is drawn now. */
   private holds(day: number): boolean {
     const { at } = this.st;
+    // The agenda starts on its day.
+    if (this.mode === "agenda") return day === at;
     if (this.mode === "week") return weekFirst(day, this.host.weekStart()) === weekFirst(at, this.host.weekStart());
     const a = partsOf(day), b = partsOf(at);
     return a.y === b.y && a.m === b.m;
@@ -209,7 +217,7 @@ export class CalendarView {
   private head(): void {
     const { words: w } = this.host, { at } = this.st;
     const first = weekFirst(at, this.host.weekStart());
-    this.title.textContent = this.mode === "week" ? `${w.span(first, first + 6)} · ${w.s.weekNo(isoWeekOf(first + 3))}` : w.month(at);
+    this.title.textContent = this.mode === "week" ? `${w.span(first, first + 6)} · ${w.s.weekNo(weekNumber(this.host, first))}` : w.month(at);
     for (const [b, label] of [[this.prev, w.s.previous[this.mode]], [this.next, w.s.next[this.mode]]] as const) { b.title = label; b.setAttribute("aria-label", label); }
     for (const b of this.modes.querySelectorAll<HTMLElement>("button")) {
       const on = b.dataset["mode"] === this.mode;
@@ -228,13 +236,20 @@ export class CalendarView {
   }
   private drawMain(): void {
     const put = (el: HTMLElement): void => { if (this.main.firstChild !== el || this.main.childElementCount !== 1) this.main.replaceChildren(el); };
-    if (this.mode === "agenda") return this.main.replaceChildren(this.agenda());
+    // A list drawn again keeps its place, and the keyboard its thing.
+    const list = (el: HTMLElement): void => {
+      const of = `${this.mode} ${this.st.at}`, top = of === this.listed ? this.main.scrollTop : 0;
+      this.listed = of;
+      redraw(this.main, () => this.main.replaceChildren(el));
+      this.main.scrollTop = top;
+    };
+    if (this.mode === "agenda") return list(this.agenda());
     if (this.size !== "narrow") {
       const g = this.mode === "month" ? this.month : this.week;
       put(g.el);
       return g.draw(this.items, this.st);
     }
-    if (this.mode === "week") return this.main.replaceChildren(this.days());
+    if (this.mode === "week") return list(this.days());
     put(this.mini.el);
     this.mini.draw(this.items, this.st);
   }
@@ -254,9 +269,9 @@ export class CalendarView {
   private days(): HTMLElement {
     const box = h("div", "cal-agenda");
     const first = weekFirst(this.st.at, this.host.weekStart());
-    const shown = shownIn(this.items, first, first + 6);
+    const shown = shownIn(this.items, first, first + 6), many = this.host.many();
     for (let d = first; d < first + 7; d++) {
-      const rows = onDay(shown, d).map((x) => row(x, this.host, this.st.today, d));
+      const rows = onDay(shown, d).map((x) => row(x, this.host, this.st.today, d, many));
       box.append(this.daySection(d, rows.length > 0 ? rows : [h("li", "cal-none", this.host.words.s.nothing)]));
     }
     return box;
@@ -266,16 +281,16 @@ export class CalendarView {
     const { s } = this.host.words, from = this.st.at;
     const box = h("div", "cal-agenda");
     const to = addMonths(from, this.months);
-    const by = new Map<number, HTMLElement[]>();
+    const by = new Map<number, HTMLElement[]>(), many = this.host.many();
     for (const x of shownIn(this.items, from, to)) {
       const d = Math.max(from, x.first);
-      by.set(d, [...(by.get(d) ?? []), row(x, this.host, this.st.today, d)]);
+      by.set(d, [...(by.get(d) ?? []), row(x, this.host, this.st.today, d, many)]);
     }
     for (const [d, rows] of [...by].sort((a, b) => a[0] - b[0])) box.append(this.daySection(d, rows));
     if (by.size === 0) box.append(h("p", "cal-none", s.nothingAhead));
     const more = h("button", "ghost cal-later", s.later);
     more.type = "button";
-    more.addEventListener("click", () => { const top = this.main.scrollTop; this.months += AGENDA; this.drawMain(); this.main.scrollTop = top; });
+    more.addEventListener("click", () => { this.months += AGENDA; this.drawMain(); });
     box.append(more);
     return box;
   }

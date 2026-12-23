@@ -21,7 +21,7 @@ import { writeLive } from "../roomWrites";
 import { baseStrings } from "../strings";
 import { listAll } from "../tree/tree";
 import { ensureFolderNote } from "./folderNotes";
-import { type NoteEdit, withEdits } from "./noteEdits";
+import { type NoteEdit, undone, withEdits } from "./noteEdits";
 
 export function setFrontmatterProp(doc: string, key: string, value: string | null): string {
   if (value === null) {
@@ -278,22 +278,25 @@ export async function updateEntryListProperty(path: string, kind: Kind, key: "or
     await listAll();
   }
 }
-/** Several properties of a note written from a view — an event's start and
- *  end, a card moved to a column, a cell — in one write over the revision
- *  read (invariant 11), all of them or none. The note's tabs are saved
- *  first, so the write starts from their text, and read what was written
- *  after. */
-export async function setNoteProperties(path: string, edits: NoteEdit[]): Promise<boolean> {
-  let refusedWhy = "";
+type Changed = { text: string } | { refused: string };
+/** A note's text changed from a view, in one write over the revision read
+ *  (invariant 11), and what it was and became; null when it was not. The
+ *  note's tabs are saved first, so the write starts from their text, and read
+ *  what was written after. */
+async function changeNote(path: string, change: (text: string) => Changed): Promise<{ before: string; after: string } | null> {
+  let refusedWhy = "", before = "", after = "";
   const withAll = (text: string): string | null => {
-    const next = withEdits(text, edits);
-    if ("text" in next) return next.text;
+    const next = change(text);
+    if ("text" in next) {
+      before = text;
+      return (after = next.text);
+    }
     refusedWhy = next.refused;
     return null;
   };
-  const refusedSaid = (): false => {
-    ui.status.textContent = refusedWhy === "fixed" ? baseStrings.refusedShape : baseStrings.cellWriteFailed;
-    return false;
+  const refusedSaid = (): null => {
+    ui.status.textContent = refusedWhy === "fixed" ? baseStrings.refusedShape : refusedWhy === "stale" ? baseStrings.undoStale : baseStrings.cellWriteFailed;
+    return null;
   };
   // A live note, here or only elsewhere (joined for this write): into its
   // room, as typing goes; the room writes the file (ADR 0082, decided
@@ -301,31 +304,41 @@ export async function setNoteProperties(path: string, edits: NoteEdit[]): Promis
   const live = await writeLive(path, liveHolder(path), withAll, roomSide);
   if (live === "room" || live === "same") {
     refreshBases();
-    return true;
+    return { before, after };
   }
   if (live === "refused") return refusedSaid();
   const left = await flushed(leavesOf(path));
   if (left.length > 0) {
     stopped(left);
-    return false;
+    return null;
   }
   const r = await opening.readNote(path);
   if (r.status !== "ok") {
     fail(r.error);
-    return false;
+    return null;
   }
   const next = withAll(r.data.text);
   if (next === null) return refusedSaid();
-  const w = await commands.writeNote(path, next, r.data.revision);
-  if (w.status !== "ok") {
-    fail(w.error);
-    return false;
+  if (next !== r.data.text) {
+    const w = await commands.writeNote(path, next, r.data.revision);
+    if (w.status !== "ok") {
+      fail(w.error);
+      return null;
+    }
+    await recheckAll(new Set([path]));
   }
-  await recheckAll(new Set([path]));
   refreshBases();
-  return true;
+  return { before, after };
+}
+/** Several properties of a note written from a view — an event's start and
+ *  end, a card moved to a column, a cell —, all of them or none. Answers the
+ *  way back, or null when nothing was written: the properties as they were,
+ *  to the letter, unless they were changed again since. */
+export async function changeNoteProperties(path: string, edits: NoteEdit[]): Promise<(() => Promise<boolean>) | null> {
+  const done = await changeNote(path, (text) => withEdits(text, edits));
+  return done && (async () => (await changeNote(path, (text) => undone(text, done.before, done.after))) !== null);
 }
 /** One property of a note written from a view. */
-export function setNoteProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean> {
-  return setNoteProperties(path, [[key, { op: "set", value: value ?? { kind: "empty" } }]]);
+export async function setNoteProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean> {
+  return (await changeNoteProperties(path, [[key, { op: "set", value: value ?? { kind: "empty" } }]])) !== null;
 }

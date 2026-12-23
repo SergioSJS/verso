@@ -38,9 +38,30 @@ export function writeRule(r: Rule): string {
 const nth = (start: number, r: Rule, k: number): number =>
   r.unit === "day" ? start + k * r.n : r.unit === "week" ? start + k * r.n * 7 : addMonths(start, k * r.n * (r.unit === "year" ? 12 : 1));
 
-/** The first days it falls on from `from` to `to`, both counted: each from
- *  the first one, so the 31st comes back after a February. */
-export function daysOf(start: number, rule: Rule, until: number | null, except: ReadonlySet<number>, from: number, to: number): number[] {
+/** Its place in the series that `day` has or, past it, the last one before;
+ *  -1 for a day before the first. */
+function placeOf(start: number, r: Rule, day: number): number {
+  let k = 0;
+  if (r.unit === "day" || r.unit === "week") k = Math.floor((day - start) / (r.unit === "week" ? 7 * r.n : r.n));
+  else {
+    const a = partsOf(start), b = partsOf(day);
+    k = Math.floor(((b.y - a.y) * 12 + b.m - a.m) / (r.n * (r.unit === "year" ? 12 : 1)));
+    if (k >= 0 && nth(start, r, k) > day) k--;
+  }
+  return Math.max(-1, k);
+}
+/** A day of a series that starts `on` days later: the one called off is the
+ *  same one of them, the last is still the last. */
+export function movedDay(start: number, r: Rule, day: number, on: number, last = false): number {
+  const k = placeOf(start, r, day);
+  if (k < 0 || (!last && nth(start, r, k) !== day)) return day + on;
+  const to = nth(start + on, r, k);
+  return last ? Math.min(Math.max(day + on, to), nth(start + on, r, k + 1) - 1) : to;
+}
+
+/** The first days it falls on from `from` to `to`, both counted, `most` of
+ *  them: each from the first one, so the 31st comes back after a February. */
+export function daysOf(start: number, rule: Rule, until: number | null, except: ReadonlySet<number>, from: number, to: number, most = Infinity): number[] {
   const last = until === null ? to : Math.min(to, until);
   const out: number[] = [];
   if (last < start || last < from) return out;
@@ -49,7 +70,7 @@ export function daysOf(start: number, rule: Rule, until: number | null, except: 
   const jump = rule.unit === "day" ? (from - start) / rule.n : rule.unit === "week" ? (from - start) / (7 * rule.n) : ((y - s.y) * 12 + m - s.m) / (rule.n * (rule.unit === "year" ? 12 : 1));
   for (let k = Math.max(0, Math.floor(jump) - 1); ; k++) {
     const day = nth(start, rule, k);
-    if (day > last) return out;
+    if (day > last || out.length >= most) return out;
     if (day >= from && !except.has(day)) out.push(day);
   }
 }

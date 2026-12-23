@@ -6,7 +6,9 @@
   usada […] às vezes eu quero calcular eventos, ter algo certo no calendário e
   ele é ruim demais […] acho que você consegue trazer mais funcionalidades pra
   ele"*). He asked for the evaluation and for more functions; which ones, and
-  how, is the author's, marked `[PROPOSED]`. Written by Opus 5.6; to be read
+  how, was the author's, and he accepted it on 2026-12-23 over pictures of the
+  month, the week, the agenda, the form and a phone (*"por mim tá aprovado"*).
+  Written by Opus 5.6; to be read
   by the other model ([0032](0032-author-and-reviewer-roles.md)).
 - Builds on: [0012](0012-files-are-source-of-truth.md),
   [0013](0013-degrades-to-markdown.md),
@@ -15,7 +17,7 @@
   [0093](0093-periodic-notes.md) (the periods' notes),
   [0113](0113-one-access-model-for-a-table.md) (who may what),
   [0126](0126-one-look-for-menus-and-floating-boxes.md) (menus and fields).
-- Changes, if accepted: [0053](0053-views-bases.md) item 3 and
+- Changes: [0053](0053-views-bases.md) item 3 and
   [0093](0093-periodic-notes.md) item 9 — see item 6 below.
 - Status in the briefing: `PROPOSED` ("Time as first class: journal and
   periodic notes").
@@ -35,7 +37,7 @@ events and to have something *right* in it.
 
 ## Decision
 
-### 1. Every dated note is on the calendar `[PROPOSED]`
+### 1. Every dated note is on the calendar `[DECIDED 2026-12-23]`
 
 A note with a date among its properties is on that day, with nothing to set
 up. Each date property is a thing of its own (a session's `date`, a report's
@@ -49,7 +51,7 @@ The notes are asked of the core with the same query a base makes
 others, and the window reads no file for it. Dates written in a note's **text**
 are never shown: a date in prose is not a promise that something happens then.
 
-### 2. An event is a note `[PROPOSED]`
+### 2. An event is a note `[DECIDED 2026-12-23]`
 
 No store of its own, and no format of its own: the frontmatter says it, any
 editor writes it, and deleting Verso loses nothing.
@@ -73,13 +75,14 @@ except:
 
 A note that has none of the names in the second column keeps its own: what is
 written goes under the name the note already uses, and a new one takes the
-folder's most used. A month's 31st falls on the last day of a shorter month,
+folder's most used. A note starts once: with a `start` (or `início`) in it, its
+`date` is a day like another, and so is every other date. A month's 31st falls on the last day of a shorter month,
 and comes back to the 31st in the next one that has it.
 
 These are ordinary properties: Obsidian shows them, and gives them no
 meaning, so nothing of its dialect is contradicted (invariant 12).
 
-### 3. Where it is `[PROPOSED]`
+### 3. Where it is `[DECIDED 2026-12-23]`
 
 - **A tab**, from the ribbon and the palette (*Open the calendar*): the month,
   the week by its hours, or the agenda of what comes; the days picked beside
@@ -92,31 +95,38 @@ Under 620 px of width the days become the small month with the picked day's
 list under it, and the week becomes seven days one under another. The order of
 the controls is the same at every size.
 
-### 4. What is done in it `[PROPOSED]`
+### 4. What is done in it `[DECIDED 2026-12-23]`
 
-Dragging a thing writes its date (its end and the days it skips go along);
-dragging its lower edge in the week writes its end; dragging over empty days
+Dragging a thing writes its date (its end goes along, and of a series its last
+day and the days it is off, each at its place in it); dragging its lower edge
+in the week writes its end; dragging over empty days
 or hours picks them, and in the week makes an event with them. A form makes
 and edits an event. A repeated one can be called off for one day. Each change
 to a note writes the lines of those keys alone, over what is on the disk
-([0012](0012-files-are-source-of-truth.md), invariants 8 and 11), and is said
-with *Undo*. Moving one day of a repeated thing moves them all, and says so.
+([0012](0012-files-are-source-of-truth.md), invariants 8 and 11), and a date
+stays written as it was: its quotes, a space or a `T`, its seconds or none, its
+zone, the comment after it. The form writes only the fields that were changed
+in it. Each change is said with *Undo*, which puts the properties back to the
+letter; when something of them was written since, only what the change wrote is
+taken back, and only while it still says so — nothing is undone over somebody
+else's edit, and that is said. Moving one day of a repeated thing moves them all, and says so.
 
 While something is held by the pointer nothing is drawn anew: a change that
 arrives meanwhile (somebody else's, on a server) waits until it is let go.
 This holds for a base's cards too, which used to lose the drag.
 
-### 5. Sums between dates `[PROPOSED]`
+### 5. Sums between dates `[DECIDED 2026-12-23]`
 
 One field goes to a date and does the sum: `25/12`, `sexta`, `hoje + 45 dias`,
 `10 dias úteis antes de 25/12`, `10/01 a 25/01`; in English, `3/4` is the 4th
-of March. Picking several days says the same sum. The answer gives the days,
+of March. A day without its year is the next one there is, and after *since*
+the last one there was. Picking several days says the same sum. The answer gives the days,
 the count with both ends, the weeks, the months and the working days. Working
 days are Monday to Friday, **and the field says holidays are not taken away**:
 Verso keeps no list of holidays, and does not pretend to. What is not
 understood is said, never guessed.
 
-### 6. A click picks the day; it no longer makes a file `[PROPOSED]`
+### 6. A click picks the day; it no longer makes a file `[DECIDED 2026-12-23]`
 
 In the side panel a click on a day opened its note **or made it**
 ([0053](0053-views-bases.md) item 3). It now picks the day, and the list under
@@ -125,11 +135,12 @@ double click, or Enter, opens it at once as before. The week's number, the
 month's title and the year keep what [0093](0093-periodic-notes.md) gave them,
 and so do ⌘⇧D and its commands.
 
-### 7. Reached by keys and by a reader `[PROPOSED]`
+### 7. Reached by keys and by a reader `[DECIDED 2026-12-23]`
 
 The grid is one stop of Tab: the arrows walk the days, Shift picks several,
 Page Up and Page Down turn the month, Enter makes an event. A thing in a list
-goes to another day with Alt and the arrows. A day's name says its date and
+goes to another day with Alt and the arrows, and the list and the focus go with
+it: the keys never pass to the thing that took its place. A day's name says its date and
 how many things it has; the grid's drawing itself is hidden from a screen
 reader, since the list says the same in order
 ([0035](0035-cross-cutting-requirements.md)).
@@ -148,13 +159,10 @@ reader, since the list says the same in order
 1. `[OPEN]` A reminder before an event. Notifications exist
    ([0084](0084-notifications-in-the-window.md)); when one is due, and on which of a
    person's devices, has not been decided.
-2. `[OPEN]` Google Calendar and Outlook (the maintainer, 2026-12-23: *"rola de
-   ter algum modo de syncar o calendário google e outlook?"*). Three ways were
-   put to him, the first recommended to begin with; he has not chosen:
-   - **Read by link:** the calendar's secret `.ics` address (Google) or its
-     published one (Outlook) is read now and then, and its events show in a
-     colour of their own, read only. The address is a secret and stays on the
-     device, never in the folder; a work account may have it turned off.
+2. Google Calendar and Outlook (the maintainer, 2026-12-23: *"rola de ter algum
+   modo de syncar o calendário google e outlook?"*). Three ways were put to
+   him. `[DECIDED 2026-12-23]` **Reading by link comes first** (*"pode ser"*,
+   to the recommendation): item 8. The other two stay `[OPEN]`:
    - **Published by a UniVerso:** an `.ics` address of the folder's events,
      that Google and Outlook subscribe to. The server has to be reachable from
      the internet, and they read it again when they choose.

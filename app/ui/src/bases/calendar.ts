@@ -13,6 +13,8 @@ import type { PropertyValue } from "../bindings";
 import { addMonths, DAY, parseIso, partsOf, todayDay } from "../calendar/days";
 import { type CalItem, dateOf, dayAt, namesFor, type Shown, writeDate } from "../calendar/model";
 import { calStrings } from "../calendar/strings";
+import { movedBy, resized } from "../calendar/write";
+import type { NoteEdit } from "../organize/noteEdits";
 import { CalendarView, type Mode, type ViewHost } from "../calendar/view";
 import { Words } from "../calendar/words";
 import { h, noteKey } from "./cells";
@@ -61,7 +63,7 @@ function itemsOf(ctx: RenderCtx, { startId, start, end }: Conf): CalItem[] {
       id: `${row.path}\n${startId}`,
       path: row.path,
       title: titleOf(ctx, row),
-      key: startId,
+      key: start ?? startId,
       start: at.ms,
       end: stands ? last.ms : at.ms,
       time: at.time,
@@ -72,7 +74,7 @@ function itemsOf(ctx: RenderCtx, { startId, start, end }: Conf): CalItem[] {
       except: [],
       own: end !== null,
       names: { ...namesFor(start ?? ""), ...(end ? { end } : {}) },
-      movable: row.note && start !== null && !(ctx.host.readOnly?.() ?? false),
+      movable: row.note && start !== null && ctx.host.edits(row.path),
     });
   }
   return out;
@@ -82,10 +84,11 @@ function hostOf(now: () => Kept): ViewHost {
   const lang = now().ctx.host.locale === "pt-BR" ? "pt-BR" : "en";
   const words = new Words(now().ctx.host.locale, calStrings(lang));
   const text = (ms: number, time: boolean): PropertyValue => ({ kind: "text", value: writeDate(ms, time) });
-  const write = async (path: string, values: [string, PropertyValue][], said: string): Promise<void> => {
+  const write = async (path: string, edits: NoteEdit[], said: () => string): Promise<boolean> => {
     const { ctx } = now();
-    if (await ctx.host.setProperties(path, values)) ctx.host.status(said);
+    const done = await ctx.host.change(path, edits, said);
     ctx.refresh();
+    return done;
   };
   return {
     words,
@@ -105,12 +108,13 @@ function hostOf(now: () => Kept): ViewHost {
         ctx.newNote(props);
       };
     },
-    move: async ({ item, start }: Shown, by) => {
-      const { conf } = now();
-      if (conf.start) await write(item.path, [[conf.start, text(item.start + by, item.time)], ...(item.endKey ? [[item.endKey, text(item.end + by, item.endTime)] as [string, PropertyValue]] : [])], words.s.moved(item.title, words.long(dayAt(start + by))));
+    move: ({ item }: Shown, by, more = false) => {
+      const moved = movedBy(item, by, !more);
+      return write(item.path, moved.edits, () => words.s.moved(item.title, `${words.long(dayAt(moved.start))}${item.time ? `, ${words.hour(moved.start)}` : ""}`));
     },
-    resize: async ({ item }, end) => {
-      await write(item.path, [[item.names.end, text(end, item.time)]], words.s.resized(item.title, item.time ? words.hour(item.start) : words.brief(dayAt(item.start)), item.time ? words.hour(end) : words.brief(dayAt(end))));
+    resize: (shown, end) => {
+      const { item } = shown;
+      return write(item.path, resized(item, shown, end), () => words.s.resized(item.title, item.time ? words.hour(item.start) : words.brief(dayAt(item.start)), item.time ? words.hour(end) : words.brief(dayAt(end))));
     },
     menu: ({ item }, x, y) => now().ctx.host.menu(x, y, [
       [words.s.openNote, () => now().ctx.host.open(item.path, false), "note"],

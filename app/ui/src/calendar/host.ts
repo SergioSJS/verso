@@ -20,18 +20,18 @@ import { allNotes } from "../folder";
 import { openNote } from "../layout/spaces";
 import { danger, type MenuItem, showMenu } from "../menu";
 import { showMoveToast } from "../moveToast";
-import { setNoteProperties } from "../organize/frontmatter";
+import { changeNoteProperties } from "../organize/frontmatter";
 import { type NoteEdit, withEdits } from "../organize/noteEdits";
 import { dirOf, name } from "../paths";
 import { isoOf } from "./days";
 import { askEvent } from "./form";
 import { type CalItem, dayAt, type Shown } from "./model";
 import type { At } from "./parts";
-import { eventFolder, folders, hueOf, items, keep, keptFolder, keys, readFailed, startKey, toggleKey } from "./source";
+import { eventFolder, folders, hueOf, items, keepFolder, keptFolder, keys, readFailed, startKey, toggleKey } from "./source";
 import { calStrings } from "./strings";
 import type { ViewHost } from "./view";
 import { Words } from "./words";
-import { asItWas, type Draft, draftOf, movedBy, resized, without, written } from "./write";
+import { type Draft, draftOf, movedBy, resized, without, written } from "./write";
 
 const lang = LOCALE === "pt-BR" ? "pt-BR" : "en";
 export const words = new Words(LOCALE, calStrings(lang));
@@ -39,21 +39,30 @@ const { s } = words;
 /** Signs no note's name can have: the disk's and the links' own. */
 const BAD = /[\\/:*?"<>|#^[\]]/;
 
+/** One change at a time: the second starts from what the first wrote. */
+let last: Promise<unknown> = Promise.resolve();
 /** The changes to a note, said with the way back. */
-async function change(item: CalItem, edits: NoteEdit[], said: string): Promise<void> {
-  if (!(await setNoteProperties(item.path, edits))) return;
-  showMoveToast(said, () => void setNoteProperties(item.path, asItWas(item)));
+function change(item: CalItem, edits: NoteEdit[], said: () => string): Promise<boolean> {
+  const next = last.then(async () => {
+    const back = await changeNoteProperties(item.path, edits);
+    if (back) showMoveToast(said(), () => void back());
+    return back !== null;
+  });
+  last = next.catch(() => undefined);
+  return next;
 }
-const move = ({ item, start }: Shown, by: number): Promise<void> => {
-  const to = start + by;
-  const at = `${words.long(dayAt(to))}${item.time ? `, ${words.hour(to)}` : ""}`;
-  return change(item, movedBy(item, by), (item.rule ? s.movedAll : s.moved)(item.title, at));
-};
+function move({ item, start }: Shown, by: number, more = false): Promise<boolean> {
+  const moved = movedBy(item, by, !more);
+  return change(item, moved.edits, () => {
+    const to = moved.start + start - item.start;
+    return (item.rule ? s.movedAll : s.moved)(item.title, `${words.long(dayAt(to))}${item.time ? `, ${words.hour(to)}` : ""}`);
+  });
+}
 
 async function edit(item: CalItem): Promise<void> {
   const d = await askEvent(draftOf(item, item.title, dirOf(item.path)), { words, editing: { lasts: item.own }, folders: [], wrong: () => null });
-  if (!d) return;
-  if (await setNoteProperties(item.path, written(d, item, item.key))) ui.status.textContent = s.moved(item.title, words.long(d.day));
+  const edits = d ? written(d, item, item.key) : [];
+  if (d && edits.length > 0) await change(item, edits, () => s.changed(item.title, words.long(d.day)));
 }
 
 const pathOf = (d: Draft): string => (d.folder ? `${d.folder}/${d.name}` : d.name);
@@ -74,7 +83,7 @@ async function create(at: At, done: (day: number) => void): Promise<void> {
   if ("refused" in text) return;
   const r = await commands.createNote(pathOf(d), text.text);
   if (r.status !== "ok") return r.error.kind === "exists" ? nameTaken(s.nameTaken(d.name, d.folder || "/")) : fail(r.error);
-  keep({ folder: d.folder });
+  keepFolder(d.folder);
   await afterFileChange();
   showMoveToast(s.created(d.name, words.long(d.day)), null);
   done(d.day);
@@ -89,6 +98,7 @@ export function windowHost(show: (day: number) => void): ViewHost {
     s: baseStrings,
     weekStart: periods.weekStart,
     week: periods.week,
+    weekNo: (day) => periods.week(day)?.number ?? null,
     month: periods.month,
     year: periods.year,
     hue: hueOf,
@@ -96,7 +106,7 @@ export function windowHost(show: (day: number) => void): ViewHost {
     open: (path, aside) => void openNote(path, aside),
     create: () => (may("", "createNote") || folders().length > 0 ? (at) => void create(at, show) : null),
     move,
-    resize: (x, end) => change(x.item, resized(x.item, x, end), s.resized(x.item.title, x.item.time ? words.hour(x.start) : words.brief(x.first), x.item.time ? words.hour(end) : words.brief(dayAt(end)))),
+    resize: (x, end) => change(x.item, resized(x.item, x, end), () => s.resized(x.item.title, x.item.time ? words.hour(x.start) : words.brief(x.first), x.item.time ? words.hour(end) : words.brief(dayAt(end)))),
     menu: (x, px, py) => {
       const { item } = x;
       const rows: MenuItem[] = [
@@ -106,7 +116,7 @@ export function windowHost(show: (day: number) => void): ViewHost {
           ? ([
               ["—", () => {}],
               [s.edit, () => void edit(item), "calendar"],
-              ...(item.rule ? [[s.cancelOne(words.brief(x.first)), () => void change(item, without(item, x.first), s.cancelled(item.title, words.long(x.first))), "close"] as MenuItem] : []),
+              ...(item.rule ? [[s.cancelOne(words.brief(x.first)), () => void change(item, without(item, x.first), () => s.cancelled(item.title, words.long(x.first))), "close"] as MenuItem] : []),
             ] as MenuItem[])
           : []),
         ...(may(item.path, "delete") ? ([["—", () => {}], danger([s.remove, () => void deleteNote(item.path), "trash"] as MenuItem)] as MenuItem[]) : []),

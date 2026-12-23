@@ -10,9 +10,9 @@
 import { h } from "../dom";
 import { icon } from "../icons";
 import { type Answer, calc } from "./calc";
-import { partsOf } from "./days";
-import { type CalItem, onDay, shownIn } from "./model";
-import { type CalHost, heading, row, tint } from "./parts";
+import { DAY, partsOf, weekFirst } from "./days";
+import { type CalItem, onDay, type Shown, shownIn } from "./model";
+import { type CalHost, heading, moveKey, redraw, row, type Stepped, tint, weekNumber } from "./parts";
 
 export type KeyShown = { key: string; notes: number; on: boolean };
 export type SideHost = CalHost & {
@@ -30,6 +30,8 @@ export type SideActs = { pick(from: number, to: number): void };
 /** How far ahead "coming up" looks, and how much of it is said. */
 const AHEAD = 90;
 const NEXT = 6;
+/** How many things the picked days say, and with each "more". */
+const ROWS = 60;
 /** How long after the last key a text that is no date is said to be none. */
 const PAUSE = 700;
 
@@ -44,6 +46,14 @@ export class CalendarSide {
   private readonly shown = h("details", "cal-shown");
   private pause = 0;
   private today = 0;
+  /** The days the list is of, and how much of it is said. */
+  private of = { from: 0, to: 0 };
+  private most = ROWS;
+  private drawn: readonly CalItem[] = [];
+  /** A thing the keys took to another day: the list goes there with it, and
+   *  the keys stay its own until it is read back. */
+  private follow: Shown | null = null;
+  private drawing = false;
   /** `brief`: what the picked days have, alone. */
   constructor(private readonly host: SideHost, private readonly brief: boolean, private readonly acts: SideActs) {
     const { s } = host.words;
@@ -78,6 +88,20 @@ export class CalendarSide {
     });
     this.wrong.setAttribute("role", "status");
     this.wrong.hidden = true;
+    this.picked.addEventListener("cal-stepped", (e) => {
+      const { shown, days } = (e as CustomEvent<Stepped>).detail;
+      if (this.of.from !== this.of.to) return;
+      this.follow = shown;
+      this.acts.pick(this.of.from + days, this.of.from + days);
+    });
+    this.picked.addEventListener("keydown", (e) => {
+      const by = moveKey(e);
+      if (e.target !== this.picked || by === 0 || !this.follow) return;
+      e.preventDefault();
+      const shown = this.follow;
+      void host.move(shown, by * DAY, true).then((done) => { if (done) this.picked.dispatchEvent(new CustomEvent<Stepped>("cal-stepped", { detail: { shown, days: by } })); });
+    });
+    this.picked.addEventListener("focusout", () => { if (!this.drawing) this.follow = null; });
     this.el.append(...(brief ? [this.picked] : [this.form, this.answer, this.wrong, this.picked, this.next, this.shown]));
   }
   focusField(): void { this.field.focus(); this.field.select(); }
@@ -98,7 +122,7 @@ export class CalendarSide {
   /** An answer: what it is, what else can be said of it, and its copy. */
   private said(a: Answer): HTMLElement[] {
     const { words: w } = this.host;
-    const { line, more } = w.answer(a, this.today);
+    const { line, more } = w.answer(a, this.today, (day) => weekNumber(this.host, weekFirst(day, this.host.weekStart())));
     const copy = h("button", "ghost iconic");
     copy.type = "button";
     copy.append(icon("copy"));
@@ -108,14 +132,17 @@ export class CalendarSide {
     const head = h("div", "cal-answer-head");
     head.append(h("strong", "", line), copy);
     const list = h("p", "cal-answer-more", more.join(" · "));
-    if (more.some((m) => m === w.s.workdays(Number(/^\d+/.exec(m)?.[0] ?? -1)))) list.title = w.s.workdaysHint;
-    return [head, list];
+    const counts = more.some((m) => m === w.s.workdays(Number(/^\d+/.exec(m)?.[0] ?? -1)));
+    return [head, list, ...(counts ? [h("p", "cal-answer-hint", w.s.workdaysHint)] : [])];
   }
 
   draw(items: readonly CalItem[], from: number, to: number, today: number): void {
     this.today = today;
     if (this.field.value !== "") this.read();
     const first = Math.min(from, to), last = Math.max(from, to);
+    if (first !== this.of.from || last !== this.of.to) this.most = ROWS;
+    this.of = { from: first, to: last };
+    this.drawn = items;
     this.wrong.hidden = !(this.host.failed?.() ?? false);
     this.wrong.textContent = this.wrong.hidden ? "" : this.host.words.s.failed;
     this.drawPicked(items, first, last);
@@ -142,7 +169,8 @@ export class CalendarSide {
       head.append(plus);
     }
     const list = h("ul", "cal-list");
-    const shown = shownIn(items, from, to);
+    const some = shownIn(items, from, to, this.most + 1), many = host.many();
+    const shown = (one ? onDay(some, from) : some).slice(0, this.most);
     if (one && host.daily?.on() && (host.daily.has(from) || host.daily.may())) {
       const has = host.daily.has(from);
       const li = h("li", "cal-row cal-row-daily");
@@ -153,16 +181,22 @@ export class CalendarSide {
       li.append(b);
       list.append(li);
     }
-    list.append(...(one ? onDay(shown, from) : shown).map((x) => row(x, host, today, one ? from : null)));
+    list.append(...shown.map((x) => row(x, host, today, one ? from : null, many)));
     // The sum of the picked days, unless it is the field's own answer.
     const asked = this.asked();
     const extra: HTMLElement[] = one || (asked?.kind === "span" && Math.min(asked.from, asked.to) === from && Math.max(asked.from, asked.to) === to) ? [] : [h("div", "cal-answer")];
     extra[0]?.append(...this.said({ kind: "span", from, to }));
     if (shown.length === 0) list.append(h("li", "cal-none", one ? s.nothing : s.nothingRange));
-    // The keyboard stays where it was: on the same row of the same list.
-    const at = [...this.picked.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
-    this.picked.replaceChildren(head, ...extra, list);
-    if (at >= 0) (this.picked.querySelectorAll("button")[at] ?? this.picked.querySelector("button"))?.focus({ preventScroll: true });
+    if (some.length > this.most) {
+      const li = h("li"), more = h("button", "ghost cal-later", s.showMore);
+      more.type = "button";
+      more.addEventListener("click", () => { this.most += ROWS; this.drawPicked(this.drawn, from, to); });
+      li.append(more);
+      list.append(li);
+    }
+    this.drawing = true;
+    if (redraw(this.picked, () => this.picked.replaceChildren(head, ...extra, list), this.follow?.item.id ?? null)) this.follow = null;
+    this.drawing = false;
     this.picked.setAttribute("aria-label", title.textContent ?? "");
     this.picked.classList.toggle("one", one);
   }
@@ -172,11 +206,12 @@ export class CalendarSide {
     // Each thing once — a session of every week does not fill the list —, and
     // none that the picked days say above.
     const seen = new Set<string>();
+    const many = host.many();
     const list = shownIn(items, today, today + AHEAD).filter((x) => x.first >= today && (x.first > to || x.last < from) && !seen.has(x.item.id) && seen.add(x.item.id)).slice(0, NEXT);
     this.next.hidden = list.length === 0;
     const ul = h("ul", "cal-list");
-    ul.append(...list.map((x) => row(x, host, today, null)));
-    this.next.replaceChildren(heading(3, "cal-head", s.upcoming), ul);
+    ul.append(...list.map((x) => row(x, host, today, null, many)));
+    redraw(this.next, () => this.next.replaceChildren(heading(3, "cal-head", s.upcoming), ul));
     this.next.setAttribute("aria-label", s.upcoming);
   }
 
