@@ -624,10 +624,10 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .settings-nav-item:hover { background: var(--paper-3); color: var(--ink); }
 .settings-nav-item[aria-current="true"] { background: var(--seal-wash); color: var(--seal); }
 /* The way to support Verso, under the sections whatever is scrolled. */
-.settings-foot { flex: none; padding: .5rem .8rem 0; border-top: 1px solid var(--hair); }
-.settings-support { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .4rem .7rem; border-radius: 6px; font-size: .85rem; text-align: left; color: var(--ink-2); }
-.settings-support .icon { width: 15px; height: 15px; color: var(--seal); }
-.settings-support:hover { background: var(--paper-3); color: var(--ink); }
+.settings-foot { flex: none; padding: .8rem .8rem 0; border-top: 1px solid var(--hair); }
+.settings-support { display: flex; align-items: center; justify-content: center; gap: .55rem; width: 100%; padding: .5rem .7rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); font-size: .9rem; font-weight: 600; color: var(--seal); }
+.settings-support .icon { width: 16px; height: 16px; }
+.settings-support:hover { background: var(--seal-wash); }
 .support-said { display: block; font-size: .8rem; color: var(--seal); overflow-wrap: anywhere; }
 .support-said:empty { display: none; }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: 1.2rem 3.2rem 2rem 2rem; }
@@ -948,7 +948,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
   }
   .settings-box.phone-page .settings-side { flex: none; padding-bottom: .6rem; }
   .settings-box.phone-page .settings-nav, .settings-box.phone-page .settings-foot { display: none; }
-  .settings-foot { padding: .3rem 0 0; }
+  .settings-foot { padding: .6rem 0 .3rem; }
   .settings-support { min-height: 48px; font-size: 1rem; }
   .settings-support .icon { width: 18px; height: 18px; }
   .settings-box.phone-list .settings-body { display: none; }
