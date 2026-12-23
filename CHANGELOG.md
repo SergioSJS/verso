@@ -22,6 +22,7 @@ test release.
 - **Fixed on an iPad: an empty strip over every board** (the height of the tablet's clock, which is not there), and, with the panel beside it open, what acts on a picked token on two rows over the board's menu: one row now, and none while nothing is picked. On a tablet the other dice open under the dice's row, no longer over the message and *Send*.
 - **Fixed on an iPad: with more tabs than fit, the tab you picked could stay past the row's end**, out of sight. The row now goes to it.
 - **Fixed on a tablet: with the cursor in a note and no keyboard on the screen, the editing bar covered the dice and Send of the table's panel.** It is now as wide as the note, above the status bar.
+- **Fixed on a phone: *Bring everyone here* asked its question behind the table's panel.** A player reading the chat was taken to the other scene with no word and no chance to say **No**. The question now floats over the panel.
 - **Fixed: a preview tab was drawn with the notes' text**: the book letter, as big as the notes' text was set, wider than the other tabs, and with no outline when reached by the keyboard. It is now a tab like the others, its name in italics.
 - **Fixed: what folds shows its arrow** in the calendar on a touch screen (*What is shown*) and in the theme editor: closed, it read as a heading with nothing under it.
 - **On a phone or a tablet the table, sharing, the campaign, the history, the music and the dice say "this phone" or "this device"** where they still said "this computer".

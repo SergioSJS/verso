@@ -26,6 +26,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { covered } from "./covered";
 import { hiddenData, isHidden } from "./hidden";
 import { hiddenStrings } from "./hiddenStrings";
 import { HALF, MOON, SUN } from "./lightDraw";
@@ -681,9 +682,12 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     return out;
   };
 
-  // A bring's question (Juntar): Não within 5 s keeps her view.
+  // A bring's question (Juntar): Não within 5 s keeps her view. Over a
+  // drawer that hides the board (the table's panel on a phone) it floats as a
+  // call's does: there it was asked and answered unseen (2026-12-23).
+  const askOver = asking !== null && covered(container?.current);
   const askNote = asking ? (
-    <div className="board-bring-note is-on board-bring-ask" data-testid="board-bring-ask">
+    <div className={`board-bring-note is-on board-bring-ask${askOver ? " table-call-ask" : ""}`} data-testid="board-bring-ask">
       <span role="status" aria-live="polite">
         {rs.bringAsk(asking.who)}
       </span>
@@ -752,7 +756,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       {railed.layer}
       <div className="board-rail-stack" data-testid="board-rail-stack">
         {pauseNote}
-        {askNote}
+        {askOver ? createPortal(askNote, document.body) : askNote}
         {bringNote}
         {wh.notice}
         {rp.notes}
