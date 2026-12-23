@@ -69,7 +69,7 @@ Onde as notas moram e como achá-las: arquivos, busca, abas, figurinhas, notas d
 - [[09 - Busca e Navegação]] — Buscar, abrir pelo nome, trocar texto em todas as notas, backlinks e favoritos.
 - [[10 - Abas, Painéis, Espaços de Trabalho e Janelas]] — Abas fixas e de pré-visualização, painéis lado a lado, espaços de trabalho e janelas.
 - [[11 - Organizando com figurinhas, capas e páginas]] — Figurinhas, cores, capas com reposicionamento, páginas de pasta, ordenação manual, itens ocultos e edição de notas incorporadas.
-- [[12 - Notas Diárias, Calendário e Templates]] — Registro cronológico diário, navegação mensal pelo calendário e automação de notas com templates.
+- [[12 - Notas Diárias, Calendário e Templates]] — Registro cronológico diário, calendário com eventos e contas de datas, e automação de notas com templates.
 - [[13 - Notas Tipadas]] — `type:` e um schema: o formulário de um tipo, o que não cabe marcado, nada escrito sem você, e `type:` na busca.
 
 ### III. Outras formas de ver

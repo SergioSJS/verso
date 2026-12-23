@@ -34,7 +34,7 @@ Uma base pode ter várias visões; troque de visão pelo menu no topo dela.
 2. **Cards**: um cartão por nota.
 3. **Lista**: compacta, para ler rápido.
 4. **Kanban**: colunas por uma propriedade (aqui, `status`). Arraste um cartão para outra coluna e o Verso grava o valor novo na nota.
-5. **Calendário**: cada nota no dia da sua propriedade de data (aqui, `date`). Os projetos são de setembro de 2026: volte até lá com a seta **‹**. Arraste uma nota para outro dia e a data muda na nota; o **+** num dia cria uma nota nele.
+5. **Calendário**: cada nota no dia da sua propriedade de data (aqui, `date`). Os projetos são de setembro de 2026: volte até lá com a seta **‹**. Arraste uma nota para outro dia e a data muda na nota; o **+** num dia cria uma nota nele. **Mês**, **Semana** e **Agenda** são os mesmos do calendário do cofre inteiro ([[12 - Notas Diárias, Calendário e Templates]]).
 6. **Mapa**: cada nota com coordenadas vira um marcador (aqui, a propriedade `local` dos projetos — São Paulo, Lisboa, Recife). Veja abaixo.
 
 ---

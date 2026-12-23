@@ -118,6 +118,16 @@ test("⌘⇧D makes today's note from the Diário template, and the calendar mar
   for (let i = 0; i < months; i++) await cal.getByRole("button", { name: "Anterior" }).click();
   await expect(cal.locator('.daily-day.has[data-day="2026-09-24"]')).toBeVisible();
   await expect(cal.locator('.daily-day.has[data-day="2026-09-25"]')).toBeVisible();
+  // A press picks the day and makes nothing; two open its note, or make it.
+  const files = (await app.calls("create_note")).length;
+  await cal.locator('.daily-day[data-day="2026-09-23"]').click();
+  await expect(app.page.locator("#right-body .cal-row-daily")).toContainText("Criar a nota do dia");
+  expect((await app.calls("create_note")).length).toBe(files);
+  await cal.locator('.daily-day[data-day="2026-09-24"]').dblclick();
+  await expect(app.page.locator(".pane.focused .note-title:visible")).toHaveText("2026-09-24");
+  await app.page.locator('#right-body .daily-day[data-day="2026-09-23"]').click();
+  await app.page.locator("#right-body .cal-row-daily button").click();
+  await expect.poll(() => app.file("Diário/2026-09-23.md")).toContain("# 2026-09-23");
 });
 
 test("a note changed on disk while text typed here is unsaved shows both, and the disk's stays", async ({ app, page }) => {

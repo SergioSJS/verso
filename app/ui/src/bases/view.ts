@@ -10,6 +10,7 @@
 import { commands, type BaseCell, type BaseGroup, type BaseResult, type PropertyValue } from "../bindings";
 import { type IconName, icon } from "../icons";
 import type { MenuItem } from "../menu";
+import { afterPress } from "./drag";
 import { cellText, columnLabel, csv, errorText, h, markdownTable, type CellHost } from "./cells";
 import { renderCalendar } from "./calendar";
 import { renderCards } from "./cards";
@@ -29,6 +30,8 @@ export type BaseHost = CellHost & {
   /** Write one property of a note (invariant 11: over what was read);
    *  null removes nothing and empties the value. */
   setProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean>;
+  /** Several at once, all or none: an event's start and its end. */
+  setProperties(path: string, values: [string, PropertyValue][]): Promise<boolean>;
   /** A new note in `folder` holding `props`; its path, or null. */
   newNote(folder: string, props: [string, PropertyValue][]): Promise<string | null>;
   menu(x: number, y: number, items: MenuItem[]): void;
@@ -389,7 +392,13 @@ export class BaseView {
       offset: -new Date().getTimezoneOffset(),
       lang: this.host.locale,
     });
-    if (seq !== this.seq) return;
+    // Nor is a card taken from under the pointer that drags it.
+    afterPress(this, () => {
+      if (seq === this.seq && !this.gone) this.answered(r, index);
+    });
+  }
+
+  private answered(r: Awaited<ReturnType<typeof commands.queryBase>>, index: number | null): void {
     if (r.status !== "ok") {
       this.body.replaceChildren(h("p", "base-empty", `${this.s.baseEmbedFailed} ${r.error.message}`));
       return;
@@ -502,6 +511,7 @@ export class BaseView {
     };
     const layout = (LAYOUTS as readonly string[]).includes(view.type) ? (view.type as Layout) : "table";
     if (layout !== "map") this.forget("map");
+    if (layout !== "calendar") this.forget("calendar");
     const drawn =
       layout === "cards"
         ? renderCards(ctx)
@@ -514,7 +524,8 @@ export class BaseView {
               : layout === "map"
                 ? renderMap(ctx, this.host.maps)
                 : renderTable(ctx);
-    this.body.replaceChildren(drawn);
+    // A layout that keeps its element (the calendar) keeps the keyboard too.
+    if (this.body.firstChild !== drawn || this.body.childElementCount !== 1) this.body.replaceChildren(drawn);
     this.body.dataset["layout"] = layout;
   }
 

@@ -43,6 +43,7 @@ import { layout, newSpace, openNote, paneToOpenIn, showSpace, spaces } from "./l
 import { BaseLeaf } from "./leaves/base";
 import { BoardLeaf, newBoard } from "./leaves/board";
 import { DataLeaf } from "./leaves/data";
+import { words } from "./calendar/host";
 import { dgw } from "./datagraph/words";
 import { NoteLeaf } from "./leaves/note";
 import { PdfLeaf } from "./leaves/pdf";
@@ -317,6 +318,8 @@ export function allCommands(all = false): Command[] {
     { id: "new-web-page", label: t.newWebPage, need: hasFolder, run: () => newWebPagePrompt() },
     { id: "reindex", label: t.reindex, need: hasFolder, run: () => void reindex() },
     { id: "graph-vault", label: t.graphWhole, need: hasFolder, run: () => (pane ?? paneToOpenIn()).openGraph("") },
+    // The calendar of the whole folder (ADR 0127).
+    { id: "calendar", label: words.s.command, need: hasFolder, run: () => (pane ?? paneToOpenIn()).openCalendar() },
     // The folder's trash (ADR 0080 item 4): for whoever may change the folder.
     { id: "open-trash", label: trashStrings().open, need: hasFolder && may("", "trash"), run: () => settingsDialog.show("trash") },
     // A file's version history (ADR 0091 item 5): for whoever may write it.

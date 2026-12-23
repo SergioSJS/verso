@@ -15,12 +15,13 @@ import { NoteLeaf } from "../leaves/note";
 import { lineSeparator } from "../leaves/text";
 import { opening } from "../opening";
 import { Kind } from "../paths";
-import { type Edit, propertyChange } from "../props";
+import { propertyChange } from "../props";
 import { roomSide } from "../collab";
 import { writeLive } from "../roomWrites";
 import { baseStrings } from "../strings";
 import { listAll } from "../tree/tree";
 import { ensureFolderNote } from "./folderNotes";
+import { type NoteEdit, withEdits } from "./noteEdits";
 
 export function setFrontmatterProp(doc: string, key: string, value: string | null): string {
   if (value === null) {
@@ -277,49 +278,32 @@ export async function updateEntryListProperty(path: string, kind: Kind, key: "or
     await listAll();
   }
 }
-/** `text` with `key` holding `value`: the key's lines only (props.ts),
- *  the key made when absent; the reason when the key cannot be written. */
-export function withProperty(text: string, wanted: string, value: PropertyValue): { text: string } | { refused: string } {
-  // The core reads a property ignoring its case (bases/eval.rs): the key
-  // the note already has is the one written, not a second one beside it.
-  const fm = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text)?.[1] ?? "";
-  const keys = [...fm.matchAll(/^([^\s#\-][^:\n]*?)[ \t]*:(?:\s|$)/gm)].map((m) => m[1] ?? "");
-  const alike = keys.filter((k) => k.toLowerCase() === wanted.toLowerCase());
-  const key = keys.includes(wanted) || alike.length !== 1 ? wanted : (alike[0] ?? wanted);
-  let out = text;
-  const apply = (edit: Edit): string | null => {
-    const c = propertyChange(out, key, edit);
-    if ("refused" in c) return c.refused;
-    out = out.slice(0, c.change.from) + c.change.insert + out.slice(c.change.to);
-    return null;
-  };
-  let refused = apply({ op: "set", value });
-  if (refused === "changed") refused = apply({ op: "create" }) ?? apply({ op: "set", value });
-  return refused === null ? { text: out } : { refused };
-}
-/** One property of a note written from a view — a card moved to a
- *  column, a day, a cell — over the revision read (invariant 11). The
- *  note's tabs are saved first, so the write starts from their text, and
- *  read what was written after. */
-export async function setNoteProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean> {
-  // A live note, here or only elsewhere (joined for this write): into its
-  // room, as typing goes; the room writes the file (ADR 0082, decided
-  // 2026-10-12).
-  let refusedWhy: string = "";
-  const live = await writeLive(path, liveHolder(path), (text) => {
-    const next = withProperty(text, key, value ?? { kind: "empty" });
+/** Several properties of a note written from a view — an event's start and
+ *  end, a card moved to a column, a cell — in one write over the revision
+ *  read (invariant 11), all of them or none. The note's tabs are saved
+ *  first, so the write starts from their text, and read what was written
+ *  after. */
+export async function setNoteProperties(path: string, edits: NoteEdit[]): Promise<boolean> {
+  let refusedWhy = "";
+  const withAll = (text: string): string | null => {
+    const next = withEdits(text, edits);
     if ("text" in next) return next.text;
     refusedWhy = next.refused;
     return null;
-  }, roomSide);
+  };
+  const refusedSaid = (): false => {
+    ui.status.textContent = refusedWhy === "fixed" ? baseStrings.refusedShape : baseStrings.cellWriteFailed;
+    return false;
+  };
+  // A live note, here or only elsewhere (joined for this write): into its
+  // room, as typing goes; the room writes the file (ADR 0082, decided
+  // 2026-10-12).
+  const live = await writeLive(path, liveHolder(path), withAll, roomSide);
   if (live === "room" || live === "same") {
     refreshBases();
     return true;
   }
-  if (live === "refused") {
-    ui.status.textContent = refusedWhy === "fixed" ? baseStrings.refusedShape : baseStrings.cellWriteFailed;
-    return false;
-  }
+  if (live === "refused") return refusedSaid();
   const left = await flushed(leavesOf(path));
   if (left.length > 0) {
     stopped(left);
@@ -330,12 +314,9 @@ export async function setNoteProperty(path: string, key: string, value: Property
     fail(r.error);
     return false;
   }
-  const next = withProperty(r.data.text, key, value ?? { kind: "empty" });
-  if ("refused" in next) {
-    ui.status.textContent = next.refused === "fixed" ? baseStrings.refusedShape : baseStrings.cellWriteFailed;
-    return false;
-  }
-  const w = await commands.writeNote(path, next.text, r.data.revision);
+  const next = withAll(r.data.text);
+  if (next === null) return refusedSaid();
+  const w = await commands.writeNote(path, next, r.data.revision);
   if (w.status !== "ok") {
     fail(w.error);
     return false;
@@ -343,4 +324,8 @@ export async function setNoteProperty(path: string, key: string, value: Property
   await recheckAll(new Set([path]));
   refreshBases();
   return true;
+}
+/** One property of a note written from a view. */
+export function setNoteProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean> {
+  return setNoteProperties(path, [[key, { op: "set", value: value ?? { kind: "empty" } }]]);
 }

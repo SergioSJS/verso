@@ -89,7 +89,7 @@
 
   /* What scrolls keeps the pill's room under its end (a note's, a folder's,
      a base's sheet: css/screen.css). */
-  .image-box, .pdf-scroll, .pdf-side-body { padding-bottom: var(--pill-room); }
+  .image-box, .pdf-scroll, .pdf-side-body, .cal.fill { padding-bottom: var(--pill-room); }
   .graph-controls { padding-bottom: calc(1rem + var(--pill-room)); }
   /* A view whose foot stays put stands it above the pill: the data
      diagram's one-line hint and its close (the diagram itself pans out

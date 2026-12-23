@@ -20,6 +20,13 @@ export type AskOptions = {
 let queue: Promise<unknown> = Promise.resolve();
 let asked = 0;
 
+/** A dialog of its own that waits its turn among the questions. */
+export function inTurn<T>(open: () => Promise<T | null>): Promise<T | null> {
+  const answer = queue.then(open);
+  queue = answer.catch(() => null);
+  return answer;
+}
+
 /** Ask, and wait: true only for an explicit yes. A question asked while
  *  another is on screen waits its turn. */
 export function ask(message: string, opts: AskOptions): Promise<boolean> {

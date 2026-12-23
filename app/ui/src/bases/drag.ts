@@ -28,6 +28,28 @@ export type PointerDragOptions = {
 /** Where drags are going on: one at a time, whatever the view. */
 let ghost: HTMLElement | null = null;
 
+/** A handle is held down: a view drawn anew now would take it from under the
+ *  pointer, and the drag would drop nothing (another's change arrives at any
+ *  time). Who draws waits until it is let go. */
+let held: symbol | null = null;
+const waiting = new Map<object, () => void>();
+/** Runs `run` now, or once what is held is let go; the last one asked for
+ *  `who` is the one run. */
+export function afterPress(who: object, run: () => void): void {
+  if (held === null) run();
+  else waiting.set(who, run);
+}
+function letGo(mine: symbol): void {
+  // The click of this same release still finds what it was over.
+  window.setTimeout(() => {
+    if (held !== mine) return;
+    held = null;
+    const runs = [...waiting.values()];
+    waiting.clear();
+    for (const run of runs) run();
+  }, 0);
+}
+
 export function pointerDrag(handle: HTMLElement, opts: PointerDragOptions): void {
   // A link inside is not dragged as a link: the whole handle moves.
   for (const a of handle.querySelectorAll("a, img")) (a as HTMLElement).draggable = false;
@@ -58,10 +80,11 @@ export function pointerDrag(handle: HTMLElement, opts: PointerDragOptions): void
     if (control && control !== handle && handle.contains(control)) return;
     const x0 = down.clientX;
     const y0 = down.clientY;
+    const mine = (held = Symbol());
     let started = false;
     const finger = down.pointerType === "touch";
-    let held = !finger;
-    const hold = finger ? window.setTimeout(() => { held = holding = true; }, HOLD_MS) : 0;
+    let ready = !finger;
+    const hold = finger ? window.setTimeout(() => { ready = holding = true; }, HOLD_MS) : 0;
     const move = (e: PointerEvent) => {
       if (e.pointerId !== down.pointerId) return;
       // No button held: the release was lost (the window lost the pointer,
@@ -73,7 +96,7 @@ export function pointerDrag(handle: HTMLElement, opts: PointerDragOptions): void
       if (!started) {
         const far = Math.hypot(e.clientX - x0, e.clientY - y0);
         // A finger that moves before it has held is a scroll.
-        if (!held) {
+        if (!ready) {
           if (far >= STILL_PX) end(e, false);
           return;
         }
@@ -101,6 +124,7 @@ export function pointerDrag(handle: HTMLElement, opts: PointerDragOptions): void
       document.removeEventListener("pointerup", up);
       document.removeEventListener("pointercancel", cancel);
       document.removeEventListener("keydown", esc, true);
+      letGo(mine);
       if (!started) return;
       suppress = true;
       window.setTimeout(() => (suppress = false), 0);

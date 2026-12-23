@@ -11,7 +11,7 @@ status: active
 
 # Daily Notes, Calendar and Templates
 
-One note per day — and per week, per month, per quarter and per year —, a calendar that shows the ones that exist, and templates that fill in new notes.
+One note per day — and per week, per month, per quarter and per year —, a calendar with everything that has a date, and templates that fill in new notes.
 
 ---
 
@@ -47,14 +47,71 @@ Besides the day, each period has its own note, in the same **Daily** folder:
 
 ## 🗓️ The Calendar
 
-Open the right panel (`⌘⌥→`) and choose the **Calendar** tab:
+Every note with a **date among its properties** is on the calendar, on its day, with nothing to set up. Dates written in the middle of the text are left out.
 
-- A dot under the number marks the days that have a note in the **Daily** folder — go back to **September 2026** with **Previous** to see this vault's two days.
-- A click on a day opens that day's note, or creates it.
-- **Today** goes back to the current month.
+There are two ways to open it:
+
+- **In a tab**: the **Open the calendar** button in the left ribbon, or the same name in the palette (`⌘⇧P`). At the top you choose **Month**, **Week** (by the hours) or **Agenda** (what comes next).
+- **In the right panel** (`⌘⌥→`), in the **Calendar** tab: the small month, with the day's list under it. The button at the top opens the big one in a tab.
+
+Go back to **September 2026** with the **‹** arrow: this vault's three projects are on their days.
+
+### Picking a day
+
+- A click **picks** the day and shows what it has. The daily note is only made when you ask: **Create the day's note**, in the list, or a double click on the day in the right panel.
+- Drag over several days to pick them all: the list shows what is in them and how many days they are.
+- **Coming up** shows what is next, with how many days are left.
+- **What shows** turns each date property (`deadline`, `date`…) on and off. The ones a tool keeps, such as `created` and `modified`, start off.
+
+### Making an event
+
+1. Click **New event**, the **+** of a day, or, in the **Week**, drag over the hours.
+2. Give it a name. The hour is optional: without one, the event takes the whole day.
+3. Under **Repeats**, choose every week, every 2 weeks, every month, every year… and, if you want, **Until** when.
+
+An event **is a note**: open it and write whatever you need in it. What the calendar reads are the properties, which you can also write by hand:
+
+```yaml
+date: 2026-12-26T19:30:00
+end: 2026-12-26T23:00:00
+repeat: weekly
+until: 2027-06-30
+except:
+  - 2027-01-02
+```
+
+- `start` works too, and `repeat` takes `daily`, `monthly`, `yearly` or `every 2 weeks`.
+- `except` holds the days it does not happen.
+
+### Changing an event
+
+- **Drag** it to another day or, in the **Week**, to another hour: the date changes in the note. **Undo** shows at the bottom for a few seconds.
+- In the **Week**, pull its lower edge to make it end later.
+- The **⋯** (or a right click) opens the note, edits the event and, on one that repeats, **Not on…** takes that day alone away. Dragging one that repeats moves them all, and Verso says so.
+
+### Sums with dates
+
+In the field **Go to a date, or work one out**, write and press `Enter`:
+
+| You write | Verso answers |
+|---|---|
+| `12/25` or `friday` | which day it is, and how long until then |
+| `today + 45 days` | the date |
+| `10 business days before 12/25` | the date, counting Monday to Friday |
+| `1/10 to 1/25` | how many days, weeks and weekdays there are between them |
+
+Holidays are **not** taken out of the weekdays.
+
+### The periods' notes
+
+- A line under the number marks the days that have a note in the **Daily** folder; in the right panel, the dots are the events.
 - The **Wk** column numbers the weeks: a click opens that week's note, or creates it. Go back to September 2026 and see week 39 marked.
 - The month's name, at the top, opens the month's note; the year, the year's (when turned on).
-- By keyboard: `←` on the first day of a week reaches its number; `→` goes back to the days.
+- **Today** goes back to today.
+
+### By keyboard
+
+The arrows walk the days, with `Shift` they pick several, `Page Up` and `Page Down` change the month and `Enter` makes an event (in the right panel, it opens the day's note). On an event in the list, `Alt` with the arrows takes it to another day. In the panel, `←` on the first day of a week reaches its number.
 
 ---
 

@@ -120,7 +120,7 @@ export abstract class Leaf {
     this.tab.title = this.path && this.path !== title ? `${title}\n${this.path}` : title;
     const label = allEntries.get(this.path)?.label;
     const stickerNode = settings.stickers && label?.sticker ? renderSticker(label.sticker, 14) : null;
-    this.tabIcon.replaceChildren(stickerNode ?? (this.kind === "graph" ? icon("graph") : iconOfPath(this.path, this.kind)));
+    this.tabIcon.replaceChildren(stickerNode ?? (this.kind === "graph" || this.kind === "calendar" ? icon(this.kind) : iconOfPath(this.path, this.kind)));
   }
   setDirty(d: boolean): void {
     if (d) this.keep();

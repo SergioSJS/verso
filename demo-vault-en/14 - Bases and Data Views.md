@@ -34,7 +34,7 @@ A base can have several views; switch views with the menu at the top of it.
 2. **Cards**: one card per note.
 3. **List**: compact, for quick reading.
 4. **Kanban**: columns by a property (here, `status`). Drag a card to another column and Verso writes the new value into the note.
-5. **Calendar**: each note on the day of its date property (here, `date`). The projects are from September 2026: go back there with the **‹** arrow. Drag a note to another day and the date changes in the note; the **+** on a day creates a note on it.
+5. **Calendar**: each note on the day of its date property (here, `date`). The projects are from September 2026: go back there with the **‹** arrow. Drag a note to another day and the date changes in the note; the **+** on a day creates a note on it. **Month**, **Week** and **Agenda** are the same as in the whole vault's calendar ([[12 - Daily Notes, Calendar and Templates]]).
 6. **Map**: each note with coordinates becomes a marker (here, the projects' `location` property — São Paulo, Lisbon, Recife). See below.
 
 ---

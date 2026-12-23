@@ -21,7 +21,7 @@ const MOST = 10;
 /** One folder with more than this part of the notes is opened. */
 const PART = 0.25;
 /** Apart from each other, neighbours in the list far from each other. */
-const HUES = [48, 250, 145, 330, 200, 100, 285, 15, 170, 70];
+export const HUES = [48, 250, 145, 330, 200, 100, 285, 15, 170, 70];
 
 const under = (path: string, folder: string): boolean => path.startsWith(`${folder}/`);
 const next = (path: string, folder: string): string => {

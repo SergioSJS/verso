@@ -334,8 +334,10 @@ point 13).
    and `{{date}}` filled. Level: S (the folders), H; E: `notes.spec.mjs`.
    Caught: the notes said `daily/` and `templates/`, which the app does not
    use by default (`ae5f6b2`).
-4. Right panel (⌘⌥→) › Calendário: dots on 24 and 25 September and on today.
-   Level: H; E: `notes.spec.mjs`.
+4. Right panel (⌘⌥→) › Calendário: 24 and 25 September and today underlined,
+   as days with a note; a click picks a day, and *Nota do dia* or *Criar a
+   nota do dia* under the month opens or makes its note, as a double click
+   does (ADR 0127). Level: H; E: `notes.spec.mjs`, `calendar.spec.mjs`.
 5. The typed note (note 13, ADR 0052): `Personagens/Capitão Ruy` shows
    "Tipo: Personagem" above its properties, the schema's properties first
    under their labels, `nível: alto` underlined, "Primeira aparição" an
@@ -3351,3 +3353,4 @@ Level: S = server, U = unit, E = harness spec, H = harness by hand, A = app. A t
 35. Put a scene inside a group and hide the group: a player with the board open has neither its doors nor any word that its map came; the chip *Os jogadores não veem o mapa de…* does not name it. Level: S (`tests_table_doors_seen.rs`, `tests_table_fog_tell.rs`), U (`test/mapPicture.test.mjs`).
 36. Open *Projetos.base* and split the pane (**⌘\**): no word of the table is cut inside, the right edge fades where columns remain, and a sideways scroll shows them; a column made wider by its edge takes nothing from the others. Open *Projeto Alpha* the same way: its title stands on one line. Level: E (`base-cells`, `note-title-words`).
 37. *Grafo do cofre*, then close it and open it again: nothing moves after it opens, all of it is in the pane, and each note is where it was. No name covers another; zooming in brings more. Drag *Projeto Alpha*: only the notes linked to it follow. Click *projetos* in the legend: its notes stay lit. With the graph open, create a note that links to another: it comes in. Two fingers on a trackpad pan and a mouse's wheel zooms. Level: E (`graph-still.spec.mjs`, `graph-click.spec.mjs`), U (`test/graphLayout.test.mjs`).
+38. *Abrir o calendário* in the ribbon (lesson 12, ADR 0127): back in September 2026 the three projects are on their days. *Novo evento*: a name, an hour, *Repete* › *Toda semana*: it is on every week from that day on, and its note, in the folder the form says, has `date` and `repeat`. Drag one of its days to the day after: all of them move, *Desfazer* brings them back. Its ⋯ › *Não acontece em…*: that day alone goes, and the note gains `except`. *Semana*: drag over two hours of a day, the form opens with both; pull an event's lower edge down. In the field, `hoje + 45 dias`, `10 dias úteis antes de 25/12`, `10/01 a 25/01`; then a text that is no date says so. By keys alone: Tab to the grid, the arrows, Shift with them, Enter. On a 390 px phone the month is small, the day's list is under it and nothing is wider than the screen. As a reader on a server: no **+**, no *Novo evento*, nothing drags. With the server stopped, what was there stays and a line says it may be out of date. Level: E (`calendar.spec.mjs`), U (`test/calendar.test.mjs`).

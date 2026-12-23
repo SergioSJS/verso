@@ -3,12 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { sh } from "../shareStrings";
-import { DailyCalendar } from "../bases/daily";
+import { CalendarPanel } from "../calendar/panel";
 import { commands } from "../bindings";
 import { bookmarks } from "../bookmarks";
-import { dailyNote, dailyPath } from "../daily";
 import { onFolderLayer } from "../folderLayer";
-import { calendarPeriods } from "../periodic/notes";
 import { openSettingsSection } from "../dialogs/sync";
 import { button, el, h, ui } from "../dom";
 import { activeFocusItem, addFocusPrompt, deleteFocus, downloadFocusesNow, isSyncFocusesAsked, focusesDownloadFailed, focusesConflictBanner, focusesList, focusesSummary, formatReadOnlyReason, getDisplayFocuses, getSyncFocuses, isHomeActive, isHomeFocusName, loadFocuses, moveFocusOrder, renameFocusPrompt, saveFocuses, selectFocus } from "../focuses";
@@ -207,15 +205,8 @@ export class Panel {
     li.append(b);
     return li;
   }
-  /** The month of the daily notes (ADR 0053). */
-  readonly daily = new DailyCalendar({
-    locale: LOCALE,
-    s: baseStrings,
-    has: (day) => allNotes.includes(dailyPath(day)),
-    open: (day) => void dailyNote(day),
-    // The week, the month and the year beside the day (ADR 0093 item 9).
-    ...calendarPeriods(),
-  });
+  /** The month, what the picked day has and the sums (ADR 0127). */
+  readonly calendar = new CalendarPanel();
   /** Counts the paints: a search for mentions that comes back after a
    *  newer paint has nothing to add (two in flight drew the list twice). */
   private painted = 0;
@@ -399,10 +390,10 @@ export class Panel {
     }
     switch (this.current) {
       case "calendar": {
-        this.daily.render();
+        this.calendar.draw();
         // Already there: left in place, so a redraw keeps the keyboard's
         // focus (taking it out and back would drop it, in WebKit).
-        if (this.daily.el.parentElement !== this.body || this.body.childElementCount !== 1) this.body.replaceChildren(this.daily.el);
+        if (this.calendar.el.parentElement !== this.body || this.body.childElementCount !== 1) this.body.replaceChildren(this.calendar.el);
         break;
       }
       case "outline": {

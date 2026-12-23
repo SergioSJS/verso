@@ -485,3 +485,41 @@ fn a_number_in_tags_is_a_tag_in_a_base_as_in_the_index() {
     assert_eq!(facts.tags, ["2025", "yes", "7", "x"]);
     assert_eq!(NoteFacts::of("---\ntags: 2024\n---\n").tags, ["2024"]);
 }
+
+/// The calendar's own question (ADR 0127, `app/ui/src/calendar/source.ts`):
+/// every note that has a date, with all its properties, and no other file.
+#[test]
+fn the_calendar_asks_for_every_note_with_a_date() {
+    let r = eval_base(
+        "filters: 'note.values().filter(value.isType(\"date\")).length > 0'\nformulas:\n  all: note\nviews:\n  - type: table\n    name: c\n    order: [file.name, formula.all]\n",
+        &query(None),
+    );
+    assert_eq!(r.problems, vec![]);
+    assert_eq!(
+        paths(&r),
+        vec![
+            "PdMs/Grom.md",
+            "PdMs/Lia.md",
+            "Sessões/Sessão 2.md",
+            "Sessões/Sessão 10.md"
+        ]
+    );
+    let props = |i: usize| match &r.groups[0].rows[i].cells[1] {
+        Cell::Object(p) => p.clone(),
+        other => panic!("not the note's properties: {other:?}"),
+    };
+    assert_eq!(
+        props(0).iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(),
+        vec!["type", "facção", "nível", "status", "aparição", "tags"]
+    );
+    assert_eq!(
+        props(3),
+        vec![(
+            "data".to_owned(),
+            Cell::Date {
+                ms: from_parts(2025, 9, 1, 20, 0, 0, 0),
+                time: true
+            }
+        )]
+    );
+}

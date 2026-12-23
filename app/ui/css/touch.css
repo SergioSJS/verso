@@ -12,7 +12,7 @@
 /* What a pointer finds by hovering, a finger never sees: shown at rest. */
 @media (hover: none) {
   .tab-close, .space-tab .tab-close, .prop-remove, .note-add-prop-btn, .large-btn, .cm-table-add,
-  .base-card-more, .base-cal-add, .cm-lp-base-source, .note-cover-controls, .note-add-cover-btn,
+  .base-card-more, .cm-lp-base-source, .note-cover-controls, .note-add-cover-btn,
   .editor .cm-foldGutter .cm-gutterElement, .preview .quote-fold-btn, .preview .list-fold-btn,
   .preview pre .code-fold-btn, .embed-edit, .copy-code-btn, .cm-lp-copy-code, .focus-actions,
   .focus-remove-path, .cm-lp-grip, .pill-x { opacity: 1; }

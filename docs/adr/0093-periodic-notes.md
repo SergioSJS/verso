@@ -27,6 +27,10 @@
   [0096](archive/0096-this-app-is-a-server.md) reads (0096.2, option A); and the
   contradiction recorded at the end of the Status is resolved the way the
   maintainer chose (0093, option A): spec §7 now points here, not to §9.
+  2026-12-23, `[PROPOSED]` — [0127](0127-the-calendar.md) item 6: a click on a
+  day of the side panel's month picks it, and its note is opened or made from
+  the list under it or with a double click; the week, the month and the year
+  keep item 9 (the month is now `app/ui/src/calendar/mini.ts`).
 
 ## Context
 

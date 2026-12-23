@@ -11,7 +11,7 @@ status: ativo
 
 # Notas Diárias, Calendário e Templates
 
-Uma nota por dia — e por semana, por mês, por trimestre e por ano —, um calendário que mostra as que existem, e templates que preenchem as notas novas.
+Uma nota por dia — e por semana, por mês, por trimestre e por ano —, um calendário com tudo o que tem data, e templates que preenchem as notas novas.
 
 ---
 
@@ -47,14 +47,71 @@ Além do dia, cada período tem a sua nota, na mesma pasta **Diário**:
 
 ## 🗓️ O Calendário
 
-Abra o painel da direita (`⌘⌥→`) e escolha a aba **Calendário**:
+Toda nota com uma **data nas propriedades** aparece no calendário, no dia dela, sem configurar nada. As datas escritas no meio do texto não entram.
 
-- Um ponto embaixo do número marca os dias que têm nota na pasta **Diário** — volte até **setembro de 2026** com **Anterior** para ver os dois dias deste cofre.
-- Um clique num dia abre a nota daquele dia, ou a cria.
-- **Hoje** volta para o mês atual.
+Abra de dois jeitos:
+
+- **Numa aba**: o botão **Abrir o calendário** na faixa da esquerda, ou o mesmo nome na paleta (`⌘⇧P`). Em cima se escolhe **Mês**, **Semana** (pelas horas) ou **Agenda** (o que vem pela frente).
+- **No painel da direita** (`⌘⌥→`), na aba **Calendário**: o mês pequeno, com a lista do dia embaixo. O botão no alto abre a aba grande.
+
+Volte até **setembro de 2026** com a seta **‹**: os três projetos deste cofre estão nos seus dias.
+
+### Escolher um dia
+
+- Um clique **escolhe** o dia e mostra o que ele tem. A nota do dia só é criada quando você pede: **Criar a nota do dia**, na lista, ou um clique duplo no dia, no painel da direita.
+- Arraste sobre vários dias para escolher todos: a lista mostra o que há neles e quantos dias são.
+- **A seguir** mostra o que vem depois, com quantos dias faltam.
+- **O que aparece** liga e desliga cada propriedade de data (`prazo`, `date`…). As de controle, como `criado` e `modificado`, começam desligadas.
+
+### Criar um evento
+
+1. Clique em **Novo evento**, no **+** de um dia, ou, na **Semana**, arraste sobre as horas.
+2. Dê o nome. A hora é opcional: sem ela, o evento é do dia todo.
+3. Em **Repete**, escolha toda semana, a cada 2 semanas, todo mês, todo ano… e, se quiser, **Até** quando.
+
+Um evento **é uma nota**: abra e escreva nela o que precisar. O que o calendário lê são as propriedades, que você também pode escrever à mão:
+
+```yaml
+date: 2026-12-26T19:30:00
+end: 2026-12-26T23:00:00
+repeat: weekly
+until: 2027-06-30
+except:
+  - 2027-01-02
+```
+
+- `data`, `início` e `fim` também valem, e `repeat` aceita `semanal`, `mensal`, `anual` ou `a cada 2 semanas`.
+- `except` são os dias em que ele não acontece.
+
+### Mudar um evento
+
+- **Arraste** para outro dia, ou, na **Semana**, para outra hora: a data muda na nota. **Desfazer** aparece embaixo por alguns segundos.
+- Na **Semana**, puxe a borda de baixo para ele terminar mais tarde.
+- O **⋯** (ou o botão direito) abre a nota, edita o evento e, num que se repete, **Não acontece em…** tira só aquele dia. Arrastar um que se repete muda todos, e o Verso avisa.
+
+### Fazer conta com datas
+
+No campo **Ir para uma data ou calcular**, escreva e aperte `Enter`:
+
+| Você escreve | O Verso responde |
+|---|---|
+| `25/12` ou `sexta` | que dia é, e quanto falta |
+| `hoje + 45 dias` | a data |
+| `10 dias úteis antes de 25/12` | a data, contando de segunda a sexta |
+| `10/01 a 25/01` | quantos dias, semanas e dias úteis há entre as duas |
+
+Os feriados **não** são descontados dos dias úteis.
+
+### As notas dos períodos
+
+- Um traço embaixo do número marca os dias que têm nota na pasta **Diário**; no painel da direita, os pontos são os eventos.
 - A coluna **Sem.** numera as semanas: um clique abre a nota daquela semana, ou a cria. Volte a setembro de 2026 e veja a semana 39 marcada.
 - O nome do mês, no alto, abre a nota do mês; o ano, a do ano (quando ligado).
-- Pelo teclado: `←` no primeiro dia de uma semana chega ao número dela; `→` volta aos dias.
+- **Hoje** volta para o dia de hoje.
+
+### Pelo teclado
+
+As setas andam pelos dias, com `Shift` escolhem vários, `Page Up` e `Page Down` mudam o mês e `Enter` cria um evento (no painel da direita, abre a nota do dia). Num evento da lista, `Alt` com as setas o leva para outro dia. No painel, `←` no primeiro dia de uma semana chega ao número dela.
 
 ---
 

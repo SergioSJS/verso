@@ -21,6 +21,7 @@ import { FrameLeaf } from "../leaves/frame";
 import { type BlockSource, DataLeaf, diagramFormat } from "../leaves/data";
 import { typeKey } from "../datagraph/model";
 import { lastView } from "../datagraph/store";
+import { CalendarLeaf } from "../leaves/calendar";
 import { GraphLeaf } from "../leaves/graph";
 import { ThemeLeaf } from "../leaves/theme";
 import { TerminalLeaf } from "../leaves/terminal";
@@ -298,6 +299,18 @@ export class Pane {
     this.activate(leaf, false);
     return leaf;
   }
+  /** The calendar (ADR 0127), on `day` when one is asked: its tab found
+   *  again, or with `fresh` a new one. */
+  openCalendar(day: number | null = null, fresh = false): Leaf {
+    let leaf = fresh ? undefined : this.leaves.find((l): l is CalendarLeaf => l instanceof CalendarLeaf);
+    if (leaf && day !== null) leaf.go(day);
+    if (!leaf) {
+      leaf = new CalendarLeaf(this, day);
+      this.insert(leaf);
+    }
+    this.activate(leaf, true);
+    return leaf;
+  }
   /** A terminal in a tab of this pane (ADR 0115 item 9): a new shell, or
    *  one of this run found again (`attach`). */
   openTerminal(place: TerminalPlace): Leaf {
@@ -390,7 +403,7 @@ export class Pane {
       // A second tab of the same place, a folder's page and a graph
       // included (it used to be "Open in new tab" twice, and found the
       // folder's or the graph's own tab again).
-      [t.duplicateTab, () => void (leaf.kind === "folder" ? this.openFolder(leaf.path, false, true) : leaf.kind === "graph" ? this.openGraph(leaf.path, true) : this.open(leaf.path, false, true)), "copy"],
+      [t.duplicateTab, () => void (leaf.kind === "folder" ? this.openFolder(leaf.path, false, true) : leaf.kind === "graph" ? this.openGraph(leaf.path, true) : leaf.kind === "calendar" ? this.openCalendar(null, true) : this.open(leaf.path, false, true)), "copy"],
       ] as MenuItem[]),
       ...(splits ? [
         [t.splitRight, () => movingFocus(leaf, () => leaf.moveTo(layout().split(this, "row"))), "split"] as MenuItem,
@@ -556,7 +569,7 @@ export class Pane {
    *  lay ahead, as a browser does. */
   private mark(path: string, kind: Kind): void {
     const here = this.trail[this.trailAt];
-    const named = path !== "" || kind === "folder" || kind === "graph";
+    const named = path !== "" || kind === "folder" || kind === "graph" || kind === "calendar";
     if (!this.navigating && named && !(here && here.path === path && here.kind === kind)) {
       this.trail.length = this.trailAt + 1;
       this.trail.push({ path, kind });
@@ -619,6 +632,7 @@ export class Pane {
     if (leaf) this.activate(leaf, true);
     else if (step.kind === "folder") this.openFolder(step.path, true);
     else if (step.kind === "graph") this.openGraph(step.path);
+    else if (step.kind === "calendar") this.openCalendar();
     else this.open(step.path, true, false, true);
     this.navigating = false;
     this.refreshNav();

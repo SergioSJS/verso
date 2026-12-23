@@ -4,6 +4,7 @@
 
 import { commands } from "./bindings";
 import { mayHere } from "./access";
+import { words } from "./calendar/host";
 import { can } from "./can";
 import { sideShown, toggleSide } from "./chrome";
 import { dailyNote, insertTemplate } from "./daily";
@@ -36,6 +37,7 @@ export const RIBBON: RibbonItem[] = [
   { id: "commands", icon: "command", label: () => t.commands, keys: "palette", needsFolder: true, run: () => paletteDialog.show() },
   { id: "daily", icon: "calendarDay", label: () => t.daily, keys: "daily", needsFolder: true, run: () => void dailyNote() },
   { id: "graph", icon: "graph", label: () => t.graphWhole, needsFolder: true, run: () => paneToOpenIn().openGraph("") },
+  { id: "calendar", icon: "calendar", label: () => words.s.title, keys: "calendar", needsFolder: true, run: () => paneToOpenIn().openCalendar() },
   { id: "replace", icon: "replace", label: () => t.replaceTitle, keys: "replace", needsFolder: true, run: () => replaceDialog.show() },
   { id: "template", icon: "template", label: () => t.insertTemplate, needsFolder: true, run: () => insertTemplate() },
   { id: "reindex", icon: "refresh", label: () => t.reindex, needsFolder: true, run: () => void reindex() },

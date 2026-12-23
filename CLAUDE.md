@@ -127,6 +127,7 @@ app/
         ├── dialogs/    # Switcher, palette, settings, access, world wizard
         ├── board/      # Canvas & Excalidraw integration
         ├── bases/      # Views over folder (tables, kanban, cards, map layout)
+        ├── calendar/   # The calendar: dated notes, events as notes, sums between dates (ADR 0127)
         ├── blocks/     # Drag handles, block menus, Notion-style blocks
         ├── editor/     # CodeMirror extensions, autocomplete, Live Preview, swatches
         ├── dice/       # Dice notation parser & Rolai profile engine
