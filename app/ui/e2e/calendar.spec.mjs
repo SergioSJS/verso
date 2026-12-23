@@ -60,6 +60,8 @@ test("the side panel: what the picked day has, what comes up, and the calendar o
   // A deadline is said to be one; a start is not.
   await expect(panel.locator(".cal-next .cal-row", { hasText: "Relatório" })).toContainText("prazo");
   // The dates a tool keeps are off until asked for.
+  // Closed it shows its triangle, at a finger's height too: a flex one has none.
+  await expect(panel.locator(".cal-shown > summary")).toHaveCSS("display", "list-item");
   await panel.locator(".cal-shown summary").click();
   await expect(panel.getByRole("checkbox", { name: /criado/ })).not.toBeChecked();
   await expect(panel.locator('.daily-day[data-day="2026-12-01"] .daily-dots')).toHaveCount(0);

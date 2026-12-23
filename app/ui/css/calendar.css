@@ -227,7 +227,10 @@ a.cal-link-said { color: var(--seal); text-decoration-color: color-mix(in srgb, 
      here it says which it is, until it is being filled. */
   .cal-form-in.blank:not(:focus-within) input { color: transparent; }
   .cal-form-in.blank:not(:focus-within)::after { content: attr(data-hint); position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
-  .cal-keys label, .cal-shown > summary, .cal-link-add, .cal-link-where summary { min-height: 44px; display: flex; align-items: center; }
+  .cal-keys label, .cal-link-add { min-height: 44px; display: flex; align-items: center; }
+  /* A flex summary has no triangle: closed, it read as a heading over
+     nothing (the maintainer's iPad, 2026-12-23). */
+  .cal-shown > summary, .cal-link-where summary { box-sizing: border-box; min-height: 44px; padding-block: calc((44px - 1lh) / 2); }
   .cal-keys input { width: 20px; height: 20px; }
 }
 @media (max-width: 480px) { .cal-form-line { grid-template-columns: minmax(0, 1fr); } }
