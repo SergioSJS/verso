@@ -115,12 +115,22 @@ test("a player is served a fogged drawn scene only as tiles of its drawing: no s
     // His board renders the drawing and uploads its tiles by itself.
     await openBoard(gm, folder.id, "Cena");
     await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board: "Cena.canvas", scene: "cena" })).ready, { timeout: 60_000 }).toBe(true);
+    // The file was written by hand (not in Obsidian's layout): its board is
+    // out of its room until it is rewritten, and is drawn anew as it goes in,
+    // so the pictures below come after it.
+    await gm.bringToFront();
+    const alone = gm.locator(".board-relayout");
+    await alone.getByRole("button", { name: "Pôr ao vivo…" }).click();
+    await gm.getByRole("button", { name: "Reescrever e salvar" }).click();
+    await expect(alone).toBeHidden();
+    // Alone in the room he is not told it is live: the room is asked.
+    await gm.waitForFunction(() => window.__VERSO_TEST__?.boardRoom, null, { timeout: 30_000 });
+    await gm.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 4 && window.__VERSO_TEST__.board.getAppState().width > 0, null, { timeout: 30_000 });
     const cuts = await gm.evaluate(() => window.__VERSO_TEST__.fogCuts ?? []);
     expect(cuts.length).toBeGreaterThan(0);
     // The pictures' files, as a paste gives them to his board (a blue one,
     // a red one), and the pictures moved: his board bakes the drawing again,
     // the pictures in it.
-    await gm.bringToFront();
     await gm.evaluate(() => {
       const b = window.__VERSO_TEST__.board;
       const fill = (colour) => {
@@ -139,9 +149,6 @@ test("a player is served a fogged drawn scene only as tiles of its drawing: no s
       const els = b.getSceneElementsIncludingDeleted().map((e) => (e.id === "zqpic" || e.id === "zqpicdark" ? { ...e, x: e.x + 2, version: e.version + 1, versionNonce: e.versionNonce + 1, updated: Date.now() } : e));
       b.updateScene({ elements: els, captureUpdate: "IMMEDIATELY" });
     });
-    // The file was written by hand (not in Obsidian's layout): his first
-    // edit asks to rewrite it.
-    await gm.getByRole("button", { name: "Reescrever e salvar" }).click();
     await expect.poll(async () => (await gm.evaluate(() => (window.__VERSO_TEST__.fogCuts ?? []).length)) > cuts.length, { timeout: 60_000 }).toBe(true);
     await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board: "Cena.canvas", scene: "cena" })).ready, { timeout: 60_000 }).toBe(true);
 

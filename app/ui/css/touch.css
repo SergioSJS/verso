@@ -12,7 +12,7 @@
 /* What a pointer finds by hovering, a finger never sees: shown at rest. */
 @media (hover: none) {
   .tab-close, .space-tab .tab-close, .prop-remove, .note-add-prop-btn, .large-btn, .cm-table-add,
-  .base-card-more, .base-cal-add, .cm-lp-base-source, .note-cover-controls, .note-add-cover-btn,
+  .base-card-more, .cm-lp-base-source, .note-cover-controls, .note-add-cover-btn,
   .editor .cm-foldGutter .cm-gutterElement, .preview .quote-fold-btn, .preview .list-fold-btn,
   .preview pre .code-fold-btn, .embed-edit, .copy-code-btn, .cm-lp-copy-code, .focus-actions,
   .focus-remove-path, .cm-lp-grip, .pill-x { opacity: 1; }
@@ -74,7 +74,7 @@
   .props-toggle, .prop-remove, .prop-new,
   .pdf-pages button, .pdf-zoom button, .pdf-acts button, .pdf-page, .pdf-search,
   .base-views, .base-tool, .base-search,
-  .graph-zoom button, .graph-controls-toggle { min-height: 44px; min-width: 44px; }
+  .graph-zoom button, .graph-controls-toggle, button.graph-legend-item { min-height: 44px; min-width: 44px; }
   .modes button, .title-tools button, .pdf-pages button, .pdf-zoom button, .pdf-acts button, .base-tool, .graph-zoom button { display: inline-flex; align-items: center; justify-content: center; }
   .props .prop-input, .props .prop-add { min-height: 44px; }
   /* A slider's thumb is a finger's: its track 44px high (the dice's size, the zoom). */
@@ -101,6 +101,29 @@
   .pill-x::after { width: 40px; height: 40px; }
   .heading-fold-btn { position: relative; }
   .heading-fold-btn::after { content: ""; position: absolute; inset: -12px; }
+}
+
+/* A sheet's controls by a finger (the VTT review of 2026-12-22: PV − and +
+   26px, a save's box 16px with 3px to the next, "(+3)" 32 by 19). What
+   stands on a line of its own is 44px; a box is drawn at 28px and a score's
+   chip keeps its size in its cell, their targets reaching 44px round them
+   by an invisible margin that meets the next one's and never lies over it. */
+@media (pointer: coarse) {
+  .statblock-card .statblock-step { min-width: 44px; min-height: 44px; }
+  .statblock-card :is(.statblock-roll-input, .statblock-roll-go, .statblock-repair) { min-height: 44px; }
+  .statblock-card .statblock-roll-go { padding-inline: .9rem; }
+  .statblock-card .statblock-tools { gap: 10px; }
+  .statblock-card :is(.statblock-layout-badge, .statblock-edit-layout, .statblock-toggle-btn):not(.statblock-back-btn) { position: relative; min-height: 34px; min-width: 34px; justify-content: center; }
+  .statblock-card summary.statblock-section { min-height: 44px; box-sizing: border-box; padding-block: .7rem .4rem; }
+  .statblock-card button.statblock-box { position: relative; width: 28px; height: 28px; margin: 6px; }
+  .statblock-card .statblock-scores { row-gap: .9rem; padding-bottom: .6rem; }
+  .statblock-card .statblock-score .dice-button { position: relative; }
+  .statblock-card :is(button.statblock-box, .statblock-layout-badge, .statblock-edit-layout, .statblock-toggle-btn, .statblock-score .dice-button)::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+  /* A die or an item's mark inside a sentence: as far as the next line's, no further. */
+  .statblock-card :is(.statblock-die:not(.statblock-score *) .dice-button, .statblock-flag) { position: relative; }
+  .statblock-card :is(.statblock-die:not(.statblock-score *) .dice-button, .statblock-flag)::after { content: ""; position: absolute; inset: -5px -6px; }
+  /* A roll's result over the sheet: Rolar de novo and its close. */
+  .statblock-card .dice-pop > .dice-card :is(.dice-again, .dice-close) { min-height: 44px; min-width: 44px; justify-content: center; }
 }
 
 /* A menu's rows by a finger (the phone pass, 2026-11-10): the tree's, a

@@ -107,4 +107,57 @@ describe("A room's updates, one at a time", () => {
     await tick();
     assert.equal(s.calls.length, 1);
   });
+
+  // What asks the server about a change just made waits for its answer
+  // (the review of 2026-12-22: vision turned on, and the map's tiles asked
+  // about of the board before it).
+  test("rest: at once when nothing is in flight, else once everything given was answered", async () => {
+    const s = server();
+    const q = new UpdateQueue(s.send, () => assert.fail("not refused"));
+    await q.rest();
+    const { updates } = typed();
+    for (const u of updates) q.push(u);
+    let rested = 0;
+    void q.rest().then(() => rested++);
+    void q.rest().then(() => rested++);
+    await tick();
+    s.answer();
+    await tick();
+    assert.equal(rested, 0, "the merged rest is still in flight");
+    s.answer();
+    await tick();
+    assert.equal(rested, 2);
+  });
+
+  test("rest: a refusal and a link down end the wait too", async () => {
+    for (const answer of ["refused", "unavailable"]) {
+      const s = server();
+      const q = new UpdateQueue(s.send, () => undefined);
+      q.push(typed().updates[0]);
+      let rested = false;
+      void q.rest().then(() => (rested = true));
+      await tick();
+      s.answer(answer);
+      await tick();
+      assert.equal(rested, true, answer);
+    }
+  });
+
+  // With the link down an update leaves the queue without being taken: the
+  // room has not "all this window sent", and a window that thought so threw
+  // away what a player typed meanwhile (2026-12-22).
+  test("everything is taken only once the last answer is: never with the link down", async () => {
+    const s = server();
+    let idle = 0;
+    const q = new UpdateQueue(s.send, () => assert.fail("not refused"), () => true, () => idle++);
+    const { updates } = typed();
+    q.push(updates[0]);
+    s.answer("unavailable");
+    await tick();
+    assert.equal(idle, 0, "the link is down: nothing was taken");
+    q.push(updates[1]);
+    s.answer("ok");
+    await tick();
+    assert.equal(idle, 1);
+  });
 });

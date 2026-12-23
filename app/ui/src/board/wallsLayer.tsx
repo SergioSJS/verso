@@ -19,14 +19,16 @@
 // While the editor is open the walls are drawn on the grid's canvas
 // (`wallsDraw.ts`); the board (`sceneLayer.tsx`) only places what this returns.
 
+import { digitOf } from "./keyRead";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { Ico } from "./vttUi";
+import { PickedButton, PickedCheck, PickedField, PickedMenu, PickedNote, PickedSep, placePicked } from "./pickedMenu";
+import { LYING, UPRIGHT } from "./pickedPlace";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented, balloonRoom } from "./editBar";
+import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented } from "./editBar";
 import { railedNow } from "./railState";
 import { type Box, type Grid, type Pt } from "./scene";
-import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_WARN, add, blocksMany, crossesWarn, describe, edit, endAt, kindOf, lineCells, make, remove, removeMany, snapWall, stepWall, toggleDoor, wallAt, wallId, wallsIn } from "./walls";
+import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_WARN, add, addDoor, blocksMany, crossesWarn, describe, edit, endAt, kindOf, lineCells, make, remove, removeMany, snapWall, stepWall, toggleDoor, wallAt, wallId, wallsIn } from "./walls";
 import type { ViewNow } from "./sceneDraw";
 import { type EditorLook, NO_LOOK } from "./wallsDraw";
 import { type Hint, type WallStrings } from "./wallsStrings";
@@ -68,13 +70,13 @@ type Props = {
   onReset: () => void;
   onDone: () => void;
   status: (text: string) => void;
-  /** The board's view, told at each change (the balloon follows its piece). */
+  /** The board's view, told at each change (the menu follows its piece). */
   watch: (cb: (v: ViewNow) => void) => () => void;
 };
 
 export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onStart, onReset, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
-  const balloon = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const [ui, setUiState] = useState<Ui>(fresh);
   const uiRef = useRef(ui);
   const [said, setSaid] = useState("");
@@ -84,6 +86,10 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   /** A box being dragged from empty ground (Selecionar): where it began
    *  (board coordinates), and whether it adds to the picked (Shift). */
   const band = useRef<{ id: number; x: number; y: number; from: Pt; add: boolean; moved: boolean } | null>(null);
+  /** A wall or a door being drawn by a press: `from`, where it began in its
+   *  scene; `waits`, a finger that has put nothing yet (a second one makes
+   *  it a pinch, and a pinch puts no point). */
+  const stroke = useRef<{ id: number; x: number; y: number; scene: string; from: Pt; waits: boolean; moved: boolean } | null>(null);
   const touches = useRef(new Set<number>());
 
   const setUi = (to: Partial<Ui>): void => {
@@ -202,7 +208,8 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       if (!a) return setUi({ scene: s.id, preview: [p], chain: [] }), say(ws.placed(1));
       const w = make(wallId(new Set(s.walls.list.map((x) => x.id))), a, p, true);
       if (!w) return setUi({ preview: [] });
-      if (write(s, add(s.walls, w), ws.addedDoor)) setUi({ preview: [], chain: [], picked: w.id });
+      const { walls: next, cut } = addDoor(s.walls, w);
+      if (write(s, next, cut ? ws.addedDoorIn : ws.addedDoor)) setUi({ preview: [], chain: [], picked: w.id });
       return;
     }
     const w = near();
@@ -237,6 +244,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
         // A second finger: the board's pinch, no drag and no box.
         drag.current = null;
         band.current = null;
+        stroke.current = null;
         if (uiRef.current.band) setUi({ band: null });
         return;
       }
@@ -281,7 +289,31 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       // Empty ground: a box, or (no drag) a press that lets go of what is picked.
       return boxFrom(false);
     }
-    act(s, rel, false);
+    if (u.mode !== "draw" && u.mode !== "half" && u.mode !== "door") return act(s, rel, false);
+    const waits = e.pointerType === "touch";
+    root.current?.setPointerCapture?.(e.pointerId);
+    stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, scene: s.id, from: rel, waits, moved: false };
+    if (!waits) act(s, rel, false);
+  };
+  /** The press that draws is let go: where it began if it did not move, else
+   *  the other end — a wall or a door of its own, as in Foundry; a click
+   *  goes on from the last point, a drag does not. */
+  const strokeUp = (e: ReactPointer<HTMLDivElement>): void => {
+    const k = stroke.current;
+    stroke.current = null;
+    const s = k ? sceneOf(k.scene) : undefined;
+    const p = board(e);
+    if (!k || !s) return;
+    if (k.waits) act(s, k.from, false);
+    if (!k.moved || !p) return;
+    const a = snapWall(s.grid, k.from);
+    const to = relIn(s, p);
+    const b = snapWall(s.grid, to);
+    if (a[0] === b[0] && a[1] === b[1]) return;
+    // A press on the last point ended the line there: the drag begins one.
+    if (uiRef.current.preview.length === 0) setUi({ scene: s.id, preview: [a], chain: [] });
+    act(s, to, false);
+    setUi({ preview: [] });
   };
   /** The scene a box picks in: the one it began in, else the one it covers most. */
   const sceneOfBand = (r: Line): WallScene | undefined => {
@@ -352,7 +384,17 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       if (w) setUi({ scene: s.id, picked: w.id, ghost: { ...w, line: moved(d, s, relIn(s, p)) } });
       return;
     }
-    if (e.pointerType === "mouse") {
+    const k = stroke.current;
+    if (k && k.id === e.pointerId && !k.moved && Math.hypot(e.clientX - k.x, e.clientY - k.y) > TAP_PX) {
+      k.moved = true;
+      const s = sceneOf(k.scene);
+      // The finger's first end, now that it is no tap and no pinch.
+      if (k.waits && s) {
+        k.waits = false;
+        act(s, k.from, false);
+      }
+    }
+    if (e.pointerType === "mouse" || k?.moved) {
       const s = sceneAt(p);
       if (s && (uiRef.current.preview.length > 0 || uiRef.current.mode === "draw" || uiRef.current.mode === "half" || uiRef.current.mode === "door")) {
         const c = snapWall(s.grid, relIn(s, p));
@@ -364,6 +406,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   const onUp = (e: ReactPointer<HTMLDivElement>): void => {
     touches.current.delete(e.pointerId);
     if (band.current?.id === e.pointerId) return bandUp(e);
+    if (stroke.current?.id === e.pointerId) return strokeUp(e);
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
@@ -451,50 +494,21 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     return { s, at: snapWall(s.grid, relIn(s, c)) };
   };
 
-  /** The balloon beside its piece: under a lying wall (over it when there
-   *  is no room), right of a standing one (left when there is none), never
-   *  over the bar, always inside the board. */
-  const placeBalloon = (): void => {
-    const b = balloon.current;
-    const r = root.current;
-    const a = api.current;
+  /** The menu beside its piece: right or left of a standing one, under or
+   *  over a lying one, over no token where there is room (pickedPlace.ts). */
+  const placeMenu = (): void => {
     const sel = picked();
     const g = sel ? null : group();
-    // Beside the one picked, or the box that holds the several (as a lying line).
+    // Beside the one picked, or the box that holds the several.
     const at = sel ? { box: sel.s.box, l: sel.w.line } : g ? { box: g.s.box, l: boundsOf(g.list) } : null;
-    if (!b || !r || !a || !at) return;
-    const st = a.getAppState();
-    const z = st.zoom.value;
-    const l = at.l;
-    const xs = [l[0], l[2]].map((x) => (x + at.box.x + st.scrollX) * z);
-    const ys = [l[1], l[3]].map((y) => (y + at.box.y + st.scrollY) * z);
-    const W = r.clientWidth;
-    const H = r.clientHeight;
-    const bw = b.offsetWidth;
-    const bh = b.offsetHeight;
-    // Never over the bar (or the sub-rail and its rail).
-    const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
-    const gap = 14;
-    const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    // Beside a standing one when there is room on a side (a phone's
-    // balloon is as wide as the board: under or over it there).
-    const right = Math.max(...xs) + gap;
-    const left = Math.min(...xs) - gap - bw;
-    const standing = sel !== null && Math.abs(xs[1]! - xs[0]!) < Math.abs(ys[1]! - ys[0]!) && (right + bw <= maxX || left >= minX);
-    let x: number;
-    let y: number;
-    if (standing) {
-      x = right + bw <= maxX ? right : left;
-      y = (ys[0]! + ys[1]!) / 2 - bh / 2;
-    } else {
-      x = (xs[0]! + xs[1]!) / 2 - bw / 2;
-      y = Math.max(...ys) + gap;
-      if (y + bh > hi) y = Math.min(...ys) - gap - bh;
-    }
-    b.style.transform = `translate(${Math.round(clamp(x, minX, maxX - bw))}px, ${Math.round(clamp(y, lo, hi - bh))}px)`;
+    if (!at) return;
+    const [x1, y1, x2, y2] = at.l;
+    const w = Math.abs(x2 - x1);
+    const h = Math.abs(y2 - y1);
+    placePicked(menu.current, root.current, api.current, { x: at.box.x + Math.min(x1, x2), y: at.box.y + Math.min(y1, y2), w, h }, 2, w < h || !sel ? UPRIGHT : LYING);
   };
-  useLayoutEffect(placeBalloon);
-  useEffect(() => watch(() => placeBalloon()), [watch]);
+  useLayoutEffect(placeMenu);
+  useEffect(() => watch(() => placeMenu()), [watch]);
 
   const onKey = (e: ReactKey<HTMLDivElement>): void => {
     if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey) return;
@@ -513,10 +527,9 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       return railedNow.on ? undefined : onDone();
     }
     // 1 to 5: the tools, in the sub-rail's order (as Medir's Área takes 1 to 4).
-    const n = !e.altKey && !e.shiftKey ? ["1", "2", "3", "4", "5"].indexOf(k) : -1;
-    if (n >= 0) {
+    const m = e.altKey ? undefined : MODES[(digitOf(e) ?? 0) - 1];
+    if (m) {
       stop();
-      const m = MODES[n]!;
       setMode(m);
       return say(modeName(m));
     }
@@ -589,7 +602,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     <MoreMenu
       label={ws.more}
       testId="board-walls-more"
-      items={served ? [{ note: ws.served, testId: "board-walls-served" }, { label: ws.resetDoors, title: ws.resetDoorsTitle, run: onReset, testId: "board-walls-reset" }] : []}
+      items={served ? [{ note: ws.served, testId: "board-walls-served" }, { icon: "history", label: ws.resetDoors, title: ws.resetDoorsTitle, run: onReset, testId: "board-walls-reset" }] : []}
     />
   );
   // What belongs to the picked piece, beside it, while picking (never while
@@ -616,6 +629,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
         touches.current.delete(e.pointerId);
         drag.current = null;
         band.current = null;
+        stroke.current = null;
         setUi({ ghost: null, band: null });
       }}
       onKeyDown={onKey}
@@ -629,140 +643,83 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       <EditBar icon={ICO.walls} title={ws.walls} count={ws.count(all.length - doors, doors)} countTestId="board-walls-text" more={more} doneLabel={ws.done} doneTestId="board-walls-done" onDone={onDone} hint={all.length >= WALLS_WARN ? `${ws.many(all.length)}. ${ws.hint(hint, tap)}` : ws.hint(hint, tap)} chips={chips}>
         <Segmented label={ws.modes} items={modes} value={ui.mode} onPick={(m) => (setMode(m), root.current?.focus({ preventScroll: true }))} />
       </EditBar>
-      {shownMany && <ManyBalloon ws={ws} list={shownMany.list} refEl={balloon} onKind={kindMany} onDelete={delMany} onLetGo={() => (setUi({ many: [] }), say(ws.released), root.current?.focus({ preventScroll: true }))} />}
+      {shownMany && <ManyMenu ws={ws} list={shownMany.list} refEl={menu} onKind={kindMany} onDelete={delMany} onLetGo={() => (setUi({ many: [] }), say(ws.released), root.current?.focus({ preventScroll: true }))} />}
       {shown && (
-        <div
-          ref={balloon}
-          className="board-edit-balloon board-wall-balloon"
-          role="group"
-          aria-label={`${ws.selected}: ${tell(shown.s, shown.w)}`}
-          data-testid="board-walls-picked"
-          data-picked={shown.w.id}
-          onPointerDown={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setUi({ picked: null, end: null });
-              root.current?.focus({ preventScroll: true });
-            }
-          }}
+        <PickedMenu
+          refEl={menu}
+          name={shown.w.door ? ws.doorTitle : ws.wallTitle}
+          label={`${ws.selected}: ${tell(shown.s, shown.w)}`}
+          testId="board-walls-picked"
+          picked={shown.w.id}
+          onLetGo={() => (setUi({ picked: null, end: null }), root.current?.focus({ preventScroll: true }))}
         >
-          {/* A small card (the real-Mac review of 2026-11-23: one wrapped row,
-              Apagar alone on a line): its name and Apagar on top, the door's
-              state on a row, what turns it into something else under it. */}
-          <div className="board-wall-head">
-            <span className="board-edit-balloon-name">{shown.w.door ? ws.doorTitle : ws.wallTitle}</span>
-            <button type="button" className="board-edit-btn is-danger" onClick={del} data-testid="board-walls-delete">
-              <Ico name="trash" />
-              {ws.remove}
-            </button>
-          </div>
-          <div className="board-wall-row">
-            {shown.w.door ? (
-              <>
-                <button type="button" className="board-edit-btn" onClick={flip} aria-pressed={shown.w.door.open} data-testid="board-walls-open">
-                  <Ico d={EDIT_ICO.toggle} />
-                  {shown.w.door.open ? ws.shutAction : ws.openAction}
-                </button>
-                <label className="board-edit-check">
-                  <input type="checkbox" checked={shown.w.door.locked} onChange={lock} data-testid="board-walls-locked" />
-                  <Ico name={shown.w.door.locked ? "lock" : "unlock"} />
-                  {ws.locked}
-                </label>
-                <label className="board-edit-check" title={ws.secretTitle}>
-                  <input type="checkbox" checked={shown.w.door.secret} onChange={secret} data-testid="board-walls-secret" />
-                  <Ico name="eyeOff" />
-                  {ws.secret}
-                </label>
-              </>
-            ) : (
-              <label className="board-edit-check">
-                {ws.kind}
-                <select value={shown.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
-                  {BLOCKS.map((b) => (
-                    <option key={b} value={b}>
-                      {ws.blocks[b]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-          <div className="board-wall-row">
-            <button type="button" className="board-edit-btn" onClick={() => patch({ door: shown.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} data-testid="board-walls-isdoor">
-              <Ico d={shown.w.door ? EDIT_ICO.draw : EDIT_ICO.door} />
-              {shown.w.door ? ws.toWall : ws.toDoor}
-            </button>
-            {served && shown.w.door && (
-              <button type="button" className="board-edit-btn" onClick={() => onStart(shown.s.id, shown.w.id)} title={ws.startNowTitle} data-testid="board-walls-start">
-                <Ico name="history" />
-                {ws.startNow}
-              </button>
-            )}
-          </div>
-        </div>
+          {shown.w.door ? (
+            <>
+              <PickedButton d={EDIT_ICO.toggle} label={shown.w.door.open ? ws.shutAction : ws.openAction} onClick={flip} testId="board-walls-open" />
+              <PickedCheck icon={shown.w.door.locked ? "lock" : "unlock"} label={ws.locked} checked={shown.w.door.locked} onChange={lock} testId="board-walls-locked" />
+              <PickedCheck icon="eyeOff" label={ws.secret} title={ws.secretTitle} checked={shown.w.door.secret} onChange={secret} testId="board-walls-secret" />
+              <PickedSep />
+            </>
+          ) : (
+            <PickedField d={ICO.walls} label={ws.kind}>
+              <select value={shown.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
+                {BLOCKS.map((b) => (
+                  <option key={b} value={b}>
+                    {ws.blocks[b]}
+                  </option>
+                ))}
+              </select>
+            </PickedField>
+          )}
+          <PickedButton d={shown.w.door ? EDIT_ICO.draw : EDIT_ICO.door} label={shown.w.door ? ws.toWall : ws.toDoor} onClick={() => patch({ door: shown.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} testId="board-walls-isdoor" />
+          {served && shown.w.door && <PickedButton icon="history" label={ws.startNow} title={ws.startNowTitle} onClick={() => onStart(shown.s.id, shown.w.id)} testId="board-walls-start" />}
+          <PickedSep />
+          <PickedButton icon="trash" danger label={ws.remove} onClick={del} testId="board-walls-delete" />
+        </PickedMenu>
       )}
     </div>
   );
 }
 
-/** The balloon of several picked: how many (walls and doors), the kind of
+/** The menu of several picked: how many (walls and doors), the kind of
  *  all their walls — shown mixed when they differ — and Apagar for all. A
  *  door keeps its own kind (it blocks by its state); with only doors there
  *  is no kind to set. */
-function ManyBalloon({ ws, list, refEl, onKind, onDelete, onLetGo }: { ws: WallStrings; list: readonly Wall[]; refEl: RefObject<HTMLDivElement | null>; onKind: (b: Blocks) => void; onDelete: () => void; onLetGo: () => void }): JSX.Element {
+function ManyMenu({ ws, list, refEl, onKind, onDelete, onLetGo }: { ws: WallStrings; list: readonly Wall[]; refEl: RefObject<HTMLDivElement | null>; onKind: (b: Blocks) => void; onDelete: () => void; onLetGo: () => void }): JSX.Element {
   const doors = list.filter((w) => w.door).length;
   const walls = list.length - doors;
   const kind = kindOf(list);
   return (
-    <div
-      ref={refEl}
-      className="board-edit-balloon board-wall-balloon"
-      role="group"
-      aria-label={doors > 0 ? `${ws.pickedMany(list.length)}: ${ws.count(walls, doors)}` : ws.pickedMany(list.length)}
-      data-testid="board-walls-many"
-      data-count={list.length}
-      onPointerDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onLetGo();
-        }
-      }}
+    <PickedMenu
+      refEl={refEl}
+      name={ws.pickedMany(list.length)}
+      nameTestId="board-walls-many-count"
+      line={doors > 0 ? ws.count(walls, doors) : undefined}
+      label={doors > 0 ? `${ws.pickedMany(list.length)}: ${ws.count(walls, doors)}` : ws.pickedMany(list.length)}
+      testId="board-walls-many"
+      count={list.length}
+      onLetGo={onLetGo}
     >
-      <div className="board-wall-head">
-        <span className="board-edit-balloon-name" data-testid="board-walls-many-count">
-          {ws.pickedMany(list.length)}
-        </span>
-        <button type="button" className="board-edit-btn is-danger" onClick={onDelete} aria-label={ws.removeMany(list.length)} title={ws.removeMany(list.length)} data-testid="board-walls-many-delete">
-          <Ico name="trash" />
-          {ws.remove}
-        </button>
-      </div>
-      {doors > 0 && <span className="board-wall-parts">{ws.count(walls, doors)}</span>}
       {kind !== null && (
-        <div className="board-wall-row">
-          <label className="board-edit-check" title={ws.manyKindTitle(walls)}>
-            {ws.kind}
-            <select value={kind === "mixed" ? "" : kind} onChange={(e) => e.target.value && onKind(e.target.value as Blocks)} data-testid="board-walls-many-kind" data-mixed={kind === "mixed" ? "" : undefined}>
-              {kind === "mixed" && (
-                <option value="" disabled>
-                  {ws.mixed}
-                </option>
-              )}
-              {BLOCKS.map((b) => (
-                <option key={b} value={b}>
-                  {ws.blocks[b]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <PickedField d={ICO.walls} label={ws.kind} title={ws.manyKindTitle(walls)}>
+          <select value={kind === "mixed" ? "" : kind} onChange={(e) => e.target.value && onKind(e.target.value as Blocks)} data-testid="board-walls-many-kind" data-mixed={kind === "mixed" ? "" : undefined}>
+            {kind === "mixed" && (
+              <option value="" disabled>
+                {ws.mixed}
+              </option>
+            )}
+            {BLOCKS.map((b) => (
+              <option key={b} value={b}>
+                {ws.blocks[b]}
+              </option>
+            ))}
+          </select>
+        </PickedField>
       )}
-      {doors > 0 && <span className="board-wall-note">{walls > 0 ? ws.manyDoors(doors) : ws.onlyDoors}</span>}
-    </div>
+      {doors > 0 && <PickedNote>{walls > 0 ? ws.manyDoors(doors) : ws.onlyDoors}</PickedNote>}
+      <PickedSep />
+      <PickedButton icon="trash" danger label={ws.remove} name={ws.removeMany(list.length)} title={ws.removeMany(list.length)} onClick={onDelete} testId="board-walls-many-delete" />
+    </PickedMenu>
   );
 }
 

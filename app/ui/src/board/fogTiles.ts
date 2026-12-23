@@ -12,6 +12,7 @@
 import type { FogMap as Served, FogTileAt } from "../bindings";
 import { dropPictureBlobs } from "./pictureBlob";
 import { smallDevice } from "./pictureCache";
+import { dropTones } from "./tileTone";
 
 /** A scene's map as tiles, as the server answers it, its box on the board
  *  read as numbers (a box that is none: the tiles are missing). */
@@ -365,6 +366,54 @@ export function tileCovered(sq: Squares | null, box: TileOnBoard["box"]): boolea
   return true;
 }
 
+/** What of `box` a tile cut for the squares `was` leaves bare in `now`: the
+ *  squares covered then (blank in the tile) and open now, as runs along the
+ *  rows, clipped to the box (board units); the box whole when nothing was
+ *  drawn there before (`was` null). Told so that they are painted the fog's
+ *  dark until the tile of the new squares comes, never the board's paper
+ *  (the review of 2026-12-22: cream stairs in a dark map at every step). */
+export function bareRuns(was: Squares | null, now: Squares | null, box: TileOnBoard["box"]): TileOnBoard["box"][] {
+  if (!was) return [box];
+  if (!was.covered) return [];
+  const same = now !== null && now.covered !== null && now.cols === was.cols && now.rows === was.rows && now.step === was.step;
+  const out: TileOnBoard["box"][] = [];
+  const c0 = Math.max(0, Math.floor((box.x - was.x) / was.step));
+  const r0 = Math.max(0, Math.floor((box.y - was.y) / was.step));
+  const c1 = Math.min(was.cols - 1, Math.ceil((box.x + box.w - was.x) / was.step) - 1);
+  const r1 = Math.min(was.rows - 1, Math.ceil((box.y + box.h - was.y) / was.step) - 1);
+  for (let r = r0; r <= r1; r++) {
+    let from = -1;
+    for (let c = c0; c <= c1 + 1; c++) {
+      const i = r * was.cols + c;
+      const bare = c <= c1 && was.covered[i] === 1 && !(same && now.covered![i] === 1);
+      if (bare && from < 0) from = c;
+      else if (!bare && from >= 0) {
+        const x0 = Math.max(box.x, was.x + from * was.step);
+        const y0 = Math.max(box.y, was.y + r * was.step);
+        out.push({ x: x0, y: y0, w: Math.min(box.x + box.w, was.x + c * was.step) - x0, h: Math.min(box.y + box.h, was.y + (r + 1) * was.step) - y0 });
+        from = -1;
+      }
+    }
+  }
+  return out;
+}
+
+/** `box` less the `holes` in it, as a CSS clip: the coarse tile beneath, left
+ *  out where the zoom's own tile lies over it. A tile is transparent where
+ *  nothing is drawn (a drawn scene, a picture with no paper of its own), so
+ *  the coarse one stretched beneath showed through as a dark smudge along
+ *  every line (the review of 2026-12-22). Undefined with no hole in it. */
+export function lessHoles(box: TileOnBoard["box"], holes: readonly TileOnBoard["box"][]): string | undefined {
+  const pct = (n: number, of: number): string => `${Math.min(100, Math.max(0, (n / of) * 100))}%`;
+  const ring = (b: TileOnBoard["box"]): string => {
+    const [x0, y0, x1, y1] = [pct(b.x - box.x, box.w), pct(b.y - box.y, box.h), pct(b.x + b.w - box.x, box.w), pct(b.y + b.h - box.y, box.h)];
+    return `${x0} ${y0},${x1} ${y0},${x1} ${y1},${x0} ${y1},${x0} ${y0}`;
+  };
+  const inside = holes.filter((h) => h.x < box.x + box.w && h.x + h.w > box.x && h.y < box.y + box.h && h.y + h.h > box.y);
+  // Each hole is reached from the corner and left the same way, so the way there encloses nothing.
+  return inside.length === 0 ? undefined : `polygon(evenodd,${[ring(box), ...inside.map((h) => `${ring(h)},0% 0%`)].join(",")})`;
+}
+
 /** Tiles the server did not serve though this window's own squares leave
  *  some of them open (the real-app test of 2026-11-21, I2: a player's map
  *  went white for good after "Trazer todos" and a change of scene — her
@@ -448,6 +497,7 @@ export function dropFogTiles(): void {
   for (const img of tileImgs.values()) img.removeAttribute("src");
   tileImgs.clear();
   dropPictureBlobs();
+  dropTones();
 }
 
 /** The tiles read for drawing (`fogMapView.tsx`), by their url, the latest last. */

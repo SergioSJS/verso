@@ -29,6 +29,13 @@ type Words = {
   pickOnceDesc: string;
   pickOnce: string;
   pickBy: (author: string) => string;
+  /** The list's own button: a sound heard in this window alone, before it is chosen. */
+  hearItem: (name: string) => string;
+  hearStop: (name: string) => string;
+  hearHint: string;
+  hearFailed: (name: string) => string;
+  pickFind: string;
+  pickNoMatch: string;
   play: (name: string) => string;
   pause: string;
   resume: string;
@@ -43,6 +50,9 @@ type Words = {
   masterVolume: string;
   ownVolume: string;
   /** The person's own volume of the scenes' sound (ADR 0124 item 11). */
+  /** The scene's own sound and its sources, under *Tocando agora*. */
+  sceneSound: (name: string, paused: boolean) => string;
+  sceneSources: (n: number) => string;
   ambienceVolume: string;
   ambienceDesc: string;
   volume: string;
@@ -120,6 +130,12 @@ const pt: Words = {
   pickOnceDesc: "Toca uma vez como som da cena; ligue Repetir para repetir",
   pickOnce: "toca uma vez",
   pickBy: (author) => `de ${author}, domínio público (CC0)`,
+  hearItem: (name) => `Ouvir só aqui: ${name}`,
+  hearStop: (name) => `Parar: ${name}`,
+  hearHint: "O botão ao lado do nome toca só para você.",
+  hearFailed: (name) => `${name}: não dá para tocar neste aparelho.`,
+  pickFind: "Buscar som",
+  pickNoMatch: "Nenhum som com esse nome.",
   play: (name) => `Tocar “${name}”`,
   pause: "Pausar",
   resume: "Continuar",
@@ -133,6 +149,8 @@ const pt: Words = {
   positionText: (at, of) => (of ? `${at} de ${of}` : at),
   masterVolume: "Volume da mesa",
   ownVolume: "Seu volume",
+  sceneSound: (name, paused) => `Som da cena: ${name}${paused ? " (em pausa)" : ""}`,
+  sceneSources: (n) => (n === 1 ? "1 fonte de som por perto" : `${n} fontes de som por perto`),
   ambienceVolume: "Ambiente",
   ambienceDesc: "Seu volume do som da cena e das fontes de som, neste aparelho",
   volume: "Volume",
@@ -208,6 +226,12 @@ const en: Words = {
   pickOnceDesc: "Plays once as the scene's sound; turn on Loop to repeat it",
   pickOnce: "plays once",
   pickBy: (author) => `by ${author}, public domain (CC0)`,
+  hearItem: (name) => `Hear it here only: ${name}`,
+  hearStop: (name) => `Stop: ${name}`,
+  hearHint: "The button beside a name plays it for you alone.",
+  hearFailed: (name) => `${name}: this device cannot play it.`,
+  pickFind: "Find a sound",
+  pickNoMatch: "No sound with that name.",
   play: (name) => `Play “${name}”`,
   pause: "Pause",
   resume: "Resume",
@@ -221,6 +245,8 @@ const en: Words = {
   positionText: (at, of) => (of ? `${at} of ${of}` : at),
   masterVolume: "Table volume",
   ownVolume: "Your volume",
+  sceneSound: (name, paused) => `Scene sound: ${name}${paused ? " (paused)" : ""}`,
+  sceneSources: (n) => (n === 1 ? "1 sound source nearby" : `${n} sound sources nearby`),
   ambienceVolume: "Ambience",
   ambienceDesc: "Your volume of the scene's sound and the sound sources, on this device",
   volume: "Volume",

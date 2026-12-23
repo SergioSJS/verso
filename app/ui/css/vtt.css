@@ -24,13 +24,23 @@
 .vtt-pill-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.13 150 / .55); }
 .vtt-pill-num { position: relative; font: 650 .85rem var(--ui); font-variant-numeric: tabular-nums; color: var(--ink); }
 .vtt-menu-wrap { position: relative; display: inline-flex; }
-.vtt-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); display: flex; flex-direction: column; padding: .3rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 14px 36px -14px oklch(0% 0 0 / .5); }
+/* As wide as its longest row, on one line (ADR 0126): hung from a small
+   button, it took that button's room and broke “Recomeçar a exploração…”
+   in two (2026-12-22). A sentence among its rows wraps to their width. */
+.vtt-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: max-content; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); display: flex; flex-direction: column; padding: .3rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 14px 36px -14px oklch(0% 0 0 / .5); }
 .vtt-menu-item { display: flex; align-items: center; gap: .55rem; min-height: 2.25rem; padding: .3rem .6rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font: .85rem var(--ui); text-align: left; cursor: pointer; }
 .vtt-menu-item:hover, .vtt-menu-item:focus-visible { background: var(--paper-3, var(--paper-2)); outline: none; }
 .vtt-menu-item[aria-pressed="true"] { color: var(--seal); }
+/* What destroys: red, last, apart (vttUi.tsx MenuActs). */
+.vtt-menu-item.is-danger { color: light-dark(oklch(52% 0.17 28), oklch(74% 0.14 28)); }
+.vtt-menu-item > .vtt-ico { flex: none; }
 /* A choice of a menu (the scene shown): checked, with its mark at the end. */
 .vtt-menu-item[aria-checked="true"] { color: var(--seal); font-weight: 600; }
 .vtt-menu-item[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: .6rem; }
+/* A scene kept from the players, in the scenes' menu: the eye struck through after its name. */
+.vtt-menu-hidden { display: inline-flex; color: var(--ink-3); }
+.vtt-menu-hidden .vtt-ico { width: 15px; height: 15px; }
+.vtt-menu > .vtt-menu-note { width: 0; min-width: 100%; box-sizing: border-box; }
 .vtt-menu-note { margin: 0; padding: .35rem .6rem .45rem; color: var(--ink-3); font: .78rem var(--ui); border-bottom: 1px solid var(--hair); margin-bottom: .2rem; }
 @media (pointer: coarse) {
   .vtt-btn { min-height: var(--touch); min-width: var(--touch); }
@@ -54,8 +64,8 @@
   .board-play-bar { flex-wrap: nowrap; }
   .board-play-title { flex: 1 1 auto; font-size: .95rem; }
 }
-.board-edit-balloon .board-edit-btn, .board-edit-balloon .board-edit-check, .board-edit-done { display: inline-flex; align-items: center; gap: .3rem; }
-.board-edit-balloon .vtt-ico, .board-edit-done .vtt-ico { width: 15px; height: 15px; }
+.board-edit-done { display: inline-flex; align-items: center; gap: .3rem; }
+.board-edit-done .vtt-ico { width: 15px; height: 15px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-play-title { flex: 1 1 0; min-width: 0; }
   .board-play-acts { flex-wrap: nowrap; }
@@ -99,6 +109,9 @@
 .board-map-guard-ask { left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(40rem, calc(100% - 1.5rem)); background: var(--seal-wash); }
 .board-map-guard-acts { display: flex; gap: .4rem; margin-left: auto; }
 .board-map-guard-chip { left: .75rem; bottom: .9rem; z-index: 34; max-width: min(30rem, calc(100% - 1.5rem)); padding: .35rem .5rem .35rem .65rem; border-color: oklch(62% 0.15 65); background: color-mix(in oklch, oklch(82% 0.14 80) 35%, var(--paper)); }
+/* While the fog's bar asks the same of the same picture, the chip steps
+   back: one question, not the warning twice (2026-12-22). */
+.board-canvas:has(.board-edit-ask.is-map-ask) .board-map-guard-chip { display: none; }
 .board-map-guard-chip.is-raised { bottom: 4.2rem; }
 .board-map-guard-chip .vtt-ico { color: oklch(52% 0.15 60); }
 .board-map-guard-text { flex: 1 1 12rem; min-width: 0; }

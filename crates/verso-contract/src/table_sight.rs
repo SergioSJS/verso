@@ -11,6 +11,8 @@
 //!   the drag, Q5b) fed to the server at most 5 times a second; judged as a
 //!   drop is before it feeds sight, answered with nothing more than whether
 //!   it was taken;
+//! - `table_sight_route`: the way of a token to a place tapped (ADR 0121
+//!   item 5a), as the places it steps on, never the walls it goes round;
 //! - `table_sight_view`: the game master's (and a co-game-master's) view of
 //!   one token's sight as its player is served it, or of every player's
 //!   sight put together;
@@ -97,6 +99,21 @@ pub struct FogCleared {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SightDrag {
     pub taken: bool,
+}
+
+/// What `table_sight_route` answers: the way of a token to a place tapped
+/// (ADR 0121 item 5a). Nothing has moved: the window asks first, then walks
+/// it a step at a time, each judged as any move is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct SightRoute {
+    /// Whether there is a way she may be told of: none through what the
+    /// token sees now is `false`, never why.
+    pub found: bool,
+    /// Whether it is refused because the game master paused the scene.
+    pub paused: bool,
+    /// The middle of the token at each step, on the board, its own place
+    /// left out; empty when it already stands there.
+    pub way: Vec<[f64; 2]>,
 }
 
 #[cfg(test)]

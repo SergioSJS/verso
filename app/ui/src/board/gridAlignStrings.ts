@@ -43,6 +43,7 @@ const pt = {
   measureTitle: "Clique num cruzamento da grade do mapa e depois noutro bem longe: a célula sai da distância dividida pelas casas entre eles",
   measureFirst: "Clique num cruzamento das linhas do mapa (no hexágono, no centro de uma célula).",
   measureSecond: "Agora num cruzamento bem longe do primeiro, em qualquer direção.",
+  measureCount: "Confira as casas entre os dois pontos e aplique, ou clique outro cruzamento.",
   measureCells: "Casas entre os pontos",
   measureCols: "colunas",
   measureRows: "linhas",
@@ -120,6 +121,7 @@ const pt = {
     }
   },
   ready: "Arraste a grade sobre o mapa, ou meça N casas.",
+  readyNone: "Sem grade: nada é desenhado nem prende. O tamanho da célula fica só como escala, para a régua, a visão e os tokens.",
   noMap: "A cena não tem imagem de mapa: ajuste a célula pelos números.",
   phoneHelp: "Um dedo numa alça move ou muda a grade; fora delas, move a vista.",
 };
@@ -158,6 +160,7 @@ const en: typeof pt = {
   measureTitle: "Click a crossing of the map's grid, then another far away: the cell is their distance divided by the cells between them",
   measureFirst: "Click a crossing of the map's lines (on a hex grid, the centre of a cell).",
   measureSecond: "Now a crossing far from the first, in any direction.",
+  measureCount: "Check the cells between the two points and apply, or click another crossing.",
   measureCells: "Cells between the points",
   measureCols: "columns",
   measureRows: "rows",
@@ -233,6 +236,7 @@ const en: typeof pt = {
     }
   },
   ready: "Drag the grid over the map, or measure N cells.",
+  readyNone: "No grid: nothing is drawn and nothing snaps. The cell's size stays as the scale only, for the ruler, sight and the tokens.",
   noMap: "The scene has no map picture: set the cell by its numbers.",
   phoneHelp: "One finger on a handle moves or resizes the grid; off them, it moves the view.",
 };

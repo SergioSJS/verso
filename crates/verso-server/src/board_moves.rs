@@ -13,7 +13,7 @@
 //! | The file a player's window made of its shadow (`collab_canvas`) | `board_sight::lay_over_with` judges each token whose place changed, from the place the room last accepted |
 //! | The file of a window that only sees the board | [`lay_moves`]: the tokens' places only, judged, the rest the disk's |
 //! | A device's move that arrives late | the room's path, judged at arrival |
-//! | A move onto a teleport point (ADR 0121 T14) | the room's alone: `check_with` refuses it plainly when the far end is paused or unseen, `collab_players_moves::teleported` puts the token at the far end; [`file_move`] never takes it from a file |
+//! | A move onto a teleport point (ADR 0121 T14) | the room's alone: `check_with` refuses it when the far end is paused or has no room for the token, `collab_players_moves::teleported` puts the token at the far end; [`file_move`] never takes it from a file |
 //!
 //! **What a move is** (N-B2): a put of a token's element that changes only
 //! its `x` and `y` (and the versions Excalidraw keeps), of a token whose
@@ -22,13 +22,15 @@
 //! ([`sized_right`], asked by the check once the move is judged; a token's
 //! size is in cells, the maintainer's rule of 2026-11-19: her undo of a
 //! teleport brings it back at the first scene's size), never to any other.
+//! The light it carries, lit or put out by its owner ([`torch_turned`], the
+//! maintainer, 2026-12-23), goes the same way: a put that may stay in place.
 
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 use verso_core::board_move::{Play, Rect, Scene, judge_move, rect_of};
 
-use crate::board_sight::{Entries, key_of, latest_of, node};
+use crate::board_sight::{Entries, is_deleted, key_of, latest_of, node};
 
 /// What a move may change of a token's element beside its place (its box's
 /// size only as [`token_move`] judges it).
@@ -116,15 +118,12 @@ fn num(v: &Value, k: &str) -> Option<f64> {
     v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
-/// An element's or a node's box.
+/// An element's or a node's box; an element's made of a file's node (a room
+/// only players opened), its node's.
 #[must_use]
 pub fn rect(v: &Value) -> Option<Rect> {
-    Some(rect_of(
-        num(v, "x")?,
-        num(v, "y")?,
-        num(v, "width").unwrap_or(0.0),
-        num(v, "height").unwrap_or(0.0),
-    ))
+    let [x, y, w, h] = verso_core::board_fog::place_of(v)?;
+    Some(rect_of(x, y, w, h))
 }
 
 /// The token's note: the file its card shows (a face-only token has none,
@@ -142,7 +141,9 @@ fn note_of(token: &Value) -> Option<&str> {
 #[must_use]
 pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect, Rect)> {
     let (id, _, _) = key_of(key)?;
-    let was = latest_of(room, id)?;
+    // A token off the board is moved by nobody: nor taken to another by a
+    // teleport, which would bring it back.
+    let was = latest_of(room, id).filter(|v| !is_deleted(v))?;
     let token = node(&was).filter(|n| verso_core::canvas_token::is_token_value(n))?;
     let note = note_of(token)?.to_owned();
     let now: Value =
@@ -166,8 +167,11 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
             o.remove("frameId");
         }
     }
+    // Its light, lit or put out by its owner, is no other change either
+    // (`torch_turned`, judged beside the move).
+    let at_rest = relit(now.clone(), torch_in(&was));
     if now.get("id").and_then(Value::as_str) != Some(id)
-        || !crate::board_scene::alike_but(&was, &now, &MOVE_NOISE)
+        || !crate::board_scene::alike_but(&was, &at_rest, &MOVE_NOISE)
     {
         return None;
     }
@@ -184,8 +188,38 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
     Some((note, from, to))
 }
 
+/// Whether the light an element's token carries is lit (`None`: it has none).
+fn torch_in(v: &Value) -> Option<bool> {
+    node(v).and_then(verso_core::canvas_token::torch_lit)
+}
+
+/// The element with its token's light lit or put out as `lit` says; as it is
+/// when it says so already, or carries none.
+fn relit(mut v: Value, lit: Option<bool>) -> Value {
+    if let (Some(lit), Some(is)) = (lit, torch_in(&v))
+        && is != lit
+        && let Some(n) = v.pointer_mut("/customData/canvas")
+    {
+        verso_core::canvas_token::set_torch(n, lit);
+    }
+    v
+}
+
+/// Whether the put `json` at the room's key `key`, a move ([`token_move`]),
+/// lights its token's torch or puts it out: its owner may (the maintainer,
+/// 2026-12-23), as she moves it, and not while the scene is paused.
+#[must_use]
+pub fn torch_turned(room: &Entries, key: &str, json: &str) -> bool {
+    let Some(was) = key_of(key).and_then(|(id, _, _)| latest_of(room, id)) else {
+        return false;
+    };
+    let now = serde_json::from_str(&crate::board_sight::lay_back_put(key, json, room));
+    now.is_ok_and(|now: Value| torch_in(&now) != torch_in(&was))
+}
+
 /// The scenes of a room as the judge needs them: each scene node's latest
-/// entry, its box as its element stands now, its walls relative to it —
+/// entry (none of a scene taken off the board: its walls and points went
+/// with it), its box as its element stands now, its walls relative to it —
 /// read once per text of the scene (`verso_core::scene_cache`, ADR 0121
 /// T11a: the 0.28 MB of a scene at 4,000 walls is no longer parsed per
 /// move).
@@ -194,13 +228,19 @@ pub fn scenes_of_room(room: &Entries) -> Vec<std::sync::Arc<Scene>> {
     let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
     for (k, e) in room {
         if let Some((id, v, n)) = key_of(k)
-            && latest.get(id).is_none_or(|(lv, ln, _)| (v, n) > (*lv, *ln))
+            && latest
+                .get(id)
+                .is_none_or(|(lv, ln, _)| (v, -n) > (*lv, -*ln))
         {
             latest.insert(id, (v, n, e));
         }
     }
     latest
         .into_values()
+        .filter(|(_, _, json)| {
+            !json.contains("\"scene\"")
+                || !verso_core::scene_cache::parsed(json).is_some_and(|v| is_deleted(&v))
+        })
         .filter_map(|(_, _, json)| verso_core::scene_cache::scene_of_entry(json))
         .collect()
 }
@@ -242,7 +282,8 @@ pub fn file_move(
     // A move onto a teleport point is the room's to make (ADR 0121 T14):
     // never taken from a file, which would leave the token on the point.
     let cells = verso_core::board_teleport::token_cells(disk_node);
-    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells).is_some()
+    let bare = &verso_core::board_landing::Ground::BARE;
+    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells, bare).is_some()
         || verso_core::board_teleport_far::far_after(scenes, &from, &to).is_some()
     {
         return None;
@@ -289,6 +330,111 @@ pub fn lay_moves(disk: &Value, theirs: &Value, m: &FileMoves<'_>) -> Value {
     out
 }
 
+/// The board file `file` with what the players changed in its room, as the
+/// room took it: every token where the room has it, its torch lit or out as
+/// there, one a teleport gave
+/// the board added and one it took away gone, and the players' annotations
+/// (`board_annotate::lay_room_annotations`). What a player's own window
+/// lays ([`lay_moves`]) is what it was shown: another player's step in the
+/// dark, or a token come from another board, was written by nobody while no
+/// window of the game master had the board open (2026-12-22).
+#[must_use]
+pub fn lay_room(file: &Value, room: &Entries) -> Value {
+    // The newest entry of each id: a higher version, then a lower nonce.
+    let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
+    for (k, json) in room {
+        let Some((id, v, n)) = key_of(k) else {
+            continue;
+        };
+        let at = (v, -n, json.as_str());
+        latest
+            .entry(id)
+            .and_modify(|was| {
+                if (at.0, at.1) > (was.0, was.1) {
+                    *was = at;
+                }
+            })
+            .or_insert(at);
+    }
+    let mut out = file.clone();
+    let Some(top) = out.as_object_mut() else {
+        return out;
+    };
+    let nodes = top
+        .entry("nodes")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(nodes) = nodes.as_array_mut() else {
+        return out;
+    };
+    let mut there = std::collections::BTreeSet::new();
+    nodes.retain_mut(|n| {
+        let Some(id) = n.get("id").and_then(Value::as_str).map(str::to_owned) else {
+            return true;
+        };
+        there.insert(id.clone());
+        if !verso_core::canvas_token::is_token_value(n) {
+            return true;
+        }
+        let Some(e) = latest
+            .get(id.as_str())
+            .and_then(|(_, _, json)| serde_json::from_str::<Value>(json).ok())
+        else {
+            return true;
+        };
+        if is_deleted(&e) {
+            return false;
+        }
+        for k in ["x", "y", "width", "height"] {
+            // Whole units, as a window writes a card.
+            if let (Some(is), Some(at)) = (num(n, k), num(&e, k))
+                && (is - at).abs() >= 1.0
+            {
+                n[k] = whole(at);
+            }
+        }
+        // Her torch, lit or put out by its owner in the room.
+        if let (Some(is), Some(lit)) = (verso_core::canvas_token::torch_lit(n), torch_in(&e))
+            && is != lit
+        {
+            verso_core::canvas_token::set_torch(n, lit);
+        }
+        true
+    });
+    for (id, (_, _, json)) in &latest {
+        if there.contains(*id) || !json.contains("\"token\"") {
+            continue;
+        }
+        let Some(e) = serde_json::from_str::<Value>(json).ok() else {
+            continue;
+        };
+        let Some(card) = node(&e).filter(|c| verso_core::canvas_token::is_token_value(c)) else {
+            continue;
+        };
+        if is_deleted(&e) {
+            continue;
+        }
+        let mut card = card.clone();
+        card["id"] = Value::from(*id);
+        for k in ["x", "y", "width", "height"] {
+            if let Some(at) = num(&e, k) {
+                card[k] = whole(at);
+            }
+        }
+        nodes.push(card);
+    }
+    crate::board_annotate::lay_room_annotations(&mut out, latest.values().map(|l| l.2));
+    out
+}
+
+/// A board number in whole units.
+fn whole(x: f64) -> Value {
+    if x.abs() < 9.0e15 {
+        Value::from(x.round() as i64)
+    } else {
+        Value::from(x)
+    }
+}
+
 /// Whether the room's entry `key` is one a put among `ops` outranks: a
 /// later version of the same element (a move takes its older entries away
 /// as it puts the new one).
@@ -305,27 +451,36 @@ pub fn outranked(ops: &[crate::board_sight::Op], key: &str) -> bool {
     })
 }
 
+/// Whether the fact `k` is one a move carries: its window's count of edits,
+/// or an undo's (`board_undo::FACT`).
+#[must_use]
+pub fn fact_of_a_move(k: &str) -> bool {
+    k.starts_with("edit:") || k.starts_with(crate::board_undo::FACT)
+}
+
 /// Whether every change of a window that only sees the board is one it may
 /// send (ADR 0121 item 6's seam): a move of a token's place (T10) or, inside
 /// a scene, a put the annotation judge is asked of (T10c,
 /// `board_annotate::reader_annotates`); no fact but its count of edits and
 /// an undo's (`board_undo::FACT`), no removal but of the entries its puts
 /// outrank. Each is then judged as any player's (`board_sight::check_with`).
+/// A scene kept from her (`unseen`) is none: a put over it is refused as one
+/// over the empty board is — the answer would draw the scene's outline, and
+/// the annotation judge, never asked of it, would let anything by.
 #[must_use]
 pub fn reader_edit(
     puts: &[(String, String)],
     dels: &[String],
     facts: &[&str],
     room: &Entries,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> bool {
     let ops: Vec<crate::board_sight::Op> = puts
         .iter()
         .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
         .collect();
     if puts.is_empty()
-        || !facts
-            .iter()
-            .all(|k| k.starts_with("edit:") || k.starts_with(crate::board_undo::FACT))
+        || !facts.iter().all(|k| fact_of_a_move(k))
         || !dels.iter().all(|k| outranked(&ops, k))
     {
         return false;
@@ -335,7 +490,11 @@ pub fn reader_edit(
     let mut scenes = None;
     puts.iter().all(|(k, json)| {
         token_move(room, k, json).is_some() || {
-            let s = scenes.get_or_insert_with(|| crate::board_scene::scenes_of_room(room));
+            let s = scenes.get_or_insert_with(|| {
+                let mut all = crate::board_scene::scenes_of_room(room);
+                all.retain(|(id, _)| !unseen(id));
+                all
+            });
             crate::board_annotate::reader_annotates(room, k, json, s)
         }
     })

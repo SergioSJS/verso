@@ -47,6 +47,11 @@ export function canHide(e: El): boolean {
   return !e.isDeleted && e.type !== "frame" && !isFogItem(e) && !isArea(e);
 }
 
+/** A group's frame, hidden by hand alone (its chip's menu, the right-click
+ *  menu, the card's button): never born hidden, nor shown by "Show
+ *  everything hidden", which would hand the players a scene being prepared. */
+export const isScene = (e: El): boolean => e.type === "frame" && !e.isDeleted && canvasOf(e) !== null;
+
 /** The element's `customData` with the flag set or taken off; every other
  *  key kept, and `verso` gone when it is left empty. */
 export function hiddenData(e: El, on: boolean): NonNullable<El["customData"]> {

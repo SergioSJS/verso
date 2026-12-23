@@ -12,9 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use verso_service::lock;
 
 use super::key_id;
 use crate::board_sight::{Class, Entries, Sight};
+use crate::state::Server;
 
 /// What a window in a read-only shadow is told of any edit of it.
 pub const READS_ONLY: &str =
@@ -36,9 +38,10 @@ pub(super) fn reader_may(
     (puts, dels): (&[(String, String)], &[String]),
     facts: &[(String, yrs::Any)],
     room: &Entries,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> bool {
     let facts: Vec<&str> = facts.iter().map(|(k, _)| k.as_str()).collect();
-    !seeding && crate::board_moves::reader_edit(puts, dels, &facts, room)
+    !seeding && crate::board_moves::reader_edit(puts, dels, &facts, room, unseen)
 }
 
 /// The puts and the ops of an edit of one who only sees the board.
@@ -60,10 +63,13 @@ fn text_of(v: &Value) -> Option<&str> {
 /// (`board_annotate::HELD_WORDS`) when she changed them: never would her
 /// edit write the cut words over the ones she is not shown. A card whose
 /// words she was shown whole is hers to change as any player's annotation.
+/// Her own card is whole in her window until the shadow follows the room, a
+/// moment after she makes it: moved then, its words are the room's already.
 pub(super) fn reader_texts(
     (puts, ops): ReaderEdit,
     told: &Entries,
     room: &Entries,
+    account: &str,
 ) -> Result<ReaderEdit, &'static str> {
     use crate::board_sight::{Op, key_of, latest_of};
     let fix = |k: &str, json: String| -> Result<String, &'static str> {
@@ -80,6 +86,10 @@ pub(super) fn reader_texts(
             return Ok(json);
         };
         if whole == cut || text_of(&v).is_none() {
+            return Ok(json);
+        }
+        let hers = crate::board_annotate::author_of(&was) == Some(account);
+        if hers && text_of(&v) == Some(whole) {
             return Ok(json);
         }
         if text_of(&v) != Some(cut) {
@@ -100,6 +110,18 @@ pub(super) fn reader_texts(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok((puts, ops))
+}
+
+/// The room's entries the puts outrank: the older versions of their elements.
+pub(super) fn outranked(puts: &[(String, String)], room: &Entries) -> Vec<String> {
+    let ops: Vec<crate::board_sight::Op> = puts
+        .iter()
+        .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
+        .collect();
+    room.keys()
+        .filter(|k| crate::board_moves::outranked(&ops, k))
+        .cloned()
+        .collect()
 }
 
 /// The puts of a window that only sees the board, as the room takes them:
@@ -308,14 +330,25 @@ fn file_texts(text: &str) -> Vec<String> {
 /// serves her instead (`reader_file`), cut with no eyes, a dark scene with
 /// vision was all covered and lit by nothing: her board all black (the
 /// real-phone test of 2026-11-22).
-pub(super) fn reader_base(shaped: &Value, text: &mut dyn FnMut(&str) -> String) -> String {
+/// `sight` says which cards are locked, never their `verso.locked`: that is
+/// also the mark of a text card the game master locked in its place, whose
+/// secret block went out whole (2026-12-22).
+pub(super) fn reader_base(
+    shaped: &Value,
+    sight: &Sight,
+    text: &mut dyn FnMut(&str) -> String,
+) -> String {
     let mut v = shaped.clone();
     for n in v["nodes"].as_array_mut().into_iter().flatten() {
-        let locked = n.pointer("/verso/locked") == Some(&Value::Bool(true));
-        if locked {
-            // A locked card as `read_text` serves her one: its words alone.
-            if let Some(o) = n.as_object_mut() {
-                o.remove("verso");
+        let id = n["id"].as_str().unwrap_or_default();
+        if sight.class.get(id) == Some(&Class::Locked) {
+            // A locked card as `read_text` serves her one: its words, a pin
+            // still a pin (`board_sight::locked_node`), and a token's public
+            // face (`canvas_token::face_node`), or a creature she sees was a
+            // plain card until the game master's window came, and after (the
+            // review of 2026-12-22).
+            if let Some(o) = n.get_mut("verso").and_then(Value::as_object_mut) {
+                o.retain(|k, _| ["locked", "pin", "token"].contains(&k.as_str()));
             }
             continue;
         }
@@ -330,10 +363,32 @@ pub(super) fn reader_base(shaped: &Value, text: &mut dyn FnMut(&str) -> String) 
 }
 
 /// What a read-only shadow last showed of each element: its substance (the
-/// element without the fields every edit bumps) and the version it was shown
-/// at. Kept for the shadow's life, so a version shown only grows.
+/// element without the fields every edit bumps) and the highest version its
+/// windows may hold of it. Kept for the shadow's life, so a version shown
+/// only grows.
 #[derive(Default)]
 pub(super) struct Versions(HashMap<String, (String, i64)>);
+
+impl Versions {
+    /// An entry her window put (a move of her token, an annotation): the
+    /// shadow counts from its version, and tells the element anew as the
+    /// room took it. Counted from what the shadow told alone, a walk made
+    /// faster than the shadow follows left her window versions ahead of it,
+    /// and what the shadow told next lost to what she had (the review of
+    /// 2026-12-22).
+    pub(super) fn put_by_her(&mut self, key: &str) {
+        let Some((id, version, _)) = crate::collab_board::parse_key(key) else {
+            return;
+        };
+        let held = self.0.entry(id.to_owned()).or_default();
+        held.0 = HERS.to_owned();
+        held.1 = held.1.max(version);
+    }
+}
+
+/// The substance of an element whose last entry is her own: like none the
+/// shadow shows, so the next following tells it.
+const HERS: &str = "hers";
 
 /// The fields a change bumps whatever it changes: never what a player is
 /// shown of it.
@@ -342,7 +397,7 @@ const BUMPED: [&str; 3] = ["version", "versionNonce", "updated"];
 /// A nonce made of the element's substance: two versions shown alike are
 /// one element to the window (`mergeScene` keeps its own object of the same
 /// version and nonce), so a different substance must not share both.
-fn nonce_of(substance: &str) -> i64 {
+pub(super) fn nonce_of(substance: &str) -> i64 {
     let mut h: u32 = 0x811c_9dc5;
     for b in substance.bytes() {
         h ^= u32::from(b);
@@ -350,6 +405,9 @@ fn nonce_of(substance: &str) -> i64 {
     }
     i64::from(h & 0x7fff_ffff)
 }
+
+/// Where the nonces of a read-only shadow's own entries begin.
+const NONCES: i64 = 1 << 31;
 
 /// `sight`, as a read-only shadow tells it (ADR 0121 T2; the second
 /// reading's N-I5, no activity oracle): one entry per element, the room's
@@ -386,7 +444,12 @@ pub(super) fn renumber(was: &mut Versions, sight: &mut Sight) {
             Some((_, v)) => v + 1,
             None => 1,
         };
-        let nonce = nonce_of(&substance);
+        // Above every nonce a window makes (Excalidraw's are below 2^31), and
+        // so the loser of a tie: her next step, put at this same version
+        // before this one reached her, stands on her board until the room
+        // answers it. Lost to it half the time, her token stepped back under
+        // her hand and the next key counted from there.
+        let nonce = NONCES + nonce_of(&substance);
         e.insert("version".to_owned(), Value::from(version));
         e.insert("versionNonce".to_owned(), Value::from(nonce));
         shown.insert(
@@ -445,6 +508,32 @@ pub fn held(server: &crate::state::Server) -> (usize, usize) {
     (count, bytes)
 }
 
+/// The file of the picture a token wears for the players, asked by the name
+/// `account` was told it by (`faces`), of the boards she has open now. An
+/// access of the picture's own still wins.
+pub(crate) fn face_file(server: &Server, key: &str, account: &str, name: &str) -> Option<String> {
+    let path = server.rooms.of_folder(key).iter().find_map(|room| {
+        let r = lock(room);
+        let mut hers = r.readers.players.by.values();
+        hers.find_map(|sh| {
+            (sh.veiled && sh.account == account)
+                .then(|| sh.faces.get(name).cloned())
+                .flatten()
+        })
+    })?;
+    let veil = crate::campaign::veil_for_key(server, key)?
+        .view(account)
+        .live();
+    server
+        .service
+        .with_key(key, |ws| {
+            let file = ws.reached_exact(&path);
+            Ok(file.filter(|f| crate::campaign_serve::face_shown(ws, &veil, f)))
+        })
+        .ok()
+        .flatten()
+}
+
 #[cfg(test)]
 mod renumber_tests {
     use super::*;
@@ -491,5 +580,71 @@ mod renumber_tests {
         let mut s = sight(&[("dele", 10, stroke)]);
         renumber(&mut was, &mut s);
         assert_eq!(version(&s, "dele"), again);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The board a reader's window draws before the game master's comes: a
+    /// creature's public face stays a token's, a locked card keeps its
+    /// words alone.
+    #[test]
+    fn a_reader_is_served_a_creatures_face_before_the_game_master_comes() {
+        let shaped = json!({ "nodes": [
+            { "id": "t", "type": "text", "text": "Ogro", "x": 0, "y": 0, "width": 50, "height": 50,
+              "verso": { "locked": true, "token": { "size": 1, "name": "Ogro" }, "zqmore": 1 } },
+            { "id": "c", "type": "text", "text": "Nota oculta", "x": 0, "y": 0, "width": 50, "height": 50,
+              "verso": { "locked": true, "zqmore": 1 } },
+            { "id": "o", "type": "text", "text": "aberta", "x": 0, "y": 0, "width": 50, "height": 50 },
+            { "id": "p", "type": "text", "text": "presa", "x": 0, "y": 0, "width": 50, "height": 50, "verso": { "locked": true } },
+        ], "edges": [] });
+        let mut sight = Sight::default();
+        for (id, class) in [
+            ("t", Class::Locked),
+            ("c", Class::Locked),
+            ("o", Class::Open),
+            ("p", Class::Open),
+        ] {
+            sight.class.insert(id.to_owned(), class);
+        }
+        let base = reader_base(&shaped, &sight, &mut |t| t.to_uppercase());
+        let v: Value = serde_json::from_str(&base).unwrap();
+        assert_eq!(
+            v["nodes"][0]["verso"],
+            json!({ "locked": true, "token": { "size": 1, "name": "Ogro" } })
+        );
+        assert_eq!(v["nodes"][1]["verso"], json!({ "locked": true }));
+        assert_eq!(v["nodes"][1]["text"], "Nota oculta");
+        assert_eq!(v["nodes"][2]["text"], "ABERTA");
+        // An open text card locked in its place is cut as any other.
+        assert_eq!(v["nodes"][3]["text"], "PRESA");
+    }
+
+    /// Her own card moved a moment after she made it, before her window was
+    /// told it cut (under load, `tests_board_annotations_free`): hers still.
+    /// Anyone else's is refused as before, a guess at its words not told
+    /// from any other.
+    #[test]
+    fn her_own_card_moved_while_whole_in_her_window_is_taken() {
+        let key = "c\n1\n5".to_owned();
+        let card = |text: &str, by: &str| {
+            json!({ "id": "c", "customData": { "canvas": {
+                "id": "c", "type": "text", "text": text, "verso": { "by": by } } } })
+            .to_string()
+        };
+        let whole = "a chave\n> [!secret] x";
+        let of = |text: &str, by: &str| Entries::from([(key.clone(), card(text, by))]);
+        let edit = |text: &str| (vec![("c\n2\n6".to_owned(), card(text, "bia"))], Vec::new());
+        let (room, told) = (of(whole, "bia"), of("a chave", "bia"));
+        let (puts, _) = reader_texts(edit(whole), &told, &room, "bia").unwrap();
+        assert!(puts[0].1.contains("[!secret]"));
+        let (puts, _) = reader_texts(edit("a chave"), &told, &room, "bia").unwrap();
+        assert!(puts[0].1.contains("[!secret]"), "laid back");
+        assert!(reader_texts(edit("outra"), &told, &room, "bia").is_err());
+        let (room, told) = (of(whole, "ana"), of("a chave", "ana"));
+        assert!(reader_texts(edit(whole), &told, &room, "bia").is_err());
     }
 }

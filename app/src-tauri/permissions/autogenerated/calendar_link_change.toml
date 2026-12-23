@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-calendar-link-change"
+description = "Enables the calendar_link_change command without any pre-configured scope."
+commands.allow = ["calendar_link_change"]
+
+[[permission]]
+identifier = "deny-calendar-link-change"
+description = "Denies the calendar_link_change command without any pre-configured scope."
+commands.deny = ["calendar_link_change"]

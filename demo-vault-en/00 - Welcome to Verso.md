@@ -69,7 +69,7 @@ Where notes live and how to find them: files, search, tabs, stickers, daily note
 - [[09 - Search and Navigation]] — Searching, opening by name, replacing text across all notes, backlinks and bookmarks.
 - [[10 - Tabs, Panes, Workspaces and Windows]] — Pinned and preview tabs, side-by-side panes, workspaces and windows.
 - [[11 - Organizing with Stickers, Covers and Pages]] — Stickers, colors, covers with repositioning, folder pages, manual ordering, hidden items and editing embedded notes.
-- [[12 - Daily Notes, Calendar and Templates]] — Daily chronological log, monthly calendar navigation and note automation with templates.
+- [[12 - Daily Notes, Calendar and Templates]] — Daily chronological log, a calendar with events and sums of dates, and note automation with templates.
 - [[13 - Typed Notes]] — `type:` and a schema: a type's form, what doesn't fit marked, nothing written without you, and `type:` in search.
 
 ### III. Other ways to see

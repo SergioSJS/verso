@@ -45,6 +45,8 @@ const pt = {
   stateRunning: "em jogo",
   // "＋ Token" (the maintainer's request of 2026-11-18).
   addTokenNote: "Escolha uma nota (.md) para fazer um token.",
+  addTokenPick: "Token de qual nota?",
+  addTokenUnseen: (name: string) => `${name} está no mapa, e só você o vê. Para mostrá-lo, use o olho nos botões do token.`,
 };
 
 const en: typeof pt = {
@@ -83,6 +85,8 @@ const en: typeof pt = {
   statePaused: "paused",
   stateRunning: "running",
   addTokenNote: "Pick a note (.md) to make a token.",
+  addTokenPick: "A token of which note?",
+  addTokenUnseen: (name) => `${name} is on the map, and only you see it. To show it, use the eye in the token's buttons.`,
 };
 
 export type PlayStrings = typeof pt;

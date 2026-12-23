@@ -17,17 +17,18 @@
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EditBar, Segmented, balloonRoom } from "./editBar";
-import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setLevel, setLight } from "./lights";
-import { type LightLook, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
+import { EditBar, Segmented } from "./editBar";
+import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setHues, setLevel, setLight } from "./lights";
+import { type LightLook, FLAME, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
+import { huesOf } from "./lightLook";
 import { type LightStrings } from "./lightStrings";
 import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
-import { type Pt, fromGridSpace } from "./scene";
+import { type Pt, fromGridSpace, numberText } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
 import { shiftHeld } from "./shiftHeld";
-import { Ico } from "./vttUi";
+import { PickedButton, PickedCheck, PickedClear, PickedField, PickedMenu, PickedSep, placePicked } from "./pickedMenu";
 import { sayTool, toolClosed } from "./doneLine";
 import { colourOf, numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
@@ -37,6 +38,7 @@ const NO_GRID_CELL = 50;
 
 type Props = {
   ls: LightStrings;
+  lang: string;
   api: RefObject<ExcalidrawImperativeAPI | null>;
   scenes: readonly TpSource[];
   lights: readonly BoardLight[];
@@ -52,9 +54,9 @@ type Props = {
 
 const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
-export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
+export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
-  const balloon = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const [picked, setPickedState] = useState<string | null>(null);
   const [cursor, setCursorState] = useState<{ scene: string; x: number; y: number } | null>(null);
   const [said, setSaid] = useState("");
@@ -133,9 +135,10 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
   const unitOf = (scene: string): string => scenesRef.current.find((s) => s.id === scene)?.scene.grid?.unit ?? "";
   const describe = (l: BoardLight): string => {
     const u = unitOf(l.scene);
-    return ls.describe(`${l.bright} ${u}`.trim(), `${l.dim} ${u}`.trim());
+    return ls.describe(`${numberText(l.bright, lang)} ${u}`.trim(), `${numberText(l.dim, lang)} ${u}`.trim());
   };
   const sel = picked ? (lights.find((l) => l.id === picked) ?? null) : null;
+  const selScene = sel ? scenes.find((s) => s.id === sel.scene) : undefined;
   const remove = (): void => {
     if (!sel) return;
     const id = sel.id;
@@ -247,22 +250,8 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
     }
   };
 
-  /** The balloon beside its light, inside the board, never over the bar. */
-  const place = (): void => {
-    const b = balloon.current;
-    const r = root.current;
-    const a = api.current;
-    if (!b || !r || !a || !sel) return;
-    const st = a.getAppState();
-    const z = st.zoom.value;
-    const sx = (sel.x + st.scrollX) * z;
-    const sy = (sel.y + st.scrollY) * z;
-    const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
-    const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    let y = sy + iconPx(LIGHT_RADIUS, z) + 12;
-    if (y + b.offsetHeight > hi) y = sy - iconPx(LIGHT_RADIUS, z) - 12 - b.offsetHeight;
-    b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
-  };
+  /** The menu beside its light (and the token on it), never over the bar. */
+  const place = (): void => placePicked(menu.current, root.current, api.current, sel ? { x: sel.x, y: sel.y, w: 0, h: 0 } : null, iconPx(LIGHT_RADIUS, api.current?.getAppState().zoom.value ?? 1));
   useLayoutEffect(place);
   useEffect(() => watch(() => place()), [watch, sel]);
 
@@ -277,7 +266,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
     say(ls.levelSaid(target.name, l));
   };
   const items = LEVELS.map((l) => ({ id: l, label: ls.levelName[l], title: ls.levelTitle[l], d: l === "daylight" ? SUN : l === "dim" ? HALF : MOON, testId: `board-light-level-${l}` }));
-  // The balloon's fields write once, when the edit is done (Fable
+  // The menu's fields write once, when the edit is done (Fable
   // 2026-11-21 board-ui I4): a radius when the field is left or Enter is
   // pressed, never 0 between two digits; a colour when the picker closes.
   const radius = (k: "bright" | "dim", n: number): void => {
@@ -287,7 +276,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
   };
   const nonNegative = numberAtLeast(0);
   const unit = sel ? unitOf(sel.scene) : "";
-  // The picked light's radii said again once they change (the balloon's
+  // The picked light's radii said again once they change (the menu's
   // fields, an undo): the status line kept the old ones until the next act
   // (the real-app retest of 2026-11-22).
   const radii = sel ? `${sel.id}:${sel.bright}:${sel.dim}` : "";
@@ -329,63 +318,23 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
         <Segmented label={ls.level} items={items.map(({ d, ...it }) => ({ ...it, icon: d }))} value={level} onPick={pick} className="board-light-level" />
       </EditBar>
       {sel && (
-        <div
-          ref={balloon}
-          className="board-edit-balloon board-light-balloon"
-          role="group"
-          aria-label={`${ls.light}: ${describe(sel)}`}
-          data-testid="board-light-picked"
-          data-picked={sel.id}
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setPicked(null);
-              root.current?.focus({ preventScroll: true });
-            }
-          }}
-        >
-          {/* A small card (the real-Mac review of 2026-11-23: one wrapped row,
-              Remover alone on a line): its name and Remover on top, the two
-              radii side by side with their unit after, then colour and flicker. */}
-          <div className="board-light-head">
-            <span className="board-edit-balloon-name">{ls.light}</span>
-            <button type="button" className="board-edit-btn is-danger" title={ls.removeTitle} onClick={remove} data-testid="board-light-remove">
-              <Ico name="trash" />
-              {ls.remove}
-            </button>
-          </div>
-          <label className="board-light-field">
-            <span>{ls.bright}</span>
-            <span className="board-light-num">
-              <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.bright} parse={nonNegative} onCommit={(n) => radius("bright", Number(n))} data-testid="board-light-bright" />
-              {unit && <span className="board-light-unit">{unit}</span>}
-            </span>
-          </label>
-          <label className="board-light-field">
-            <span>{ls.dim}</span>
-            <span className="board-light-num">
-              <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
-              {unit && <span className="board-light-unit">{unit}</span>}
-            </span>
-          </label>
-          <div className="board-light-row">
-            <label className="board-edit-check">
-              {ls.color}
-              <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
-            </label>
-            {sel.color && (
-              <button type="button" className="board-edit-btn" onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} data-testid="board-light-nocolor">
-                {ls.noColor}
-              </button>
-            )}
-            <label className="board-edit-check" title={ls.flickerTitle}>
-              <input type="checkbox" checked={sel.flicker} onChange={(e) => edit((now) => setLight(now, sel.id, { flicker: e.target.checked }))} data-testid="board-light-flicker" /> {ls.flicker}
-            </label>
-          </div>
-        </div>
+        <PickedMenu refEl={menu} name={ls.light} label={`${ls.light}: ${describe(sel)}`} testId="board-light-picked" picked={sel.id} onLetGo={() => (setPicked(null), root.current?.focus({ preventScroll: true }))}>
+          <PickedField d={SUN} label={ls.bright} unit={unit}>
+            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.bright} parse={nonNegative} onCommit={(n) => radius("bright", Number(n))} data-testid="board-light-bright" />
+          </PickedField>
+          <PickedField d={HALF} label={ls.dim} unit={unit}>
+            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
+          </PickedField>
+          <PickedField icon="palette" label={ls.color}>
+            <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} aria-label={ls.color} data-testid="board-light-color" />
+            {sel.color && <PickedClear label={ls.noColor} onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} testId="board-light-nocolor" />}
+          </PickedField>
+          {/* A colour set and not seen by the players looked like a fault (2026-12-22): the scene's switch stands by it. */}
+          {sel.color && selScene && <PickedCheck icon="eye" label={ls.huesHere} title={ls.huesHint} checked={huesOf(selScene.scene.rest)} onChange={(on) => (edit((now) => setHues(now, sel.scene, on)), say(ls.huesSaid(on, selScene.name)))} testId="board-light-hues" />}
+          <PickedCheck d={FLAME} label={ls.flicker} title={ls.flickerTitle} checked={sel.flicker} onChange={(on) => edit((now) => setLight(now, sel.id, { flicker: on }))} testId="board-light-flicker" />
+          <PickedSep />
+          <PickedButton icon="trash" danger label={ls.remove} title={ls.removeTitle} onClick={remove} testId="board-light-remove" />
+        </PickedMenu>
       )}
     </div>
   );

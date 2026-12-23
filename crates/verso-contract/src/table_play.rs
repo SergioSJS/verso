@@ -73,6 +73,21 @@ pub struct TableDashboard {
     /// The notes and boards the whole table edits (the group's), as the
     /// asker sees them.
     pub group: Vec<String>,
+    /// Where the table is playing: the board the game master is on, or last
+    /// called the players to, as far as the asker sees it — a window with no
+    /// tab lands there. `None` when the server knows of none the asker sees.
+    /// Absent from a server before 2026-12-22.
+    #[serde(default)]
+    pub now: Option<TableNow>,
+}
+
+/// The board a table is playing on, as the asker sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TableNow {
+    /// The board, as the window names it.
+    pub board: String,
+    /// The scene's group node id, when the asker is served that scene.
+    pub scene: Option<String>,
 }
 
 /// What `table_session_close` answers: the session closed, and its entries

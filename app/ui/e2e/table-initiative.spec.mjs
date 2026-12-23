@@ -50,6 +50,9 @@ test("the game master adds, orders by keys, ticks, hides and clears; nothing goe
   const list = await openTable(app);
   await expect(list).toBeVisible();
   await expect(list).toContainText("Ninguém na lista");
+  // Nobody to clear, nobody to move.
+  await expect(list.getByRole("button", { name: "Limpar os checks" })).toBeHidden();
+  await expect(list.getByText(/Alt com as setas/)).toBeHidden();
   const field = list.getByLabel("Nota a pôr na iniciativa");
   for (const n of ["Sentinela", "Barão", "Ficha da Bia"]) {
     await field.fill(n);
@@ -57,6 +60,7 @@ test("the game master adds, orders by keys, ticks, hides and clears; nothing goe
     await expect(list.locator(".table-initiative-row")).toHaveCount(["Sentinela", "Barão", "Ficha da Bia"].indexOf(n) + 1);
   }
   await expect.poll(() => names(list)).toEqual(["Sentinela", "Barão", "Ficha da Bia"]);
+  await expect(list.getByText(/Alt com as setas/)).toBeVisible();
   // Hidden by default, a player's own sheet shown.
   await expect(list.getByRole("button", { name: "Sentinela: os jogadores não veem esta entrada" })).toHaveAttribute("aria-pressed", "false");
   await expect(list.getByRole("button", { name: "Ficha da Bia: os jogadores veem esta entrada" })).toHaveAttribute("aria-pressed", "true");
@@ -64,7 +68,7 @@ test("the game master adds, orders by keys, ticks, hides and clears; nothing goe
   const meta = (n) => list.locator(".table-initiative-row", { hasText: n }).locator(".table-initiative-meta");
   await expect(meta("Sentinela")).toHaveText("os jogadores veem: Sentinela");
   await expect(meta("Ficha da Bia")).toHaveText("os jogadores veem: Ficha da Bia");
-  await expect(meta("Barão")).toHaveText("sem rosto público: só quem vê a nota o veria");
+  await expect(meta("Barão")).toHaveText("os jogadores não veem: escondido no board ou sem rosto público");
   // The last up by the button, then the first down by the keys; focus stays on the entry.
   await list.getByRole("button", { name: "Subir Ficha da Bia" }).click();
   await expect.poll(() => names(list)).toEqual(["Sentinela", "Ficha da Bia", "Barão"]);
@@ -87,9 +91,35 @@ test("the game master adds, orders by keys, ticks, hides and clears; nothing goe
   // The same note twice is refused, and said.
   await field.fill("Sentinela");
   await list.getByRole("button", { name: "Acrescentar", exact: true }).click();
-  await expect(list.locator(".table-initiative-said")).toContainText("Não deu para acrescentar");
+  await expect(list.locator(".table-initiative-said")).toContainText("Não foi acrescentada: já está na lista.");
   // None of it is the log's.
   expect((await app.calls("table_say")).length + (await app.calls("table_roll")).length).toBe(0);
+});
+
+test("names go in one after another from the keys; what is being typed lives through a change of somebody else", async ({ app }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  const list = await openTable(app);
+  const field = list.getByLabel("Nota a pôr na iniciativa");
+  await field.fill("Sentinela");
+  await app.page.keyboard.press("Enter");
+  await expect(list.locator(".table-initiative-row")).toHaveCount(1);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await app.page.keyboard.type("Bar");
+  // Another game master's window puts one in meanwhile.
+  await app.page.evaluate(() => window.__harness.core.handlers["table_initiative_edit"]({ table: "Mundo", change: { kind: "add", note: "Mundo/Ficha da Bia.md", board: null, token: null } }));
+  await expect(list.locator(".table-initiative-row")).toHaveCount(2);
+  await expect(field).toBeFocused();
+  await app.page.keyboard.type("ão");
+  await expect(field).toHaveValue("Barão");
+  await app.page.keyboard.press("Enter");
+  await expect.poll(() => names(list)).toEqual(["Sentinela", "Ficha da Bia", "Barão"]);
+  // The keys on a row's button stay on it through the redraw.
+  const show = list.getByRole("button", { name: /^Sentinela: os jogadores/ });
+  await show.focus();
+  await app.page.keyboard.press("Enter");
+  await expect(show).toHaveAttribute("aria-pressed", "true");
+  await expect(show).toBeFocused();
 });
 
 test("a player's list: only the shown, in order, by the public face, read-only; a hidden change changes nothing", async ({ app }) => {
@@ -114,10 +144,12 @@ test("a player's list: only the shown, in order, by the public face, read-only; 
   await expect(list).not.toContainText("Barão");
   await expect(list).not.toContainText("Sentinela");
   await expect(list.locator(".table-initiative-row button")).toHaveCount(0);
-  const check = list.getByRole("checkbox", { name: "Vulto: ainda não agiu" });
-  await check.click({ force: true });
-  await expect(check).not.toBeChecked();
-  // The window asked for no change: a player's click is nothing.
+  // A mark she reads, not a box that looks ready for a tap (2026-12-22).
+  await expect(list.getByRole("checkbox")).toHaveCount(0);
+  const row = list.locator(".table-initiative-row");
+  await expect(row).toContainText("ainda não agiu");
+  await expect(row.locator(".table-initiative-mark .icon")).toHaveCount(0);
+  await row.click({ force: true });
   expect((await app.calls("table_initiative_edit")).length).toBe(0);
   // A tick of the game master's, told: the list changes live.
   await app.page.evaluate(() => {
@@ -126,7 +158,9 @@ test("a player's list: only the shown, in order, by the public face, read-only; 
     h.core.handlers["table_initiative_edit"]({ table: "Mundo", change: { kind: "check", id: 1, acted: true } });
     h.campaign.viewer = "player";
   });
-  await expect(list.getByRole("checkbox", { name: "Vulto: já agiu" })).toBeChecked();
+  await expect(row).toContainText("já agiu");
+  await expect(row).not.toContainText("ainda não");
+  await expect(row.locator(".table-initiative-mark .icon")).toHaveCount(1);
 });
 
 test("on a phone every control of the list is at least 44 px @layout", async ({ app }) => {

@@ -70,6 +70,7 @@ const pt = {
   newList: "Ver no painel",
   // See as player (item 13).
   lensBanner: (name: string) => `Vendo como ${name}: só para olhar. Nada aqui escreve, rola ou entra na mesa por ${name}.`,
+  lensLooks: "Esta janela é só para olhar: nada aqui se move nem se escreve.",
   lensEnded: "Esta visão terminou (passou uma hora, ou o jogador saiu da mesa). Peça outra no painel da mesa.",
   lensOpened: (name: string) => `A mesa como ${name} vê abriu em outra janela.`,
   lensBlocked: "O navegador não abriu a janela: permita janelas deste endereço.",
@@ -142,6 +143,7 @@ const en: typeof pt = {
   newOpen: "Open",
   newList: "See on the dashboard",
   lensBanner: (name) => `Seeing as ${name}: view only. Nothing here writes, rolls or sits at the table as ${name}.`,
+  lensLooks: "This window is view only: nothing here moves or writes.",
   lensEnded: "This view ended (an hour passed, or the player left the table). Ask for another on the table's dashboard.",
   lensOpened: (name) => `The table as ${name} sees it opened in another window.`,
   lensBlocked: "The browser did not open the window: allow windows from this address.",

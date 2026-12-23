@@ -221,8 +221,8 @@ describe("The invitation page, a name someone at the table has", () => {
     answers[`GET /api/invite/${token}`] = { body: offer };
     answers[`POST /api/invite/${token}`] = [taken, { body: { done: { open: "f1" } } }];
     await pages.invitePage(token);
-    await until(() => document.querySelectorAll("main form").length === 2, "the forms are shown");
-    const made = document.querySelectorAll("main form")[1];
+    await until(() => document.querySelector("main form"), "the form is shown");
+    const made = document.querySelector("main form");
     const [email, name, password] = made.querySelectorAll("input");
     email.value = "ana@casa.example";
     name.value = "Admin";
@@ -257,5 +257,70 @@ describe("The invitation page, a name someone at the table has", () => {
     main.querySelector("form button[type=submit]").click();
     await until(() => sent.filter((s) => s.key === join).length === 2, "joined again");
     assert.deepEqual(sent.filter((s) => s.key === join).map((s) => s.body), [{}, { name: "Bia Souza" }]);
+  });
+});
+
+describe("The invitation page, one way in at a time", () => {
+  // A new player typed the password she wanted in the form for those who
+  // have an account, which came first (the VTT review of 2026-12-22).
+  const token = "convite-da-mesa";
+  const offer = { email: null, folder: "Valdor", role: "reader", table: true };
+  const main = () => document.querySelector("main");
+  const open = async (body = offer) => {
+    win.happyDOM.setURL(`https://verso.test/invite/${token}`);
+    answers[`GET /api/invite/${token}`] = { body };
+    await pages.invitePage(token);
+    await until(() => document.querySelector("main form"), "a form is shown");
+  };
+  const newPassword = () => document.querySelector('main input[autocomplete="new-password"]');
+  const other = () => document.querySelector("main .web-way");
+
+  test("a browser no one used: the new account's form, the other way a plain link", async () => {
+    win.localStorage.removeItem("verso.lastFolder");
+    await open();
+    assert.equal(document.querySelectorAll("main form").length, 1);
+    assert.ok(newPassword(), "it asks for a new password");
+    assert.match(main().querySelector("h1").textContent, /Entrar na mesa Valdor|Join the table Valdor/);
+    // Under the server's own mark, no word of servers and roles.
+    const said = main().textContent.replace(document.querySelector(".web-brand").textContent, "");
+    assert.doesNotMatch(said, /leitura|leitor|reader|servidor|server/i);
+    assert.equal(document.querySelectorAll("main .web-primary").length, 1);
+    // What was typed stays when she looks at the other way and comes back.
+    document.querySelector('main input[type="email"]').value = "ana@casa.example";
+    other().click();
+    assert.equal(newPassword(), null);
+    assert.ok(document.querySelector('main input[autocomplete="current-password"]'));
+    other().click();
+    assert.equal(document.querySelector('main input[type="email"]').value, "ana@casa.example");
+  });
+
+  test("a browser that knew an account: signing in first, the new account a link", async () => {
+    win.localStorage.setItem("verso.lastFolder", "abc");
+    await open();
+    assert.equal(newPassword(), null);
+    other().click();
+    assert.ok(newPassword());
+    win.localStorage.removeItem("verso.lastFolder");
+  });
+
+  test("an e-mail that has an account goes to signing in, the e-mail there and why said", async () => {
+    await open();
+    answers[`POST /api/invite/${token}`] = { status: 409, body: { error: "exists", message: "exists" } };
+    const [email, name, password] = document.querySelectorAll("main form input");
+    email.value = "ana@casa.example";
+    name.value = "Ana";
+    password.value = "uma senha longa da mesa";
+    document.querySelector("main form button[type=submit]").click();
+    await until(() => document.querySelector('main input[autocomplete="current-password"]'), "the other form is shown");
+    assert.equal(document.querySelector('main input[type="email"]').value, "ana@casa.example");
+    assert.match(document.querySelector("main [role=alert]").textContent, /Já existe uma conta|has this e-mail already/);
+  });
+
+  test("a folder that is no table keeps its words; a used link signed in shows the way back in", async () => {
+    await open({ ...offer, table: false });
+    assert.match(main().textContent, /pasta “Valdor”|folder “Valdor”/);
+    answers[`GET /api/invite/${token}`] = { status: 404, body: { error: "link_gone", message: "gone" } };
+    await pages.invitePage(token, account);
+    await until(() => document.querySelector('main a[href="/"]'), "the way back in is shown");
   });
 });

@@ -27,6 +27,8 @@ const DARK = "rgba(24,20,12,0.9)";
 export const SUN = "M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1";
 
 /** Dim: a disc half filled. Dark: a crescent. 16-unit box. */
+/** A flame: a light that a token carries, and one that flickers. */
+export const FLAME = "M8 1.8c.4 2.2 3.6 3.6 3.6 7.1A3.6 3.6 0 0 1 8 12.6a3.6 3.6 0 0 1-3.6-3.7c0-1.9 1.2-2.9 1.9-3.9.2 1 .7 1.6 1.3 1.9C7.4 5.3 7.4 3.4 8 1.8z";
 export const HALF = "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 2.5v11";
 export const MOON = "M12.5 10.2A5.5 5.5 0 0 1 5.8 3.5a5.5 5.5 0 1 0 6.7 6.7z";
 

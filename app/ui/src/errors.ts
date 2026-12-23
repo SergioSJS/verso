@@ -70,5 +70,7 @@ export function errorSentence(e: ContractError | unknown): string {
   const said = sentence[kind];
   // A phone's refusal is whole in its sentence: the core's English adds nothing.
   if (PHONE.has(kind) && said) return `${t.error}: ${said}`;
-  return said ? `${t.error}: ${said}${message ? ` (${message})` : ""}` : `${t.error}: ${message}`;
+  // Nor does a message that only names the kind ("not found").
+  const more = message.trim().toLowerCase().replace(/ /g, "_") === kind ? "" : message;
+  return said ? `${t.error}: ${said}${more ? ` (${more})` : ""}` : `${t.error}: ${message}`;
 }

@@ -6,7 +6,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { ADMIN, api, invoke, signedIn } from "./access-helpers.mjs";
+import { ADMIN, api, invoke, openFolder, openNoteBy, openSheet, setup, signedIn, traces } from "./access-helpers.mjs";
 
 const BUDGET_MS = 1000;
 
@@ -43,4 +43,36 @@ test("a note opens within the budget, fresh and from an open tab, and is not uns
   expect(again).toBeLessThan(BUDGET_MS);
   // Nobody typed: no tab is unsaved.
   await expect(page.getByRole("tab", { name: /unsaved|salv/i })).toHaveCount(0);
+});
+
+test("a note a player keeps open in reading follows what the game master writes, and never its secret block", async ({ browser, page: gm }, info) => {
+  test.skip(info.project.name === "phone", "The same window; the players here are on a computer.");
+  test.setTimeout(180_000);
+  const files = {
+    // With a secret block she follows a document of her own (ADR 0087 item 4), without one the note's.
+    "Zq carta.md": "# Zq carta\n\nAchada na capela.\n\n> [!secret]\n> zqsegredo do bispo\n",
+    "Zq aberta.md": "# Zq aberta\n\nPregada na porta.\n",
+  };
+  const { folder, ana, set, contexts } = await setup(browser, gm, info, "leitura", files);
+  try {
+    for (const path of Object.keys(files)) await set([path], "see");
+    await openFolder(ana.page, folder.id);
+    for (const [name, first] of [["Zq carta", "Achada na capela."], ["Zq aberta", "Pregada na porta."]]) {
+      await openNoteBy(ana.page, name);
+      const reading = ana.page.locator(".leaf:not([hidden]) div.preview");
+      await expect(reading).toContainText(first, { timeout: 30_000 });
+      await openSheet(gm, name);
+      const line = gm.locator(".leaf:not([hidden]) .cm-line", { hasText: first });
+      await line.click();
+      await gm.keyboard.press("End");
+      // Twice: the second one over what the first brought.
+      for (const said of [" O selo é da casa Valdor.", " Cheira a mofo."]) {
+        await gm.keyboard.type(said);
+        await expect(reading).toContainText(said.trim(), { timeout: 20_000 });
+      }
+      expect(await traces(ana.page, ["zqsegredo"])).toEqual([]);
+    }
+  } finally {
+    for (const c of contexts) await c.close();
+  }
 });

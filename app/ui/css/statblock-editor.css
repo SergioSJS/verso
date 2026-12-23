@@ -92,8 +92,9 @@
   border-radius: 8px;
   box-shadow: 0 12px 30px -12px oklch(0% 0 0 / .35);
 }
-.sbe-menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; padding: .35rem .5rem; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.sbe-menu-item span { font-size: .78rem; color: var(--ink-3); }
+.sbe-menu-item { display: grid; grid-template-columns: 14px 1fr; align-items: center; gap: .1rem .55rem; width: 100%; padding: .35rem .5rem; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sbe-menu-item .icon { width: 14px; height: 14px; color: var(--ink-2); }
+.sbe-menu-item span:not(.icon) { grid-column: 2; font-size: .78rem; color: var(--ink-3); }
 .sbe-menu-item:hover, .sbe-menu-item:focus-visible { background: var(--paper-2); outline: none; }
 
 .sbe-tree { display: flex; flex-direction: column; gap: 1px; }

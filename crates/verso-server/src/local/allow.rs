@@ -224,6 +224,7 @@ pub const REFUSED: &[&str] = &[
     "take_dropped",
     "reveal",
     "open_url",
+    "open_support_page",
     "open_window",
     "new_window",
     "popout_target",
@@ -238,6 +239,12 @@ pub const REFUSED: &[&str] = &[
     "web_url",
     "device_name",
     "set_device_name",
+    // The calendars this computer reads by a secret address (ADR 0127 item
+    // 8): the person's own, never a remote phone's, which reads its own.
+    "calendar_links",
+    "calendar_link_add",
+    "calendar_link_read",
+    "calendar_link_change",
     "folder_sync",
     "folder_sync_cloud_cancel",
     "folder_sync_cloud_check",
@@ -298,6 +305,7 @@ pub const REFUSED: &[&str] = &[
     // a folder of this computer; never a phone's, whose sight is a table's.
     "board_solo_sight",
     "board_solo_clear",
+    "board_solo_route",
     "table_clear",
     "table_play",
     "table_play_scene",
@@ -357,13 +365,14 @@ pub const REFUSED: &[&str] = &[
     "table_fog_tiles",
     "table_fog_tiles_put",
     // The fog's memory reset, forgotten, its scope changed, a ghost
-    // removed: the game master's alone; a live drag fed to sight: whoever
-    // moves the token (ADR 0121 T12).
+    // removed: the game master's alone; a live drag fed to sight and a
+    // token's way to a place: whoever moves the token (ADR 0121 T12, 5a).
     "table_fog_reset",
     "table_fog_forget",
     "table_sight_scope",
     "table_ghost_remove",
     "table_sight_drag",
+    "table_sight_route",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",
@@ -596,6 +605,7 @@ mod tests {
             "server_sign_in",
             "folder_sync_start",
             "server_copy_make",
+            "calendar_link_read",
             "folder_sync_cloud_check",
             "folder_sync_cloud_start",
             "folder_sync_cloud_cancel",

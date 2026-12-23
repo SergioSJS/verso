@@ -254,7 +254,7 @@ span.statblock-box { cursor: default; display: inline-block; }
 .statblock-roll { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin: .4rem 0 .2rem; }
 .statblock-roll-ask { display: flex; flex-wrap: wrap; gap: .4rem .6rem; border: 0; margin: 0; padding: 0; min-width: 0; }
 .statblock-roll-field { display: inline-flex; align-items: center; gap: .3rem; font-family: var(--ui); font-size: .78rem; color: var(--sb-quiet); }
-.statblock-roll-input { width: 4.5rem; min-width: 0; font: inherit; color: var(--sb-text); }
+.statblock-roll-input { width: 4.5rem; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 .4rem; border: 1px solid color-mix(in oklch, var(--sb-text) 45%, transparent); border-radius: 5px; background: var(--sb-background); font: inherit; font-variant-numeric: tabular-nums; color: var(--sb-text); }
 select.statblock-roll-input { width: auto; max-width: 9rem; }
 .statblock-roll-go {
   font-family: var(--ui);

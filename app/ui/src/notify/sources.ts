@@ -11,6 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands, type CollabState, type FolderQuota, type ServerGone, type ShareGiven, type SyncStatus, type UpdateInfo } from "../bindings";
 import { can, canWrite } from "../can";
+import type { What } from "../coeditWords";
 import { stateText, syncStrings } from "../dialogs/sync";
 import { ui } from "../dom";
 import { currentFolder, folderName, popout } from "../folder";
@@ -114,7 +115,7 @@ function when(stamp: string): string {
  *  amended 2026-10-28): then the join is a line in the list and no toast.
  *  Returns the newcomers that are news and not turned off: the leaf rings
  *  their mark in the presence row and says them once (liveWho.ts). */
-export function presenceHeard(path: string, before: readonly string[], now: readonly string[], showing = true): string[] {
+export function presenceHeard(path: string, before: readonly string[], now: readonly string[], showing = true, what: What = "note"): string[] {
   const s = notifyStrings();
   const key = (name: string) => `presence:${currentFolder}:${path}:${name}`;
   const at = Date.now();
@@ -133,7 +134,7 @@ export function presenceHeard(path: string, before: readonly string[], now: read
       // PRESENCE_AGAIN_MS, which `news` decided.
       state: `in:${at}`,
       level: "info",
-      title: s.joined(name),
+      title: s.joined[what](name),
       sentence: s.joinedWhy(name, noteName(path)),
       actions: [{ label: s.openNote, act: "note", arg: path }],
     });

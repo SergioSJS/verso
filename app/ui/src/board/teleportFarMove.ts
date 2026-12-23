@@ -16,17 +16,20 @@
 
 import { commands } from "../bindings";
 import { requestPlay, summon } from "../play/where";
-import { type El, nodeData } from "./model";
+import { type CanvasNode, type El, nodeData } from "./model";
 import { rememberMode } from "./railModel";
 import type { Rect } from "./moveJudge";
+import { takenBy } from "./landing";
 import { type Far, landingThere, scenesOfCanvas, withCard } from "./teleportFar";
+import { boardDoors } from "../play/doors";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The token `el` (of `cells` cells) given to the far board's file, at its
- *  box there: where it landed, or null when nothing was given. `here` is
- *  the board it leaves (a point to itself gives nothing). */
-export async function giveFar(el: El, far: Far, cells: number, here: string | null): Promise<{ scene: string; rect: Rect } | null> {
+ *  box there: where it landed, `full` when there is no room for it, or null
+ *  when nothing was given. `here` is the board it leaves (a point to itself
+ *  gives nothing). */
+export async function giveFar(el: El, far: Far, cells: number, here: string | null): Promise<{ scene: string; rect: Rect } | "full" | null> {
   if (here !== null && far.board === here) return null;
   const node = nodeData(el);
   if (!node) return null;
@@ -39,12 +42,18 @@ export async function giveFar(el: El, far: Far, cells: number, here: string | nu
     return null;
   }
   if (!isRecord(doc)) return null;
-  const land = landingThere(scenesOfCanvas(doc), far.to, cells);
+  // The far board's tokens and its doors, as the table keeps them.
+  const doors = boardDoors(far.board);
+  const kept = doors.can() ? await doors.list() : null;
+  const cards = (Array.isArray(doc["nodes"]) ? doc["nodes"] : []).filter((n) => isRecord(n) && ["x", "y", "width", "height"].every((k) => typeof n[k] === "number")) as CanvasNode[];
+  const ground = { taken: takenBy(cards, { ...node, id: el.id }), door: (s: string, w: string) => kept?.find((d) => d.scene === s && d.wall === w)?.open };
+  const land = landingThere(scenesOfCanvas(doc), far.to, cells, ground);
   if (!land) return null;
+  if (!land.rect) return "full";
   const [x, y, x2, y2] = land.rect;
   const card = { ...node, id: el.id, x, y, width: x2 - x, height: y2 - y };
   const w = await commands.writeBoard(far.board, JSON.stringify(withCard(doc, card)), r.data.revision);
-  return w.status === "ok" ? land : null;
+  return w.status === "ok" ? { scene: land.scene, rect: land.rect } : null;
 }
 
 /** The far board opened on the scene the token landed in, the camera on

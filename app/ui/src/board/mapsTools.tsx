@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { type JSX } from "react";
+import { mayHide } from "./hiddenLayer";
 import { type MapStrings } from "./mapStrings";
 import { type CanvasNode, type El, isMap, isPin, isSecret } from "./model";
 import { ICO, ToolButton } from "./tools";
@@ -53,7 +54,7 @@ export function MapTools({
       {writable && card && !map && <ToolButton label={ms.toFront} title={ms.toFrontTitle} onClick={() => actions.toFront(card.id)} icon={ICO.front} testId="board-tool-front" />}
       {writable && tracing !== "none" && <ToolButton label={ms.tracing} title={ms.tracingTitle} onClick={() => actions.showTracing(tracing !== "shown")} icon={ICO.trace} pressed={tracing === "shown"} testId="board-tool-tracing" />}
       {writable && hasMap && <ToolButton label={ms.pinNote} title={ms.pinNoteTitle} onClick={() => void actions.pinHere()} icon={ICO.pin} testId="board-tool-pin" />}
-      {writable && card && data && host.secret && <ToolButton label={ms.secret} title={ms.secretTitle} onClick={() => actions.toggleSecret(card.id)} icon={ICO.eyeOff} pressed={isSecret(data)} testId="board-tool-secret" />}
+      {writable && card && data && mayHide(host) && <ToolButton label={ms.secret} title={ms.secretTitle} onClick={() => actions.toggleSecret(card.id)} icon={ICO.eyeOff} pressed={isSecret(data)} testId="board-tool-secret" />}
       {writable && card && data && isPin(data) && isSecret(data) && host.pins?.reveal && <ToolButton label={ms.revealPin} title={ms.revealPinTitle} onClick={() => host.pins?.reveal?.(card.id, document.activeElement instanceof HTMLElement ? document.activeElement : null, () => actions.toggleSecret(card.id))} icon={ICO.reader} testId="board-tool-reveal" />}
       {holdsSecret && <ToolButton label={ms.viewReader} title={ms.viewReaderTitle} onClick={toggleReader} icon={ICO.reader} pressed={false} testId="board-tool-reader" />}
     </>

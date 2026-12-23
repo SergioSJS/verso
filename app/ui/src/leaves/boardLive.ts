@@ -160,7 +160,9 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
   // veil wrote it, never in Obsidian's layout — so judged by it they would
   // never follow the board live (ADR 0121 T2).
   const writes = may(path, "edit");
-  this.roomless = !(lineSeparator(text) !== null && (this.layoutIsKept() || !writes) && doc !== null && !later);
+  const fits = lineSeparator(text) !== null && doc !== null && !later;
+  this.byLayout = fits && writes && !this.layoutIsKept();
+  this.roomless = !fits || this.byLayout;
   const room = !this.roomless
       ? await joinBoard(path, this.roomHandlers, writes, () => {
           this.catching = true;
@@ -185,7 +187,42 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
   this.liveOthers = room?.others() ?? [];
   if (room) presenceOpened(this.path, this.liveOthers);
   if (was || room) this.unmountBoard();
+  this.relayoutBar.paint();
   this.paintLive();
+}
+
+/** The board's file was just written: in Obsidian's layout now, it goes
+ *  into the room its old one kept it out of. */
+export function laidOut(this: BoardLeaf): void {
+  if (!this.byLayout || !this.layoutIsKept() || this.room) return;
+  this.byLayout = false;
+  this.roomless = false;
+  this.relayoutBar.paint();
+  void this.roomsBack();
+}
+
+/** The file as it is written in Obsidian's layout, agreed to over its diff,
+ *  with what is drawn here and not written yet; the room is joined after. */
+export async function relayoutNow(this: BoardLeaf): Promise<boolean> {
+  const pending = this.pendingBoard;
+  if (pending !== null) await this.saveBoardJson(pending);
+  else {
+    const path = this.path;
+    const now = await opening.readText(path);
+    if (now.status !== "ok") {
+      fail(now.error);
+      return false;
+    }
+    if (path !== this.path || !(await this.agreeRelayout(now.data.text))) return false;
+    const r = await commands.writeBoard(path, now.data.text, now.data.revision);
+    if (r.status !== "ok") {
+      fail(r.error);
+      return false;
+    }
+    flashSaved(ui.status, t.saved);
+    this.laidOut();
+  }
+  return !this.byLayout;
 }
 
 /** The canvas a board in a room is drawn from: the file the room was made
@@ -352,9 +389,11 @@ export async function saveInRoom(this: BoardLeaf): Promise<void> {
     ui.status.textContent = t.conflictPendingBoth;
     return;
   }
-  // Out of reach: nothing could be written; said, and the text face keeps
-  // what was typed there until the room is back.
-  if (room.down) return room.downTried();
+  // Out of reach: nothing can be written now. What the board holds since
+  // before the drop goes to the room when it is back, so it is no edit
+  // refused (the review of 2026-12-22: "Nada foi alterado" over a move that
+  // was made); the text face keeps what was typed there until then.
+  if (room.down) return this.downBanner.pulse(false);
   if (this.textEdited) {
     const text = this.editor.state.doc.toString();
     const next = parseCanvas(text);

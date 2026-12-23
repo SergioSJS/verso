@@ -507,6 +507,115 @@ impl VisionScene {
     }
 }
 
+/// How many squares before a door are looked at: the squares wholly in sight
+/// stop short of the wall the door lies in (measured: none of the eight
+/// neighbours of a door seen from 300 units off).
+const BEFORE: u32 = 3;
+
+/// Whether one whose sight of `scene` is `insight` (on the squares `ra`) sees
+/// the door or the wall `line` of it: a square straight before its middle, on
+/// one side or the other, is in her sight, and nothing that stops sight
+/// stands between the two (a door shut as `open` says, given how its file
+/// starts it). Never a square beside it or past another wall: with small
+/// cells the squares round a door reach into the next room, and a player
+/// there was told of the door and opened it (the play test of 2026-12-22).
+#[must_use]
+pub fn faces(
+    scene: &Scene,
+    line: &[f64; 4],
+    (ra, insight): (&Raster, &Bits),
+    open: &dyn Fn(&str, bool) -> bool,
+) -> bool {
+    let (dx, dy) = (line[2] - line[0], line[3] - line[1]);
+    let long = dx.hypot(dy);
+    if !long.is_finite() || long <= 0.0 {
+        return false;
+    }
+    let mid = [(line[0] + line[2]) / 2.0, (line[1] + line[3]) / 2.0];
+    let far = ra.step * f64::from(BEFORE);
+    let near: Vec<&crate::board_move::Wall> = scene
+        .walls
+        .iter()
+        .filter(|w| w.sight && !w.door.is_some_and(|start| open(&w.id, start)))
+        .filter(|w| {
+            let (x, y) = (w.line[0].min(w.line[2]), w.line[1].min(w.line[3]));
+            let (x2, y2) = (w.line[0].max(w.line[2]), w.line[1].max(w.line[3]));
+            x <= mid[0] + far && x2 >= mid[0] - far && y <= mid[1] + far && y2 >= mid[1] - far
+        })
+        .collect();
+    [1.0, -1.0].into_iter().any(|side| {
+        (1..=BEFORE)
+            .map(|k| {
+                let d = side * ra.step * f64::from(k) / long;
+                [mid[0] - dy * d, mid[1] + dx * d]
+            })
+            // The door's own line does not count: the way starts on it.
+            .take_while(|p| {
+                !near
+                    .iter()
+                    .any(|w| crate::board_move::crosses(mid, *p, &w.line))
+            })
+            .any(|p| square_at(ra, p).is_some_and(|(c, r)| insight.get(c, r)))
+    })
+}
+
+/// Whether a token whose box is `body` touches the door `line` of `scene`:
+/// it stands beside it, no further than a quarter of a cell and not only by
+/// a corner, and no wall nor shut door stands between the two. In the dark,
+/// where nothing is seen, its player is told of that door (the maintainer,
+/// 2026-12-23): she would find it with her hand.
+#[must_use]
+pub fn touches(
+    scene: &Scene,
+    line: &[f64; 4],
+    body: &Rect,
+    open: &dyn Fn(&str, bool) -> bool,
+) -> bool {
+    let (dx, dy) = (line[2] - line[0], line[3] - line[1]);
+    let long = dx.hypot(dy);
+    let by = scene.cell.size.min(scene.cell.size_y) / 4.0;
+    let boxed = body.iter().all(|v| v.is_finite()) && body[0] <= body[2] && body[1] <= body[3];
+    if !(long.is_finite() && by.is_finite() && boxed) || long <= 0.0 || by <= 0.0 {
+        return false;
+    }
+    // Its points a quarter of a cell apart, its ends left out; of a narrow
+    // one, its middle.
+    let points = ((long / by).floor() as usize).clamp(2, 256);
+    // Beside it, never by a corner: what parts the two is square to the door.
+    let beside = |on: [f64; 2]| {
+        let gap = [
+            on[0] - on[0].clamp(body[0], body[2]),
+            on[1] - on[1].clamp(body[1], body[3]),
+        ];
+        let along = (gap[0] * dx + gap[1] * dy).abs() / long;
+        gap[0].hypot(gap[1]) <= by + 1e-6 && along <= by / 10.0
+    };
+    // Its own middle part, for the way to start inside it.
+    let inner = |v: f64, lo: f64, hi: f64| {
+        let half = (hi - lo) / 2.0;
+        let edge = by.min(half);
+        v.clamp(lo + edge, hi - edge)
+    };
+    (1..points).any(|k| {
+        let t = k as f64 / points as f64;
+        let on = [line[0] + dx * t, line[1] + dy * t];
+        if !beside(on) {
+            return false;
+        }
+        let from = [
+            inner(on[0], body[0], body[2]),
+            inner(on[1], body[1], body[3]),
+        ];
+        // Up to the door, never onto it: its own line does not count.
+        let short = |a: f64, b: f64| a + (b - a) * 0.98;
+        let to = [short(from[0], on[0]), short(from[1], on[1])];
+        !scene.walls.iter().any(|w| {
+            !w.door.is_some_and(|start| open(&w.id, start))
+                && crate::board_move::crosses(from, to, &w.line)
+        })
+    })
+}
+
 /// The square of `ra` a board point lies in.
 #[must_use]
 pub fn square_at(ra: &Raster, p: [f64; 2]) -> Option<(u32, u32)> {
@@ -553,6 +662,9 @@ pub struct SceneView {
     /// In sight or explored.
     pub shown: Bits,
     pub ghosts: Vec<Ghost>,
+    /// The boxes of the tokens it is the sight of: the doors they touch are
+    /// told in the dark too ([`touches`]).
+    pub bodies: Vec<Rect>,
     /// The light she sees (T13, C of 2026-11-20): drawn only.
     pub glow: Option<crate::board_light::Glow>,
     memo: Mutex<Option<Memo>>,
@@ -577,6 +689,7 @@ impl SceneView {
             insight,
             shown,
             ghosts,
+            bodies: Vec::new(),
             glow: None,
             memo: Mutex::new(None),
         }
@@ -590,12 +703,20 @@ impl SceneView {
         self
     }
 
+    /// The view with the tokens it is the sight of.
+    #[must_use]
+    pub fn with_bodies(mut self, bodies: Vec<Rect>) -> Self {
+        self.bodies = bodies;
+        self
+    }
+
     /// Whether two views show the same.
     #[must_use]
     pub fn same(&self, other: &Self) -> bool {
         self.insight == other.insight
             && self.shown == other.shown
             && self.ghosts == other.ghosts
+            && self.bodies == other.bodies
             && self.glow == other.glow
     }
 }
@@ -609,6 +730,10 @@ pub struct Eyes {
     /// (T13, rule A of 2026-11-20: visual only), by scene id: the same for
     /// every viewer, cut to what the painted fog leaves her when served.
     pub glows: BTreeMap<String, Arc<(Raster, crate::board_light::Lit)>>,
+    /// The viewer's window is at no table (a share of a plain folder): no
+    /// map is served it as tiles, so the map card of a scene whose picture
+    /// it is not told stays the locked card (`board_sight::hidden_maps`).
+    pub no_table: bool,
 }
 
 impl Eyes {

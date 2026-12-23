@@ -41,16 +41,22 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { type ModeId, stepIn, stepKey } from "./railModel";
 import { TOOL_LAYERS } from "./boardNav";
 import { type Asked, releases } from "./moveAsked";
-import { type El, nodeData } from "./model";
+import { type CanvasNode, type El, nodeData } from "./model";
 import { lessMaps } from "./pressHit";
 import { moveFree } from "./moveFree";
-import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./moveJudge";
+import { type Rect, judgeMove, sceneAt } from "./moveJudge";
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
-import { tokenNote, tokenOf } from "./token";
-import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
+import { torchOf, withTorch } from "./lights";
+import { tokenNote, tokenOf, withToken } from "./token";
+import { coveredBy, keepInView } from "./viewPan";
+import { PAD_BTN, padRing, padSteps } from "./walk";
+import { moveFar, tokenCells } from "./teleports";
+import { scenesOf } from "./playedScenes";
+import { wentFar } from "./stairsTaken";
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
+import { takenBy } from "./landing";
 import { fitToken, sceneHolding } from "./tokenFit";
 import { type Dropped, HexChord, type MoveAnswer, MoveQueue, chordName, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
@@ -84,6 +90,20 @@ export type Moves = {
   /** A drop in Jogar: the token `id` to (x, y); `free` (Alt held) lets
    *  the game master's drop pass the walls. */
   moveTo: (id: string, x: number, y: number, free?: boolean) => void;
+  /** A drop of several tokens dragged together (Tokens mode): each judged
+   *  as its own, all of them one step to take back. */
+  moveMany: (to: readonly { id: string; x: number; y: number }[], free?: boolean) => void;
+  /** One move of a walk (useWalk.ts), judged as a drop: what the room, or
+   *  the walls here, answered of it; null when nothing was asked. */
+  hop: (id: string, x: number, y: number) => Promise<MoveAnswer | null>;
+  /** One cell by an arrow round the token (walkLayer.tsx); `held`: its
+   *  repeat, one waiting at most, dropped by `letGo` of the same key. */
+  nudge: (id: string, d: readonly [number, number], key: string, held: boolean) => void;
+  letGo: (key: string) => void;
+  /** The light of a token of hers lit or put out (tokenPanel.tsx). */
+  torch: (id: string, lit: boolean) => void;
+  /** A line said as a move's refusal is. */
+  tell: (text: string) => void;
   /** A key press on the token `id`: whether it was a move key. */
   step: (id: string, keys: string | readonly string[]) => boolean;
   /** Where a token was just moved, until the drawn elements have it there:
@@ -112,38 +132,19 @@ const LANDS_MS = 5000;
 /** How long an undo the room refused plainly waits to be asked again. */
 const RETRY_MS = 1200;
 
-type Played = JudgeScene & TpScene;
-
 /** How long a move stays this window's own, for the view that follows it. */
 const LAST_MS = 5000;
-
-/** Each scene read once per record and box (its walls and points). */
-const read = new WeakMap<object, { at: string; scene: Played }>();
-
-/** The board's scenes as the judge and the teleports read them. */
-function scenesOf(all: readonly El[]): Played[] {
-  const out: Played[] = [];
-  for (const e of all) {
-    if (e.isDeleted) continue;
-    const verso = (nodeData(e) as { verso?: unknown } | null)?.verso;
-    const sc = verso && typeof verso === "object" ? (verso as Record<string, unknown>)["scene"] : undefined;
-    if (!sc || typeof sc !== "object") continue;
-    const at = `${e.id} ${e.x} ${e.y} ${e.width} ${e.height}`;
-    const kept = read.get(sc);
-    if (kept?.at === at) {
-      out.push(kept.scene);
-      continue;
-    }
-    const scene = { ...judgeScene(e.id, e.x, e.y, e.width, e.height, sc), points: pointsOf(sc, e.x, e.y), cell: cellOf(sc, e.x, e.y) };
-    read.set(sc, { at, scene });
-    out.push(scene);
-  }
-  return out;
-}
 
 const versionOf = (e: El): number => (typeof e["version"] === "number" ? e["version"] : 0);
 
 const doorKey = (scene: string, wall: string): string => `${scene}\n${wall}`;
+
+/** The cards of the board, each at its element's box now. */
+const nodesOn = (all: readonly El[]): CanvasNode[] =>
+  all.flatMap((e) => {
+    const n = e.isDeleted ? null : nodeData(e);
+    return n ? [{ ...n, id: e.id, x: e.x, y: e.y, width: e.width, height: e.height }] : [];
+  });
 
 /** Whether a key goes to a field that types. */
 const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
@@ -325,7 +326,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const hush = quiet.current && a === "refused";
       quiet.current = false;
       if (hush) return;
-      return say(a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
+      return say(a === "full" ? ms.full : a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
     }
     if (a.startsWith("there:")) {
       // A shown point's far end paused: its scene by the name this window
@@ -334,7 +335,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const [id = "", far = ""] = a.slice("there:".length).split("\n");
       return say(ms.pausedThere(scenesRef.current.find((x) => x.id === id)?.name ?? (far || ms.pausedThereUnknown)));
     }
-    say(a === "blocked" ? ms.blocked : a === "paused" ? ms.paused : ms.refused);
+    const wall = !master ? ms.blocked : window.matchMedia?.("(pointer: coarse)").matches ? ms.blockedMasterTouch : ms.blockedMaster;
+    say(a === "blocked" ? wall : a === "full" ? ms.full : a === "paused" ? ms.paused : ms.refused);
   };
   const last = useRef<{ id: string; at: number } | null>(null);
   const queue = useRef<MoveQueue | null>(null);
@@ -342,15 +344,19 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
 
   /** The token `id` onto the point `far` of another board, from where it was
    *  set down at `asked`: given to that board, then let go of here, the far
-   *  board opened on it. Not given: a shown point says "blocked"; a hidden
-   *  one sets the token down on its square, as a plain move (Status 15). */
+   *  board opened on it. Not given: a shown point says "blocked", or that
+   *  there is no room there; a hidden one sets the token down on its square,
+   *  as a plain move (Status 15). */
   const goFar = async (id: string, far: Far, cells: number, asked: { x: number; y: number }): Promise<MoveAnswer> => {
     const a = api.current;
     const cur = a?.getSceneElementsIncludingDeleted().find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
     const land = a && cur ? await giveFar(cur, far, cells, host.where?.board() ?? null) : null;
-    if (!a || !cur || !land) return far.shown ? "blocked" : ((await send(id, () => asked, false)) ?? "ok");
+    if (!a || !cur || !land || land === "full") return far.shown ? (land === "full" ? "full" : "blocked") : ((await send(id, () => asked, false)) ?? "ok");
     last.current = { id, at: performance.now() };
-    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+    // Gone from the point, as the room leaves a player's: who else runs the
+    // table reads there where it went (tokenGone.tsx).
+    wentFar(id, far.board);
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { ...asked, isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
     if (touched) touched.current = true;
     const note = (nodeData(cur) as { file?: unknown } | null)?.file;
     followFar(far.board, land, typeof note === "string" ? (host.where?.editors(note) ?? null) : null);
@@ -418,8 +424,13 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // first, then it goes from this one (teleportFarMove.ts).
       const away = replay.kind === "back" || !judged ? null : farAfter(scenes, from, box);
       if (away) return goFar(id, away, cells, { x: to.x, y: to.y });
-      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells);
+      const doors = doorsRef.current;
+      const nodes = replay.kind === "back" || !judged ? [] : nodesOn(all as unknown as readonly El[]);
+      const mover = nodes.find((n) => n.id === id);
+      const ground = { taken: mover ? takenBy(nodes, mover) : [], door: (s: string, w: string) => doors.get(doorKey(s, w)) };
+      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells, ground);
       if (far?.kind === "paused") return Promise.resolve<MoveAnswer>(`there:${far.scene}`);
+      if (far?.kind === "full") return Promise.resolve<MoveAnswer>("full");
       if (far?.kind === "lands") {
         via = { x: to.x, y: to.y };
         to = { x: far.rect[0], y: far.rect[1] };
@@ -458,6 +469,27 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     }
     return p;
   };
+
+  /** The light of a token of hers lit or put out (the maintainer,
+   *  2026-12-23): asked of the room as a move that stays in place, after
+   *  the moves waiting, and refused with a move's words. */
+  const torch = (id: string, lit: boolean): void =>
+    queue.current?.push(() => {
+      const a = api.current;
+      const all = a?.getSceneElementsIncludingDeleted();
+      const cur = all?.find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
+      const node = cur ? nodeData(cur) : null;
+      const token = tokenOf(node);
+      if (!a || !all || !cur || !node || !token || torchOf(token) === null || torchOf(token) === lit) return null;
+      if (!movable(cur) || !host.room?.moveToken || downNow(host.room)) return null;
+      replaying.current = false;
+      const scene = sceneOfEl(cur);
+      if (scene && pausedRef.current.has(scene.id)) return Promise.resolve<MoveAnswer>("paused");
+      const next = newElementWith(cur as never, { customData: { ...(cur["customData"] as object | undefined), canvas: withToken(node, withTorch(token, lit)) } } as never) as unknown as El;
+      const asked = host.room.moveToken(next);
+      a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+      return asked;
+    });
 
   /** A move of this window's own taken back, or given again: its token to
    *  where it stood (an undo) or to where it went (a redo; a teleport's
@@ -507,7 +539,42 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
 
   /** Whether the game master's moves in Jogar are judged by the walls now. */
   const judging = (free: boolean): boolean => master && !free && !moveFree.on();
+  /** A token stepped by an arrow or walked stays on screen, with room for
+   *  the arrows round it (2026-12-22: on a phone it walked off the edge,
+   *  and its arrows were gone with it). Only a move taken moves the view. */
+  const followed = (id: string, p: Promise<MoveAnswer> | null): Promise<MoveAnswer> | null => {
+    void p?.then(
+      (r) => {
+        const a = api.current;
+        const e = r === "ok" ? (a?.getSceneElements().find((x) => x.id === id) as unknown as El | undefined) : undefined;
+        if (!a || !e) return;
+        const side = Math.max(e.width, e.height) * a.getAppState().zoom.value;
+        const steps = padSteps(sceneOfEl(e)?.grid ?? null).length;
+        keepInView(a, { x: e.x, y: e.y, width: e.width, height: e.height }, padRing(side, steps) - side / 2 + PAD_BTN / 2 + 4, coveredBy(container?.current));
+      },
+      () => {},
+    );
+    return p;
+  };
   const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
+  const hop = (id: string, x: number, y: number): Promise<MoveAnswer | null> =>
+    new Promise((done) => {
+      if (!queue.current) return done(null);
+      queue.current.push(
+        () => {
+          const p = followed(id, send(id, () => ({ x, y }), judging(false)));
+          if (!p) {
+            done(null);
+            return null;
+          }
+          void p.then(done, () => done("refused"));
+          return p;
+        },
+        { dropped: () => done(null) },
+      );
+    });
+  const nudge = (id: string, d: readonly [number, number], key: string, held: boolean): void =>
+    queue.current?.push(() => followed(id, send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), judging(false))), held ? { held: [key] } : {});
   /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free.
    *  `held`: the keys, when the press is a key's repeat (MoveQueue.push). */
   const stepWith = (id: string, keys: string | readonly string[], play: boolean, held?: readonly string[]): boolean => {
@@ -516,7 +583,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (!cur) return false;
     const d = stepOf(sceneOfEl(cur)?.grid ?? null, keys);
     if (!d) return false;
-    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false)), held ? { held } : {});
+    queue.current?.push(() => followed(id, send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false))), held ? { held } : {});
     return true;
   };
   const step = (id: string, keys: string | readonly string[]): boolean => stepWith(id, keys, true);
@@ -542,30 +609,32 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (!d) return false;
       plan.push({ id, d });
     }
-    queue.current?.push(() => {
-      const g = ++groups.current;
-      groupNow.current = g;
-      const asked: Promise<MoveAnswer>[] = [];
-      try {
-        for (const { id, d } of plan) {
-          const p = send(
-            id,
-            (e) => {
-              const scene = sceneOfEl(e);
-              return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null, tokenCells(nodeData(e)));
-            },
-            play && judging(false),
-          );
-          if (p) asked.push(p);
-        }
-      } finally {
-        groupNow.current = null;
-      }
-      if (asked.length === 0) return null;
-      return Promise.all(asked).then((rs) => rs.find((r) => r !== "ok") ?? "ok");
-    }, held ? { held } : {});
+    const steps = plan.map(({ id, d }) => ({
+      id,
+      at: (e: El) => {
+        const scene = sceneOfEl(e);
+        return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null, tokenCells(nodeData(e)));
+      },
+    }));
+    queue.current?.push(() => together(steps, play && judging(false)), held ? { held } : {});
     return true;
   };
+  /** Several moves asked at once, one group of the order of undo. */
+  const together = (moves: readonly { id: string; at: (e: El) => { x: number; y: number } | null }[], judged: boolean): Promise<MoveAnswer> | null => {
+    groupNow.current = ++groups.current;
+    const asked: Promise<MoveAnswer>[] = [];
+    try {
+      for (const m of moves) {
+        const p = send(m.id, m.at, judged);
+        if (p) asked.push(p);
+      }
+    } finally {
+      groupNow.current = null;
+    }
+    if (asked.length === 0) return null;
+    return Promise.all(asked).then((rs) => rs.find((r) => r !== "ok") ?? "ok");
+  };
+  const moveMany = (to: readonly { id: string; x: number; y: number }[], free = false): void => queue.current?.push(() => together(to.map(({ id, x, y }) => ({ id, at: () => ({ x, y }) })), judging(free)));
   /** The group the moves sent now belong to (one press of the arrows on a
    *  selection), or none. */
   const groupNow = useRef<number | null>(null);
@@ -748,6 +817,12 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     said,
     movable,
     moveTo,
+    moveMany,
+    hop,
+    nudge,
+    letGo: (key) => queue.current?.letGo(key),
+    torch,
+    tell: say,
     step,
     placed,
     lastMoved: () => (last.current && performance.now() - last.current.at < LAST_MS ? last.current.id : null),

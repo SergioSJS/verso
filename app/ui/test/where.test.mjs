@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/whereModel.ts", "src/play/whereStrings.ts"],
+  entryPoints: ["src/board/whereModel.ts", "src/play/whereStrings.ts", "src/play/arriveRule.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -18,6 +18,7 @@ await esbuild.build({
 });
 const m = await import("./.bundles/where/board/whereModel.mjs");
 const s = await import("./.bundles/where/play/whereStrings.mjs");
+const arrive = await import("./.bundles/where/play/arriveRule.mjs");
 
 const place = (by_id, name, board, scene) => ({ by_id, name, board, scene });
 
@@ -144,13 +145,41 @@ describe("where a call lands (the maintainer, 2026-11-20: where the game master 
   });
   test("off the rail (Jogar) and for any other request, the tokens first, then the place", () => {
     assert.deepEqual(m.landingOf({ called: true, rect }, false, mine), mine);
+    assert.deepEqual(m.landingOf({ called: true, rect }, false, null), place);
     assert.deepEqual(m.landingOf({ called: false, rect }, true, mine), mine);
-    assert.deepEqual(m.landingOf({ called: false, rect }, true, null), place);
+  });
+  // A board just opened may not hold her token yet: its box, taken for a
+  // place to fit, filled the screen with her face (1162 %, 2026-12-22).
+  test("a teleport's place is her token's box, landed on as a token before the board holds it", () => {
+    const box = [1216, 1088, 64, 64];
+    assert.deepEqual(m.landingOf({ called: false, rect: box }, true, null), { kind: "token", box: { x: 1216, y: 1088, width: 64, height: 64 }, side: 64 });
+    assert.equal(m.landingOf({ called: false, rect: null }, true, null), null);
   });
   test("a scene is served when her copy of the board names it; a hidden one is not", () => {
     const text = JSON.stringify({ nodes: [{ id: "cena", type: "group", label: "Cripta", verso: { scene: { version: 1 } } }] });
     assert.equal(m.servedScene(text, "cena"), true);
     assert.equal(m.servedScene(text, "zqcovil"), false);
     assert.equal(m.servedScene("not json", "cena"), false);
+  });
+});
+
+describe("where a player's window with no tab lands (the VTT review of 2026-12-22)", () => {
+  const t = (root, open = true) => ({ root, open });
+  const files = ["Mundo/Heroina.md", "Mundo/Torre 10.canvas", "Mundo/Torre 9.canvas", "Fora.canvas"];
+  test("only a player, only the open tables", () => {
+    assert.deepEqual(arrive.tablesToLand({ viewer: "player", tables: [t("Vila"), t("Mundo"), t("Fechada", false)] }), ["Mundo", "Vila"]);
+    for (const viewer of ["owner", "none"]) assert.deepEqual(arrive.tablesToLand({ viewer, tables: [t("Mundo")] }), []);
+  });
+  test("the board the table plays on, with its scene", () => {
+    const now = new Map([["Mundo", { board: "Mundo/Torre 10.canvas", scene: "s" }]]);
+    assert.deepEqual(arrive.landing(["Mundo"], now, files), { kind: "board", board: "Mundo/Torre 10.canvas", scene: "s" });
+  });
+  test("a board her list has not is never opened: the first she sees of the table is", () => {
+    const now = new Map([["Mundo", { board: "Mundo/Segredo.canvas", scene: "s" }]]);
+    assert.deepEqual(arrive.landing(["Mundo"], now, files), { kind: "board", board: "Mundo/Torre 9.canvas", scene: null });
+  });
+  test("a table with no board: its page; no table: nowhere", () => {
+    assert.deepEqual(arrive.landing(["Vila"], new Map(), files), { kind: "page", root: "Vila" });
+    assert.equal(arrive.landing([], new Map(), files), null);
   });
 });

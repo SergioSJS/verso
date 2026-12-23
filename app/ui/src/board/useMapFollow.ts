@@ -84,11 +84,20 @@ export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: Map
       const lives = scenesRef.current();
       if (!lives.some((s) => s.map && ids.has(s.map.id))) return;
       held = heldAt(lives, els, ids);
+      // The others have the map with its scene, in one step (`keepBack`).
+      hostRef.current.room?.keepBack?.(held.map((h) => h.map));
     });
+    // The press taken by the system (a phone's gesture, a call) never ends in
+    // a pointer up: what it moved goes as it is.
+    const cancelled = (): void => hostRef.current.room?.keepBack?.(null);
+    addEventListener("pointercancel", cancelled);
+    addEventListener("blur", cancelled);
     const offUp = a.onPointerUp(() => {
       const was = held;
       held = [];
       if (was.length === 0) return;
+      // After the follow below is in the board, whatever way out.
+      queueMicrotask(cancelled);
       const els = a.getSceneElementsIncludingDeleted() as unknown as El[];
       const records = new Map<string, Scene>(scenesRef.current().map((s) => [s.id, s.scene] as const));
       const follows = followsAfter(was, els, records, selectedNow(), hostRef.current.lang);
@@ -108,6 +117,9 @@ export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: Map
     return () => {
       offDown();
       offUp();
+      removeEventListener("pointercancel", cancelled);
+      removeEventListener("blur", cancelled);
+      cancelled();
     };
   }, [api, on, ms, ready]);
 

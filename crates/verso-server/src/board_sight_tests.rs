@@ -107,6 +107,33 @@ fn a_card_of_a_file_not_seen_is_a_marker_with_the_same_id_and_nothing_else() {
     assert_eq!(s.shown["c2\n3\n9"], r["c2\n3\n9"]);
 }
 
+/// The pin of a file they do not see is still a pin, whose box shows
+/// nothing, and says nothing else of the node (its room's key, its colour).
+#[test]
+fn a_pin_of_a_file_not_seen_is_a_locked_pin_and_nothing_else() {
+    let mut pin = card("p", "Cripta Zq.md");
+    pin["customData"]["canvas"]["verso"] = json!({ "pin": true, "key": "Zq7", "groups": ["zqg"] });
+    let r = room(&[pin.clone()]);
+    let s = see(&r, &hides_file);
+    let all = s.shown["p\n3\n9"].as_str();
+    let m: Value = serde_json::from_str(all).unwrap();
+    assert_eq!(m["customData"]["canvas"]["verso"], json!({ "pin": true }));
+    assert_eq!(m["strokeColor"], "transparent");
+    for leak in ["Cripta", "file", "Zq7", "zqg", "#ff0000", "\"color\""] {
+        assert!(!all.contains(leak), "{leak} in {all}");
+    }
+    // The same of a board's file.
+    let mut n = pin["customData"]["canvas"].clone();
+    n["x"] = json!(1);
+    let c =
+        verso_core::board_sight::shape_canvas(&json!({ "nodes": [n], "edges": [] }), &hides_file);
+    assert_eq!(
+        c["nodes"][0]["verso"],
+        json!({ "locked": true, "pin": true })
+    );
+    assert_eq!(c["nodes"][0]["text"], LOCKED_WORDS);
+}
+
 #[test]
 fn a_secret_pin_is_not_there_nor_what_belongs_to_it() {
     let pin = text_card("pin", "zqpintext", true);
@@ -819,4 +846,25 @@ fn a_players_save_is_never_laid_over_a_file_that_writes_a_key_twice() {
     // A file that writes each key once is laid over as before.
     let once = r#"{"nodes":[{"id":"a","type":"text","text":"x"}],"edges":[]}"#;
     assert!(lay_over_text(once, &player, &none, &|_| true).is_some());
+}
+
+#[test]
+fn a_thing_shown_since_the_file_was_read_is_judged_by_the_room_and_not_by_that_file() {
+    // The file the room was made of had the card hidden; the game master
+    // showed it since: hers to change as any she sees (2026-12-22).
+    let (k, v) = entry(&text_card("t", "palavra", false));
+    let room: Entries = [(k, v)].into();
+    let sight = see(&room, &hides_file);
+    let disk: BTreeMap<String, Class> = [("t".to_owned(), Class::Gone)].into();
+    let mut now = text_card("t", "palavra", false);
+    now["version"] = json!(3);
+    let (k, v) = entry(&now);
+    let put = [Op::Put(k, v)];
+    assert!(check(&put, &room, &sight, &disk, &hides_file, &sees_file).is_ok());
+    // Hidden in the room: refused, whatever the file says.
+    let (k, v) = entry(&text_card("t", "palavra", true));
+    let room: Entries = [(k, v)].into();
+    let sight = see(&room, &hides_file);
+    let open: BTreeMap<String, Class> = [("t".to_owned(), Class::Open)].into();
+    assert!(check(&put, &room, &sight, &open, &hides_file, &sees_file).is_err());
 }

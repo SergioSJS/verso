@@ -14,15 +14,16 @@
 import { Transaction } from "@codemirror/state";
 import { commands } from "../bindings";
 import { type ClosedWhy, closedLine, type CollabHandlers, type LocalWhy, type RoomSession } from "../collab";
-import { backSaid, type LiveState, liveLine, localSaid, presenceSaid } from "../coeditWords";
+import { backSaid, type LiveState, liveLine, localSaid } from "../coeditWords";
 import { fail } from "../errors";
 import { movingNow } from "../files";
 import { layout } from "../layout/spaces";
 import { opening } from "../opening";
+import type { Held } from "../roomHandover";
 import type { LiveHolder } from "../roomWrites";
 import { ui } from "../dom";
 import { paintMark, paintWho } from "./liveWho";
-import { presenceHeard } from "../notify/sources";
+import { peopleChanged, sayOf } from "./livePeople";
 import { bar, say } from "./note/live";
 import { fileMade, textBytes, typedCopy } from "./conflict";
 import { name } from "../paths";
@@ -45,9 +46,9 @@ export function textHandlers(this: TextLeaf): CollabHandlers {
       this.setDirty(false);
     },
     conflict: () => void this.roomConflict(),
-    closed: (why) => {
+    closed: (why, held) => {
       this.collab = null;
-      void this.roomClosed(why);
+      void this.roomClosed(why, true, held);
     },
     remote: () => {},
     local: (why) => void this.textWentLocal(why),
@@ -78,11 +79,12 @@ export function roomText(this: TextLeaf): string {
  *  the room never took ("lost": typed while the link was down, and the
  *  server restarted or the drop outlasted the room's grace) keeps that
  *  text beside the file in a conflict's copy first (ADR 0073 item 7,
- *  Revisions 2026-10-12; conflict.ts `typedCopy`); when no copy can be
- *  made, the text stays in the tab, out of the room, and the file is not
+ *  Revisions 2026-10-12; conflict.ts `typedCopy`); what can go over the
+ *  text there is now ("typed") goes over it, as a note's; when no copy can
+ *  be made, the text stays in the tab, out of the room, and the file is not
  *  read. A board's tab copies nothing here (`copies` false): what its
  *  window holds may be a projection of the board, not the file. */
-export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true): Promise<void> {
+export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true, held?: Held): Promise<void> {
   const path = this.path;
   await this.saving;
   // Renamed or moved here, the answer still on its way: the room of the old
@@ -91,22 +93,28 @@ export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true)
   // real-app retest of 2026-11-22), as a note's tab once did.
   if (!path || path !== this.path || movingNow(path)) return;
   let copy: string | null | "same" = "same";
-  if (why === "lost" && copies) {
+  let over: Held | null = null;
+  if ((why === "lost" || why === "typed") && copies) {
     const mine = this.roomText();
     const disk = await opening.readText(path);
     if (path !== this.path) return;
+    if (why === "typed" && held && disk.status === "ok") {
+      return this.load(path, true, false, held);
+    }
+    const had = this.editor.state.doc.toString();
+    over = { base: had, text: had, put: false };
     copy = await typedCopy(path, mine, disk.status === "ok" ? disk.data.text : null, (at) => commands.createFile(at, textBytes(mine)));
     if (path !== this.path) return;
     if (copy === null) return this.keepOutOfRoom();
     if (copy !== "same") await fileMade();
   }
-  await this.load(path, true);
+  await this.load(path, true, false, over);
   const said = copy !== "same" ? t.lostKept(name(copy)) : closedLine(why);
   if (said) ui.status.textContent = said;
 }
 
 /** The file's state now; null when it is in no room, or alone in one on
- *  a server. */
+ *  a server within reach. */
 export function liveState(this: TextLeaf): LiveState | null {
   if (this.catching) return { kind: "catching" };
   const c = this.liveSession();
@@ -116,11 +124,13 @@ export function liveState(this: TextLeaf): LiveState | null {
   // with "reading only" for one who follows it without editing (a table's
   // player who only sees a board, ADR 0121 T2).
   if (!c.synced) {
+    if (c.down) return { kind: "down" };
     const others = c.others();
-    return others.length > 0 ? { kind: "live", others, reader: c.reader } : null;
+    const mine = c.elsewhere();
+    return others.length > 0 || mine ? { kind: "live", others, reader: c.reader, mine } : null;
   }
   if (!c.live) return { kind: "local", why: c.why ?? "offline" };
-  return { kind: "live", others: c.others(), reader: c.reader };
+  return { kind: "live", others: c.others(), reader: c.reader, mine: c.elsewhere() };
 }
 
 /** The state said in the tab and, for the active tab, in the status bar. */
@@ -141,16 +151,10 @@ export function paintLive(this: TextLeaf): void {
 export function presenceChanged(this: TextLeaf): void {
   const s: RoomSession | null = this.liveSession();
   const now = s?.others() ?? [];
-  let fresh: string[] = [];
-  if (s) {
-    // Someone joining is a notification too (ADR 0084 item 7); said once, as
-    // the news decides, and ringed in the presence row.
-    fresh = presenceHeard(this.path, this.liveOthers, now, this.pane.active === this && layout().panes().includes(this.pane));
-    for (const line of [...presenceSaid([], fresh, lang(), this.liveWhat()), ...presenceSaid(this.liveOthers, now.filter((n) => this.liveOthers.includes(n)), lang(), this.liveWhat())]) say(line);
-  }
+  const fresh = s ? peopleChanged(this, this.liveOthers, now, lang(), this.liveWhat()) : [];
   this.liveOthers = now;
   this.paintLive();
-  paintWho(this, this.liveMark, now, fresh);
+  paintWho(this, this.liveMark, s?.down ? [] : now, fresh);
 }
 
 /** Out of the room, the text kept (ADR 0082 item 8): the revision is the
@@ -158,7 +162,7 @@ export function presenceChanged(this: TextLeaf): void {
 export async function textWentLocal(this: TextLeaf, why: LocalWhy): Promise<void> {
   this.liveOthers = [];
   this.paintLive();
-  say(localSaid(why, lang(), this.liveWhat()));
+  sayOf(this, localSaid(why, lang(), this.liveWhat()));
   const path = this.path;
   const r = await commands.readText(path);
   if (path !== this.path || !this.collab || this.collab.live) return;
@@ -178,7 +182,7 @@ export function textCameBack(this: TextLeaf): void {
   if (s) this.revision = s.revision;
   this.liveOthers = s?.others() ?? [];
   this.paintLive();
-  say(backSaid(lang(), this.liveWhat()));
+  sayOf(this, backSaid(lang(), this.liveWhat()));
 }
 
 /** Back, in another room (item 9): the text saved here first, out of the
@@ -190,7 +194,7 @@ export async function textReadAnew(this: TextLeaf): Promise<void> {
   this.collab = null;
   await this.load(this.path, true);
   this.paintLive();
-  if (this.roomText() !== before) say(backSaid(lang(), this.liveWhat(), true));
+  if (this.roomText() !== before) sayOf(this, backSaid(lang(), this.liveWhat(), true));
 }
 
 /** The way into the file's room for a write that is not a keystroke — a

@@ -638,8 +638,9 @@ fn a_message_is_bounded_and_paced() {
         let mut away = open(&r, "bia@casa.lan", "a senha da bia", &c.folder).await;
         let no = call(&mut away, 14, "table_say", json!({ "text": "oi" })).await;
         assert!(err_of(&no).contains("join the table"), "{no}");
-        // The burst: twenty at once, then the pace.
+        // The burst: twenty at once, then the pace, five a second.
         let mut refused = 0;
+        let began = std::time::Instant::now();
         for i in 0..40 {
             let a = call(&mut c.reader, 100 + i, "table_say", json!({ "text": "x" })).await;
             if a.get("err").is_some() {
@@ -647,7 +648,11 @@ fn a_message_is_bounded_and_paced() {
                 refused += 1;
             }
         }
-        assert!(refused >= 15, "{refused} refused of 40");
+        let most = 20 + 5 * (began.elapsed().as_secs() + 1);
+        assert!(
+            40 - refused <= most,
+            "{refused} refused of 40, at most {most} may pass"
+        );
         // Another connection has its own pace.
         let ok = call(&mut c.owner, 200, "table_say", json!({ "text": "x" })).await;
         assert!(ok.get("ok").is_some(), "{ok}");

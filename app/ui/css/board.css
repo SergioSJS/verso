@@ -7,20 +7,26 @@
 /* On a board with a scene (the mode rail's) the line gives the map its
    room: a table player read Jogar with no read-only line (the gate's D9,
    2026-11-17); Jogar went, the board keeps it (ADR 0124 R7). */
-.leaf.board-face:has(.board-rail) .flags { display: none; }
+.leaf.board-face:has(.board-rail) .flags, .leaf.board-face:has(.board-nothing) .flags { display: none; }
 /* The board's own layers stay inside it: a phone's side drawer is over the board, tools and all. */
 .board-host { flex: 1; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
 .board-host[hidden] { display: none; }
 /* The board while its room is out of reach (leaves/boardDown.ts): one line
    over it, on a phone too, read and not changed until the link is back; an
    edit tried meanwhile makes it pulse. */
-.board-down { flex: none; padding: .45rem .75rem; font-size: .85rem; line-height: 1.35; color: var(--ink); background: var(--seal-wash); border-bottom: 1px solid var(--seal); }
-.board-down[hidden] { display: none; }
+.board-down, .board-relayout { flex: none; padding: .45rem .75rem; font-size: .85rem; line-height: 1.35; color: var(--ink); background: var(--seal-wash); border-bottom: 1px solid var(--seal); }
+.board-down[hidden], .board-relayout[hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .board-down.pulse { animation: board-down-pulse .3s ease-in-out 3; }
 }
 .board-down.pulse { outline: 2px solid var(--seal); outline-offset: -2px; }
 @keyframes board-down-pulse { 50% { background: var(--paper-3); } }
+/* A board another tool wrote, out of its room (leaves/boardRelayout.ts). */
+.board-relayout:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.board-relayout-say { flex: 1 1 16rem; }
+.board-relayout-go { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--seal); border-radius: 6px; cursor: pointer; }
+.board-relayout-go:disabled { opacity: .6; cursor: default; }
+@media (pointer: coarse) { .board-relayout-go { min-height: 44px; } }
 .board-mount, .board-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .board-root { position: relative; isolation: isolate; }
 /* The board's own layers (the rail, Excalidraw's bars, the table bar on a
@@ -80,8 +86,8 @@
 .board-canvas .excalidraw .board-insert-menu .dropdown-menu-item-separator { height: 1px; margin: .3rem 0; background: var(--default-border-color); }
 .board-canvas .excalidraw .board-ex-search { display: inline-flex; align-items: center; gap: .25rem; }
 .board-canvas .excalidraw .board-ex-search svg { flex: none; width: var(--default-icon-size); height: var(--default-icon-size); color: var(--icon-fill-color); opacity: .7; }
-.board-canvas .excalidraw .board-ex-search input { width: 12ch; padding: .2rem .45rem; font: inherit; font-size: .82rem; color: var(--color-on-surface); background: var(--color-surface-high); border: 1px solid var(--color-surface-high); border-radius: var(--border-radius-md); }
-.board-canvas .excalidraw .board-ex-search input:focus { width: 18ch; outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.board-canvas .excalidraw .board-ex-search input { width: 16ch; padding: .2rem .45rem; font: inherit; font-size: .82rem; color: var(--color-on-surface); background: var(--color-surface-high); border: 1px solid var(--color-surface-high); border-radius: var(--border-radius-md); }
+.board-canvas .excalidraw .board-ex-search input:focus { width: 20ch; outline: 2px solid var(--color-primary); outline-offset: -1px; }
 .board-canvas .excalidraw .board-ex-search-icon { display: inline-flex; cursor: pointer; }
 /* A board too narrow for them on the top row puts Verso's tools in the
    middle of Excalidraw's footer (useToolsBelow), whose box lets the
@@ -157,6 +163,9 @@ body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:n
 
 .board-card-body:empty { display: none; }
 .board-card-body > :first-child { margin-top: 0; }
+/* The heading or block the card names is not in the note: said over all of it. */
+.part-gone { font-size: .78rem; line-height: 1.35; color: var(--ink-2); border-left: 2px solid var(--seal); padding-left: .5rem; }
+.part-gone + * { margin-top: 0; }
 .board-card-image { position: relative; flex: 1; min-height: 0; width: 100%; }
 .board-card-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* A video map (ADR 0121 item 9): fitted as a picture is, so its poster's tiles lie where it does. */
@@ -300,21 +309,19 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-export-options { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; margin-bottom: 1rem; font-size: .9rem; }
 .board-export-options label { display: inline-flex; align-items: center; gap: .35rem; }
 .board-export-options label.is-off { opacity: .5; }
+.board-export-note { margin: 0; color: var(--ink-2); font-size: .85rem; }
 .board-export-row { display: inline-flex; align-items: center; gap: .3rem; }
 .board-export-row > span { margin-right: .2rem; color: var(--ink-2); }
-.board-export-row button, .board-export-actions button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
+.board-export-row button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
 .board-export-row button[aria-checked="true"] { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
 .board-export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.board-export-actions button:hover:not(:disabled), .board-export-row button:hover { color: var(--ink); background: var(--paper-3); }
-.board-export-actions button.primary { color: var(--paper); background: var(--seal); border-color: var(--seal); }
-.board-export-actions button.primary:hover:not(:disabled) { color: var(--paper); background: var(--seal); filter: brightness(1.08); }
-.board-export-actions button:disabled { opacity: .5; }
+.board-export-row button:hover { color: var(--ink); background: var(--paper-3); }
 .board-export-gap { flex: 1; }
 /* The teleport's far picker: each list a field of its own, the word above, the list taking the width of the box (a long board or scene name is cut with an ellipsis, never run off the edge) and keeping its height when it is off. */
 .board-tp-far { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: .6rem; }
 .board-tp-far .board-export-row { display: flex; flex-direction: column; align-items: stretch; gap: .2rem; min-width: 0; }
 .board-tp-far .board-export-row > span { margin: 0; color: var(--ink-2); }
-.board-tp-far select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.board-tp-far select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; text-overflow: ellipsis; }
 .board-tp-far select:disabled { opacity: .6; }
 @media (pointer: coarse) { .board-tp-far select { min-height: var(--touch); } }
 .board-root .board-canvas .excalidraw .context-menu li[data-testid="copyElementLink"],
@@ -357,6 +364,11 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-card-slot.is-active .board-card-body { overflow: auto; }
 .board-card-placeholder { width: 100%; height: 100%; }
 
+/* A player's tab whose file left their list: nothing of it shows while the
+   window waits to know whether it was renamed (leaf.ts, `goneForThem`). */
+/* Not 'visibility': it takes the caret out of the sheet being written, and
+   the words typed in that moment went nowhere. */
+.leaf.veiling > * { opacity: 0 !important; pointer-events: none !important; }
 /* A tab whose file could not be read: the reason and a way to try again,
    in place of an editor nothing could be saved from (review board.md,
    reading 3, finding 4). */

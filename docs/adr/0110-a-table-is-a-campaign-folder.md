@@ -986,8 +986,11 @@ share's window (`Scope::push`) already written in its paths.
   `table_pins`) whose connection is **the player's account through a credential
   that only reads**: every door answers it as that player (the veil, the locks,
   the board without its secret pins, the pins revealed to it, its dashboard); it
-  writes, rolls, joins a room and sits at the table never (refused, *view only*),
-  so nothing is in the player's name. A banner says *Vendo como Ana: só para
+  writes, rolls and sits at the table never (refused, *view only*), so nothing is
+  in the player's name. Since 2026-12-22 it follows the rooms of the boards that
+  player sees, read only, with her own projection (0121, revision of that day): from
+  the file alone it showed neither her sight nor a move, and a board that was
+  not the one she had. A banner says *Vendo como Ana: só para
   olhar*. Every command asks the lens again: expired, its game master no longer
   the folder's owner, or the account no longer a player, and the page says the
   view ended. It is the piece ADR 0121's player window (T7b') opens.

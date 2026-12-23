@@ -4979,10 +4979,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     the player's **read-only shadow of the board's room** (`board_sight`, item
     6; Q8), so it holds exactly the elements, faces and scene keys that
     player's own window holds — the same code, not a copy. For that the
-    lens's socket, opened with `?play=1`, may do two things more than a plain
-    lens: **join and leave the room of a board** (never a note's) and so
+    lens's socket may do two things more than a read link's (at first only one
+    opened with `?play=1`; every lens since 2026-12-22, as *Ver como jogador*
+    showed a board that was not the player's): **join and leave the room of a board** (never a note's) and so
     follow its changes live and the game master's **bring**; the server
-    answers its `capabilities` with `collab` only then. It still cannot write
+    answers its `capabilities` with `collab` for it. It still cannot write
     (`collab_update`, `collab_canvas`, `collab_save` and `collab_resolve`
     are refused: the shadow is read-only), roll, send a presence (it is no
     one at the board: nothing of it is relayed to the game master's window or
@@ -5830,8 +5831,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     plain move onto its square: no refusal, no word, and her answer byte
     for byte an ordinary square's (`landed` takes the check's `unseen`; the
     window's `farEnd` answers null, as for a plain move). Only a shown
-    point explains a refusal: its far end unseen, "blocked"; paused, the
-    scene named. The core's
+    point explains a refusal: ~~its far end unseen, "blocked"~~ (since
+    2026-12-22 a plain move too, see that revision); paused, the
+    scene named; no room there, said so. The core's
     `Landing` carries whether its point is shown (the shared vectors too);
     the window's judge (`teleports.ts`, `moveFar`) gives the same three
     answers for the game master's and solo play's moves. The game master's
@@ -6032,8 +6034,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       offers *Outro quadro…* / *Another board…*: three lists, the folder's
       other boards, then that board's scenes, then that scene's points
       (*Ponto 1 de 2*), and *Ligar*. The link is **one way**; the other board
-      is read, never written (to come back he links a point there to this
-      one the same way). *Desligar do outro quadro* unlinks. On the board the
+      is read, never written, but for the point he may have made there
+      (2026-12-22, see that revision) (to come back he links a point there to
+      this one the same way). *Desligar do outro quadro* unlinks. On the board the
       point is named *⇒ Torre*. `teleportFarPicker.tsx`, `setFar` in
       `teleportEdit.ts`.
     - *Orphans* `[PROPOSED]` (as B5's pair left behind): the other board
@@ -6072,10 +6075,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       (`is_hidden_in`), the far point found there in a scene she sees (the
       far file's projection with her locks, `classes_of_own`), and not
       paused (`table_pause`). A shown point that cannot teleport refuses as a
-      point of this board does — unseen, the plain *blocked*; paused,
+      point of this board does — ~~unseen, the plain *blocked*~~ (2026-12-22:
+      unseen, a plain move); paused,
       `PAUSED_THERE` + the scene's id + a line break + its name (she sees
       that scene), named by the window from the name when its own scenes do
-      not hold the id. A hidden one is a plain move onto its square. Then,
+      not hold the id. A hidden one is a plain move onto its square, and so is,
+      since 2026-12-22, a shown one whose far end she does not see. Then,
       **the far board first**: a row in the server's database holds the
       token's card (schema 34, `board_far_moves`, one per token), then the
       card goes into the far board's room when one is open (an entry above
@@ -6585,6 +6590,8 @@ rule stands, his answer the same day: the torch was taken off the goblin).
 - The game master sees a flame at the top right of every token that
   carries a light, scaled with the map: filled when lit, an outline when
   put out. A click puts it out or lights it again, one step of the history.
+  On a token under 30 px on the screen the flame is a sign and takes no
+  press: its 16 px stood over the token and took its drag (2026-12-22).
 - Put out is `verso.token.light.off: true`: the radii stay, the light
   lights nothing (`board_light::carried` reads no light); lit again, the
   key goes.
@@ -6873,3 +6880,218 @@ of 210, the disk's 0.5, the ¼ token beyond a door);
 `e2e/board-small-tokens.spec.mjs` (½ from the HUD, four in one cell, the
 arrows, the 16 spots of ¼, a ¼ token read back at its exact spot with the
 file untouched by the open, the phone's HUD and dialog `@layout`).
+
+## Revision of 2026-12-22: the play-test round
+
+The maintainer asked on 2026-12-22 for the whole tabletop to be tried as real
+sessions, with leave to correct it, to better how it is used and to add what
+was missing. What follows is what the code does since then where this ADR said
+otherwise or nothing. **All of it is *chosen in the code*, his to change**; what
+waits for his word is at the end.
+
+**What a player is sent**
+
+- **A scene hidden from the players** (`verso.secret` on the scene) takes with
+  it, in the file and the search index too, everything that stands in it: its
+  map's path, its tokens, its cards (`verso-core/src/secret_scene.rs`). The room
+  already did; the file did not. The index went to version 16.
+- **An element taken off the board** stays in the room as a tombstone: it
+  neither sees, lights, hides nor stops anything, and it is told only to who
+  had been told of it.
+- **A token shown or hidden** no longer closes the player's room: that one
+  element is told, or taken away (`0113`, section H, corrected in place).
+- **A creature's picture** the player does not see as a file is told by a name
+  that says nothing (`.verso-face/` and a keyed hash of the folder and path,
+  `verso-server/src/faces.rs`), never by its path; the game master's window and
+  the file keep the path.
+- **A map hidden from the players** in a scene with neither vision nor fog is
+  sent to nobody, and both sides are told, the game master with *Mostrar o
+  mapa*. With vision or fog its tiles are served, as the parts she sees; *Revelar
+  tudo* on such a scene serves it whole, as tiles. The event `table-fog-map`
+  (table and board, nothing else) says that tiles came.
+- **A board renamed or moved keeps its tiles**: they are kept by the board's
+  path, so they follow the rename (`fog_tiles_follow`), the folder's too. Without
+  it the map was covered for every player until the game master's device cut it
+  again.
+- **A file gone from her window** says that the game master deleted it or stopped
+  sharing it: she is not told which, and it said "stopped sharing" of a deletion.
+- **The pin of a note she does not see** is a lock with *ainda não revelado*:
+  its place and that it is a pin, nothing else.
+- **Doors**: a door is hers to see or turn when the floor straight before it, up
+  to three squares of the sight's raster (24 units), is in her sight with no
+  wall between (`board_vision::faces`): with small cells the squares round a door
+  reached the next room. A window that sees a door is told that its doors
+  changed, never which.
+- **What a scene in a hidden group has** is told to nobody, as the scene's own
+  mark does: neither its doors nor the event that its map's tiles came. Both
+  asked for the scene's mark alone (`table_scene_seen::served_kept` answers for
+  the two now). The game master's chip *Mostrar o mapa* names no such scene, for
+  its one press gives the players the map's picture.
+- **See as player** (item 13's window and 0110 item 13's): both follow the rooms
+  of the boards that player sees, read only, with her own projection.
+
+**How a token moves**
+
+- **Landing** (`verso-core/src/board_landing.rs`, mirrored in the window's
+  `landing.ts`, one list of vectors): a token lands at the free place nearest the
+  point where it fits whole in the scene and across no wall; two tokens on one
+  stair stand side by side. A token she is not served never pushes hers aside,
+  for that would tell its place. With no room, a shown point refuses in its own
+  words, a hidden one is a plain move.
+- **A far end she does not see** (a hidden scene, a board that is not hers) is a
+  plain square for her token, the point shown or not: "blocked" read as a wall.
+  The game master's window says it to him.
+- **A token that took the stairs to another board** is said to have gone there,
+  with no *Desfazer*, which put a second one back.
+- **A board only players have open is written by the server itself**
+  (`verso-server/src/collab_players_own.rs`). A board's file is made by its
+  windows, and a player's window carries only what it is shown. With no game
+  master's window on the board, a token come from another board was in the
+  server's memory alone, its old board having let it go, and a restart lost it;
+  a step taken in the dark could be missing from the file too. Every token's
+  place and every player's annotation, as the room took them, now go on the
+  file seconds after, whoever's window is there; both files of a teleport are
+  written at once, looked at again until they agree, and once more when the
+  first board is opened after a start. A game master's own edits still wait for
+  a window that sees the whole board.
+- **Linking to another board** offers *No meio da cena (um ponto novo)*: an
+  arrival, hidden from the players, at the free cell nearest the middle, written
+  in the other board over the revision read. It is the one case in which linking
+  writes there.
+- **Walking**: a key's step is drawn at once and the room's answer awaited
+  behind it; a held key goes on; the walk stops at a wall and at a teleport.
+- **A card's marker** (`https://verso.invalid/board-node`) says nothing: a window
+  drops it once the card is drawn without a new version, so the judge compares
+  elements without it (`board_sight::unmarked`).
+
+**The scene and its tools**
+
+- **Vision turned on in a scene's settings** is the quick switch of item 9: at a
+  table the players' own tokens are given sight with it.
+- **Turning vision off**, and *Deixar de ser cena*, ask first when the players
+  would then see what is covered, and offer to cover or to hide.
+- **A whole scene is hidden or shown** in its own menu. *Mostrar tudo que está
+  escondido* leaves hidden scenes as they are.
+- **A scene duplicated from its menu** (*Duplicar a cena*) is, at a table, made
+  hidden from the players; by ⌘D, Alt-drag or a paste it is as visible as its
+  original, as before. Every copy whose name is taken on the board gets the next
+  number (*Cripta 2*).
+- **A copy of a scene leaves out a player's character whose token stays on the
+  board** (a note a player edits), and says so by name. Copied, its number
+  appeared on every screen (*Bia 1*), the second token kept hit points apart
+  from the sheet's, and the player would have seen from both places. A scene cut,
+  or pasted into another board, takes the character along.
+- **An access that changes is followed file by file** (`accessFollow.ts`): each
+  window reads an open file again only when what the person may do with it
+  changed. Every open file was read again on any change, so a note revealed took
+  every window's board off the screen for up to a second, with the token picked,
+  what could be undone and the seat in its room; and a person joining within
+  those seconds was not announced.
+- **Tiles are shared by picture**: a scene whose picture another scene of the
+  same table has whole takes a copy of those tiles (`fog_tiles_row_of`), so a
+  copied scene is never covered for want of them. Never across tables of one
+  folder: who prepares one does not vouch for the other's.
+- **A scene that leaves the board** (cut, deleted) is what the line says, and its
+  *Desfazer* puts back every element that went in that change.
+- **A door drawn over a wall** takes the wall's place there.
+- **Several tokens picked** have one menu, for who runs the scene: the right
+  button, the menu key, or a finger's tap on one of them.
+- **A door's menu in Tokens mode**, for who runs the scene (a right click, a
+  finger held, the menu key on its button): open or shut, lock or unlock (an open
+  one is shut and locked in one act), and a secret one shown to the players,
+  which takes `secret` off it in the file.
+- **Lights that stand together** each lift the darkness in full and share the
+  warmth laid over the map, so that a party's torches in one room tint it as one
+  does (`lightGlow.ts` `tintShares`).
+- **A token's light** has presets in its menu (candle, torch, lantern).
+- **The explored map in a dark scene** is drawn at 0.6 of the lift of what is in
+  sight, so that it reads darker than the sight and lighter than the fog.
+- **"Está escuro"**: a player whose token sees nothing for want of light is told
+  so on the board.
+- **What an editor has picked has one menu** (`board/pickedMenu.tsx`): a wall's,
+  a door's, several walls', a light's, a sound source's and a teleport point's
+  are the same narrow column, one thing on each line, what removes it last. It
+  stands on the first side that fits and covers neither the thing nor a token
+  (`pickedPlace.ts`). They were strips of buttons that grew sideways and wrapped,
+  each tool with its own, and the maintainer refused them that day. The rule
+  for every menu of the window, and what holds it, is
+  [0126](0126-one-look-for-menus-and-floating-boxes.md).
+- **The grid aligner is a panel at the board's right**, where the mode rail
+  stands and steps aside, no longer a strip under the scene's bar (item 2): the
+  strip hid the map being aligned. The order and a phone's sheet are as they were;
+  the map's middle is brought out from under the panel when it would stand there.
+- **A wall, a half wall and a door are also drawn by a drag**, from end to end,
+  each one of its own; clicks go on from the last point as before. A finger puts
+  its first point when it lifts or moves, so a pinch puts none.
+- **The colour of a light, and who sees it**: the scene's switch *Cada luz na sua
+  cor* (item 11) is also in the menu of a light that has a colour (*Jogadores
+  veem cores*), for all of the scene's lights; it is still off by default.
+- **A door put, revealed or taken away by an edit of the board** is told to the
+  windows of the players who face it (`table-doors-seen`, as a lock's change):
+  what they are served does not change by it, so they never asked again. Who does
+  not face it hears nothing.
+- **Notes mode opens a pin's note beside**, as it does a card's, so that what is
+  done with the pin picked (*Esconder*, *Revelar…*, *Liberar*) can be pressed; the
+  note took the board's own tab. What a board opens beside goes to one pane kept
+  for it, not to one more split each time. What is picked and in sight stays in
+  sight when the board's pane gets narrower.
+- **A map moved with its scene keeps what was explored.** The memories hold on
+  the scene's shape (`table_shapes`: the group's size, the card's box in it),
+  and the map card went to the room ahead of its group: another shape for an
+  instant, on which they were forgotten for good. The window now keeps the card
+  back until its scene follows (`keepBack`), and the server forgets only after
+  the other shape stood for ten seconds (`MISFIT_FOR`); until then the memories
+  are not served, as before, and come back with the shape.
+- **A window older than its server.** The server updated with the same contract
+  (ADR 0073), an open window goes on with pieces of the old build that the
+  server no longer has. The hello's `commit` tells: the first one a page hears
+  is the build that served it, and another one later is said once, as
+  information with *Recarregar* (`notify/serverUpdate.ts`), never by reloading
+  under the person. A piece that does not come reloads the window by itself,
+  after saving what is open (`web/staleBuild.ts`), and a board that could not
+  load says so and is tried again.
+- **A press is a pin's only on the board itself:** an editor's tool, a pen or a
+  button that stands over a pin keeps its press. With the hand tool a click opens
+  the pin and a drag moves the board.
+- **A sound is heard before it is chosen:** the lists of sounds play one in this
+  window alone, at the person's own volume of the scenes' sound (nothing is
+  sent), and find one by its name.
+- **A token with no name served** is said *Token sem nome* to a screen reader and
+  in the outline, not *Token token*.
+- **Exportar imagem** draws the map, the tokens round and a video's still; a
+  player's has only what she is served.
+
+**Asked of the maintainer, and decided on 2026-12-23.** Two he answered with a
+plain yes (3 and 4). Of 1, 2 and 5 he first said he had not understood them;
+they were put to him again with pictures and a recommendation each, beside
+other things, and he answered *"por mim tá aprovado"*. That this covered the
+three is the author's reading, told to him as such; if it was not what he
+meant, they are to be taken back.
+
+1. `[DECIDED 2026-12-23]` **A token feels the shut door it touches.** Beside a
+   door in the dark she had no sight, her own square included, and nothing told
+   her the door was there. A door against a side of her token is told to her, as
+   one she sees is, and nothing around it. A corner is no touch.
+2. `[DECIDED 2026-12-23]` **Vision, the fog mode and the pause stay a table's.**
+   For the owner of a server's folder that is not a table, the scene's settings
+   say so and offer to make the folder a table, as built.
+3. `[DECIDED 2026-12-23]` **Deleting a scene that has fog or vision asks first**
+   (*"SIM"*), whatever deletes it: the key, a cut, a menu, an undo. It says what
+   the players would come to see, and that what a device received is not taken
+   back.
+4. `[DECIDED 2026-12-23]` **A player is told that a scene's grid left its map**
+   (*"Sim"*, to a new public key): the scene she is served says `adrift`, and her
+   window draws no grid until the two match again, as the game master's does. It
+   says nothing of how or by how much. The key is never written in a file
+   (`scene_anchor.rs`).
+5. `[DECIDED 2026-12-23]` **A card dropped over a group hidden from her is taken,
+   is hers to see, and is left out of the group.** The server stamps it with
+   where it stood and what it said (`verso.over`, never served); the group's
+   hiding does not reach it while both hold, and does again once somebody else
+   moves or rewords it. She is not told that anything is there
+   (`canvas_over.rs`).
+
+Of the same day, and asked by him: **a player lights and puts out the torch of
+her own token** (*"Sim"*). She is told whether it is lit, never what it
+reaches; the room judges it as a move that stays in place, so a paused scene
+refuses it.

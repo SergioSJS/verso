@@ -9,7 +9,7 @@ import { fail, nameTaken } from "./errors";
 import { allNotes } from "./folder";
 import { layout } from "./layout/spaces";
 import { NoteLeaf } from "./leaves/note";
-import { showMenu } from "./menu";
+import { type MenuItem, showMenu } from "./menu";
 import { opening } from "./opening";
 import { name } from "./paths";
 import { openPeriodNote, periodPath, whenOf } from "./periodic/notes";
@@ -57,12 +57,12 @@ export function insertTemplate(): void {
   const tpls = allNotes.filter((p) => p.toLowerCase().startsWith(`${folder}/`));
   if (tpls.length === 0) { ui.status.textContent = t.noTemplates; return; }
   const r = leaf.el.getBoundingClientRect();
-  showMenu(r.left + 40, r.top + 60, tpls.map((p) => [name(p), () => void (async () => {
+  showMenu(r.left + 40, r.top + 60, tpls.map((p): MenuItem => [name(p), () => void (async () => {
     const rr = await opening.readNote(p);
     if (rr.status !== "ok") return fail(rr.error);
     const text = fillTemplate(rr.data.text, name(leaf.path), new Date(), LOCALE);
     const pos = leaf.editor.state.selection.main.to;
     leaf.setMode("live");
     leaf.editor.dispatch({ changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } });
-  })()] as [string, () => void]));
+  })(), "template"]));
 }

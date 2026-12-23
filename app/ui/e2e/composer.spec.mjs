@@ -142,6 +142,16 @@ for (const [w, h, narrow] of [[1280, 800, null], [1280, 800, 230], [390, 844, nu
         expect(inside(await c.boundingBox(), rowBox), "in the row's box once the row is scrolled to it").toBe(true);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // The row says it goes on past the edge (2026-12-22): KH and KL lay off
+      // the screen with nothing to tell of them.
+      const row = view.locator(".tray-row");
+      await view.locator(".tray-scroll").evaluate((el) => (el.scrollLeft = 0));
+      await expect(row).toHaveClass(/more-after/);
+      await expect(row).not.toHaveClass(/more-before/);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-tray-${w}-${test.info().project.name}.png` });
+      await view.locator(".tray-scroll").evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      await expect(row).not.toHaveClass(/more-after/);
+      await expect(row).toHaveClass(/more-before/);
       return;
     }
     expect(inside(await more.boundingBox(), rowBox)).toBe(true);
@@ -494,3 +504,23 @@ for (const [w, h, narrow] of [[1280, 800, 260], [390, 844, null]]) {
     await shot(page, `${tag(page)}-mode-${narrow ?? w}`);
   });
 }
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // Triangle, square, two diamonds: with no tooltip a new player could not
+  // tell a d8 from a d10 (2026-12-22).
+  test("each die has its name under its shape, inside its button", async ({ app, page }) => {
+    const view = await setup(app, page);
+    for (const d of ["d4", "d6", "d8", "d10", "d12", "d20"]) {
+      const name = die(view, d).locator(".tray-die-name");
+      await expect(name).toHaveText(d);
+      await expect(name).toBeVisible();
+      const [b, n] = [await die(view, d).boundingBox(), await name.boundingBox()];
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(n.y).toBeGreaterThan(b.y + 20);
+      expect(n.y + n.height).toBeLessThanOrEqual(b.y + b.height);
+    }
+    await die(view, "d8").tap();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-tray-touch.png` });
+  });
+});

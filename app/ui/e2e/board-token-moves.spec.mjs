@@ -119,7 +119,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await app.pickToken("t1");
       await page.evaluate(() => (window.__harness.rooms.refuseNext = { message: "blocked: the token cannot go there", id: "t1" }));
       await page.keyboard.press("ArrowDown");
-      await expect(page.getByTestId("board-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.");
+      // The words of who runs the scene, as this window does (a player's own are the server suite's, board-token-moves.spec.mjs there).
+      await expect(page.getByTestId("board-move-said")).toHaveText(/^Há uma parede no caminho\. Para passar, (segure Alt ao soltar ou )?ligue Mover livre\.$/);
       await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.y)).toBe(140);
       // The next press is taken.
       await app.pickToken("t1");
@@ -133,7 +134,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       if (!phone) await expect(page.getByTestId("board-scene-bar-pause")).toHaveAccessibleName("Pausar a cena");
       await togglePause(page, phone);
       if (!phone) await expect(page.getByTestId("board-scene-bar-pause")).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada: só você move: Cripta");
+      await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada, só você move: Cripta");
       await expect.poll(() => page.evaluate(() => window.__harness.core.handlers["table_pauses"]({ table: "Mundo", board: "Mundo/Cena.canvas" }).scenes)).toEqual(["cena"]);
       // The game master still moves anything.
       await app.pickToken("t1");
@@ -158,7 +159,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
     });
 
     // The real-app test of 2026-11-21, I5: a drag of a token not hers was
-    // taken back in silence. One status line says it, never whose it is.
+    // taken back in silence. One line says it, never whose it is: over the
+    // board, as "Bloqueado" is (a phone draws no status bar, 2026-12-22).
     test("a player's drag of a token not hers is said in one line, and the map pans as before", async ({ app, page }) => {
       await furnishTable(app, "?vault=empty&table=player");
       await page.evaluate(() => {
@@ -173,7 +175,10 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.mouse.down();
       await page.mouse.move(c.x + 60, c.y + 10, { steps: 6 });
       await page.mouse.up();
-      await expect(page.locator("#status")).toHaveText("Esse token não é seu.");
+      const said = page.getByTestId("board-move-said");
+      await expect(said).toHaveText("Esse token não é seu.");
+      await expect(said).toHaveAttribute("data-shown", "1");
+      await expect(said).toBeVisible();
       expect(await tokenX(page)).toBe(140);
     });
 
@@ -241,6 +246,13 @@ test("W A S D step a token as the arrows in Tokens; in Desenho the letters are E
 // DECIDED 2026-11-21): W+D the north-east, S+D the south-east, the arrows
 // alike, on a flat-top and a pointy-top grid; the first key never steps
 // alone as well.
+/** Keys pressed and let go together, in one turn of the page: sent one by
+ *  one they reach a slow WebKit 300 to 600 ms apart (measured 2026-12-23),
+ *  and the window waits 90 ms for the second. */
+const together = (page, keys) =>
+  page.evaluate((ks) => {
+    for (const kind of ["keydown", "keyup"]) for (const [key, code] of ks) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(kind, { key, code, bubbles: true, cancelable: true, composed: true }));
+  }, keys);
 for (const type of ["hex-flat", "hex-pointy"]) {
   test(`on a ${type} grid two keys together step to the slanted neighbour`, async ({ app, page }) => {
     await app.open("");
@@ -269,17 +281,11 @@ for (const type of ["hex-flat", "hex-pointy"]) {
     let at = await centre();
     await page.keyboard.press("s");
     at = await settle(at);
-    await page.keyboard.down("w");
-    await page.keyboard.down("d");
-    await page.keyboard.up("w");
-    await page.keyboard.up("d");
+    await together(page, [["w", "KeyW"], ["d", "KeyD"]]);
     let next = await settle(at);
     near(at, next, ne);
     at = next;
-    await page.keyboard.down("ArrowDown");
-    await page.keyboard.down("ArrowRight");
-    await page.keyboard.up("ArrowDown");
-    await page.keyboard.up("ArrowRight");
+    await together(page, [["ArrowDown", "ArrowDown"], ["ArrowRight", "ArrowRight"]]);
     next = await settle(at);
     near(at, next, se);
   });

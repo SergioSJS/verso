@@ -104,7 +104,7 @@ While it plays, the game master's Music tab says who is not hearing. To release 
 
 ## A scene's sound and its sources
 
-Besides music, **each scene on the board has its own sound** (the tavern, the wind) and can have **sound sources** put on the map, heard only up close. It is the board rail's **Sound** mode (see [[20 - Board and Relations]]): each window hears the sound of the scene it is in, and the table's music still plays over it. On the **Music** tab, the **Ambience** slider is each person's volume for the scenes' sound and sources alone (shown while any of it is heard); **Mute** and **Follow the table** apply to it too. Besides the folder's files, a scene's sound can be one of **Verso's 54 sounds** (ambiences that loop and effects that play once, in the public domain). The same formats and the same first touch, below, hold for this sound.
+Besides music, **each scene on the board has its own sound** (the tavern, the wind) and can have **sound sources** put on the map, heard only up close. It is the board rail's **Sound** mode (see [[20 - Board and Relations]]): each window hears the sound of the scene it is in, and the table's music still plays over it. On the **Music** tab, the **Ambience** slider is each person's volume for the scenes' sound and sources alone (shown while any of it is heard), and the tab names the scene's sound you hear (*Scene sound: …*); **Mute** and **Follow the table** apply to it too. Besides the folder's files, a scene's sound can be one of **Verso's 54 sounds** (ambiences that loop and effects that play once, in the public domain). The same formats and the same first touch, below, hold for this sound.
 
 ---
 

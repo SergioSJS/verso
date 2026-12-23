@@ -17,7 +17,7 @@ import { o } from "./offline/strings";
 import { roleName, setLang, w } from "./strings";
 import { icon } from "../icons";
 import { plainHttpLine } from "./plainHttp";
-import { landing, signInJoin, signedInJoin } from "./inviteJoin";
+import { knownBrowser, landing, signInJoin, signedInJoin, waysIn } from "./inviteJoin";
 import { focusOnOpen } from "../screen/openFocus";
 import type { DeletedServerFolder } from "../bindings";
 
@@ -48,7 +48,7 @@ export function signInPage(mail = false): void {
     async () => {
       const r = await api<SignedIn>("POST", "/api/signin", { email: email.input.value, password: password.input.value });
       setCsrf(r.csrf);
-      location.href = next();
+      location.replace(next());
     },
     explain,
   );
@@ -65,7 +65,7 @@ export function signInPage(mail = false): void {
     void signInWithPasskey(email.input.value)
       .then((csrf) => {
         setCsrf(csrf);
-        location.href = next();
+        location.replace(next());
       })
       .catch((e: unknown) => {
         keyError.textContent = e instanceof ApiError ? e.said : s.failed;
@@ -131,7 +131,7 @@ export function setupPage(): void {
         password: password.input.value,
         lang: lang.input.value,
       });
-      location.href = "/admin";
+      location.replace("/admin");
     },
     explain,
   );
@@ -141,11 +141,14 @@ export function setupPage(): void {
 
 export async function invitePage(token: string, account: Account | null = null): Promise<void> {
   const s = w();
-  let offer: { email: string | null; folder: string | null; role: string | null };
+  let offer: { email: string | null; folder: string | null; role: string | null; table?: boolean };
   try {
     offer = await api("GET", `/api/invite/${encodeURIComponent(token)}`);
   } catch (e) {
-    page(s.inviteTitle, lead(explain(e)));
+    // The link kept in a chat, used already by the person it brought: the
+    // way back in, not only that it is spent.
+    const back = el("a", { class: "web-primary", href: "/" }, s.inviteOpen);
+    page(s.inviteTitle, lead(explain(e)), ...(account ? [lead(s.inviteGone), back] : []));
     return;
   }
   const email = field(s.email, "email", { autocomplete: "username" });
@@ -166,10 +169,13 @@ export async function invitePage(token: string, account: Account | null = null):
         password: password.input.value,
         lang: lang.input.value,
       });
-      location.href = landing(made.done?.open);
+      location.replace(landing(made.done?.open));
     },
     (e) => {
-      if (e instanceof ApiError && e.code === "exists") return s.inviteExists;
+      if (e instanceof ApiError && e.code === "exists") {
+        ways.toSignIn({ email: email.input.value, why: s.inviteExists });
+        return "";
+      }
       // Someone at the table goes by that name (decided 2026-12-06): asked
       // another right here, the name's field ready for it.
       if (e instanceof ApiError && e.code === "name_taken") {
@@ -180,22 +186,25 @@ export async function invitePage(token: string, account: Account | null = null):
       return explain(e);
     },
   );
-  const folderLine = offer.folder && offer.role ? el("p", { class: "web-lead" }, s.inviteFolder(offer.folder, roleName(offer.role))) : el("span");
-  // Signed in: one button as themselves. Not: sign in and accept, or make
-  // an account (the e-mail of an invitation names the account).
+  // A player's invitation says the table's name and nothing of servers and
+  // roles; any other, the folder and what may be done in it.
+  const table = offer.table === true && offer.folder !== null && offer.role === "reader" ? offer.folder : null;
+  const title = table === null ? s.inviteTitle : s.inviteTable(table);
+  const why = lead(table === null ? s.inviteLead : "");
+  why.hidden = table !== null;
+  const folderLine = table === null && offer.folder && offer.role ? el("p", { class: "web-lead" }, s.inviteFolder(offer.folder, roleName(offer.role))) : el("span");
+  // Signed in: one button as themselves. Not: make an account, or sign in
+  // and accept (the e-mail of an invitation names the account).
   if (account) {
-    page(s.inviteTitle, lead(s.inviteLead), folderLine, signedInJoin(token, offer, account));
+    page(title, why, folderLine, signedInJoin(token, offer, account));
     return;
   }
-  page(
-    s.inviteTitle,
-    lead(s.inviteLead),
-    plainHttpLine(s.plainHttpSignIn) ?? el("span"),
-    folderLine,
-    signInJoin(token, offer),
-    divider(s.orDivider),
-    el("div", { class: "web-block" }, el("h2", { class: "web-subtitle" }, s.inviteCreateTitle), f.form),
-  );
+  const ways = waysIn(() => f.form, (known) => signInJoin(token, offer, known), knownBrowser() ? "signin" : "create", (which) => {
+    if (table === null) return;
+    why.hidden = false;
+    why.textContent = which === "create" ? s.inviteTableNew : s.inviteTableSignIn;
+  });
+  page(title, why, plainHttpLine(s.plainHttpSignIn) ?? el("span"), folderLine, ways.el);
 }
 
 export async function resetPage(token: string): Promise<void> {
@@ -213,7 +222,7 @@ export async function resetPage(token: string): Promise<void> {
     s.savePassword,
     async () => {
       await api("POST", `/api/reset/${encodeURIComponent(token)}`, { password: password.input.value });
-      location.href = "/";
+      location.replace("/");
     },
     explain,
   );
@@ -253,7 +262,7 @@ function describeCode(code: string, told: (seconds: number) => void): Promise<As
 
 export async function devicePage(account: Account | null): Promise<void> {
   if (!account) {
-    location.href = `/signin?next=${encodeURIComponent(location.pathname)}`;
+    location.replace(`/signin?next=${encodeURIComponent(location.pathname)}`);
     return;
   }
   setLang(account.lang);
@@ -480,7 +489,7 @@ export async function signInLinkPage(token: string): Promise<void> {
     async () => {
       const r = await api<{ csrf: string }>("POST", path, {});
       setCsrf(r.csrf);
-      location.href = "/";
+      location.replace("/");
     },
     explain,
   );

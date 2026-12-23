@@ -6,6 +6,7 @@
 // interface's languages (ADR 0035): the game master's editor, the points'
 // names, and the line a viewer is told when a token arrives elsewhere.
 
+import { list } from "../play/whereStrings";
 import { type Refusal, type Way } from "./teleportEdit";
 
 /** What the line under the bar says, by the moment. */
@@ -43,12 +44,10 @@ const pt = {
   nowOneWay: "Agora só ida: deste ponto para o par.",
   nowBoth: "Agora ida e volta.",
   cursor: (scene: string): string => `Mira em ${scene}.`,
-  /** The picked point's balloon. */
+  /** The picked point's menu: its name, where it leads, then the whole said. */
   point: "Ponto de teleporte",
-  describe: (way: Way, pair: string | null, shown: boolean): string => {
-    const where = way === "none" || !pair ? "sem par" : way === "both" ? `ida e volta com ${pair}` : way === "out" ? `leva a ${pair}` : `chegada vinda de ${pair}`;
-    return `${where}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`;
-  },
+  where: (way: Way, pair: string | null): string => (way === "none" || !pair ? "sem par" : way === "both" ? `ida e volta com ${pair}` : way === "out" ? `leva a ${pair}` : `chegada vinda de ${pair}`),
+  describe: (way: Way, pair: string | null, shown: boolean): string => `${pt.where(way, pair)}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`,
   makeOneWay: "Só ida daqui",
   makeBoth: "Ida e volta",
   relink: "Ligar a outro ponto",
@@ -61,26 +60,38 @@ const pt = {
    *  a scene's own name may want "a", "ao" or "à": "chegou a Torre" read
    *  wrong, the real-app round of 2026-11-19). */
   arrived: (token: string, scene: string): string => `${token || "O token"} chegou à cena ${scene}`,
+  /** A player's token on a point that does not take it (teleportShut.tsx). */
+  shutScene: (token: string, scene: string): string => `${token || "Um token"} parou no teleporte para a cena ${scene}, que está escondida: para os jogadores é uma casa comum.`,
+  shutBoard: (token: string, board: string, names: readonly string[]): string => `${token || "Um token"} parou no teleporte para ${board}, que ${list(names, "pt-BR")} não ${plural(names.length, "vê", "veem")}: ali é uma casa comum.`,
   /** Another board (teleportFar.ts, the maintainer's "ambos!" of 2026-11-19). */
-  far: "Outro quadro…",
-  farTitleBtn: "Faz este ponto levar a um ponto de outro quadro (só ida)",
-  farTitle: "Levar a outro quadro",
-  farHelp: "Escolha o quadro, a cena e o ponto aonde este leva. O outro quadro não é alterado: para voltar, ligue um ponto de lá a este.",
-  farBoard: "Quadro",
+  far: "Outro board…",
+  farTitleBtn: "Faz este ponto levar a um ponto de outro board (só ida)",
+  farTitle: "Levar a outro board",
+  farHelp: "Escolha o board, a cena e o ponto aonde este leva. Só ida: para voltar, ligue um ponto de lá a este.",
+  farBoard: "Board",
   farScene: "Cena",
   farPoint: "Ponto",
   farPointN: (i: number, n: number): string => `Ponto ${i} de ${n}`,
+  /** A point by its cell, counted from the scene's corner. */
+  farPointAt: (col: number, row: number): string => `Coluna ${col}, linha ${row}`,
+  farMiddle: "No meio da cena (um ponto novo)",
+  farMiddleHelp: (board: string): string => `Um ponto de chegada será posto em ${board}, no meio da cena, escondido dos jogadores.`,
+  farMiddleFull: "Não há lugar livre perto do meio dessa cena: ponha o ponto lá.",
+  farMiddleFailed: (board: string): string => `Não deu para pôr o ponto em ${board} agora: tente de novo.`,
   farUnnamed: "Cena sem nome",
-  farNoBoard: "A pasta não tem outro quadro.",
-  farReading: "Lendo o quadro…",
-  farNoScene: "Esse quadro não tem cena.",
-  farNoPoint: "Essa cena não tem ponto de teleporte: ponha um nela primeiro.",
+  farNoBoard: "A pasta não tem outro board.",
+  farReading: "Lendo o board…",
+  farNoScene: "Esse board não tem cena.",
   farLink: "Ligar",
-  farUnlink: "Desligar do outro quadro",
+  farUnlink: "Desligar do outro board",
   linkedFar: (board: string): string => `Agora leva a ${board}, só ida.`,
+  /** Players whose tokens it does not take: they do not see that board. */
+  farBlind: (names: readonly string[], board: string): string => (names.length === 0 ? "" : `${list(names, "pt-BR")} não ${plural(names.length, "vê", "veem")} ${board}: para ${plural(names.length, "o token", "os tokens")} de ${list(names, "pt-BR")} este ponto é uma casa comum.`),
   unlinkedFar: "Desligado: o ponto não leva a lugar nenhum.",
+  whereFar: (board: string, orphan: boolean): string => (orphan ? `levava a ${board}, que não tem mais esse ponto` : `leva a ${board}, só ida`),
   describeFar: (board: string, orphan: boolean, shown: boolean): string => `${orphan ? `levava a ${board}, que não tem mais esse ponto` : `leva a ${board}`}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`,
-  orphans: (n: number): string => (n === 0 ? "" : `${n} ${plural(n, "ponto leva", "pontos levam")} a um quadro ou ponto que não existe mais: ${plural(n, "ligue-o de novo ou remova-o", "ligue-os de novo ou remova-os")}.`),
+  orphans: (n: number): string => (n === 0 ? "" : `${n} ${plural(n, "ponto leva", "pontos levam")} a um board ou ponto que não existe mais: ${plural(n, "ligue-o de novo ou remova-o", "ligue-os de novo ou remova-os")}.`),
+  toOrphan: (n: number): string => plural(n, "Ir até o ponto", "Ir até o próximo"),
 };
 
 const en: typeof pt = {
@@ -114,10 +125,8 @@ const en: typeof pt = {
   nowBoth: "Now both ways.",
   cursor: (scene: string): string => `Crosshair in ${scene}.`,
   point: "Teleport point",
-  describe: (way: Way, pair: string | null, shown: boolean): string => {
-    const where = way === "none" || !pair ? "no pair" : way === "both" ? `both ways with ${pair}` : way === "out" ? `leads to ${pair}` : `arrival from ${pair}`;
-    return `${where}, ${shown ? "shown to the players" : "hidden from the players"}`;
-  },
+  where: (way: Way, pair: string | null): string => (way === "none" || !pair ? "no pair" : way === "both" ? `both ways with ${pair}` : way === "out" ? `leads to ${pair}` : `arrival from ${pair}`),
+  describe: (way: Way, pair: string | null, shown: boolean): string => `${en.where(way, pair)}, ${shown ? "shown to the players" : "hidden from the players"}`,
   makeOneWay: "One-way from here",
   makeBoth: "Both ways",
   relink: "Link to another point",
@@ -126,25 +135,34 @@ const en: typeof pt = {
   removeTitle: "Removes this point; its pair stays, leading nowhere",
   pointsIn: (n: number, scene: string): string => (n === 0 ? "" : `${n} teleport ${plural(n, "point", "points")} in ${scene}.`),
   arrived: (token: string, scene: string): string => `${token || "The token"} arrived in the scene ${scene}`,
+  shutScene: (token: string, scene: string): string => `${token || "A token"} stopped on the teleport to the scene ${scene}, which is hidden: to the players it is an ordinary cell.`,
+  shutBoard: (token: string, board: string, names: readonly string[]): string => `${token || "A token"} stopped on the teleport to ${board}, which ${list(names, "en")} ${plural(names.length, "does", "do")} not see: there it is an ordinary cell.`,
   far: "Another board…",
   farTitleBtn: "Makes this point lead to a point of another board (one-way)",
   farTitle: "Lead to another board",
-  farHelp: "Pick the board, the scene and the point this one leads to. The other board is not changed: to come back, link a point there to this one.",
+  farHelp: "Pick the board, the scene and the point this one leads to. One-way: to come back, link a point there to this one.",
   farBoard: "Board",
   farScene: "Scene",
   farPoint: "Point",
   farPointN: (i: number, n: number): string => `Point ${i} of ${n}`,
+  farPointAt: (col: number, row: number): string => `Column ${col}, row ${row}`,
+  farMiddle: "In the middle of the scene (a new point)",
+  farMiddleHelp: (board: string): string => `An arrival point will be put in ${board}, in the middle of the scene, hidden from the players.`,
+  farMiddleFull: "There is no free place near the middle of that scene: put the point there yourself.",
+  farMiddleFailed: (board: string): string => `The point could not be put in ${board} just now: try again.`,
   farUnnamed: "Unnamed scene",
   farNoBoard: "The folder has no other board.",
   farReading: "Reading the board…",
   farNoScene: "That board has no scene.",
-  farNoPoint: "That scene has no teleport point: put one there first.",
   farLink: "Link",
   farUnlink: "Unlink from the other board",
   linkedFar: (board: string): string => `Now leads to ${board}, one-way.`,
+  farBlind: (names: readonly string[], board: string): string => (names.length === 0 ? "" : `${list(names, "en")} ${plural(names.length, "does", "do")} not see ${board}: to ${plural(names.length, "the token", "the tokens")} of ${list(names, "en")} this point is an ordinary cell.`),
   unlinkedFar: "Unlinked: the point leads nowhere.",
+  whereFar: (board: string, orphan: boolean): string => (orphan ? `led to ${board}, which no longer has that point` : `leads to ${board}, one-way`),
   describeFar: (board: string, orphan: boolean, shown: boolean): string => `${orphan ? `led to ${board}, which no longer has that point` : `leads to ${board}`}, ${shown ? "shown to the players" : "hidden from the players"}`,
   orphans: (n: number): string => (n === 0 ? "" : `${n} ${plural(n, "point leads", "points lead")} to a board or point that is no longer there: link ${plural(n, "it", "them")} again or remove ${plural(n, "it", "them")}.`),
+  toOrphan: (n: number): string => plural(n, "Go to the point", "Go to the next"),
 };
 
 export type TeleportStrings = typeof pt;

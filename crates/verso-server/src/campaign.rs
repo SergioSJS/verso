@@ -111,6 +111,9 @@ pub struct Veil {
     pub lang: String,
     /// The images the table shows: open to everyone at it.
     images: Arc<HashSet<String>>,
+    /// The key the names of the tokens' pictures are made with for the
+    /// players (`faces`); empty when there is none.
+    pub(crate) faces: Arc<str>,
     /// The attachments a released note opens; made on first need, from
     /// the folder itself (`campaign_serve::opened`).
     files: OnceLock<HashSet<String>>,
@@ -147,7 +150,7 @@ pub struct Veil {
 
 impl Veil {
     /// The table that holds `path`, the deepest.
-    fn table_of(&self, path: &str) -> Option<&Campaign> {
+    pub(crate) fn table_of(&self, path: &str) -> Option<&Campaign> {
         self.tables
             .iter()
             .filter(|t| covers(&t.root, path))
@@ -316,6 +319,7 @@ impl Veil {
             secrets: Arc::clone(&self.secrets),
             lang: self.lang.clone(),
             images: Arc::clone(&self.images),
+            faces: Arc::clone(&self.faces),
             files: OnceLock::new(),
             opens: Arc::clone(&self.opens),
             videos: Arc::clone(&self.videos),
@@ -554,6 +558,23 @@ impl Veil {
     #[must_use]
     pub fn unlogged(&self, path: &str) -> bool {
         self.live && self.in_table(path) && !self.logged.contains(&key(path))
+    }
+
+    /// The files a window's move moved (new path → old) and the log keeps
+    /// under their old names yet: their access went with them in the move's
+    /// own session (`campaign_cmds::carrying`), so they are judged. Hidden
+    /// until the log's turn, the sheet a player was writing in was "not
+    /// found" at the new name she had just been told, and her tab closed on
+    /// her words (the play test of 2026-12-22).
+    fn moved_here(&mut self, pairs: &[(String, String)]) {
+        let new: Vec<String> = pairs
+            .iter()
+            .filter(|(_, old)| self.logged.contains(&key(old)))
+            .map(|(new, _)| key(new))
+            .collect();
+        if !new.is_empty() {
+            Arc::make_mut(&mut self.logged).extend(new);
+        }
     }
 
     /// Whether a note (by its name, not an attachment) is hidden.
@@ -866,7 +887,12 @@ fn make(server: &Server, folder: &str) -> Result<Option<Arc<Veil>>, String> {
     if lock(&FAIL_READS).iter().any(|f| f == folder) {
         return Err("a read made to fail".to_owned());
     }
-    build(&server.db, folder)
+    let mut made = build(&server.db, folder)?;
+    let moving = lock(&server.transfers.moving).get(folder).cloned();
+    if let (Some(pairs), Some(veil)) = (moving, made.as_mut().and_then(Arc::get_mut)) {
+        veil.moved_here(&pairs);
+    }
+    Ok(made)
 }
 
 /// The veil of `folder` as the database has it now, if it has a table.
@@ -909,6 +935,7 @@ pub(crate) fn build(db: &crate::db::Db, folder: &str) -> Result<Option<Arc<Veil>
         secrets: Arc::new(secrets),
         lang,
         images: Arc::new(images),
+        faces: db.face_key()?.into(),
         files: OnceLock::new(),
         opens: Arc::default(),
         videos: Arc::default(),
@@ -951,6 +978,7 @@ pub fn unreadable(folder: &str) -> Arc<Veil> {
         }],
         lang: "en".to_owned(),
         images: Arc::new(HashSet::new()),
+        faces: "".into(),
         files: OnceLock::new(),
         opens: Arc::default(),
         videos: Arc::default(),

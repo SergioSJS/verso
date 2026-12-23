@@ -62,6 +62,19 @@ impl Sight {
         matches!(self.class.get(id), Some(Class::Locked | Class::Gone))
     }
 
+    /// [`Sight::unseen`] of a room made of a file: an id the room holds no
+    /// element of (no window drew it in) is what it is in the file, `disk`.
+    /// The room's own word stands where it has one: the file it was made
+    /// from is not made again as a token is shown or hidden, and the owner
+    /// of one shown since was refused every move of it (2026-12-22).
+    #[must_use]
+    pub fn unseen_over(&self, id: &str, disk: &BTreeMap<String, Class>) -> bool {
+        match self.class.get(id) {
+            Some(c) => *c != Class::Open,
+            None => matches!(disk.get(id), Some(Class::Locked | Class::Gone)),
+        }
+    }
+
     /// Whether the cursor of who runs the board (the game master, a
     /// co-game-master) at the board point `p` may be told this player: not
     /// inside a scene whose switch *Show my cursor to players* is off (the
@@ -93,7 +106,7 @@ pub fn cursor_shown(scene: &Value) -> bool {
 /// The boxes of the live scenes among `els` (a room's elements or a file's
 /// nodes) whose game master's cursor is not told the players.
 fn quiet_of<'a>(els: impl Iterator<Item = &'a Value>) -> Vec<crate::board_fog::Rect> {
-    els.filter(|v| v.get("isDeleted").and_then(Value::as_bool) != Some(true))
+    els.filter(|v| !is_deleted(v))
         .filter_map(|v| {
             let scene = node(v)?.get("verso")?.get("scene")?;
             if cursor_shown(scene) {
@@ -237,6 +250,7 @@ pub fn cut_element(v: &mut Value) {
 /// auras' owner's are hers too, `token_aura`).
 pub fn cut_element_for(v: &mut Value, owner: bool) {
     use crate::canvas_keys::{Kind, cut_value};
+    crate::canvas_over::unstamp(v);
     if let Some(n) = v.pointer_mut("/customData/canvas") {
         crate::canvas_scene::cut_value(n);
         crate::canvas_token::cut_value_for(n, owner);
@@ -264,13 +278,22 @@ pub fn element_brings(was: Option<&Value>, now: &Value) -> bool {
     }
 }
 
-/// The latest entry the room holds for `id`, read.
+/// Whether an element of a room is off the board: its tombstone (the room
+/// keeps the last version of what was removed, whole).
+#[must_use]
+pub fn is_deleted(v: &Value) -> bool {
+    v.get("isDeleted").and_then(Value::as_bool) == Some(true)
+}
+
+/// The latest entry the room holds for `id`, read (of two of one version the
+/// lower nonce, as every window settles them): its tombstone too, when it
+/// was removed ([`is_deleted`]).
 pub fn latest_of(room: &Entries, id: &str) -> Option<Value> {
     room.iter()
         .filter_map(|(k, e)| {
             key_of(k)
                 .filter(|(i, _, _)| *i == id)
-                .map(|(_, v, n)| ((v, n), e))
+                .map(|(_, v, n)| ((v, std::cmp::Reverse(n)), e))
         })
         .max_by_key(|(at, _)| *at)
         .and_then(|(_, e)| serde_json::from_str(e).ok())
@@ -290,8 +313,34 @@ pub fn key_of(key: &str) -> Option<(&str, i64, i64)> {
     Some((id, version, nonce))
 }
 
+/// Whether `node` (a node of a board's file, or the one an element carries)
+/// is a pin on a map (ADR 0090).
+#[must_use]
+pub fn is_pin(node: &Value) -> bool {
+    node.pointer("/verso/pin") == Some(&Value::Bool(true))
+}
+
+/// The locked text card standing for `node`, a card of a file the window it
+/// goes to is not told: its id, place and size, the words, and that a pin is
+/// a pin (the window draws it as one, with a lock; it was a card with its
+/// words cut, 2026-12-22). Nothing else: no name, no path, no room's key, no
+/// colour.
+#[must_use]
+pub fn locked_node(node: &Value, words: &str) -> Value {
+    let mut out = json!({
+        "id": node["id"], "type": "text",
+        "x": node["x"], "y": node["y"], "width": node["width"], "height": node["height"],
+        "text": words, "verso": { "locked": true },
+    });
+    if is_pin(node) {
+        out["verso"]["pin"] = json!(true);
+    }
+    out
+}
+
 /// The locked card an element is to a player who does not see `file`: the
-/// same id, the same place and size, the words every veiled card has.
+/// same id, the same place and size, the words every veiled card has; a
+/// pin's still says it is a pin, and its box shows nothing (`locked_node`).
 pub fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
     let mut m = Map::new();
     for k in [
@@ -333,6 +382,11 @@ pub fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
             "text": text,
         } }),
     );
+    if node(v).is_some_and(is_pin) {
+        m["customData"]["canvas"]["verso"] = json!({ "pin": true });
+        m.insert("strokeColor".to_owned(), json!("transparent"));
+        m.insert("backgroundColor".to_owned(), json!("transparent"));
+    }
     Value::Object(m)
 }
 
@@ -442,12 +496,55 @@ fn owned(v: &Value, own: &dyn Fn(&str) -> bool) -> bool {
     node(v).is_some_and(crate::canvas_token::is_token_value) && file_of(v).is_some_and(own)
 }
 
+/// What stands in a hidden group by its place (`secret_scene`): a card that
+/// names no frame — every card of a file, and in a room one the window has
+/// not given its scene yet — and a group, which never names one. A player's
+/// own token in a room waits for its frame, as before.
+fn stand_in_secret(
+    parsed: &[(&str, &str, Arc<Value>)],
+    gone: &mut BTreeSet<String>,
+    own: &dyn Fn(&str) -> bool,
+    over: &BTreeSet<&str>,
+) {
+    let live = |v: &Value| v.get("isDeleted").and_then(Value::as_bool) != Some(true);
+    let group =
+        |v: &Value| node(v).and_then(|n| n.get("type")).and_then(Value::as_str) == Some("group");
+    let mut boxes = crate::secret_scene::SecretBoxes::default();
+    for (_, id, v) in parsed {
+        if gone.contains(*id)
+            && live(v)
+            && group(v)
+            && let Some(place) = crate::board_fog::place_of(v)
+        {
+            boxes.push(place);
+        }
+    }
+    if boxes.is_empty() {
+        return;
+    }
+    for (_, id, v) in parsed {
+        if gone.contains(*id) || !live(v) || !is_node(v) || over.contains(id) {
+            continue;
+        }
+        let framed = v.get("frameId");
+        let waits = framed.is_some_and(Value::is_string) || (framed.is_some() && owned(v, own));
+        if (group(v) || !waits)
+            && crate::board_fog::place_of(v).is_some_and(|p| boxes.hold(p, group(v)))
+        {
+            gone.insert((*id).to_owned());
+        }
+    }
+}
+
 /// What belongs to the ids in `gone`, to a fixed point: what names one, and
-/// what lies only in a shut group.
+/// what lies only in a shut group. A card a player set down over a hidden
+/// group (`over`) is not of it, though a window that read the file since
+/// gave it that frame.
 fn spread(
     parsed: &[(&str, &str, Arc<Value>)],
     gone: &mut BTreeSet<String>,
     shut: &BTreeSet<String>,
+    over: &BTreeSet<&str>,
 ) {
     loop {
         let mut grew = false;
@@ -455,7 +552,12 @@ fn spread(
             if gone.contains(*id) {
                 continue;
             }
-            let touches = refs(v).iter().any(|r| gone.contains(*r));
+            let frame = v.get("frameId").and_then(Value::as_str);
+            let arrow = v.get("type").and_then(Value::as_str) == Some("arrow");
+            let free = frame.filter(|_| over.contains(id) && !arrow);
+            let touches = refs(v)
+                .iter()
+                .any(|r| gone.contains(*r) && Some(*r) != free);
             let grouped = groups(v).iter().any(|g| shut.contains(*g));
             if touches || grouped {
                 gone.insert((*id).to_owned());
@@ -466,6 +568,69 @@ fn spread(
             break;
         }
     }
+}
+
+/// The map card a scene names (`verso.scene.map`), of a scene's node or of
+/// its element in a room.
+#[must_use]
+pub fn map_of_scene(v: &Value) -> Option<&str> {
+    node(v)
+        .unwrap_or(v)
+        .pointer("/verso/scene/map")
+        .and_then(Value::as_str)
+}
+
+/// The map cards of the scenes she is served whose picture's file she does
+/// not see. Such a card is not shown her locked — the scene was a blank
+/// sheet with a lock on it, and nobody was told why (2026-12-22): it is
+/// withheld as a fogged map is (Gone, in `Sight::fogged`), and what she has
+/// of the map is what the scene's own address answers (`table_fog_tiles`):
+/// tiles of what the scene's vision or fog leaves her, or that it has not
+/// been shown — never its file nor its name. A secret scene's, or a card
+/// that is secret, is not told her at all.
+fn hidden_maps(
+    parsed: &[(&str, &str, Arc<Value>)],
+    gone: &BTreeSet<String>,
+    lock: &dyn Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    let maps: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(_, id, _)| !gone.contains(*id))
+        .filter_map(|(_, _, v)| map_of_scene(v))
+        .collect();
+    if maps.is_empty() {
+        return Vec::new();
+    }
+    parsed
+        .iter()
+        .filter(|(_, id, v)| {
+            maps.contains(id)
+                && !gone.contains(*id)
+                && !node(v).is_some_and(crate::canvas_token::is_token_value)
+                && file_of(v).and_then(lock).is_some()
+        })
+        .map(|(_, id, _)| (*id).to_owned())
+        .collect()
+}
+
+/// Each element's entry that stands: the latest version, of two of one
+/// version the lowest nonce, as every window settles them. The entries it
+/// outranks are places and looks the element had: one still in the room, in
+/// a square the viewer does not see, hid the element where it stands now (the
+/// play test of 2026-12-22: two players who walked apart never saw each
+/// other again), and is not told either.
+pub(crate) fn winners(
+    entries: &Entries,
+) -> std::collections::HashMap<&str, (i64, std::cmp::Reverse<i64>)> {
+    let mut out = std::collections::HashMap::new();
+    for key in entries.keys() {
+        if let Some((id, version, nonce)) = key_of(key) {
+            let rank = (version, std::cmp::Reverse(nonce));
+            let top = out.entry(id).or_insert(rank);
+            *top = (*top).max(rank);
+        }
+    }
+    out
 }
 
 fn see_as(
@@ -480,11 +645,15 @@ fn see_as(
     let mut parsed: Vec<(&str, &str, Arc<Value>)> = Vec::new();
     let mut gone: BTreeSet<String> = BTreeSet::new();
     let mut ids: BTreeSet<String> = BTreeSet::new();
+    let wins = winners(entries);
     for (key, json) in entries {
-        let Some((id, _, _)) = key_of(key) else {
+        let Some((id, version, nonce)) = key_of(key) else {
             continue;
         };
         ids.insert(id.to_owned());
+        if wins.get(id) != Some(&(version, std::cmp::Reverse(nonce))) {
+            continue;
+        }
         // A scene's node, the heaviest, is parsed once per text
         // (`scene_cache`).
         match crate::scene_cache::parsed(json) {
@@ -510,6 +679,13 @@ fn see_as(
             }
         }
     }
+    // The players' cards set down over what is hidden (`canvas_over`).
+    let over: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(key, _, v)| entries[*key].contains("\"over\"") && crate::canvas_over::stands(v))
+        .map(|(_, id, _)| *id)
+        .collect();
+    stand_in_secret(&parsed, &mut gone, own, &over);
     // A token of a file they do not see with no public face: Gone, not
     // Locked (a locked marker would say its place and its size).
     for (_, id, v) in &parsed {
@@ -524,33 +700,49 @@ fn see_as(
     }
     shut.retain(|g| !open.contains(g.as_str()));
     // What belongs to them, to a fixed point.
-    spread(&parsed, &mut gone, &shut);
+    spread(&parsed, &mut gone, &shut, &over);
     // The fog (ADR 0121 item 8, T11a): what touches a covered square of a
     // scene it lies in, and what belongs to that, to a fixed point again.
     let fogs = crate::board_fog::Fogs::of_seen(parsed.iter().map(|(_, id, v)| (*id, &**v)), eyes);
     let mut fogged = BTreeSet::new();
-    if !fogs.is_empty() {
+    // A map whose picture's file she does not see goes with what the fog
+    // hides: the scene's address answers for it.
+    let unseen_maps = if eyes.no_table {
+        Vec::new()
+    } else {
+        hidden_maps(&parsed, &gone, lock)
+    };
+    if !fogs.is_empty() || !unseen_maps.is_empty() {
         let before = gone.clone();
+        gone.extend(unseen_maps);
         for (_, id, v) in &parsed {
             // An area is drawn over the fog and outside sight (ADR 0121
             // item 3, the maintainer's answer 5 of 2026-11-19): never hidden
             // by them.
             if !gone.contains(*id)
                 && !crate::board_area::is_area(v)
-                && fogs.hides(id, v, owned(v, own))
+                && fogs.hides_but(id, v, owned(v, own), &|s| {
+                    over.contains(id) && before.contains(s)
+                })
             {
                 gone.insert((*id).to_owned());
             }
         }
-        spread(&parsed, &mut gone, &shut);
+        spread(&parsed, &mut gone, &shut, &over);
         fogged = gone.difference(&before).cloned().collect();
     }
     // An area is served only with its scene: one whose scene is not shown
-    // (a secret scene, one gone, one the room does not hold) is Gone
-    // (fails closed).
+    // (a secret scene, one gone, one removed, one the room does not hold) is
+    // Gone (fails closed).
+    let removed: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(_, _, v)| is_deleted(v))
+        .map(|(_, id, _)| *id)
+        .collect();
     for (_, id, v) in &parsed {
         if crate::board_area::is_area(v)
-            && crate::board_area::scene_of(v).is_none_or(|s| !ids.contains(s) || gone.contains(s))
+            && crate::board_area::scene_of(v)
+                .is_none_or(|s| !ids.contains(s) || gone.contains(s) || removed.contains(s))
         {
             gone.insert((*id).to_owned());
         }
@@ -575,6 +767,20 @@ fn see_as(
         }))
     } else {
         std::collections::HashMap::new()
+    };
+    // A scene whose grid no longer lies on its map: said to her, who is
+    // served no anchor (`scene_anchor::ADRIFT`).
+    let live = |id: &str| {
+        parsed
+            .iter()
+            .find(|(_, i, v)| *i == id && !is_deleted(v))
+            .map(|(_, _, v)| &**v)
+    };
+    let adrift = |id: &str| {
+        live(id).is_some_and(|s| {
+            s.pointer("/customData/canvas/verso/scene").is_some()
+                && crate::scene_anchor::adrift(s, map_of_scene(s).and_then(live))
+        })
     };
     for id in &ids {
         let class = if gone.contains(id) {
@@ -614,11 +820,21 @@ fn see_as(
                 if let Some(b) = bound(&v, &gone) {
                     v["boundElements"] = b;
                 }
+                if over.contains(id)
+                    && v.get("frameId")
+                        .and_then(Value::as_str)
+                        .is_some_and(|f| gone.contains(f))
+                {
+                    v["frameId"] = Value::Null;
+                }
                 cut_element_for(&mut v, mine);
                 if let Some(n) = v.pointer_mut("/customData/canvas") {
                     crate::token_number::serve(&numbers, n);
                 }
                 serve_fog(&fogs, &sight.eyes, id, v.pointer_mut("/customData/canvas"));
+                if adrift(id) {
+                    crate::scene_anchor::serve_adrift(v.pointer_mut("/customData/canvas"));
+                }
                 v
             }
         };
@@ -785,6 +1001,14 @@ pub fn shape_canvas_seen(
     let fogs = crate::board_fog::Fogs::of_canvas_seen(canvas, &sight.eyes);
     // Each token's number, over every token of the board (`see_as`).
     let numbers = crate::token_number::numbers(canvas["nodes"].as_array().into_iter().flatten());
+    // The scenes whose grid no longer lies on their map (`see_as`).
+    let live = |id: &str| {
+        canvas["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|n| n.get("id").and_then(Value::as_str) == Some(id))
+    };
     if let Some(nodes) = out["nodes"].as_array_mut() {
         let mut kept = Vec::new();
         for n in nodes.drain(..) {
@@ -796,12 +1020,18 @@ pub fn shape_canvas_seen(
                         .get("id")
                         .and_then(Value::as_str)
                         .is_some_and(|id| sight.owns.contains(id));
+                    let adrift = crate::canvas_scene::is_scene_value(&n)
+                        && crate::scene_anchor::adrift(&n, map_of_scene(&n).and_then(live));
+                    crate::canvas_over::unstamp_item(&mut n);
                     crate::canvas_scene::cut_value(&mut n);
                     crate::canvas_token::cut_value_for(&mut n, mine);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
                     crate::token_number::serve(&numbers, &mut n);
                     let id = n.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
                     serve_fog(&fogs, &sight.eyes, &id, Some(&mut n));
+                    if adrift {
+                        crate::scene_anchor::serve_adrift(Some(&mut n));
+                    }
                     kept.push(n);
                 }
                 Class::Locked => {
@@ -814,11 +1044,7 @@ pub fn shape_canvas_seen(
                         continue;
                     }
                     let text = n["file"].as_str().and_then(lock).unwrap_or_default();
-                    kept.push(json!({
-                        "id": n["id"], "type": "text",
-                        "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
-                        "text": text, "verso": { "locked": true },
-                    }));
+                    kept.push(locked_node(&n, &text));
                 }
             }
         }
@@ -828,12 +1054,14 @@ pub fn shape_canvas_seen(
     if let Some(Value::Array(items)) = out.get_mut("edges") {
         items.retain(|v| class(v) == Class::Open);
         for e in items.iter_mut() {
+            crate::canvas_over::unstamp_item(e);
             cut_value(Kind::Edge, e);
         }
     }
     if let Some(Value::Array(items)) = out.pointer_mut("/verso/drawing") {
         items.retain(|v| class(v) == Class::Open);
         for d in items.iter_mut() {
+            crate::canvas_over::unstamp(d);
             cut_value(Kind::Drawn, d);
         }
     }
@@ -886,5 +1114,61 @@ mod cursor_tests {
         // Off every scene, and a scene deleted: the switch does not speak.
         assert!(told(json!({}), false, [900.0, 100.0]));
         assert!(told(json!({}), true, [100.0, 100.0]));
+    }
+
+    /// A scene with its map card, a second card of the same picture off it,
+    /// and an edge to the map; `secret` marks the scene's node so.
+    fn hidden_map(secret: bool) -> Value {
+        json!({ "nodes": [
+            { "id": "s", "type": "group", "x": 0, "y": 0, "width": 800, "height": 600,
+              "verso": { "secret": secret, "scene": { "version": 1, "map": "m" } } },
+            { "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 600 },
+            { "id": "copy", "type": "file", "file": "zqmapa.png", "x": 900, "y": 0, "width": 80, "height": 60 },
+            { "id": "lit", "type": "text", "text": "aberto", "x": 100, "y": 100, "width": 80, "height": 60 },
+        ], "edges": [{ "id": "e", "fromNode": "lit", "toNode": "m" }] })
+    }
+
+    fn lock(f: &str) -> Option<String> {
+        (f == "zqmapa.png").then(|| "trancado".to_owned())
+    }
+
+    #[test]
+    fn a_scenes_map_whose_picture_she_does_not_see_is_withheld_as_a_fogged_one_is() {
+        let entries = entries_of_canvas(&hidden_map(false));
+        let sight = see(&entries, &lock);
+        // As gone for the fog: the scene's address answers (`table_scene_seen`).
+        assert_eq!(sight.class["m"], Class::Gone);
+        assert!(sight.fogged.contains("m") && sight.fogged.contains("e"));
+        // Any other card of it is the locked card it was.
+        assert_eq!(sight.class["copy"], Class::Locked);
+        assert_eq!(sight.class["s"], Class::Open);
+        let all: String = sight.shown.values().map(String::as_str).collect();
+        assert!(!all.contains("zqmapa") && all.contains("trancado"), "{all}");
+        // Seen, the card is hers, nothing withheld.
+        let open = see(&entries, &|_| None);
+        assert_eq!(open.class["m"], Class::Open);
+        assert!(open.fogged.is_empty());
+    }
+
+    #[test]
+    fn a_secret_scenes_map_goes_with_it_and_a_window_at_no_table_keeps_its_card() {
+        // Not served the scene, she is served nothing that stands in it
+        // (`secret_scene`), its map with it, and no tiles of it.
+        let sight = see(&entries_of_canvas(&hidden_map(true)), &lock);
+        assert_eq!(sight.class["s"], Class::Gone);
+        assert_eq!(sight.class["m"], Class::Gone);
+        assert!(sight.fogged.is_empty());
+        // At no table nothing is served as tiles.
+        let eyes = Arc::new(crate::board_vision::Eyes {
+            no_table: true,
+            ..Default::default()
+        });
+        let sight = see_seen(
+            &entries_of_canvas(&hidden_map(false)),
+            &lock,
+            &|_| false,
+            &eyes,
+        );
+        assert_eq!(sight.class["m"], Class::Locked);
     }
 }

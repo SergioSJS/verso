@@ -64,7 +64,7 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   await expect(menu.getByRole("menuitemradio", { name: "Cripta" })).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
   const acts = await menu.getByRole("menuitem").evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
-  expect(acts).toEqual(["Pausar esta cena", "Clima ›", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
+  expect(acts).toEqual(["Pausar esta cena", "Esconder esta cena dos jogadores", "Clima ›", "Grade…", "Destravar mapa", "Renomear a cena…", "Duplicar a cena, escondida", "Ajustes da cena…"]);
   // The light's levels one choice, the scene's checked (ADR 0124, UX 5 and M1 of 2026-11-21).
   await expect(lightLevels(page)).toHaveText(["Dia", "Penumbra", "Escuro"]);
   await expect(menu.getByTestId("board-scene-bar-light-daylight")).toHaveAttribute("aria-checked", "true");
@@ -80,10 +80,11 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   // Pausar esta cena: the scene named, the bar's switch pressed too.
   await chip(page).click();
   await chipMenu(page).getByTestId("board-scene-bar-scene-pause").click();
-  await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada: só você move: Torre");
+  await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada, só você move: Torre");
   await expect(page.getByTestId("board-scene-bar-pause")).toHaveAttribute("aria-pressed", "true");
   await chip(page).click();
-  await expect(chipMenu(page).getByTestId("board-scene-bar-scene-pause")).toHaveAttribute("aria-pressed", "true");
+  // Paused, the menu says what a press does now (2026-12-22: it still said "Pausar").
+  await expect(chipMenu(page).getByTestId("board-scene-bar-scene-pause")).toHaveText("Continuar a cena");
   await chipMenu(page).getByTestId("board-scene-bar-scene-pause").click();
   await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
   // Ajustes da cena…: the scene's dialog.

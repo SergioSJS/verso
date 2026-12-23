@@ -14,6 +14,8 @@
 // switch it grew behind is gone, and an "off" this browser kept from it is
 // ignored (`verso.board.rail` is no longer read).
 
+import { letterOf } from "./keyRead";
+
 /** The modes, in the rail's order (ADR 0124 item 1). */
 export const MODES = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "light", "sound"] as const;
 export type ModeId = (typeof MODES)[number];
@@ -93,13 +95,6 @@ export function landing(seat: Seat, remembered: string | null, modes: readonly R
 }
 
 type KeyLike = { key: string; code?: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
-
-/** The letter a key is, from its place on the keyboard when it has one
- *  (Alt + T on a Mac types "†"). */
-export function letterOf(e: KeyLike): string {
-  const m = /^Key([A-Z])$/.exec(e.code ?? "");
-  return m ? m[1]!.toLowerCase() : e.key.length === 1 ? e.key.toLowerCase() : "";
-}
 
 /** The mode a key chooses, or null: a plain letter in every mode but
  *  Desenho, Alt + the letter in any mode (in Desenho the only way). Never

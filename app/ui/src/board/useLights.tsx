@@ -13,7 +13,7 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type BarTool } from "./barModel";
-import { type BoardLight, type LightLevel, boardLights, levelOf, scaleOf, setLevel } from "./lights";
+import { type BoardLight, type LightLevel, boardLights, clearOfTokens, levelOf, scaleOf, setLevel } from "./lights";
 import { type LightLook, NO_LIGHT_LOOK, SUN, drawLights } from "./lightDraw";
 import { LightLayer } from "./lightLayer";
 import { type LightStrings, lightStrings } from "./lightStrings";
@@ -60,10 +60,18 @@ export function useLights({ api, host, runs, scenes, fresh, writeMany, paint, wa
   }, [open, can]);
   useEffect(() => paint(), [lights, on, paint]);
 
+  // The icons at rest: worked out again only when the board or a light changes.
+  const rest = useRef<{ of: readonly BoardLight[]; els: unknown; list: readonly BoardLight[] } | null>(null);
+  const atRest = (): readonly BoardLight[] => {
+    const of = lightsRef.current;
+    const els = api.current?.getSceneElements() ?? [];
+    if (rest.current?.of !== of || rest.current.els !== els) rest.current = { of, els, list: clearOfTokens(of, els as never) };
+    return rest.current.list;
+  };
   const draw: Lights_["draw"] = (ctx, v, dpr) => {
     if (!runs) return;
     const d = dragged.current;
-    const list = d ? lightsRef.current.map((l) => (l.id === d.id ? { ...l, x: d.x, y: d.y } : l)) : lightsRef.current;
+    const list = d ? lightsRef.current.map((l) => (l.id === d.id ? { ...l, x: d.x, y: d.y } : l)) : on ? lightsRef.current : atRest();
     const scale = (id: string): number => scaleOf(scenesRef.current.find((s) => s.id === id)?.scene.grid ?? null);
     const n = drawLights(ctx, list, v, dpr, { full: on, scale, look: on ? look.current : undefined });
     ctx.canvas.dataset["lights"] = String(n);
@@ -78,7 +86,7 @@ export function useLights({ api, host, runs, scenes, fresh, writeMany, paint, wa
     setOpen(false);
     paint();
   };
-  const layer = on ? <LightLayer ls={ls} api={api} scenes={scenes} lights={lights} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
+  const layer = on ? <LightLayer ls={ls} lang={host.lang} api={api} scenes={scenes} lights={lights} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
   const tool: BarTool | null = can ? { id: "lights", label: ls.tool, desc: ls.toolDesc, d: SUN, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-lights" } : null;
   const daylight: Lights_["daylight"] = (id) => {
     const s = runs ? scenes.find((x) => x.id === id) : undefined;

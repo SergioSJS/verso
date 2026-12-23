@@ -13,11 +13,13 @@
  * modes and the verbs. Drawn only on a phone (`css/phonehead.css`). */
 
 import { h } from "../dom";
+import { tableFor } from "../campaign";
 import { folderName } from "../folder";
 import { icon } from "../icons";
 import type { Pane } from "../layout/pane";
 import { Leaf } from "../leaves/leaf";
 import { NoteLeaf } from "../leaves/note";
+import { name as nameOf } from "../paths";
 import { folderLine, openSheet } from "./phoneSheet";
 import { st } from "./strings";
 
@@ -38,6 +40,11 @@ export class PhoneHead {
   private liveOf: HTMLElement | null = null;
   private readonly liveWatch = new MutationObserver(() => this.paintLive());
   private readonly mode = h("button", "phone-mode");
+  /** The way back to the board she came from: a sheet opened from her token
+   *  covers the map, and only the tabs' count led back (the VTT review of
+   *  2026-12-22). In words: a mark alone was not found. */
+  private readonly back = h("button", "phone-back");
+  private readonly backWord = h("span", "phone-back-word");
   /** A board's undo and redo (2026-11-15): pressing Excalidraw's own,
    *  which the phone's board keeps out of sight (css/boardphone.css). */
   private readonly undo = h("button", "phone-hist phone-undo");
@@ -58,7 +65,13 @@ export class PhoneHead {
   private readonly modeWatch = new MutationObserver(() => this.paint());
 
   constructor(private readonly pane: Pane) {
-    for (const b of [this.count, this.title, this.mode, this.undo, this.redo]) b.type = "button";
+    for (const b of [this.count, this.title, this.mode, this.undo, this.redo, this.back]) b.type = "button";
+    this.back.hidden = true;
+    this.back.append(icon("chevronLeft"), this.backWord);
+    this.back.addEventListener("click", () => {
+      const to = this.pane.boardBehind();
+      if (to) this.pane.goTo(to.at);
+    });
     for (const [b, label, mark, which] of [[this.undo, st.undo, "undo", "undo"], [this.redo, st.redo, "redo", "redo"]] as const) {
       b.setAttribute("aria-label", label);
       b.title = label;
@@ -75,17 +88,21 @@ export class PhoneHead {
     this.count.addEventListener("click", () => openSheet(pane, this.count));
     this.title.addEventListener("click", () => openSheet(pane, this.title));
     this.mode.addEventListener("click", () => this.toggleMode());
-    this.el.append(this.title, this.mode, this.undo, this.redo);
+    this.el.append(this.back, this.title, this.mode, this.undo, this.redo);
     // A tab opened, closed, renamed or brought to the front.
     new MutationObserver(() => this.paint()).observe(pane.tabList, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-selected", "title"] });
     // A folder opened: its name, while no tab is open.
     addEventListener("verso:folder-shown", this.repaint);
+    // The pane moved along its trail: the board behind may be another.
+    document.addEventListener("verso:nav", this.repaintBack);
     this.paint();
   }
   private readonly repaint = (): void => this.paint();
+  private readonly repaintBack = (): void => this.paintBack();
   /** The pane left the layout. */
   dispose(): void {
     removeEventListener("verso:folder-shown", this.repaint);
+    document.removeEventListener("verso:nav", this.repaintBack);
     this.modeWatch.disconnect();
     this.historyWatch.disconnect();
     this.liveWatch.disconnect();
@@ -108,6 +125,7 @@ export class PhoneHead {
     if (this.where.textContent !== where) this.where.textContent = where;
     this.where.hidden = where === "";
     this.title.setAttribute("aria-label", st.headTitle(name));
+    this.paintBack();
     const note = leaf instanceof NoteLeaf ? leaf : null;
     if (note !== this.watched) {
       this.modeWatch.disconnect();
@@ -142,6 +160,24 @@ export class PhoneHead {
       this.drawn = mark;
       this.mode.replaceChildren(icon(mark));
     }
+  }
+
+  /** The board behind what is in front: a table's is its map. */
+  private paintBack(): void {
+    const to = this.pane.boardBehind();
+    this.back.hidden = to === null;
+    if (!to) {
+      // Nor in the page: the board behind may be one its reader lost.
+      this.back.removeAttribute("title");
+      this.back.removeAttribute("aria-label");
+      return;
+    }
+    const word = tableFor(to.path) ? st.backMap : st.backBoard;
+    if (this.backWord.textContent !== word) this.backWord.textContent = word;
+    const label = st.backTo(word, nameOf(to.path));
+    if (this.back.title === label) return;
+    this.back.title = label;
+    this.back.setAttribute("aria-label", label);
   }
 
   /** The live mark under the name: the same words and state as the tab's

@@ -86,6 +86,41 @@ describe("The edits", () => {
     assert.equal(w.add(more, w.make("more2", [0, 1], [1, 2], false)).list.length, w.WALLS_WARN + 2);
   });
 
+  test("a door put along a wall takes its place: the wall is cut to what is left on either side (2026-12-22)", () => {
+    const walls = (...lines) => w.wallsOf({ version: 1, segments: lines.map((line, i) => ({ id: `w${i}`, line, ...(i === 0 ? { blocks: "sight" } : {}) })) });
+    const put = (ws, a, b) => {
+      const r = w.addDoor(ws, w.make("door", a, b, true));
+      return { cut: r.cut, lines: r.walls.list.filter((x) => !x.door).map((x) => x.line), doors: r.walls.list.filter((x) => x.door).length, list: r.walls.list };
+    };
+    // In the middle: two pieces, of the wall's kind, each with an id of its own.
+    const mid = put(walls([0, 0, 300, 0]), [100, 0], [150, 0]);
+    assert.equal(mid.cut, true);
+    assert.deepEqual(mid.lines, [[0, 0, 100, 0], [150, 0, 300, 0]]);
+    assert.equal(mid.doors, 1);
+    assert.equal(new Set(mid.list.map((x) => x.id)).size, 3);
+    assert.ok(mid.list.filter((x) => !x.door).every((x) => x.blocks === "sight"));
+    // Drawn the other way, and the wall too: the same gap.
+    assert.deepEqual(put(walls([300, 0, 0, 0]), [100, 0], [150, 0]).lines, [[300, 0, 150, 0], [100, 0, 0, 0]]);
+    // Over the whole of it (an imported map's own piece), or past its end.
+    assert.deepEqual(put(walls([100, 0, 150, 0]), [100, 0], [150, 0]).lines, []);
+    assert.deepEqual(put(walls([0, 0, 120, 0]), [100, 0], [150, 0]).lines, [[0, 0, 100, 0]]);
+    // Two pieces of one wall, each cut where the door lies.
+    assert.deepEqual(put(walls([0, 0, 120, 0], [120, 0, 300, 0]), [100, 0], [150, 0]).lines, [[0, 0, 100, 0], [150, 0, 300, 0]]);
+    // A slanted wall, clicked by hand a little off it.
+    const slant = put(walls([0, 0, 300, 300]), [101, 99], [149, 151]);
+    assert.equal(slant.lines.length, 2);
+    // Across a wall, beside it, or only touching its end: left whole.
+    for (const [a, b] of [[[100, -50], [100, 50]], [[100, 20], [150, 20]], [[300, 0], [350, 0]], [[300, 0], [300, 50]]]) {
+      const r = put(walls([0, 0, 300, 0]), a, b);
+      assert.equal(r.cut, false, `${a} ${b}`);
+      assert.deepEqual(r.lines, [[0, 0, 300, 0]]);
+    }
+    // A door set again where one stands: one door; a longer one is let be.
+    const has = w.wallsOf({ version: 1, segments: [{ id: "d", line: [100, 0, 150, 0], door: { locked: true } }] });
+    assert.equal(put(has, [100, 0], [150, 0]).doors, 1);
+    assert.equal(put(has, [110, 0], [130, 0]).doors, 2);
+  });
+
   test("opening a locked door unlocks it; a wall is no door", () => {
     const ws = w.wallsOf(FILE);
     const t = w.toggleDoor(ws, "l");
@@ -235,7 +270,7 @@ describe("The words and the drawing", () => {
     for (const k of ["draw", "drawMore", "half", "halfMore", "door", "doorMore", "select", "picked", "many", "toggle"]) {
       assert.ok(pt.hint(k, true).length > 0 && en.hint(k, false).length > 0, k);
     }
-    assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto\. Esc termina a linha\.$/);
+    assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto, ou arraste de um canto a outro\. Esc termina a linha\.$/);
     assert.match(en.hint("draw", true), /^Tap /);
     assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (n) => `${n / 50} cells`), "door, shut, locked, 2 cells", "no coordinates: the kind, the state and the length");
   });
@@ -271,6 +306,30 @@ describe("The words and the drawing", () => {
       assert.ok(ed.includes(JSON.stringify(DASH[k])), `the editor draws ${k} in its pattern`);
       const out = dashes((ctx) => drawWallsSeen(ctx, [{ box: { x: 0, y: 0, width: 1000, height: 1000 }, list }], v, 1));
       assert.ok(out.includes(JSON.stringify(DASH[k])), `outside the editor ${k} in its pattern`);
+    }
+  });
+
+  // The review of 2026-12-22: a secret door was the same violet dashes with a
+  // ring open, shut or locked, and a picked door one blue line.
+  test("a door's state is told whatever its kind: dashed only when open, the ring and the lock's bar both, the picked one too", () => {
+    const seen = (door, picked) => {
+      const out = { dashed: false, ring: 0, bar: 0 };
+      let cur = [];
+      const calls = { setLineDash: (d) => (cur = d), stroke: () => (out.dashed ||= cur.length > 0), arc: () => out.ring++, rect: () => out.bar++ };
+      const ctx = new Proxy({ canvas: { dataset: {} } }, { get: (t, k) => (k in t ? t[k] : (calls[k] ?? (() => undefined))), set: () => true });
+      const list = [{ id: "x", line: [10, 10, 200, 10], blocks: "sight+light", door: { open: false, locked: false, secret: false, ...door } }];
+      // Picked with others: no handles on its ends, which are rings too.
+      const look = picked ? { ...NO_LOOK, scene: "s", many: new Set(["x"]) } : NO_LOOK;
+      drawWalls(ctx, [{ id: "s", box: { x: 0, y: 0, width: 1000, height: 1000 }, list }], look, { scrollX: 0, scrollY: 0, zoom: 1, width: 1000, height: 800 }, 1);
+      return out;
+    };
+    for (const picked of [false, true]) {
+      assert.deepEqual(seen({}, picked), { dashed: false, ring: 0, bar: 0 });
+      assert.deepEqual(seen({ open: true }, picked), { dashed: true, ring: 0, bar: 0 });
+      assert.deepEqual(seen({ locked: true }, picked), { dashed: false, ring: 0, bar: 1 });
+      assert.deepEqual(seen({ secret: true }, picked), { dashed: false, ring: 1, bar: 0 });
+      assert.deepEqual(seen({ secret: true, open: true }, picked), { dashed: true, ring: 1, bar: 0 });
+      assert.deepEqual(seen({ secret: true, locked: true }, picked), { dashed: false, ring: 1, bar: 1 });
     }
   });
 

@@ -113,6 +113,9 @@ pub(crate) fn can_without(loose: bool, off: &[Can]) -> Vec<Can> {
         can.push(Can::Terminal);
         // Capture is the desktop host's alone (ADR 0116 item 27).
         can.push(Can::AudioShare);
+        // Read by the app itself, on every system (ADR 0127 item 8); there
+        // is no calendar where there is no folder.
+        can.push(Can::CalendarLinks);
     }
     can.retain(|c| !off.contains(c));
     can

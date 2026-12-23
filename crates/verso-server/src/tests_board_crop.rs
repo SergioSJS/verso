@@ -23,7 +23,9 @@ use serde_json::{Value, json};
 use crate::access::Level;
 use crate::collab_board::tests::put;
 use crate::tests_board_fog_tiles::{cut_of, every_of};
-use crate::tests_board_players::{PATH, access, exchange, join, seeded, send};
+use crate::tests_board_players::{
+    PATH, access, canvas_of, edited, exchange, join, seeded, send, sv,
+};
 use crate::tests_board_video_open::{get, made};
 use crate::tests_campaign::{Mesa, mesa};
 
@@ -157,6 +159,15 @@ async fn hidden_from_ana(m: &mut Mesa, cookie: &str, what: &str) {
     assert!(!ok && !body.contains("zqfora"), "{what}, the file route");
 }
 
+/// The room writes the board's file as `doc` has it.
+pub(crate) async fn written(m: &mut Mesa, doc: &yrs::Doc) {
+    let (sent, _) = send(&mut m.owner, &edited(doc, 1), &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    let canvas = json!({ "path": PATH, "at": sv(doc), "json": canvas_of(doc).to_string() });
+    made(m, "collab_canvas", canvas).await;
+    made(m, "collab_save", json!({ "path": PATH })).await;
+}
+
 #[test]
 fn a_cropped_map_card_without_fog_serves_a_player_only_its_crop() {
     crate::tests::block_on(async {
@@ -261,10 +272,12 @@ fn a_cropped_map_card_without_fog_serves_a_player_only_its_crop() {
         assert!(sent.get("ok").is_some(), "{sent}");
         let (map, _) = exchange(&mut m.ana, "table_fog_map", args("s", json!({})), &[]).await;
         assert_eq!(map["ok"]["state"], "whole", "{map}");
+        written(&mut m, &doc).await;
         let (_, copy, _) = join(&mut m.ana, &[]).await;
         assert!(
-            copy.element("m").is_some(),
-            "uncropped: the card is hers again"
+            copy.element("m")
+                .is_some_and(|e| e["customData"]["canvas"]["file"] == PICTURE),
+            "uncropped: the picture's card is hers again"
         );
     });
 }
@@ -325,7 +338,7 @@ fn card(doc: &yrs::Doc, version: i64, crop: Option<Value>) -> Vec<u8> {
 }
 
 /// The game master's window draws the board's nodes into its room.
-async fn seeded_room(m: &mut Mesa, text: &str) -> yrs::Doc {
+pub(crate) async fn seeded_room(m: &mut Mesa, text: &str) -> yrs::Doc {
     let (_, copy, _) = join(&mut m.owner, &[]).await;
     let canvas: Value = serde_json::from_str(text).unwrap();
     let mut updates: Vec<Vec<u8>> = canvas["nodes"]

@@ -124,6 +124,8 @@ function leaf(path) {
     // The banner of a room out of reach (leaves/boardDown.ts).
     downBanner: { show() {}, pulse() {} },
     unwatchDown: null,
+    // The band of a board another tool wrote (leaves/boardRelayout.ts).
+    relayoutBar: { paint() {} },
     layoutIsKept: () => true,
     paintLive() {},
     roomChanged() {},

@@ -607,9 +607,26 @@ fn her_memory_goes_when_the_map_card_is_resized_inside_its_group() {
         );
         // Her own sight stays: her own square, west of the wall.
         assert!(!covered_at(&ana, 180.0, 200.0), "her sight");
-        // The shape her memory is made on now, kept on the server.
-        let kept = m.r.server.db.scene_shape(&m.id, "", (PATH, "s")).unwrap();
-        assert_eq!(kept.as_deref(), Some("800x400@0,0,400x400"));
+        // Not forgotten at once: put back, as an undo or the scene that
+        // follows its map a step later does, it is hers again.
+        let shape = |m: &Mesa| m.r.server.db.scene_shape(&m.id, "", (PATH, "s")).unwrap();
+        assert_eq!(shape(&m).as_deref(), Some("800x400@0,0,800x400"));
+        let whole = json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 400 });
+        let u = put(&gm, "m", 3, 7, &element(&whole, "a1"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert!(!covered_at(&ana, 620.0, 200.0), "explored, put back");
+        assert!(served_fog(&ana)["ghosts"].to_string().contains("t-orc"));
+        // On the other shape for good: made anew on it, the old forgotten.
+        let u = put(&gm, "m", 4, 8, &element(&card, "a1"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        crate::table_sight::misfits_over(&m.id);
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert_eq!(shape(&m).as_deref(), Some("800x400@0,0,400x400"));
     });
 }
 
@@ -842,5 +859,42 @@ fn a_live_place_after_his_drop_feeds_nothing_and_a_lapsed_one_gives_the_rooms_pl
             Some((json!(80), json!(60))),
             "the live place lapsed: the room's place, hers"
         );
+    });
+}
+
+/// The way to a place tapped (ADR 0121 item 5a): through what her token sees
+/// alone, never a word of the wall or of what stands behind it; only for a
+/// token that is hers to move; the game master's through the whole scene.
+#[test]
+fn a_way_to_a_place_tapped_is_through_what_her_token_sees() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({})).await;
+        join(&mut m.ana, SHUT).await;
+        hear(&mut m.ana, 200, SHUT).await;
+        let to =
+            |token: &str, x: i64, y: i64| json!({ "board": PATH, "token": token, "x": x, "y": y });
+        let none = json!({ "found": false, "paused": false, "way": [] });
+        // In her room: cell by cell, along the row the token is held to.
+        let (r, _) = exchange(&mut m.ana, "table_sight_route", to("t-ana", 290, 210), SHUT).await;
+        assert_eq!(
+            r["ok"],
+            json!({ "found": true, "paused": false, "way": [[220.0, 220.0], [260.0, 220.0], [300.0, 220.0]] }),
+            "{r}"
+        );
+        // Behind the shut door, and a token that is not hers: one answer.
+        for (t, x, y) in [
+            ("t-ana", 620, 200),
+            ("t-orc", 620, 240),
+            ("t-none", 180, 240),
+        ] {
+            let (r, _) = exchange(&mut m.ana, "table_sight_route", to(t, x, y), SHUT).await;
+            assert_eq!(r["ok"], none, "{t}: {r}");
+        }
+        // Paused: said so.
+        let p = json!({ "board": PATH, "scene": "s", "paused": true });
+        assert!(m.owner.call("table_pause_set", p).await.get("ok").is_some());
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        let (r, _) = exchange(&mut m.ana, "table_sight_route", to("t-ana", 290, 210), SHUT).await;
+        assert_eq!(r["ok"]["paused"], true, "{r}");
     });
 }

@@ -274,7 +274,7 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone, measu
         doneLabel={ss.rulerDone}
         doneTestId="board-ruler-done"
         onDone={onDone}
-        hint={ss.rulerHint}
+        hint={window.matchMedia?.("(pointer: coarse)").matches ? ss.rulerHintTouch : ss.rulerHint}
         chips={[
           { label: ss.rulerBack, icon: "undo", run: back, testId: "board-ruler-back", disabled: !mine, tool: true },
           { label: ss.rulerClear, icon: "trash", run: () => put(null, true), testId: "board-ruler-clear", disabled: !mine, tool: true },

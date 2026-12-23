@@ -221,7 +221,7 @@ export class Layout {
   serialize(node: LNode = this.root): unknown {
     if (node.kind === "pane") {
       // The active tab by its place among the tabs saved, not among all.
-      const saved = node.pane.leaves.filter((l) => l.path || l.kind === "folder" || l.kind === "graph" || l.kind === "terminal");
+      const saved = node.pane.leaves.filter((l) => l.path || l.kind === "folder" || l.kind === "graph" || l.kind === "terminal" || l.kind === "calendar");
       return {
         // A terminal is kept by its id and folder: a reload finds the same
         // shell, a restart starts one in the same place (ADR 0115 Q6).
@@ -258,7 +258,8 @@ export class Layout {
             const id = typeof tt.term?.id === "string" ? tt.term.id : null;
             made = terminalOn() && (folder === "" || allFolders.includes(folder)) ? pane.openTerminal({ folder, attach: id }) : null;
           } else if (tt.kind === "folder") made = tt.path === "" || allFolders.includes(tt.path) ? pane.openFolder(tt.path) : null;
-          else if (tt.kind === "graph") made = tt.path === "" || allNotes.includes(tt.path) ? pane.openGraph(tt.path) : null;
+          else if (tt.kind === "calendar") made = pane.openCalendar(null, true);
+          else if (tt.kind === "graph") made = tt.path === "" || allNotes.includes(tt.path) || allFiles.includes(tt.path) ? pane.openGraph(tt.path) : null;
           else if (allNotes.includes(tt.path) || allFiles.includes(tt.path)) {
             quietPaths.add(tt.path);
             made = tt.kind === "data" ? pane.openDiagram(tt.path) : pane.open(tt.path, false);

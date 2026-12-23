@@ -8,7 +8,7 @@
 // round icon buttons standing round the token, never over it, its centre
 // left free to drag it. On its left the game master's Esconder / Mostrar
 // and the sheet (Ficha); on its right ⋯,
-// a small menu with Ajustes, Imagem, Auras, Tamanho − / +, Iniciativa and, last
+// a small menu with Ajustes, Imagem, Tamanho − / +, Estados, Auras, Iniciativa, Duplicar and, last
 // and asked first, Tirar do board; a small pill above it with the token's
 // name (always, whether or not it is written on the token: the maintainer's
 // decision of 2026-11-24, "é importante" — a token is pure at rest, and its
@@ -28,14 +28,18 @@ import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, use
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
+import { FLAME, SUN } from "./lightDraw";
+import { CARRY_ICO, CARRY_KINDS, type Carry } from "./lights";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, barMax, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { HP_KEY } from "../statblock/tracker";
 import { inTurn } from "./tokenSteps";
+import { HpField } from "./tokenHpField";
+import { MARKS, MARK_LOOK, type Mark, isMark, stepOf } from "./tokenState";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
-import { Ico, VttButton } from "./vttUi";
+import { Ico, MenuRow, VttButton } from "./vttUi";
 import { TargetButton } from "./targetMarks";
 import { whereStrings } from "../play/whereStrings";
 
@@ -58,6 +62,11 @@ export type TokenPanelProps = {
   /** Whether this window may move the token (a player: she edits its note). */
   movable: boolean;
   hidden: boolean;
+  /** Not hidden, yet no player is served it (no face, its note unseen):
+   *  the eye shows it to them (`onHide`). */
+  unseen?: boolean;
+  /** A state put on the token or taken off (tokenState.ts), the game master's. */
+  onMark?: ((m: Mark) => void) | undefined;
   onSize: (n: number) => void;
   onSettings: () => void;
   onMaker: (() => void) | null;
@@ -69,6 +78,9 @@ export type TokenPanelProps = {
   /** A further token of its note (token.ts `labelsOf`): its bar is its own
    *  hit points, written on the token (`onOwnHp`), not the note's. */
   shared?: boolean;
+  /** A creature's token, whose damage is its own from the first: never the
+   *  note's, which the next one made of it starts from. */
+  creature?: boolean;
   onOwnHp?: (current: number, max: number) => void;
   /** The note's hit points about to change by this token's − or +: the
    *  other tokens of the note keep their own (tokenLayer.tsx `settleHp`). */
@@ -84,6 +96,15 @@ export type TokenPanelProps = {
   targetId?: string | undefined;
   /** The game master's "Auras…" in the ⋯ (ADR 0121, built 2026-11-21). */
   onAuras?: (() => void) | null;
+  /** What it carries lit (lights.ts), and a choice of it; `day`: its scene
+   *  is in daylight, where no light shows. The game master's. */
+  light?: { now: Carry | "other" | null; day: boolean; radii: (k: Carry) => string; set: (k: Carry | null) => void } | null;
+  /** Whether the light her token carries is lit, and its turning (the
+   *  maintainer, 2026-12-23): its owner's; the game master has his own
+   *  (`light`, and the flame on the token). */
+  torch?: { lit: boolean; turn: (lit: boolean) => void } | null;
+  /** A copy of it on the nearest free cell (tokenAdd.ts). */
+  onCopy?: (() => void) | null;
 };
 
 /** A bar of hit points, by its key (the sheet's own label may be in
@@ -234,9 +255,9 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
  *  they are the menu's, never a move. */
 const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
-type Menu = "closed" | "open" | "ask";
+type Menu = "closed" | "open" | "ask" | "states" | "light";
 
-export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, unseen = false, onMark, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, creature = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null, onCopy = null, light = null, torch = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
@@ -248,21 +269,36 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
   // A further token's own value is the game master's: anyone else is
   // never served it (the core's allowlist), and sees no number for it.
   const own = shared ? ownHp(token, sheet?.max ?? 0) : null;
+  // Whose value a change writes: this token's own, or the note's.
+  const ownBar = shared || (creature && master && onOwnHp !== undefined);
   const bar = sheet && shared ? (master ? { ...sheet, current: own ?? sheet.max } : null) : sheet;
   const shortLabel = (b: NonNullable<typeof bar>): string => (HP.test(b.key) ? ps.hpShort : b.label || ps.bar);
-  const hpLabel = (b: NonNullable<typeof bar>): string => (HP.test(b.key) ? (shared ? ps.hpToken : ps.hpSheet) : shared ? ps.barToken(b.label || ps.bar) : ps.barSheet(b.label || ps.bar));
-  const step = async (by: number): Promise<void> => {
-    if (shared) {
-      if (bar && onOwnHp) onOwnHp(bar.current + by, bar.max);
+  const hpLabel = (b: NonNullable<typeof bar>): string => (HP.test(b.key) ? (ownBar ? ps.hpToken : ps.hpSheet) : ownBar ? ps.barToken(b.label || ps.bar) : ps.barSheet(b.label || ps.bar));
+  /** The bar changed: `by` more or less, or set `to` a value. */
+  const change = async (a: { by: number } | { to: number }): Promise<void> => {
+    const from = (current: number): number => ("to" in a ? a.to : current + a.by);
+    if (ownBar) {
+      if (bar && onOwnHp) onOwnHp(from(bar.current), bar.max);
       return;
     }
     const tokens = host.tokens;
     if (!bar || !note || !tokens) return;
     onSheetStep?.();
     // One after another: a quick second click reads what the first wrote.
-    const done = await inTurn(note, () => tokens.write(note, (t) => withBar(t, (noteBar(t, bar.key)?.current ?? bar.current) + by, bar.key)));
+    const done = await inTurn(note, () => tokens.write(note, (t) => withBar(t, from(noteBar(t, bar.key)?.current ?? bar.current), bar.key)));
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);
+  };
+  // The bar's number being written (tokenHpField.tsx); with one there, the
+  // − and + beside it take and give that number.
+  const [draft, setDraft] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  const each = stepOf(draft);
+  const step = (sign: 1 | -1): void => {
+    // What is typed gives no number: it stays, marked, and nothing is taken.
+    if (each === null) return field.current?.focus({ preventScroll: true });
+    setDraft(null);
+    if (each > 0) void change({ by: sign * each });
   };
   const fill = bar && bar.max > 0 && !bar.noMax ? Math.max(0, Math.min(1, bar.current / bar.max)) : 0;
   // A player sees her hit points only when she edits the note (she moves it).
@@ -277,7 +313,12 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
   // The pill's indicators, said (its name where it holds none: the HUD
   // itself is named for its token).
   const said = [showBar && bar ? `${hpLabel(bar)}: ${bar.current} / ${barMax(bar)}` : null, bar2 ? `${hpLabel(bar2)}: ${bar2.current} / ${barMax(bar2)}` : null, state ? ts.barState(ts.state[state]) : null].filter(Boolean).join(", ");
-  const pillShown = label.trim() !== "" || (showBar && bar !== null) || bar2 !== null || state !== null;
+  const marks = (token.marks ?? []).filter(isMark);
+  const dead = marks.includes("dead");
+  // The dead sign's button beside the hit points stands for its mark too.
+  const deadButton = onMark !== undefined && showBar && bar !== null && !bar.noMax && (bar.current === 0 || dead);
+  const shownMarks = deadButton ? marks.filter((m) => m !== "dead") : marks;
+  const pillShown = marks.length > 0 || label.trim() !== "" || (showBar && bar !== null) || bar2 !== null || state !== null;
 
   const [menu, setMenu] = useState<Menu>("closed");
   const menuBox = useRef<HTMLDivElement>(null);
@@ -290,7 +331,24 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
     if (pill) pillSize.delete(pill);
     if (rootEl.current) barsKept.delete(rootEl.current);
     place?.();
+    // The states' menu is wider than the room it was given: held in the pane.
+    const list = menuBox.current;
+    if (!list) return;
+    list.style.marginLeft = "";
+    const pane = list.closest(".board-main")?.getBoundingClientRect();
+    const over = pane ? list.getBoundingClientRect().right - pane.right + 8 : 0;
+    if (over > 0) list.style.marginLeft = `${-over}px`;
   });
+  /** The size changed from the menu, which stays where it is meanwhile (tokenLayer.tsx). */
+  const resize = (way: -1 | 1): void => {
+    if (rootEl.current) rootEl.current.dataset["hold"] = "";
+    onSize(sizeStep(token.size, way));
+  };
+  useEffect(() => {
+    if (menu !== "closed" || rootEl.current?.dataset["hold"] === undefined) return;
+    delete rootEl.current.dataset["hold"];
+    place?.();
+  }, [menu]);
   // The menu closes on a press outside it (its own button toggles it).
   useEffect(() => {
     if (menu === "closed") return;
@@ -308,7 +366,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
     setMenu("closed");
     if (inside) focusMore();
   };
-  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]') ?? []);
+  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"], [role="menuitemradio"]') ?? []);
   // Opened by a key, the menu takes the focus; by a click it leaves it.
   const openMenu = (byKey: boolean): void => {
     setMenu((m) => (m === "closed" ? "open" : "closed"));
@@ -364,9 +422,10 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
       <h3 className="sr-only">{name}</h3>
       <div className="board-token-hud-col" data-hud="left">
         {master && onHide && (
-          <VttButton icon={hidden ? "eyeOff" : "eye"} label={hidden ? ps.show : ps.hide} title={hidden ? ps.showTitle : ps.hideTitle} pressed={hidden} compact onClick={onHide} className={btnCls} testId="board-token-panel-hide" />
+          <VttButton icon={hidden || unseen ? "eyeOff" : "eye"} label={hidden || unseen ? ps.show : ps.hide} title={hidden ? ps.showTitle : unseen ? ps.unseenTitle : ps.hideTitle} pressed={hidden || unseen} compact onClick={onHide} className={btnCls} testId="board-token-panel-hide" />
         )}
         {seen && <VttButton icon="note" label={ps.noteShort} title={ps.openNoteTitle} compact onClick={() => host.openFile(note, false)} className={btnCls} testId="board-token-panel-open" />}
+        {torch && movable && <VttButton d={FLAME} label={torch.lit ? ps.torchOut : ps.torchLight} title={torch.lit ? ps.torchOutTitle : ps.torchLightTitle} compact onClick={() => torch.turn(!torch.lit)} className={`${btnCls} board-token-hud-torch${torch.lit ? " is-lit" : ""}`} testId="board-token-panel-torch" />}
       </div>
       {pillShown && (
         <div className="board-token-hud-pill" data-hud="pill" role="group" aria-label={said || label} title={showBar && bar ? hpLabel(bar) : said || label}>
@@ -378,22 +437,33 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
           {showBar && bar && (
             <>
               {stepper && (
-                <button type="button" aria-label={ts.barLess(hpLabel(bar))} title={ts.barLess(hpLabel(bar))} onClick={() => void step(-1)} data-testid="board-token-panel-less">
+                <button type="button" aria-label={each === null || each === 1 ? ts.barLess(hpLabel(bar)) : ps.lessBy(hpLabel(bar), each)} title={each === null || each === 1 ? ts.barLess(hpLabel(bar)) : ps.lessBy(hpLabel(bar), each)} onClick={() => step(-1)} data-testid="board-token-panel-less">
                   <Ico name="minus" />
                 </button>
               )}
               <span className="board-token-hud-label" aria-hidden="true" data-testid="board-token-panel-label">
                 {shortLabel(bar)}
               </span>
-              <span className="board-token-hud-val" data-testid="board-token-panel-value">
-                <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
-                <span className="vtt-pill-num">
-                  {bar.current} / {barMax(bar)}
+              {stepper ? (
+                <HpField draft={draft} setDraft={setDraft} value={`${bar.current} / ${barMax(bar)}`} fill={fill} label={hpLabel(bar)} hint={ps.amountHint} apply={(a) => void change(a)} field={field} />
+              ) : (
+                <span className="board-token-hud-val" data-testid="board-token-panel-value">
+                  <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
+                  <span className="vtt-pill-num">
+                    {bar.current} / {barMax(bar)}
+                  </span>
                 </span>
-              </span>
+              )}
               {stepper && (
-                <button type="button" aria-label={ts.barMore(hpLabel(bar))} title={ts.barMore(hpLabel(bar))} onClick={() => void step(1)} data-testid="board-token-panel-more">
+                <button type="button" aria-label={each === null || each === 1 ? ts.barMore(hpLabel(bar)) : ps.moreBy(hpLabel(bar), each)} title={each === null || each === 1 ? ts.barMore(hpLabel(bar)) : ps.moreBy(hpLabel(bar), each)} onClick={() => step(1)} data-testid="board-token-panel-more">
                   <Ico name="plus" />
+                </button>
+              )}
+              {/* At 0 the sign is one click away; never put by itself, or
+                  it would tell a number the table does not see. */}
+              {deadButton && (
+                <button type="button" className="board-token-hud-dead" aria-label={dead ? ps.undead : ps.dead} aria-pressed={dead} title={dead ? ps.undead : `${ps.dead}. ${ps.deadTitle}`} onClick={() => onMark?.("dead")} data-testid="board-token-panel-dead">
+                  <Ico d={MARK_LOOK.dead.d} />
                 </button>
               )}
             </>
@@ -411,6 +481,15 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
               </span>
             </>
           )}
+          {shownMarks.length > 0 && (
+            <span className="board-token-hud-marks" data-testid="board-token-panel-marks">
+              {shownMarks.map((m) => (
+                <span key={m} className="board-token-mark" role="img" aria-label={ts.marks[m]} title={ts.marks[m]} style={{ background: MARK_LOOK[m].color }}>
+                  <Ico d={MARK_LOOK[m].d} />
+                </span>
+              ))}
+            </span>
+          )}
           {state && (
             <span className={`board-token-hud-val is-state is-${state}`} data-testid="board-token-panel-state" data-state={state}>
               <span className="vtt-pill-fill" style={{ width: `${Math.round(STATE_FILL[state] * 100)}%` }} />
@@ -427,11 +506,46 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
           </button>
           )}
           {master && menu !== "closed" && (
-            <div className="vtt-menu board-token-hud-menu" role="menu" aria-label={ps.more} ref={menuBox} onKeyDown={menuKey} data-testid="board-token-panel-menu-list">
+            <div className={`vtt-menu board-token-hud-menu${menu === "states" ? " is-states" : ""}`} role="menu" aria-label={ps.more} ref={menuBox} onKeyDown={menuKey} data-testid="board-token-panel-menu-list">
               <p className="vtt-menu-note board-token-hud-name" role="presentation">
                 {name}
               </p>
-              {menu === "ask" ? (
+              {menu === "states" ? (
+                <>
+                  <MenuRow icon="chevronLeft" label={ps.statesBack} testId="board-token-panel-states-back" onClick={() => setMenu("open")} />
+                  <div className="board-token-hud-states" role="group" aria-label={ps.states}>
+                    {MARKS.map((m) => (
+                      <MenuRow
+                        key={m}
+                        d={MARK_LOOK[m].d}
+                        face={
+                          <span className="board-token-mark" aria-hidden="true" style={{ background: MARK_LOOK[m].color }}>
+                            <Ico d={MARK_LOOK[m].d} />
+                          </span>
+                        }
+                        label={ts.marks[m]}
+                        role="menuitemcheckbox"
+                        checked={marks.includes(m)}
+                        testId={`board-token-panel-state-${m}`}
+                        onClick={() => onMark?.(m)}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : menu === "light" && light ? (
+                <>
+                  <MenuRow icon="chevronLeft" label={ps.lightBack} testId="board-token-panel-light-back" onClick={() => setMenu("open")} />
+                  <div className="board-token-hud-lights" role="group" aria-label={ps.light}>
+                    {([null, ...CARRY_KINDS] as const).map((k) => (
+                      <MenuRow key={k ?? "none"} d={CARRY_ICO[k ?? "none"]} label={k ? ps.lights[k] : ps.lightNone} role="menuitemradio" checked={light.now === k} testId={`board-token-panel-light-${k ?? "none"}`} onClick={() => light.set(k)}>
+                        {k && <small className="board-token-hud-reach">{light.radii(k)}</small>}
+                      </MenuRow>
+                    ))}
+                    <MenuRow icon="gear" label={ps.lightOther} title={ps.lightOtherTitle} role="menuitemradio" checked={light.now === "other"} testId="board-token-panel-light-other" onClick={() => run(onSettings)} />
+                  </div>
+                  {light.day && light.now !== null && <p className="vtt-menu-note">{ps.lightDay}</p>}
+                </>
+              ) : menu === "ask" ? (
                 <div className="board-token-hud-ask" role="group" aria-label={ps.removeAsk(name)}>
                   <p>{ps.removeAsk(name)}</p>
                   <div>
@@ -447,61 +561,52 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
               ) : (
                 <>
                   {seen && !bar && <p className="vtt-menu-note">{choice === null ? ps.barOff : ps.noBar}</p>}
-                  <button type="button" role="menuitem" className="vtt-menu-item" title={ps.settingsTitle} onClick={() => run(onSettings)} data-testid="board-token-panel-settings">
-                    <Ico name="gear" />
-                    <span>{ps.settingsShort}</span>
-                  </button>
+                  <MenuRow icon="gear" label={ps.settingsShort} title={ps.settingsTitle} testId="board-token-panel-settings" onClick={() => run(onSettings)} />
                   {onMaker && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.maker} onClick={() => run(onMaker)} data-testid="board-token-panel-maker">
-                      <Ico name="image" />
-                      <span>{ps.makerShort}</span>
-                    </button>
+                    <MenuRow icon="image" label={ps.makerShort} title={ps.maker} testId="board-token-panel-maker" onClick={() => run(onMaker)} />
                   )}
                   <div className="board-token-hud-size" role="group" aria-label={`${ps.size}: ${ts.cellsSaid(token.size)}`}>
                     <span>{ps.size}</span>
-                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeLess} title={ps.sizeLess} disabled={token.size <= MIN_SIZE} onClick={() => onSize(sizeStep(token.size, -1))} data-testid="board-token-panel-size-less">
+                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeLess} title={ps.sizeLess} disabled={token.size <= MIN_SIZE} onClick={() => resize(-1)} data-testid="board-token-panel-size-less">
                       <Ico name="minus" />
                     </button>
                     <span className="board-token-hud-size-value" data-testid="board-token-panel-size">
                       {ts.cells(token.size)}
                     </span>
-                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeMore} title={ps.sizeMore} disabled={token.size >= MAX_SIZE} onClick={() => onSize(sizeStep(token.size, 1))} data-testid="board-token-panel-size-more">
+                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeMore} title={ps.sizeMore} disabled={token.size >= MAX_SIZE} onClick={() => resize(1)} data-testid="board-token-panel-size-more">
                       <Ico name="plus" />
                     </button>
                   </div>
+                  {onMark && (
+                    <MenuRow icon="tag" label={ps.states} title={ps.statesTitle} testId="board-token-panel-states" onClick={(e) => { setMenu("states"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} />
+                  )}
+                  {light && (
+                    <MenuRow d={SUN} label={ps.light} title={ps.lightTitle} testId="board-token-panel-light" onClick={(e) => { setMenu("light"); if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true })); }} />
+                  )}
                   {onAuras && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.aurasTitle} onClick={() => run(onAuras)} data-testid="board-token-panel-auras">
-                      <Ico d="M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13" />
-                      <span>{ps.auras}</span>
-                    </button>
+                    <MenuRow d="M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13" label={ps.auras} title={ps.aurasTitle} testId="board-token-panel-auras" onClick={() => run(onAuras)} />
                   )}
                   {onInitiative && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
-                      <Ico name="list" />
-                      <span>{ps.initiativeShort}</span>
-                    </button>
+                    <MenuRow icon="list" label={ps.initiativeShort} title={ts.addInitiativeTitle} testId="board-token-panel-initiative" onClick={() => run(onInitiative)} />
+                  )}
+                  {onCopy && (
+                    <MenuRow d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" label={ps.copy} title={ps.copyTitle} testId="board-token-panel-copy" onClick={() => run(onCopy)} />
                   )}
                   {onSummon && (
-                    <button type="button" role="menuitem" className="vtt-menu-item" title={ws.callHereTitle} onClick={() => run(onSummon)} data-testid="board-token-panel-call">
-                      <Ico name="bell" />
-                      <span>{ws.callHere}</span>
-                    </button>
+                    <MenuRow icon="bell" label={ws.callHere} title={ws.callHereTitle} testId="board-token-panel-call" onClick={() => run(onSummon)} />
                   )}
                   <hr className="vtt-menu-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="vtt-menu-item is-danger"
+                  <MenuRow
+                    icon="trash"
+                    label={ps.remove}
                     title={ps.removeTitle}
+                    danger
+                    testId="board-token-panel-remove"
                     onClick={(e) => {
                       setMenu("ask");
                       if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
                     }}
-                    data-testid="board-token-panel-remove"
-                  >
-                    <Ico name="trash" />
-                    <span>{ps.remove}</span>
-                  </button>
+                  />
                 </>
               )}
             </div>

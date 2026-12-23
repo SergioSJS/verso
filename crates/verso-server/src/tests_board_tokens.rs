@@ -495,3 +495,62 @@ fn a_reader_of_a_share_is_served_a_token_beside_it_only_as_its_face() {
         }
     });
 }
+
+/// The picture a token wears for the players is served by its address to
+/// whom the board is released, and named in no list she is told; the
+/// picture of a token the game master hid, and one no token wears, are not
+/// found (the review of 2026-12-22: the face reached her, its picture did
+/// not, and she saw an initial).
+#[test]
+fn the_picture_a_token_wears_for_the_players_reaches_them_and_is_listed_nowhere() {
+    use crate::tests::get;
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let ana = m.ana_id.clone();
+        access(&m, &[(&ana, Level::See)]);
+        let png = STANDARD.encode(b"\x89PNG\r\n\x1a\n");
+        for name in ["zqrosto.png", "zqoculto.png", "zqsolto.png"] {
+            let made = m
+                .owner
+                .call(
+                    "create_file",
+                    json!({ "path": format!("Anexos/{name}"), "base64": png }),
+                )
+                .await;
+            assert!(made.get("ok").is_some(), "{made}");
+        }
+        let mut worn = face();
+        worn["verso"]["token"]["image"] = json!("Anexos/zqrosto.png");
+        let mut hid = face();
+        hid["id"] = json!("t-hid");
+        hid["verso"]["secret"] = json!(true);
+        hid["verso"]["token"]["image"] = json!("Anexos/zqoculto.png");
+        let text = json!({ "nodes": [worn, hid], "edges": [] }).to_string();
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": PATH, "base64": STANDARD.encode(text) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let b = crate::tests::sign_in(&m.r, "ana@casa.lan", "a senha da ana").await;
+        // By the name she is told it by (`tests_faces.rs`); by its path, no
+        // more than any file she does not see.
+        let read = m.ana.call("read_text", json!({ "path": PATH })).await;
+        let named = text_of(&read)["nodes"][0]["verso"]["token"]["image"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (status, _) = get(&m.r, &format!("/f/{}/{named}", m.id), Some(&b)).await;
+        assert_eq!(status, 200, "{named}");
+        for name in ["zqrosto", "zqoculto", "zqsolto"] {
+            let (status, _) = get(&m.r, &format!("/f/{}/Anexos/{name}.png", m.id), Some(&b)).await;
+            assert_eq!(status, 404, "{name}");
+        }
+        for cmd in ["list_files", "list_notes", "list_folders"] {
+            let r = m.ana.call(cmd, json!({})).await;
+            assert!(!r.to_string().contains("zq"), "{cmd}: {r}");
+        }
+    });
+}

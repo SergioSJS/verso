@@ -12,8 +12,10 @@
 // serves a player a light, its radius, its colour nor the level — only
 // what her token sees lit (the core narrows her sight).
 
+import { huesOf, withHues } from "./lightLook";
+import { nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene } from "./scene";
-import { type Token } from "./token";
+import { isToken, type Token } from "./token";
 import { type Changed, type TpSource, sceneAtPoint } from "./teleportEdit";
 
 export type LightLevel = "daylight" | "dim" | "dark";
@@ -99,6 +101,44 @@ export const NEW_FLICKERS = true;
 export function torch(grid: Grid | null): { bright: number; dim: number } {
   if (!grid || !(grid.distance > 0)) return { bright: 200, dim: 400 };
   return { bright: r2(4 * grid.distance), dim: r2(8 * grid.distance) };
+}
+
+/** What a token may be given to carry with one choice of its menu, in cells
+ *  bright and dim: a candle, a torch (a new light's own radii), a lantern. */
+export const CARRIES = { candle: [1, 2], torch: [4, 8], lantern: [6, 12] } as const;
+export type Carry = keyof typeof CARRIES;
+export const CARRY_KINDS = Object.keys(CARRIES) as readonly Carry[];
+
+/** Each one's drawing in the token's menu, on the icons' 16-unit grid. */
+export const CARRY_ICO: Record<Carry | "none", string> = {
+  none: "M4 4l8 8M12 4l-8 8",
+  candle: "M6 13.5V8h4v5.5M4.5 13.5h7M8 8V6.8M8 2c1 1.2 1.5 1.9 1.5 2.7a1.5 1.5 0 0 1-3 0C6.5 3.9 7 3.2 8 2z",
+  torch: "M6 8.5h4L9.2 14H6.8zM8 1.5c.3 1.7 2.6 2.7 2.6 5 0 .8-.3 1.5-.7 2M8 1.5C7.5 3 5.4 4.2 5.4 6.5c0 .8.3 1.5.7 2",
+  lantern: "M5 6.5h6l.6 6H4.4zM4 14h8M6 6.5V5h4v1.5M6.5 5a1.5 1.5 0 0 1 3 0M8 8.5v2",
+};
+
+/** The radii of `kind` in the grid's units; of 50 board units a cell with
+ *  no grid, as a new light's. */
+export function carryRadii(kind: Carry, grid: Grid | null): { bright: number; dim: number } {
+  const unit = grid && grid.distance > 0 ? grid.distance : 50;
+  const [bright, dim] = CARRIES[kind];
+  return { bright: r2(bright * unit), dim: r2(dim * unit) };
+}
+
+/** What the token carries lit now: one of the kinds, "other" for a light of
+ *  other radii, null for none (or one put out). */
+export function carriedKind(t: Token, grid: Grid | null): Carry | "other" | null {
+  const l = carriedOf(t);
+  if (!l) return null;
+  return CARRY_KINDS.find((k) => {
+    const r = carryRadii(k, grid);
+    return Math.abs(r.bright - l.bright) < 0.01 && Math.abs(r.dim - l.dim) < 0.01;
+  }) ?? "other";
+}
+
+/** The token given `kind` to carry, lit; null: what it carried put away. */
+export function withCarry(t: Token, kind: Carry | null, grid: Grid | null): Token {
+  return kind === null ? withTokenLight(t, null) : withTokenLightOn(withTokenLight(t, carryRadii(kind, grid)), true);
 }
 
 /** The light nearest `p` within `reach` board units, or null. */
@@ -194,6 +234,12 @@ export function setLevel(scenes: readonly TpSource[], id: string, level: LightLe
   return new Map([[id, withLevel(s.scene, level)]]);
 }
 
+/** Whether the players see the scene's lights in their own colours (lightLook.ts). */
+export function setHues(scenes: readonly TpSource[], id: string, on: boolean): Changed {
+  const s = scenes.find((x) => x.id === id);
+  return s && huesOf(s.scene.rest) !== on ? new Map([[id, withHues(s.scene, on)]]) : new Map();
+}
+
 /** A token's light (`verso.token.light`): its radii in the grid's units,
  *  or null for none. */
 export function tokenLightOf(t: Token): { bright: number; dim: number } | null {
@@ -220,6 +266,17 @@ export function tokenLightOn(t: Token): boolean {
   const v = t.rest["light"];
   return isRecord(v) && v["off"] !== true;
 }
+
+/** Whether the light of a token of hers is lit, in a player's window: all
+ *  she is told of it (`verso.token.torch`, the server's word for the token's
+ *  owner alone, `canvas_token.rs`); null when it carries none. */
+export function torchOf(t: Token): boolean | null {
+  const w = t.rest["torch"];
+  return w === "lit" ? true : w === "out" ? false : null;
+}
+
+/** Her token with its light as she turned it: her word, judged by the room. */
+export const withTorch = (t: Token, lit: boolean): Token => ({ ...t, rest: { ...t.rest, torch: lit ? "lit" : "out" } });
 
 /** The token's light lit or put out, its radii kept. */
 export function withTokenLightOn(t: Token, on: boolean): Token {
@@ -268,4 +325,15 @@ export function withDarkvision(t: Token, d: number | null): Token {
   if (Object.keys(v).length > 0) rest["vision"] = v;
   else delete rest["vision"];
   return { ...t, rest };
+}
+
+type Placed = { type: string; x: number; y: number; width: number; height: number; isDeleted?: boolean | undefined; customData?: unknown };
+
+/** The lights no token stands on: outside Luzes a light's icon over a
+ *  creature hid its face and took nothing (the play test of 2026-12-22). */
+export function clearOfTokens(lights: readonly BoardLight[], els: readonly Placed[]): readonly BoardLight[] {
+  if (lights.length === 0) return lights;
+  const tokens = els.filter((e) => !e.isDeleted && e.type === "embeddable" && isToken(nodeData(e as never)));
+  if (tokens.length === 0) return lights;
+  return lights.filter((l) => !tokens.some((t) => l.x >= t.x && l.x <= t.x + t.width && l.y >= t.y && l.y <= t.y + t.height));
 }

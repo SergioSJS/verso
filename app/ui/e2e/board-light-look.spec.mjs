@@ -313,6 +313,30 @@ test("the scene's switch for each light in its own colour says what the players 
   await expect.poll(async () => "hues" in ((await sceneNode(app))?.verso?.scene ?? { hues: 1 })).toBe(false);
 });
 
+// A game master gave a lamp a colour and his players went on seeing it warm,
+// with nothing said (2026-12-22): the scene's switch stands by the colour.
+test("a light given a colour offers, by its side, that the players see colours", async ({ app, page }) => {
+  await openBoard(app);
+  await page.getByTestId("board-rail-light").click();
+  await app.settledView();
+  const at = await page.evaluate(() => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const r = document.querySelector(".excalidraw").getBoundingClientRect();
+    return { x: r.left + (600 + s.scrollX) * s.zoom.value, y: r.top + (200 + s.scrollY) * s.zoom.value };
+  });
+  await page.mouse.click(at.x, at.y);
+  await expect(page.getByTestId("board-light-picked")).toBeVisible();
+  const see = page.getByTestId("board-light-hues");
+  await page.getByTestId("board-light-color").fill("#22cc44");
+  await expect(see).toBeVisible();
+  await expect(see).not.toBeChecked();
+  await see.check();
+  await expect(page.getByTestId("board-light-said")).toContainText("os jogadores veem cada luz na sua cor");
+  await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.hues, { timeout: 8000 }).toBe(true);
+  await see.uncheck();
+  await expect.poll(async () => "hues" in ((await sceneNode(app))?.verso?.scene ?? { hues: 1 }), { timeout: 8000 }).toBe(false);
+});
+
 // His light against a wall, close up (the maintainer, 2026-11-23: "a visão
 // de mestre ainda tem a quina na sombra"): each light is drawn from its
 // polygon at the screen's resolution, so the lit floor runs on to the wall

@@ -87,6 +87,7 @@ Se outro programa (o Obsidian, o Git, um editor) muda uma nota aberta:
 ## Mais Ajustes do Editor
 
 - **Ajustes › Editor › Correção ortográfica** liga e desliga o sublinhado de erros.
+- O que você digita fica **como digitado**: aspas retas (`"`) e hífens (`---`) não viram “aspas curvas” nem travessão, mesmo com essa opção ligada no Mac. Quem preferir a troca liga no menu do botão direito sobre o texto, em **Substituições**.
 - **Ajustes › Editor › Números de linha**, um por modo: Leitura, Editar e Fonte.
 - `Tab` e `⇧Tab` mudam o nível de uma lista.
 - Na paleta, **Contrair todas as seções** e **Expandir todas as seções**.

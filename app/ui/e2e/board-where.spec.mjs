@@ -158,8 +158,9 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
   await expect(page.getByTestId("board-play-where-else")).toHaveText("· Em outra: Bruno (Salão · Outro), Caio (fora de cena)");
   // Cut by a narrow row, the whole line is still its tooltip and its name.
   await expect(page.getByTestId("board-play-where")).toHaveAttribute("title", "Nesta cena: Bia · Em outra: Bruno (Salão · Outro), Caio (fora de cena)");
-  // The game master's window never says where it plays (the server would not list it).
-  expect(await page.evaluate(() => window.__harness.where.said.length)).toBe(0);
+  // The game master's window says where the table plays: the server lists it to
+  // no one, and a player who comes with no tab lands there (2026-12-22).
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Cena.canvas", scene: "cripta" });
 
   // The Table panel's list, the same people.
   const list = await openTable(app);
@@ -334,6 +335,11 @@ test.describe("on a phone", () => {
     const chip = page.getByTestId("board-play-where-chip");
     await expect(chip).toBeInViewport({ ratio: 1 });
     await expect(chip).toHaveText("1 aqui · 2 fora");
+    // The scene's name whole beside it: a phone had room for "Ca…" alone.
+    const name = page.locator(".board-play-scene-name");
+    await expect(name).toHaveText("Cripta");
+    expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-scene-chip.png` });
     // Not behind More any more.
     await page.getByTestId("board-scene-bar-more").click();
     await expect(page.getByTestId("board-scene-bar-more-menu")).not.toContainText("Bruno");

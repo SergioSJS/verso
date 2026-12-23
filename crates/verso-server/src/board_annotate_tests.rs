@@ -460,7 +460,8 @@ fn the_file_takes_inside_a_scene_only_what_the_room_took_as_the_room_has_it() {
         &disk,
         &theirs,
         &BTreeSet::new(),
-        &taken
+        &taken,
+        &|_| false
     ));
     // A change the room never took (the game master's stroke moved): not
     // taken, and refused by the scene's rule.
@@ -471,7 +472,8 @@ fn the_file_takes_inside_a_scene_only_what_the_room_took_as_the_room_has_it() {
         &disk,
         &theirs,
         &BTreeSet::new(),
-        &taken
+        &taken,
+        &|_| false
     ));
     // A stroke the room holds deleted: it leaves the file.
     let mut gone = stroke("ana", 100, 5, Some(ANA));
@@ -610,7 +612,13 @@ fn measured_annotation_at_four_thousand_walls() {
     let puts = [(key(&d), d.to_string())];
     let t = std::time::Instant::now();
     for _ in 0..runs {
-        assert!(crate::board_moves::reader_edit(&puts, &[], &["edit:1"], &r));
+        assert!(crate::board_moves::reader_edit(
+            &puts,
+            &[],
+            &["edit:1"],
+            &r,
+            &|_| false
+        ));
     }
     let reader = t.elapsed() / runs;
     let account = "0f8c2a3e-6b1d-4e7a-9c55-2d1e8b7f4a10";
@@ -895,4 +903,66 @@ fn measured_area_at_four_thousand_walls() {
             v.to_string().len()
         );
     }
+}
+
+/// The file the server makes by itself of what the players changed
+/// (`board_moves::lay_room`, 2026-12-22): every player's annotation, the
+/// room's, whoever's window asks; the game master's drawings as the disk
+/// has them; nothing changed, the same file.
+#[test]
+fn the_servers_own_file_has_every_players_annotation_and_every_token() {
+    let mut moved = card("t-ana", "file", Some("Ana.md"), 4);
+    moved["customData"]["canvas"]["verso"] = json!({ "token": { "size": 1 } });
+    moved["x"] = json!(170);
+    let on_disk = moved["customData"]["canvas"].clone();
+    let mut come = card("t-bia", "file", Some("Bia.md"), 1);
+    come["customData"]["canvas"]["verso"] = json!({ "token": { "size": 1 } });
+    let mut left = card("t-gone", "file", Some("Rui.md"), 2);
+    left["customData"]["canvas"]["verso"] = json!({ "token": { "size": 1 } });
+    let gone_on_disk = left["customData"]["canvas"].clone();
+    left["isDeleted"] = json!(true);
+    let disk = file_of(
+        vec![scene_node(), on_disk, gone_on_disk],
+        vec![stroke("gm", 500, 1, None), stroke("ana", 100, 1, Some(ANA))],
+    );
+    let mut rubbed = stroke("old", 100, 9, Some(BIA));
+    rubbed["isDeleted"] = json!(true);
+    // An older place of Ana's token still among the entries: outranked.
+    let mut before = moved.clone();
+    before["version"] = json!(3);
+    before["x"] = json!(110);
+    let r = room(&[
+        scene(None),
+        stroke("gm", 520, 2, None),
+        stroke("ana", 130, 3, Some(ANA)),
+        stroke("bia", 300, 1, Some(BIA)),
+        card("note", "text", None, 1),
+        rubbed,
+        before,
+        moved,
+        come,
+        left,
+    ]);
+    let out = crate::board_moves::lay_room(&disk, &r);
+    let find = |list: &Value, id: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .cloned()
+    };
+    let (nodes, drawn) = (&out["nodes"], &out["verso"]["drawing"]);
+    assert_eq!(find(nodes, "t-ana").unwrap()["x"], 170);
+    assert_eq!(find(nodes, "t-bia").unwrap()["file"], "Bia.md");
+    assert!(find(nodes, "t-gone").is_none());
+    assert!(find(nodes, "note").is_none(), "no author: not a player's");
+    assert_eq!(find(drawn, "ana").unwrap()["x"], 130);
+    assert_eq!(author_of(&find(drawn, "bia").unwrap()), Some(BIA));
+    assert_eq!(find(drawn, "gm").unwrap()["x"], 500, "the disk's");
+    assert!(find(drawn, "old").is_none());
+    assert_eq!(
+        crate::board_moves::lay_room(&out, &r),
+        out,
+        "written once, nothing more to write"
+    );
 }

@@ -72,6 +72,7 @@ import { oracleItems } from "./settings/oracleItems";
 import { statblockItems } from "./settings/statblockItems";
 import { creditsItems } from "./settings/creditsItems";
 import { cs } from "./settings/creditsStrings";
+import { supportFoot, supportItem } from "./settings/supportLine";
 import { ss } from "./settings/strings";
 import { LOOK_EVENT } from "../theme/actions";
 import { fontSample, fontSampleWords } from "../fontSample";
@@ -129,7 +130,7 @@ export class SettingsDialog {
     close.addEventListener("click", () => this.hide());
     const top = h("div", "settings-top");
     top.append(this.search);
-    side.append(top, this.nav);
+    side.append(top, this.nav, supportFoot());
     // In the box's top right corner, where a dialog's close is looked for (first in the DOM: reached early by Tab).
     this.box.append(close, side, this.body);
     this.frame = wireFrame(this.box, this.el, side);
@@ -845,7 +846,7 @@ export class SettingsDialog {
     add("board", b.prefWeatherFps, b.prefWeatherFpsDesc, () => this.select(WEATHER_FPS_CHOICES.map((n) => [String(n), b.prefWeatherFpsOf(n)] as [string, string]), String(weatherFps(settings.boardWeatherFps)), (v) => { settings.boardWeatherFps = weatherFps(Number(v)); saveSettings(); }));
     add("board", b.prefDouble, b.prefDoubleDesc, () => this.select([["card", b.prefDoubleCard], ["drawn", b.prefDoubleDrawn]], settings.boardDoubleClick, (v) => { settings.boardDoubleClick = v; saveSettings(); }));
     add("board", b.prefFolder, b.prefFolderDesc, () => this.text(settings.boardFolder, (v) => { settings.boardFolder = v.replace(/^\/+|\/+$/g, ""); saveSettings(); }));
-    out.push(...offNotice(this.ctx(), "statblocks", "statblocks"), ...statblockItems(this.ctx()), ...creditsItems(this.ctx()), ...offNotice(this.ctx(), "oracles", "oracles"), ...oracleItems(this.ctx()));
+    out.push(...offNotice(this.ctx(), "statblocks", "statblocks"), ...statblockItems(this.ctx()), supportItem(this.ctx()), ...creditsItems(this.ctx()), ...offNotice(this.ctx(), "oracles", "oracles"), ...oracleItems(this.ctx()));
     add("editor", t.previewTabs, t.previewTabsDesc, () => this.toggle(settings.previewTabs, (v) => {
       settings.previewTabs = v;
       saveSettings();

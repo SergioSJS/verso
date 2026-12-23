@@ -13,6 +13,7 @@ import { button, h, ui } from "../dom";
 import { fail } from "../errors";
 import { deleteEntry, textBase64 } from "../files";
 import { allEntries, allFiles, allNotes, currentFolder, folderName, iconOfPath } from "../folder";
+import { withoutStills } from "../videoStills";
 import { humanDate, humanSize, kindLabel } from "../format";
 import { icon } from "../icons";
 import { noteImages } from "../images";
@@ -512,7 +513,12 @@ export class FolderLeaf extends Leaf {
     this.cols.hidden = grid;
     persistSoon();
   }
+  /** A folder's tab says it is the folder that is no longer shared. */
+  protected override readonly unsharedWords = { title: t.unsharedFolderTitle, body: t.unsharedFolderBody };
   async load(path: string): Promise<void> {
+    // Taken away: every redraw of the open pages passes here, and its path
+    // is no longer its own (`Leaf.unshare`).
+    if (this.unshared) return;
     this.cancelReposition?.();
     this.path = path;
     this.setTitle(path === "" ? folderName || "/" : name(path));
@@ -565,7 +571,7 @@ export class FolderLeaf extends Leaf {
       this.title.style.color = "";
     }
     void this.paintNote(folderNote, path);
-    const direct = [...allNotes, ...allFiles].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== folderNote);
+    const direct = [...allNotes, ...withoutStills(allFiles)].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== folderNote);
     this.rows = [
       ...folders.map((f): FolderRow => ({ path: f, kind: "folder", label: f.split("/").pop() ?? f, ...under(f) })),
       ...direct.map((p): FolderRow => {

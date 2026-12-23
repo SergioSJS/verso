@@ -48,11 +48,17 @@
    and its bell; the player's window lies at 9999 (sceneplay.css). */
 html[data-play-window] .tbar-sheet-veil { z-index: 10000; }
 html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
-.tbar-menu.is-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 70vh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
+/* As tall as the other sheets, and a shadow at the edge that hides more
+   rows: "Ajustes da cena…" lay under a phone's edge with nothing to say so
+   (2026-12-23). */
+.tbar-menu.is-sheet { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 86dvh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
+.tbar-menu.is-sheet { background: linear-gradient(var(--paper) 40%, transparent) top / 100% 2.5rem no-repeat local, linear-gradient(transparent, var(--paper) 60%) bottom / 100% 2.5rem no-repeat local, linear-gradient(oklch(0% 0 0 / .16), transparent) top / 100% .8rem no-repeat scroll, linear-gradient(transparent, oklch(0% 0 0 / .16)) bottom / 100% .8rem no-repeat scroll, var(--paper); }
 .tbar-menu.is-sheet .vtt-menu-item { min-height: var(--touch); font-size: .95rem; }
 
 /* The tooltip: the name, its state, and a line of what it does. */
-.bar-tip { position: fixed; z-index: 10001; display: flex; flex-direction: column; gap: .15rem; max-width: min(20rem, calc(100vw - 16px)); padding: .35rem .55rem; border-radius: 7px; background: var(--ink); color: var(--paper); font: 600 .78rem/1.3 var(--ui); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .55); pointer-events: none; }
+/* As wide as its words: placed at its button first, a tip of the rail at the
+   window's right had what was left there, 40 to 60 px, three lines of it. */
+.bar-tip { position: fixed; z-index: 10001; display: flex; flex-direction: column; gap: .15rem; width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: .35rem .55rem; border-radius: 7px; background: var(--ink); color: var(--paper); font: 600 .78rem/1.3 var(--ui); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .55); pointer-events: none; }
 .bar-tip.is-up { transform: translateY(-100%); }
 .bar-tip-state { margin-left: .4rem; padding: 0 .35rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 22%, transparent); font-weight: 500; font-size: .72rem; }
 .bar-tip-desc { font-weight: 400; font-size: .74rem; opacity: .85; }
@@ -81,7 +87,10 @@ html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
 .board-play-where-wrap .tbar-menu:not(.is-sheet) { left: 0; right: auto; }
 @media (pointer: coarse) { .tbar-btn.is-chip { width: auto; } }
 /* A phone's bar: the scene's menu yields before an icon goes behind ⋯. */
-.board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 4.5rem; }
+/* The scene's name before the where chip's picture, whose words say as much: "Ca…" was all a phone had of
+   "Catacumba" (2026-12-22). */
+.board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 5.5rem; }
+.board-table-bar.is-narrow .board-play-where-wrap .tbar-btn.is-chip > .vtt-ico { display: none; }
 .board-table-bar.is-narrow .board-play-scenes .tbar-btn.is-chip { max-width: 100%; }
 /* The scene's chip: its name cut with an ellipsis before the chip outgrows
    its room; its menu opens under it, from its left edge. */
@@ -108,7 +117,20 @@ html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
 .board-head-bar > .board-table-bar { z-index: 2; }
 .board-head-bar:empty, .leaf:not(.board-face) .board-head-bar { display: none; }
 .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) { flex-wrap: nowrap; gap: .5rem; padding-top: .3rem; padding-bottom: .3rem; border-bottom: 1px solid var(--hair); }
-.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; }
+/* The path in this row ends in "…", never cut at its left ("cumba" on a
+   tablet, 2026-12-22): the folders before the last give way first. */
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; padding-left: 0; margin-left: 0; mask-image: none; justify-content: flex-start; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > .crumb:not(:last-child) { flex-shrink: 1000; }
+/* Short of a tablet's width the last folder stands alone in it. */
+@container pane (max-width: 1200px) { .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > :not(:last-child) { display: none; } }
+/* Where one line does not hold both, all that can being behind ⋯ (a split
+   view with the Mesa open beside, a tablet upright), the table's bar takes a
+   line of its own, as it has docked on a phone: its icons lay over
+   Board | Texto and who is here (2026-12-22). playBar.tsx says when. */
+.leaf.board-face .leaf-head[data-bar-line]:has(> .board-head-bar:not(:empty)) { flex-wrap: wrap; }
+.leaf.board-face .leaf-head[data-bar-line]:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 1 1 3.5rem; }
+.leaf.board-face .leaf-head[data-bar-line] > .board-head-bar:not(:empty) { order: 1; flex: 1 0 100%; }
 .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .modes { margin-left: 0; }
 .board-head-bar .board-table-bar { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; border-bottom: 0; background: none; }
 /* In the row the scene chip yields to its name's ellipsis, never under the

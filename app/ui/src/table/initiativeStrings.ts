@@ -6,6 +6,7 @@
 // English: an ordered list of characters, each with an "already acted" check.
 
 import { LANG } from "../strings";
+import type { NotAdded } from "./notAdded";
 
 type Words = {
   heading: string;
@@ -35,7 +36,8 @@ type Words = {
   addPlaceholder: string;
   add: string;
   added: (name: string) => string;
-  notAdded: string;
+  /** Why it was not added: on the list already, the list full, or neither. */
+  notAdded: Record<NotAdded, string>;
   noNote: string;
   keys: string;
 };
@@ -53,7 +55,7 @@ const pt: Words = {
   showTitle: "Mostrar aos jogadores",
   hideTitle: "Esconder dos jogadores",
   seenAs: (n) => `os jogadores veem: ${n}`,
-  notSeen: "sem rosto público: só quem vê a nota o veria",
+  notSeen: "os jogadores não veem: escondido no board ou sem rosto público",
   up: (n) => `Subir ${n}`,
   down: (n) => `Descer ${n}`,
   remove: (n) => `Tirar ${n} da lista`,
@@ -66,7 +68,11 @@ const pt: Words = {
   addPlaceholder: "Nome de uma nota",
   add: "Acrescentar",
   added: (n) => `${n} entrou na lista.`,
-  notAdded: "Não deu para acrescentar: já está na lista, ou a lista está cheia.",
+  notAdded: {
+    there: "Não foi acrescentada: já está na lista.",
+    full: "Não foi acrescentada: a lista está cheia. Tire quem não luta mais.",
+    refused: "Não foi acrescentada: a mesa recusou.",
+  },
   noNote: "Não achei essa nota.",
   keys: "Alt com as setas move a entrada.",
 };
@@ -84,7 +90,7 @@ const en: Words = {
   showTitle: "Show to players",
   hideTitle: "Hide from players",
   seenAs: (n) => `players see: ${n}`,
-  notSeen: "no public face: only who sees the note would see it",
+  notSeen: "players do not see it: hidden on the board, or with no public face",
   up: (n) => `Move ${n} up`,
   down: (n) => `Move ${n} down`,
   remove: (n) => `Take ${n} off the list`,
@@ -97,7 +103,11 @@ const en: Words = {
   addPlaceholder: "A note's name",
   add: "Add",
   added: (n) => `${n} joined the list.`,
-  notAdded: "Could not add it: it is on the list already, or the list is full.",
+  notAdded: {
+    there: "Not added: it is on the list already.",
+    full: "Not added: the list is full. Take off who fights no more.",
+    refused: "Not added: the table refused it.",
+  },
   noNote: "I could not find that note.",
   keys: "Alt with the arrow keys moves the entry.",
 };

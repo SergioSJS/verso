@@ -203,5 +203,23 @@ pub(crate) fn into_room(
         &event("collab-update", &at, "update", &Value::from(b64(&update))),
     );
     super::sync(server, &mut r);
+    // No window of the whole board there to write it: on the file at once
+    // (2026-12-22, `collab_players_own.rs`).
+    super::lay_on_file(server, &mut r, |board| {
+        let mut any = false;
+        for n in board["nodes"].as_array_mut().into_iter().flatten() {
+            let Some(id) = n.get("id").and_then(Value::as_str).map(str::to_owned) else {
+                continue;
+            };
+            if let (Some(old), Some(new)) = (was.get(&id), now.get(&id))
+                && old != new
+            {
+                any |= laid(n, old, new);
+            }
+        }
+        any
+    });
+    drop(r);
+    let _ = crate::collab::write(server, &room);
     true
 }

@@ -272,7 +272,7 @@ test("a scene duplicated in its board (⌘D): beside the original, its own map, 
   await focusBoard(page);
   await page.keyboard.press("ControlOrMeta+d");
   await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(2);
-  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena colada: “Cripta”");
+  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena duplicada: “Cripta 2”");
   const alfa = await fileOf(app, "Alfa.canvas");
   const copied = scenesOf(alfa).find((n) => n.id !== "wb-scene");
   // Beside the original, on its row, never over it (Excalidraw puts a duplicate 10 units off).
@@ -316,6 +316,25 @@ test("one ⌘Z takes a duplicated scene away whole, its fog with it", async ({ a
   expect(alfa.verso.drawing.filter((d) => d.customData?.verso?.fog).map((d) => d.id).sort()).toEqual(["fa1", "fa2"]);
 });
 
+// Only a key duplicated a scene, in Desenho, on the frame's own border (the
+// play test of 2026-12-22): the scene's menu has it, and goes there.
+test("a scene duplicated from its menu, in Tokens mode: named apart, the board gone to it, one ⌘Z takes it away by name", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  await leavePlay(page);
+  await railMode(page, "tokens");
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-copy").click();
+  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena duplicada: “Cripta 2”, com névoa, paredes e teleportes.");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).map((n) => n.label).sort()).toEqual(["Cripta", "Cripta 2"]);
+  await expect(page.getByTestId("board-scene-bar-scene")).toContainText("Cripta 2");
+  expect(await page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds))).toEqual([]);
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).map((n) => n.label)).toEqual(["Cripta"]);
+  await expect(page.getByTestId("board-token-gone")).toContainText("Desfeito: a cena “Cripta 2”");
+});
+
 // A token standing in the scene but in no frame of it — put there live by
 // "＋ Adicionar token", or moved in by a teleport — goes with the scene
 // copied whole (the real-Mac review of 2026-11-20, M2: ⌘C/⌘V and ⌘D left
@@ -345,4 +364,134 @@ test("a token put in a scene live goes with the scene duplicated (⌘D) and copi
   expect(tokens.length).toBe(2);
   expect(tokens.some((t) => t.x >= copied.x && t.x < copied.x + copied.width)).toBe(true);
   expect(alfa.nodes.find((n) => n.id === "t1").x).toBe(70);
+});
+
+test("a scene cut (⌘X) goes whole, its map, token and fog with it; one ⌘Z brings it back, and a paste puts it once", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  await loosen(page, "t1");
+  await app.select("wb-scene");
+  await focusBoard(page);
+  const clip = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    document.activeElement.dispatchEvent(new ClipboardEvent("cut", { bubbles: true, cancelable: true, clipboardData: dt }));
+    await new Promise((r) => setTimeout(r, 20));
+    return dt.getData("excalidraw/clipboard") || dt.getData("text/plain");
+  });
+  expect(JSON.parse(clip).elements.some((e) => e.customData?.canvas?.verso?.token)).toBe(true);
+  // It has fog: asked, as any way to delete it is (2026-12-23).
+  const yes = page.getByRole("alertdialog").getByRole("button", { name: "Apagar a cena" });
+  await yes.click();
+  const left = async () => {
+    const d = await fileOf(app, "Alfa.canvas");
+    return [d.nodes.length, fogOf(d, "wb-scene").length];
+  };
+  await bySave(left).toEqual([0, 0]);
+  // The line names the scene, and its Desfazer puts back all of it: it said
+  // the tokens alone, and put them back with no map (2026-12-22).
+  const line = page.getByTestId("board-token-gone");
+  await expect(line).toContainText("A cena “Cripta” saiu do board");
+  await page.getByTestId("board-token-gone-undo").click();
+  await bySave(left).toEqual([3, 2]);
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await bySave(left).toEqual([0, 0]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await bySave(left).toEqual([3, 2]);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await yes.click();
+  await bySave(left).toEqual([0, 0]);
+  await paste(page, clip, 350, 350);
+  await bySave(async () => {
+    const d = await fileOf(app, "Alfa.canvas");
+    return [scenesOf(d).length, d.nodes.filter((n) => n.file?.endsWith(".png")).length, d.nodes.filter((n) => n.verso?.token).length];
+  }).toEqual([1, 1, 1]);
+});
+
+test("Seguir o mapa in the scene's settings takes the walls, the stairs and the token with the grid too", async ({ app, page }) => {
+  await stage(app, page);
+  const b = board("Cripta", "Mapas/a.png", ALFA_FOG, true);
+  b.nodes[1].x = 140;
+  b.nodes[1].y = 70;
+  await app.writeOutside("Alfa.canvas", layout(b));
+  await app.folderChanged(["Alfa.canvas"]);
+  await open(app, page, "Alfa", "Cripta");
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
+  await page.getByTestId("board-grid-more").click();
+  await page.getByTestId("board-scene-follow").click();
+  await bySave(async () => {
+    const d = await fileOf(app, "Alfa.canvas");
+    const s = d.nodes.find((n) => n.id === "wb-scene");
+    const t = d.nodes.find((n) => n.id === "t1");
+    const at = (p) => [s.x + p[0], s.y + p[1]];
+    return { wall: at(s.verso.scene.walls.segments[0].line), stair: at(s.verso.scene.teleports[0].at), token: [t.x, t.y] };
+  }).toEqual({ wall: [140, 670], stair: [315, 105], token: [210, 70] });
+});
+
+test("a map moved outside Verso: Seguir o mapa takes the walls, the stairs and the token with the grid; the scene renamed from its menu", async ({ app, page }) => {
+  await stage(app, page);
+  const b = board("Cripta", "Mapas/a.png", ALFA_FOG, true);
+  b.nodes[1].x = 140;
+  b.nodes[1].y = 70;
+  await app.writeOutside("Alfa.canvas", layout(b));
+  await app.folderChanged(["Alfa.canvas"]);
+  await open(app, page, "Alfa", "Cripta");
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
+  await page.getByTestId("board-grid-follow").click();
+  const read = async () => {
+    const d = await fileOf(app, "Alfa.canvas");
+    const s = d.nodes.find((n) => n.id === "wb-scene");
+    const t = d.nodes.find((n) => n.id === "t1");
+    const at = (p) => [s.x + p[0], s.y + p[1]];
+    return { wall: at(s.verso.scene.walls.segments[0].line), stair: at(s.verso.scene.teleports[0].at), token: [t.x, t.y] };
+  };
+  await bySave(read).toEqual({ wall: [140, 670], stair: [315, 105], token: [210, 70] });
+  // The strip closed with the act: no word of an alignment given up.
+  await expect(page.locator("#status")).not.toContainText(/cancelado|cancelled/i);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-rename").click();
+  await page.locator(".prompt-field").fill("Cripta de baixo");
+  await page.keyboard.press("Enter");
+  await bySave(async () => (await fileOf(app, "Alfa.canvas")).nodes.find((n) => n.id === "wb-scene").label).toBe("Cripta de baixo");
+  await expect(page.getByTestId("board-scene-bar")).toContainText("Cripta de baixo");
+});
+
+// The play test of 2026-12-22: ⌘V of a scene in Tokens mode did nothing and
+// said nothing — the mode's layer lies over the canvas, and Excalidraw takes
+// a paste only with its canvas under the pointer. The same with the pointer
+// on the rail, in any mode.
+test("a scene pastes in Tokens mode and in Névoa, and with the pointer on the rail", async ({ app, page }, info) => {
+  test.skip(/phone/.test(info.project.name), "a keyboard's");
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  const clip = await copy(app, page, "wb-scene");
+  await open(app, page, "Beta", "Torre");
+  const count = async () => scenesOf(await fileOf(app, "Beta.canvas")).length;
+  /** ⌘V as the browser sends it, the focus left where the mode has it. */
+  const keyPaste = () =>
+    page.evaluate((c) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", c);
+      const root = document.querySelector(".board-canvas .excalidraw");
+      const at = root.contains(document.activeElement) ? document.activeElement : document.body;
+      at.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+    }, clip);
+  let n = 1;
+  for (const mode of ["tokens", "fog"]) {
+    await railMode(page, mode);
+    const p = await onPage(page, 1350 + 800 * (n - 1), 350);
+    await page.mouse.move(p.x - 8, p.y - 8);
+    await page.mouse.move(p.x, p.y, { steps: 3 });
+    await keyPaste();
+    await bySave(count).toBe(++n);
+    // What lies over the canvas takes the pointer again.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".board-canvas .excalidraw *")].filter((e) => e.style?.pointerEvents === "none" && /board-(tokens-mode|fog)/.test(String(e.className))).length)).toBe(0);
+  }
+  await railMode(page, "draw");
+  const rail = await page.getByTestId("board-rail").boundingBox();
+  await page.mouse.move(rail.x + rail.width / 2, rail.y + 10, { steps: 3 });
+  await keyPaste();
+  await bySave(count).toBe(++n);
 });

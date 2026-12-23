@@ -14,6 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::collab_board::tests::put;
+use crate::tests_board_fog_tiles::{colour, picture};
 use crate::tests_board_players::{Copy, PATH, hear, join, send};
 use crate::tests_board_vision::{SHUT, element, scene, served_fog, staged};
 
@@ -52,6 +53,9 @@ async fn views(m: &mut crate::tests_campaign::Mesa) -> (Value, Value) {
 fn vision_turned_on_in_the_room_takes_effect_with_nobody_joining_again() {
     crate::tests::block_on(async {
         let (mut m, gm) = staged(Value::Null).await;
+        // The map's picture is there: one that is not (as one she does not
+        // see) is no card of her board, vision or none.
+        picture(&mut m, "zqmapa.png", colour).await;
         let (_, ana, _) = join(&mut m.ana, &[]).await;
         for id in ["t-orc", "t-vulto", "dark", "m"] {
             assert!(ana.element(id).is_some(), "no vision: {id} served");
@@ -87,6 +91,7 @@ fn vision_turned_on_in_the_room_takes_effect_with_nobody_joining_again() {
 fn vision_turned_on_in_the_room_reaches_a_read_only_shadow() {
     crate::tests::block_on(async {
         let (mut m, gm) = staged(Value::Null).await;
+        picture(&mut m, "zqmapa.png", colour).await;
         let (joined, bia, _) = join(&mut m.bia, &[]).await;
         assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         for id in ["t-orc", "t-vulto", "dark", "m"] {

@@ -10,13 +10,14 @@ import { classHighlighter } from "@lezer/highlight";
 import { EditorView } from "codemirror";
 import { commands, type ContractError, type TextFile } from "../bindings";
 import { may } from "../access";
+import { type Held, heldBase, keeping } from "../roomHandover";
 import { type CollabHandlers, type CollabSession, joinBusy, joinCollab, joinGiveUp, type JoinAnswer, joinPending, onJoinRetry, type RoomSession, ySyncAnnotation } from "../collab";
 import { liveOffNotice } from "../liveOff";
 import { openSettingsSection } from "../dialogs/sync";
 import { type What } from "../coeditWords";
 import { methods } from "../methods";
 import { h, ui } from "../dom";
-import { fail } from "../errors";
+import { fail, failSaid } from "../errors";
 import { editorChrome } from "../keys";
 import { Pane } from "../layout/pane";
 import { crumbsFor, crumbsNav, persistSoon } from "../layout/spaces";
@@ -183,12 +184,18 @@ export class TextLeaf extends Leaf {
       if (!this.conflict.up && !this.goneBanner.up) void this.save();
     }, Math.max(0.3, settings.autosave) * 1000);
   }
+  /** Whether the page of `text` says "you only read this folder" to who does. */
+  protected saysReads(_text: string): boolean {
+    return true;
+  }
   /** Read `path` into the editor. Over unsaved text only when forced (the
    *  user chose to discard it) or on a yes. */
-  async load(path: string, force = false, retry = false): Promise<void> {
+  /** `over`: what the tab holds that goes over the text read, the caret
+   *  with it (a room that closed: `textLive.ts` `roomClosed`). */
+  async load(path: string, force = false, retry = false, over: Held | null = null): Promise<void> {
     this.loadsRunning++;
     try {
-      await this.loadNow(path, force, retry);
+      await this.loadNow(path, force, retry, over);
     } finally {
       this.loadsRunning--;
     }
@@ -199,7 +206,7 @@ export class TextLeaf extends Leaf {
    *  the tab went: the text stays as it is, and the join is asked again. */
   retryBailed = false;
   torn = false;
-  private async loadNow(path: string, force: boolean, retry: boolean): Promise<void> {
+  private async loadNow(path: string, force: boolean, retry: boolean, over: Held | null): Promise<void> {
     this.retryBailed = false;
     // A retry joins the room of a tab already showing its text: it replaces
     // the editor's content only if nothing was typed since it began, checked
@@ -222,7 +229,9 @@ export class TextLeaf extends Leaf {
     }
     if (r.status !== "ok") {
       if (this.veiled(r.error)) return this.veil(path);
-      if (r.error.kind !== "unavailable" || this.pane.active === this) fail(r.error);
+      // Gone (deleted in another window): said in the tab's own words, never the system's.
+      if (r.error.kind === "not_found") failSaid(this.failureLine(path, r.error), r.error);
+      else if (r.error.kind !== "unavailable" || this.pane.active === this) fail(r.error);
       return this.showFailure(path, r.error, () => void this.load(path, true));
     }
     this.clearFailure();
@@ -265,6 +274,7 @@ export class TextLeaf extends Leaf {
     // items 12, 13 and 32).
     const looseWhy = looseReadOnlyReason(path);
     this.readOnly = sep === null || !may(path, "edit") || (shared?.reader ?? false) || looseWhy !== null;
+    const back = over && keeping(this.editor, () => heldBase(over), () => !this.readOnly);
     this.editor.setState(this.state(shared ? shared.initial() : r.data.text, support ? [support] : [], shared ? shared.extension() : []));
     this.paintLive();
     this.conflict.hide();
@@ -274,9 +284,13 @@ export class TextLeaf extends Leaf {
       this.setGone(false);
     }
     this.setDirty(false);
+    if (back) {
+      if (back() && this.collab) ui.status.textContent = t.typedBack;
+      over.put = true;
+    }
     const notice = this.pendingNotice;
     this.pendingNotice = null;
-    const said = [notice ?? "", sep === null ? t.mixedEol : this.readOnly ? (looseWhy ?? st.readOnly) : ""].filter((x) => x !== "").join(" ");
+    const said = [notice ?? "", sep === null ? t.mixedEol : this.readOnly ? (looseWhy ?? (this.saysReads(r.data.text) ? st.readOnly : "")) : ""].filter((x) => x !== "").join(" ");
     this.flags.textContent = said;
     this.flags.hidden = said === "";
     this.unlink?.();

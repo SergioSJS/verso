@@ -74,10 +74,10 @@ export function WhereLineView({ line, form, boxRef }: { line: WhereLine; form: "
 export function whereItems(line: WhereLine): MenuItem[] {
   const { ws } = line;
   return whereEntries(line.here, line.elsewhere).map((e, i): MenuItem => {
-    if (e.kind === "head") return { id: `where-head-${e.part}`, label: e.part === "here" ? ws.here : ws.elsewhere, run: () => undefined, note: true };
-    if (e.kind === "nobody") return { id: `where-nobody-${i}`, label: ws.nobodyHere, run: () => undefined, note: true };
+    if (e.kind === "head") return { id: `where-head-${e.part}`, label: e.part === "here" ? ws.here : ws.elsewhere, note: true };
+    if (e.kind === "nobody") return { id: `where-nobody-${i}`, label: ws.nobodyHere, note: true };
     const n = e.n;
     const label = e.part === "here" ? n.name : ws.elseItem(n.name, n.where ?? ws.out);
-    return n.go ? { id: `where-${n.id}`, icon: "compass", label, title: ws.go(n.name), run: n.go, testId: `board-play-where-item-${n.id}` } : { id: `where-${n.id}`, label, run: () => undefined, note: true, testId: `board-play-where-item-${n.id}` };
+    return n.go ? { id: `where-${n.id}`, icon: "compass", label, title: ws.go(n.name), run: n.go, testId: `board-play-where-item-${n.id}` } : { id: `where-${n.id}`, label, note: true, testId: `board-play-where-item-${n.id}` };
   });
 }

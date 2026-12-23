@@ -28,14 +28,19 @@ export const NO_GRID_CELL = 70;
 
 /** What the room answered of a move: `there:<scene id>` is a move onto a
  *  shown teleport point whose far end's scene is paused (ADR 0121 Status
- *  15, decided 2026-11-18). */
-export type MoveAnswer = "ok" | "blocked" | "paused" | "refused" | `there:${string}`;
+ *  15, decided 2026-11-18), `full` one whose far end has no room for the
+ *  token (landing.ts). */
+export type MoveAnswer = "ok" | "blocked" | "full" | "paused" | "refused" | `there:${string}`;
 
 /** The room's words before the paused far end's scene id (`board_move::PAUSED_THERE`). */
 export const PAUSED_THERE = "paused there: ";
 
+/** The room's words for a far end with no room (`board_move::NO_ROOM`). */
+export const NO_ROOM = "blocked there: no room for the token";
+
 /** The answer a refusal's message is (the room's words, `board_move.rs`). */
 export function answerOf(message: string): MoveAnswer {
+  if (message.startsWith(NO_ROOM)) return "full";
   if (message.startsWith("blocked")) return "blocked";
   if (message.startsWith(PAUSED_THERE) && message.length > PAUSED_THERE.length) return `there:${message.slice(PAUSED_THERE.length)}`;
   if (message.startsWith("paused")) return "paused";
@@ -267,6 +272,10 @@ type Waiting = { ask: () => Promise<MoveAnswer> | null; dropped: ((why: Dropped)
 export class MoveQueue {
   private waiting: Waiting[] = [];
   private busy = false;
+  /** The keys held whose step was refused: their repeats ask nothing more
+   *  until they are let go (2026-12-22: a token held against a wall asked
+   *  the same refused move ten times a second, for as long as it was). */
+  private readonly stuck = new Set<string>();
 
   constructor(private readonly told: (a: MoveAnswer) => void) {}
 
@@ -276,9 +285,11 @@ export class MoveQueue {
    *  key let go drops it (`letGo`): a held key stops where it is let go,
    *  however slow the room's answers (the coordinator's decision of
    *  2026-12-06). With no room the answer comes at once, nothing waits, and
-   *  every repeat moves. */
-  push(ask: () => Promise<MoveAnswer> | null, opts: { most?: number; dropped?: (why: Dropped) => void; held?: readonly string[] } = {}): void {
+   *  every repeat moves. A repeat refused is the last one of its key
+   *  until it is let go. */
+  push(ask: () => Promise<MoveAnswer> | null, opts: { most?: number; dropped?: (why: Dropped) => void; held?: readonly string[] | undefined } = {}): void {
     const held = opts.held;
+    if (held?.some((k) => this.stuck.has(k))) return;
     if (held && this.waiting.some((w) => w.held?.some((k) => held.includes(k)))) return;
     if (this.waiting.length >= (opts.most ?? 8)) {
       opts.dropped?.("full");
@@ -291,6 +302,8 @@ export class MoveQueue {
   /** The key `key` let go (none: every key, the focus gone): the steps its
    *  repeat asked that still wait are dropped; one on its way finishes. */
   letGo(key?: string): void {
+    if (key === undefined) this.stuck.clear();
+    else this.stuck.delete(key);
     const gone = this.waiting.filter((w) => w.held && (key === undefined || w.held.includes(key)));
     if (gone.length === 0) return;
     this.waiting = this.waiting.filter((w) => !gone.includes(w));
@@ -311,6 +324,7 @@ export class MoveQueue {
         if (!sent) continue;
         const a = await sent.catch((): MoveAnswer => "refused");
         if (a !== "ok") {
+          for (const k of next.held ?? []) this.stuck.add(k);
           const gone = this.waiting;
           this.waiting = [];
           this.told(a);

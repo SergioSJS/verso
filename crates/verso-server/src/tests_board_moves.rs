@@ -84,7 +84,7 @@ fn elements() -> Vec<(&'static str, Value)> {
 
 /// The table: Ana edits the board, Bia sees it; both edit the sheet
 /// `Livre.md`; the game master's window draws the board into its room.
-async fn staged() -> (Mesa, Doc) {
+pub(crate) async fn staged() -> (Mesa, Doc) {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);
@@ -116,13 +116,18 @@ async fn staged() -> (Mesa, Doc) {
     (m, copy.doc)
 }
 
-/// A move of `id` in the window's copy to (x, y), at `version`.
-fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
+/// A move of `id` in the window's copy to (x, y), at `version`, as a window
+/// sends it: without the card's marker, which it drops once the card is
+/// drawn and tells nobody (`view.tsx`, `dropMarkers`), so that the room goes
+/// on holding it (the live test of 2026-12-22: after the server started
+/// again no player's token moved).
+pub(crate) fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
     let mut e = c
         .element(id)
         .unwrap_or_else(|| panic!("{id} not in the copy"));
     e["x"] = json!(x);
     e["y"] = json!(y);
+    e["link"] = Value::Null;
     let u = put(&c.doc, id, version, 40 + version, &e);
     yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, version).as_slice()]).unwrap()
 }
@@ -396,7 +401,8 @@ fn every_write_path_of_a_tokens_place_ends_in_the_judge() {
 
         // The file her window makes, the game master away: a place the room
         // never accepted (back through the shut door) is not taken; the
-        // place the room accepted is.
+        // place the room accepted is, whatever her file says of it
+        // (`board_moves::lay_room`).
         let left = m.owner.call("collab_leave", json!({ "path": PATH })).await;
         assert!(left.get("ok").is_some(), "{left}");
         let (_, ana, _) = join(&mut m.ana, LEAKS).await;
@@ -419,8 +425,8 @@ fn every_write_path_of_a_tokens_place_ends_in_the_judge() {
         assert!(got.get("ok").is_some(), "{got}");
         assert_eq!(
             written_x(&mut m, "t-ana", 210).await,
-            70,
-            "through the shut door, never accepted"
+            420,
+            "through the shut door, never accepted: the room's place is written"
         );
         // One cell on, in the room: taken; the file of it takes the place.
         let (got, _) = send(&mut m.ana, &moved(&ana, "t-ana", (490, 280), 5), LEAKS).await;
@@ -628,5 +634,73 @@ fn her_token_landed_out_of_its_frame_and_index_moves_at_once() {
             json!({ "darkvision": 18 }),
             "{now}"
         );
+    });
+}
+
+/// Her token's note renamed in the middle of a session (the play test of
+/// 2026-12-22): the access goes with the file and the token stays hers to
+/// move, though the file the room was made from names a note that is gone.
+#[test]
+fn her_token_stays_hers_when_its_note_is_renamed() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let r = m
+            .owner
+            .call(
+                "rename_note",
+                json!({ "from": "Livre.md", "to": "Solta.md" }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        // The game master's window writes the new name on the card.
+        let heard = hear(&mut m.owner, 200, &[]).await;
+        Copy::take_into(&gm, &heard);
+        let mut e = collab_board::elements(&gm)["t-ana"].clone();
+        e["customData"]["canvas"]["file"] = json!("Solta.md");
+        let u = put(&gm, "t-ana", 3, 43, &e);
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let r = attempt(&mut m.ana, "t-ana", (140, 280), 4).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert_eq!(gm_x(&mut m, &gm, "t-ana").await, 140);
+        // One she never saw stays so, whatever the room holds.
+        let r = attempt(&mut m.ana, "t-aberta", (210, 140), 2).await;
+        assert_eq!(said(&r), TOKEN, "{r}");
+    });
+}
+
+/// What the server is indexing is the folder's: a player hears that a walk
+/// is on, with no name of a file and no count (the play test of 2026-12-22:
+/// the name of a hidden note just made crossed to every player).
+#[test]
+fn a_player_is_not_told_the_name_of_the_file_being_indexed() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let _ = hear(&mut m.ana, 200, &[]).await;
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Pistas/zqsussurros.md", "base64": STANDARD.encode("# zq\n") }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let walked = m.owner.call("reindex", json!({})).await;
+        assert!(walked.get("ok").is_some(), "{walked}");
+        let walk = |heard: &[Value]| {
+            heard
+                .iter()
+                .filter(|e| e["event"] == "index-progress")
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let hers = walk(&hear(&mut m.ana, 600, &["zqsussurros"]).await);
+        assert!(!hers.is_empty(), "she hears that a walk is on");
+        for e in &hers {
+            assert_eq!(e["payload"]["file"], Value::Null, "{e}");
+            assert!(e["payload"].get("total").is_none(), "{e}");
+        }
+        let his = walk(&hear(&mut m.owner, 200, &[]).await);
+        assert!(his.iter().all(|e| e["payload"].get("total").is_some()));
     });
 }

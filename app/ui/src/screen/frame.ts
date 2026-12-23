@@ -10,7 +10,7 @@
 // the top of the pane. The layout itself is in `css/screen.css`; here are
 // the controls it shows and what they do.
 
-import { atTable, may, onAccess, seat } from "../access";
+import { atTable, folderAccess, heardOf, may, onAccess, seat } from "../access";
 import { canWrite, can, loadCan, onCan } from "../can";
 import { narrow, paintExpanded, toggleRight, toggleSide } from "../chrome";
 import { button, h, ui } from "../dom";
@@ -25,6 +25,7 @@ import { showSide } from "../side";
 import { t } from "../strings";
 import { signedIn } from "../web/api";
 import { installSelectBar } from "../tree/selectBar";
+import { AccessFollow, type OpenFile } from "./accessFollow";
 import { installKeyboard } from "./keyboard";
 import { installRowMore } from "./rowMore";
 import { installEdgeHandles } from "./edgeHandles";
@@ -207,6 +208,26 @@ function lineNumbersFollow(): void {
   }
 }
 
+/** An open tab, for `AccessFollow`. */
+function openFile(l: NoteLeaf | TextLeaf): OpenFile {
+  return {
+    get path() {
+      return l.path;
+    },
+    get dirty() {
+      return l.dirty;
+    },
+    get failed() {
+      return l.failed !== null;
+    },
+    reads: () => (l instanceof NoteLeaf ? l.readOnly : l.isReadOnly()),
+    load: () => void l.load(l.path, true),
+    relink: () => {
+      if (l instanceof NoteLeaf) l.relinkNow("all");
+    },
+  };
+}
+
 export function installScreen(): void {
   buildBar();
   buildSideFoot();
@@ -218,14 +239,11 @@ export function installScreen(): void {
   installEdgeHandles();
   onCan(applyCan);
   // What the person may do with files changed: the lock, and the open files
-  // not being typed in are read again with the answers (ADR 0113).
+  // whose own access did (ADR 0113, `accessFollow.ts`).
+  const follow = new AccessFollow({ who: () => JSON.stringify(folderAccess()), told: heardOf, mayEdit: (path) => may(path, "edit") });
   onAccess(() => {
     paintReadOnly();
-    for (const s of spaces) {
-      for (const p of s.layout.panes()) {
-        for (const l of p.leaves) if ((l instanceof NoteLeaf || l instanceof TextLeaf) && !l.dirty && l.path) void l.load(l.path, true);
-      }
-    }
+    follow.changed(spaces.flatMap((s) => s.layout.panes().flatMap((p) => p.leaves)).flatMap((l) => (l instanceof NoteLeaf || l instanceof TextLeaf ? [openFile(l)] : [])));
   });
   void loadCan();
   narrow.addEventListener("change", lineNumbersFollow);

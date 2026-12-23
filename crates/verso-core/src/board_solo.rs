@@ -141,6 +141,39 @@ impl Elements {
     }
 }
 
+/// The way of the token `token` to the place `to` (ADR 0121 item 5a) in
+/// solo play: the player is the game master too, so the whole scene is
+/// seen; the walls and doors stand as the file says, nothing is paused.
+/// `None`: no way.
+///
+/// # Errors
+/// [`SoloError::NoToken`] when no element is a token of that id.
+pub fn route(
+    els: &Elements,
+    token: &str,
+    to: [f64; 2],
+) -> Result<Option<Vec<[f64; 2]>>, SoloError> {
+    let el = els
+        .els
+        .iter()
+        .find(|(id, _, _)| id == token)
+        .map(|(_, v, _)| v)
+        .ok_or(SoloError::NoToken)?;
+    let node = el
+        .pointer("/customData/canvas")
+        .filter(|n| crate::canvas_token::is_token_value(n))
+        .ok_or(SoloError::NoToken)?;
+    let at = crate::board_fog::place_of(el).ok_or(SoloError::NoToken)?;
+    let scenes: Vec<Arc<Scene>> = els.els.iter().filter_map(|(_, _, s)| s.clone()).collect();
+    let ask = crate::board_route::Ask {
+        from: crate::board_move::rect_of(at[0], at[1], at[2], at[3]),
+        cells: crate::board_teleport::token_cells(node),
+        to,
+        sees: &|_| true,
+    };
+    Ok(crate::board_route::route(&scenes, &ask, &crate::board_move::Play::FILE).ok())
+}
+
 /// A token that was served, as a ghost would keep it: its box relative to
 /// the scene's corner (`x, y, width, height`) and its face.
 #[derive(Debug, Clone, PartialEq)]

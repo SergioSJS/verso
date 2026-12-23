@@ -128,6 +128,11 @@ fn joins_and_a_read_together_do_not_wait_for_each_other() {
         )
         .await;
 
+        // The player's joins are judged for her, so they take longer than the
+        // game master's; how much longer is allowed goes by how fast this
+        // machine made his (5 ms on the Mac, 110 on the Windows test VM,
+        // where hers took a second and nothing waited for anything).
+        let mut slow = 1.0_f64;
         for (who, win) in [("owner", &mut m.owner), ("player", &mut m.ana)] {
             let calls: Vec<(u64, &str, Value)> = vec![
                 (201, "collab_join", json!({ "path": "Nota 0.md" })),
@@ -148,7 +153,10 @@ fn joins_and_a_read_together_do_not_wait_for_each_other() {
                 assert!(ok, "{what}");
             }
             eprintln!("join-speed {who}: all {} ms", all.as_millis());
-            assert!(all < Duration::from_millis(500), "{who}: {all:?}");
+            assert!(
+                all < Duration::from_millis(500).mul_f64(slow),
+                "{who}: {all:?}"
+            );
             // A board's shadow is made without the folder's lock: the notes
             // joined beside it are not held until it is done.
             for (what, took, _) in done
@@ -156,7 +164,7 @@ fn joins_and_a_read_together_do_not_wait_for_each_other() {
                 .filter(|(w, _, _)| w.starts_with("collab_join Nota"))
             {
                 assert!(
-                    *took < Duration::from_millis(300),
+                    *took < Duration::from_millis(300).mul_f64(slow),
                     "{who}: {what} waited {took:?}"
                 );
             }
@@ -165,10 +173,11 @@ fn joins_and_a_read_together_do_not_wait_for_each_other() {
                 .find(|(w, _, _)| w.starts_with("read_note"))
                 .unwrap();
             assert!(
-                read.1 < Duration::from_millis(300),
+                read.1 < Duration::from_millis(300).mul_f64(slow),
                 "{who}: the read waited {:?}",
                 read.1
             );
+            slow = (all.as_secs_f64() / 0.025).max(1.0);
         }
     });
 }

@@ -281,6 +281,20 @@ fn no_command_of_the_contract_hands_a_reader_a_secret_block() {
     });
 }
 
+/// Whether the event `e` tells a reader that `path` changed, or that
+/// something did with no name to it. The notes the folder was made with a
+/// moment before may still be told: they are another matter.
+pub(crate) fn tells_of(e: &Value, path: &str) -> bool {
+    match e["event"].as_str() {
+        Some("sync-changed") => true,
+        Some("folder-changed") => {
+            let changed = e["payload"]["changed"].as_array();
+            changed.is_none_or(|c| c.is_empty() || c.iter().any(|p| p == path))
+        }
+        _ => false,
+    }
+}
+
 #[test]
 fn a_change_only_inside_a_secret_block_is_none_for_a_reader() {
     block_on(async {
@@ -301,9 +315,7 @@ fn a_change_only_inside_a_secret_block_is_none_for_a_reader() {
         // Nothing heard of it; nothing new in the log; the same revision.
         let events = listen(&mut reader, 600).await;
         assert!(
-            !events
-                .iter()
-                .any(|e| e["event"] == "sync-changed" || e["event"] == "folder-changed"),
+            !events.iter().any(|e| tells_of(e, "Taverna.md")),
             "{events:?}"
         );
         let after = ask(&mut reader, 4, "sync_changes", json!({ "since": head })).await;

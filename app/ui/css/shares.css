@@ -149,7 +149,8 @@ details.cd-card[open] > summary::before { transform: rotate(90deg); }
 .cd-table .cd-role-cell, .cd-table thead th.cd-col-role { width: 6.4rem; text-align: center; }
 .cd-who { font-weight: 600; min-width: 0; }
 .cd-who-box { display: flex; align-items: center; gap: .6rem; }
-.cd-who-text { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; }
+/* The seat's badge goes under the name when the two do not fit: beside it, a co-game-master's name stood one letter to a line (2026-12-22). */
+.cd-who-text { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; min-width: 0; }
 .cd-player-name { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .cd-online { color: var(--good); font-size: .7rem; }
 /* The co-game-master seat (ADR 0121 item 22, T9c): named beside the player's name, and its switch set apart from the rights. */

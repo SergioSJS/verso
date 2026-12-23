@@ -13,6 +13,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 import * as Y from "yjs";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 
 const stub = {
   name: "stub",
@@ -43,11 +44,11 @@ const stub = {
 };
 globalThis.__heard = {};
 await esbuild.build({
-  stdin: { contents: 'export * from "./src/boardRoom"; export * from "./src/collab"; export { boardReadsOnly, editKey } from "./src/leaves/boardDown";', resolveDir: ".", loader: "ts" },
+  stdin: { contents: 'export * from "./src/boardRoom"; export * from "./src/collab"; export { boardReadsOnly, editKey } from "./src/leaves/boardDown"; export { liveLine } from "./src/coeditWords";', resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
-  external: ["yjs", "@codemirror/state"],
+  external: ["yjs", "y-protocols/awareness", "@codemirror/state"],
   plugins: [stub],
   outfile: "test/.bundles/boardDown.test-bundle.mjs",
   logLevel: "error",
@@ -69,9 +70,10 @@ const rect = (id) => ({ id, type: "rectangle", x: 0, y: 0, width: 10, height: 10
 /** A board's room as the server holds it: one element drawn, every edit
  *  written (`saved` is the count of edits), or none drawn yet (a room made
  *  again from the file). */
-function roomState({ drawn }) {
+function roomState({ drawn, shadow = false }) {
   const d = new Y.Doc();
   const meta = d.getMap("meta");
+  if (shadow) meta.set("shadow", true);
   meta.set("base", '{"nodes":[],"edges":[]}');
   if (drawn) {
     const e = rect("r1");
@@ -199,6 +201,38 @@ test("a room come back another while an edit of the last moments was never writt
   assert.deepEqual(log, ["closed:lost"]);
 });
 
+test("the link gone, nobody is said to have left, and the line says so; back, they are named until heard again", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const log = [];
+  let painted = 0;
+  const s = await c.joinBoard("Mesa.canvas", { ...handlers(log), presence: () => void painted++ }, true);
+  const ana = new Awareness(new Y.Doc());
+  ana.setLocalState({ user: { name: "Ana" } });
+  s.applyAwareness(b64(encodeAwarenessUpdate(ana, [ana.clientID])));
+  assert.deepEqual(s.others(), ["Ana"]);
+  // Her presence lapses, no leave heard: this window's own link may be the
+  // dead one, so she is named a while yet.
+  removeAwarenessStates(s.awareness, [ana.clientID], "timeout");
+  ctx.mock.timers.tick(10_000);
+  assert.deepEqual(s.others(), ["Ana"], "said to have left by a window that hears nothing");
+  painted = 0;
+  side.up = false;
+  gone("connection");
+  assert.equal(painted, 1, "the line is painted again");
+  ctx.mock.timers.tick(120_000);
+  assert.deepEqual(s.others(), ["Ana"], "said to have left while out of reach");
+  assert.equal(c.liveLine({ kind: "down" }, "pt-BR"), "sem conexão");
+  // Back: her window renews its presence within 15 s.
+  s.setDown(false);
+  ctx.mock.timers.tick(15_000);
+  assert.deepEqual(s.others(), ["Ana"]);
+  // Not heard of again: she left meanwhile.
+  ctx.mock.timers.tick(6_000);
+  assert.deepEqual(s.others(), []);
+  s.leave();
+  ana.destroy();
+});
+
 test("the keys that change a board are told from those that do not", () => {
   const k = (key, mods = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods });
   assert.equal(c.editKey(k("z", { metaKey: true }), true), true, "⌘Z");
@@ -210,4 +244,50 @@ test("the keys that change a board are told from those that do not", () => {
   assert.equal(c.editKey(k("c", { metaKey: true }), true), false, "a copy changes nothing");
   assert.equal(c.editKey(k("ArrowLeft")), false, "a move is judged where it is made");
   assert.equal(c.editKey(k("f", { metaKey: true }), true), false, "a search reads");
+});
+
+test("whoever joins is told to the others at once, and told again after a refused edit has the window join anew (2026-12-22)", async () => {
+  // Live at a table: a player's move into a wall was refused, and the others
+  // read "Bia saiu do board" until her pointer moved again.
+  side.state = roomState({ drawn: true, shadow: true });
+  const said = [];
+  const answer = globalThis.__invoke;
+  let refuse = false;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_awareness") said.push(args.update);
+    if (cmd === "collab_update" && refuse) {
+      refuse = false;
+      throw { kind: "refused", message: "blocked: the token cannot go there" };
+    }
+    return answer(cmd, args);
+  };
+  /** Who the others see, from what this window told. */
+  const others = new Awareness(new Y.Doc());
+  const seen = () => {
+    for (const u of said.splice(0)) applyAwarenessUpdate(others, Buffer.from(u, "base64"), "remote");
+    return [...others.getStates().entries()].filter(([, s]) => s.user).map(([id, s]) => [id, s.user.name]);
+  };
+  const beat = () => new Promise((r) => setTimeout(r, 160));
+  const { s } = await join("Presente.canvas", []);
+  await beat();
+  assert.deepEqual(seen(), [[s.doc.clientID, "Mestre"]], "sitting still, yet in the room");
+  // Someone joins after her: she is told again, for the newcomer, and once.
+  const late = new Awareness(new Y.Doc());
+  late.setLocalStateField("user", { name: "Ana" });
+  s.applyAwareness(b64(encodeAwarenessUpdate(late, [late.clientID])));
+  await beat();
+  assert.equal(said.length, 1, "the newcomer hears who was here");
+  s.applyAwareness(b64(encodeAwarenessUpdate(late, [late.clientID])));
+  await beat();
+  assert.equal(said.length, 1, "one already known is no newcomer");
+  late.destroy();
+  const was = s.doc.clientID;
+  refuse = true;
+  s.doc.transact(() => s.entries.set("r3\n1\n9", JSON.stringify({ ...rect("r3"), version: 1, versionNonce: 9 })));
+  await settle();
+  await beat();
+  assert.notEqual(s.doc.clientID, was, "a new document of the room's state");
+  assert.deepEqual(seen(), [[s.doc.clientID, "Mestre"]], "here once, under its new name only");
+  others.destroy();
+  s.leave();
 });

@@ -139,6 +139,9 @@ describe("the words", () => {
     assert.equal(en.targetOn, "Target");
     assert.equal(pt.mark("Ana", "Goblin 2"), "Alvo de Ana: Goblin 2");
     assert.equal(en.markMine("Goblin 2"), "Your target: Goblin 2");
+    // A name this person is not served leaves no hole in the sentence.
+    assert.equal(pt.said(""), "Alvo: um token sem nome.");
+    assert.equal(en.mark("Ana", ""), "Ana's target: a token with no name");
   });
 });
 

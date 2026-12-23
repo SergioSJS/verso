@@ -95,14 +95,18 @@ export const quickRange = (grid: Grid | null): number | null => (grid ? Math.rou
  *  with no vision yet are given the quick darkvision (in light they see
  *  their whole line of sight, ADR 0121 item 11); the party is marked when
  *  it came from the fallback rule (so a later public name changes nothing).
+ *  At a table the party is the players' own tokens, `players` naming them:
+ *  their characters have a public name, so the fallback gave sight to the
+ *  unnamed creatures and none to them (2026-12-22); they need no mark.
  *  Returns each token to change, by element id. */
-export function quickVision(tokens: readonly { el: { id: string }; token: Token }[], grid: Grid | null): Map<string, Token> {
-  const party = new Set(partyOf(tokens));
+export function quickVision(tokens: readonly { el: { id: string }; token: Token }[], grid: Grid | null, players: ReadonlySet<string> = new Set()): Map<string, Token> {
+  const theirs = tokens.some((t) => players.has(t.el.id));
+  const party = theirs ? new Set(tokens.filter((t) => players.has(t.el.id) || isParty(t.token)).map((t) => t.el.id)) : new Set(partyOf(tokens));
   const darkvision = quickRange(grid);
   const out = new Map<string, Token>();
   for (const t of tokens) {
     if (!party.has(t.el.id)) continue;
-    let next = isParty(t.token) ? t.token : withParty(t.token, true);
+    let next = theirs || isParty(t.token) ? t.token : withParty(t.token, true);
     if (!("vision" in next.rest) && darkvision !== null) next = { ...next, rest: { ...next.rest, vision: { darkvision } } };
     if (next !== t.token) out.set(t.el.id, next);
   }

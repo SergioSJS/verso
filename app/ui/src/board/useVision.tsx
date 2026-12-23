@@ -36,6 +36,7 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type MoreItem } from "./editBar";
+import { DarkNotice, type DarkScene } from "./darkNotice";
 import { bitsOf, fogOf } from "./fog";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Scene } from "./scene";
@@ -49,10 +50,13 @@ import type { GmVeil } from "./fogDraw";
 import { FOGGED } from "./fog";
 import { partyOf, sceneTokens, soloElements } from "./solo";
 import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShape";
+import { onHand } from "./tokenHand";
 import { type Ghost, CLEAR, COVERED, Pace, ghostsOf, layerOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { type ShapeSet, answeredRound, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
 import { onCanvasesLost } from "./canvasLoss";
+import type { Veil } from "./lightGlow";
 import { REACH, SHADE } from "./softMask";
+import { levelOf } from "./lights";
 import { whoOf } from "./visionWho";
 import { type Sees } from "./seeingAs";
 import { type VisionStrings, visionStrings } from "./visionStrings";
@@ -96,6 +100,9 @@ export type Vision_ = {
   again: () => void;
   /** What the token view shows: Jogar draws only the tokens it sees. */
   sees: Sees | null;
+  /** The veil a token view in fog mode draws over its scene, as its player's
+   *  own (the light's darkness is lifted by it, `lightGlow.ts`). */
+  veilOf: (scene: string) => Veil | null;
   /** The players' fog (no token view): the board draws it over the walls'
    *  lines, where its sight's edge mostly runs (the UX review of
    *  2026-11-19, I7); a token view's mask stays under them. */
@@ -243,6 +250,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   useEffect(() => {
     if (!tok) setDismissed(null);
   }, [tok?.id]);
+  // A click on the token whose view was put away (Esc, a tool opened) shows
+  // it again: it stayed selected, so nothing else would (2026-12-22).
+  useEffect(() => onHand(api, (n) => n.kind === "click" && setDismissed((d) => (d === n.id ? null : d))), [api]);
   const inScene = tok ? seeing.find((s) => centreIn(tok, s.box)) : undefined;
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
   viewingNow.current = viewing?.token ?? null;
@@ -426,40 +436,44 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       .join(" ");
   }, [gm, served, players, seeing, vs, api]);
 
-  // A player's live drag on the board (a scene whose sight follows it).
+  // A player's live drag on the board (a scene whose sight follows it): the
+  // Tokens mode's own hand, whose element stays put until the drop.
   const liveScenes = useRef<readonly VisionScene[]>([]);
   liveScenes.current = seeing.filter((s) => visionOf(s.scene.rest)?.live === true);
   useEffect(() => {
-    const a = api.current;
-    if (!ready || !a || gm || !sight || !there) return;
+    if (!ready || gm || !sight || !there) return;
     let pace: Pace | null = null;
     let id: string | null = null;
+    let ending = 0;
     const stop = (): void => {
+      window.clearTimeout(ending);
       pace?.end();
       pace = null;
       id = null;
     };
-    const off = a.onChange((els, st) => {
-      if (!st.selectedElementsAreBeingDragged) return stop();
-      const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
-      const el = picked.length === 1 ? (els.find((e) => e.id === picked[0]) as unknown as El | undefined) : undefined;
-      if (!el) return;
-      if (id !== el.id) {
+    const off = onHand(api, (n) => {
+      // A click right after the drop is no hand on the token: the end stays
+      // on its way, or her sight stood for good where she let go.
+      if (n.kind === "click") return;
+      window.clearTimeout(ending);
+      // A moment after the drop: the move itself reaches the server first,
+      // and her sight never goes back to where she came from in between.
+      if (n.kind === "end") ending = window.setTimeout(stop, 250);
+      if (n.kind !== "drag") return;
+      if (id !== n.id) {
         stop();
-        id = el.id;
-        const node = nodeData(el);
+        id = n.id;
+        const el = sceneEls().find((e) => e.id === n.id && !e.isDeleted);
+        const node = el ? nodeData(el) : null;
         const note = node && tokenOf(node) ? tokenNote(node) : null;
-        if (note && host.tokens?.movable?.(note) && liveScenes.current.some((s) => centreIn(el, s.box))) {
-          const token = el.id;
-          pace = new Pace((x, y, end) => sight.drag(token, x, y, end));
+        if (el && note && host.tokens?.movable?.(note) && liveScenes.current.some((s) => centreIn(el, s.box))) {
+          pace = new Pace((x, y, end) => sight.drag(n.id, x, y, end));
         }
       }
-      pace?.feed(el.x, el.y);
+      pace?.feed(n.x, n.y);
     });
-    const offUp = a.onPointerUp(() => stop());
     return () => {
       off();
-      offUp();
       stop();
     };
   }, [ready, api, host, gm, sight, there]);
@@ -484,18 +498,24 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     if (!s || !(there || solo) || !runs) return { more, ask: null };
     if (master) {
       more.push(
-        { label: vs.reset, title: vs.resetTitle, run: () => setAsking({ kind: "reset", scene: s.id, name: s.name }), testId: "board-fog-reset" },
-        { label: vs.forget, title: vs.forgetTitle, run: () => setAsking({ kind: "forget", scene: s.id, name: s.name }), testId: "board-fog-forget" },
+        { icon: "history", label: vs.reset, title: vs.resetTitle, run: () => setAsking({ kind: "reset", scene: s.id, name: s.name }), testId: "board-fog-reset" },
+        { icon: "eyeOff", label: vs.forget, title: vs.forgetTitle, run: () => setAsking({ kind: "forget", scene: s.id, name: s.name }), testId: "board-fog-forget" },
       );
     }
     const q = asking;
     const ask = q ? (
-      <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={q.kind === "reset" ? vs.reset : vs.forget} data-testid="board-fog-clear-ask">
+      <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={q.kind === "reset" ? vs.reset : vs.forget} data-testid="board-fog-clear-ask" onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        // The question alone, not the tool under it.
+        e.preventDefault();
+        e.stopPropagation();
+        setAsking(null);
+      }}>
         <span className="board-edit-hint-text">{q.kind === "reset" ? vs.resetAsk(q.name) : vs.forgetAsk(q.name)}</span>
         <button type="button" className="board-edit-chip" onClick={() => clear(q)} data-testid="board-fog-clear-yes">
           {q.kind === "reset" ? vs.resetYes : vs.forgetYes}
         </button>
-        <button type="button" className="board-edit-chip" onClick={() => setAsking(null)} data-testid="board-fog-clear-no">
+        <button type="button" className="board-edit-chip" autoFocus onClick={() => setAsking(null)} data-testid="board-fog-clear-no">
           {vs.no}
         </button>
       </div>
@@ -544,9 +564,25 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // once, politely ("Visão de Ana"); Jogar holds its own live region (the
   // board's layer is hidden there).
   const shown = viewing && view ? view.token : "";
+  // Her own tokens in the Dark scenes, for the line that says they see nothing.
+  const darkScenes: DarkScene[] = gm
+    ? []
+    : seeing
+        .filter((s) => levelOf(s.scene) === "dark")
+        .map((s) => ({
+          id: s.id,
+          at: s.box,
+          fog: s.scene.rest["fog"],
+          tokens: sceneTokens(sceneEls(), s.box).flatMap((t) => {
+            const n = nodeData(t.el);
+            const note = n ? tokenNote(n) : null;
+            return n && note && host.tokens?.movable?.(note) ? [{ rect: rectOf(t.el), name: shownName(n) || vs.noName }] : [];
+          }),
+        }));
   const layer =
     seeing.length > 0 || told ? (
       <>
+        {!gm && <DarkNotice scenes={darkScenes} words={vs.inDark} />}
         <div className="board-vision-ghosts" ref={ghostsBox} data-viewing={shown} data-sight-shapes={players.shapes.reduce((n, x) => n + x.regions.length, 0)} data-players-fog={players.pics.length} data-fog-mode={fogOn ? "on" : "off"}>
           {placed.map((g) => (
             <GhostMark key={`${g.at.x},${g.at.y}:${g.id}`} g={g} host={host} vs={vs} />
@@ -577,7 +613,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // the token itself).
   const sees: Sees | null = fogOn && viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
   const veil = (): GmVeil => ({ mode: fogOn && !view ? "players" : "none", vision: seeing.map((s) => s.box) });
-  return { draw, layer, said, extra, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil };
+  // Only a view made in fog mode (`sees`): its explored part is `DIM`.
+  const veilOf = (scene: string): Veil | null => (view?.scene === scene && view.sees ? view.pic : null);
+  return { draw, layer, said, extra, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil, veilOf };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen" at its corner,

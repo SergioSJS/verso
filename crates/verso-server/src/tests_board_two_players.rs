@@ -90,7 +90,7 @@ async fn gm_draws(m: &mut Mesa) -> Doc {
 /// (`t-ana`), Bia `Aberta.md` (`t-bia`); the game master draws the board
 /// into its room (`staged_dark`), or keeps it on a synced copy of his own
 /// and never joins it (`staged_alone`).
-async fn staged_alone() -> Mesa {
+pub(crate) async fn staged_alone() -> Mesa {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[]);
@@ -350,5 +350,67 @@ fn bia_with_no_darkvision_sees_ana_lit_by_her_torch_in_the_same_room() {
             bia.element("corredor").is_none(),
             "the unlit corridor stays dark to her"
         );
+    });
+}
+
+/// Two players who walked apart see each other again when one walks back
+/// into the other's sight by herself (the play test of 2026-12-22): each of
+/// her steps left its entry in the room, and one old place out of the
+/// other's sight kept her token from her for good, a reload included, until
+/// the game master touched it.
+#[test]
+fn a_player_who_walks_into_anothers_sight_is_seen_with_no_help_of_the_game_masters() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged_dark().await;
+        // Bia's token past the wall, out of Ana's sight.
+        let mut e = crate::collab_board::elements(&gm)["t-bia"].clone();
+        e["x"] = json!(600);
+        e["y"] = json!(300);
+        e["customData"]["canvas"]["x"] = json!(600);
+        e["customData"]["canvas"]["y"] = json!(300);
+        let u = put(&gm, "t-bia", 2, 9, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&gm, 1).as_slice()]).unwrap();
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let r = m
+            .owner
+            .call(
+                "table_doors_edit",
+                json!({ "board": PATH, "change": { "kind": "set", "scene": "s", "wall": "d1", "open": true, "locked": false } }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let (_, ana, _) = join(&mut m.ana, NEVER).await;
+        assert!(ana.element("t-bia").is_none(), "past the wall");
+        for (i, (x, y)) in [(480, 180), (320, 180), (240, 180)].into_iter().enumerate() {
+            let (_, bia, _) = join(&mut m.bia, NEVER).await;
+            let mut e = bia.element("t-bia").expect("her own token");
+            e["x"] = json!(x);
+            e["y"] = json!(y);
+            let n = 7 + i as i64;
+            let u = put(&bia.doc, "t-bia", n, 40 + n, &e);
+            let u = yrs::merge_updates_v1([u.as_slice(), edited(&bia.doc, n).as_slice()]).unwrap();
+            let (got, _) = send(&mut m.bia, &u, NEVER).await;
+            assert!(got.get("ok").is_some(), "step {i}: {got}");
+        }
+        // Who only sees follows at the readers' pace.
+        let _ = hear(&mut m.ana, 600, NEVER).await;
+        let (_, ana, _) = join(&mut m.ana, NEVER).await;
+        assert_eq!(
+            ana.element("t-bia").map(|e| e["x"].clone()),
+            Some(json!(240)),
+            "Ana sees Bia, come into her torch's light"
+        );
+        // Each step took the last one's entry away: the room does not grow.
+        let (_, whole, _) = join(&mut m.owner, &[]).await;
+        let kept = {
+            use yrs::{Map, Transact};
+            let map = whole.doc.get_or_insert_map("elements");
+            let txn = whole.doc.transact();
+            let of =
+                |k: &str| crate::collab_board::parse_key(k).is_some_and(|(i, _, _)| i == "t-bia");
+            map.keys(&txn).filter(|k| of(k)).count()
+        };
+        assert_eq!(kept, 1);
     });
 }

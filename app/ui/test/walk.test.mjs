@@ -1,0 +1,64 @@
+// A token moved by a finger, the window's half (ADR 0121 item 5a): the
+// arrows round it as the grid lies, how far a way is as the grid counts it,
+// and the words in both languages.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/walk.ts", "src/board/moveStrings.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/walk",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const { padSteps, cellsOfWay } = await import("./.bundles/walk/walk.mjs");
+const { moveStrings, isRefusedMoveLine } = await import("./.bundles/walk/moveStrings.mjs");
+
+const grid = (type, more = {}) => ({ type, size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 1, width: 1, ...more });
+const winds = (g) => padSteps(g).map((s) => s.wind).join(" ");
+
+describe("the arrows round a token", () => {
+  test("eight on a square grid and with none, a cell each way", () => {
+    assert.equal(winds(grid("square")), "e se s sw w nw n ne");
+    assert.deepEqual(padSteps(grid("square")).find((s) => s.wind === "ne").d, [50, -50]);
+    assert.equal(winds(null), "e se s sw w nw n ne");
+    assert.deepEqual(padSteps(null)[0].d, [70, 0]);
+  });
+  test("six on a hex grid, each to a neighbour", () => {
+    assert.equal(winds(grid("hex-pointy")), "e se sw w nw ne");
+    assert.equal(winds(grid("hex-flat")), "se s sw nw n ne");
+    for (const type of ["hex-pointy", "hex-flat"]) for (const s of padSteps(grid(type))) assert.ok(Math.abs(Math.hypot(...s.d) - 50) < 1e-9);
+  });
+  test("a grid of two cell sizes steps by each", () => {
+    const g = grid("square", { sizeY: 60 });
+    assert.deepEqual(padSteps(g).find((s) => s.wind === "s").d.map((v) => Math.round(v)), [0, 60]);
+  });
+});
+
+describe("how far a way is", () => {
+  const way = (...cells) => cells.map(([x, y]) => [x * 50 + 25, y * 50 + 25]);
+  test("5-10-5 alternates over the whole way", () => {
+    const four = way([0, 0], [1, 1], [2, 2], [3, 3], [4, 4]);
+    assert.equal(cellsOfWay(grid("square"), four), 6);
+    assert.equal(cellsOfWay(grid("square"), way([0, 0], [1, 1], [2, 1], [3, 2])), 4);
+    assert.equal(cellsOfWay(grid("square", { diagonals: "equal" }), four), 4);
+    assert.ok(Math.abs(cellsOfWay(grid("square", { diagonals: "euclid" }), four) - 4 * Math.SQRT2) < 1e-9);
+  });
+  test("a hex way is its steps", () => {
+    const [a] = padSteps(grid("hex-pointy")).filter((s) => s.wind === "se");
+    assert.equal(cellsOfWay(grid("hex-pointy"), [[0, 0], a.d, [a.d[0] * 2, a.d[1] * 2]]), 2);
+  });
+});
+
+test("the words, in both languages", () => {
+  for (const lang of ["pt-BR", "en"]) {
+    const s = moveStrings(lang);
+    assert.ok(s.walkAsk("9 m").includes("9 m") && s.walkAsk(null).endsWith("?"));
+    assert.equal(Object.keys(s.winds).length, 8);
+    assert.ok(isRefusedMoveLine(s.noWay));
+  }
+});

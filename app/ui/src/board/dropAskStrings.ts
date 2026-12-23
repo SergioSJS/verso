@@ -22,9 +22,15 @@ const pt = {
   madeMany: (n: number) => `${n} notas viraram tokens.`,
   /** A token, or several, taken off the board (the line with its Undo). */
   gone: (names: readonly string[]) => (names.length === 1 ? `${names[0]} saiu do board` : `${names.length} tokens saíram do board`),
+  /** Tokens that took a teleport to another board. */
+  went: (names: readonly string[], board: string) => (names.length === 1 ? `${names[0]} foi para ${board}` : `${names.length} tokens foram para ${board}`),
   undo: "Desfazer",
   undoTitle: "Põe de volta no board o que acabou de sair",
   back: (names: readonly string[]) => (names.length === 1 ? `${names[0]} voltou ao board.` : `${names.length} tokens voltaram ao board.`),
+  /** Scenes, as a line names them, taken off the board and put back. */
+  scenes: (names: readonly string[]) => (names.length === 1 ? `a cena “${names[0] || "Sem nome"}”` : `${names.length} cenas`),
+  sceneGone: (names: readonly string[]) => (names.length === 1 ? `A cena “${names[0] || "Sem nome"}” saiu do board` : `${names.length} cenas saíram do board`),
+  sceneBack: (names: readonly string[]) => (names.length === 1 ? `A cena “${names[0] || "Sem nome"}” voltou ao board.` : `${names.length} cenas voltaram ao board.`),
   undone: (names: readonly string[]) => (names.length === 1 ? `Desfeito: ${names[0]}` : `Desfeito: ${names.length} tokens`),
   /** An undo, and a redo, of anything else: the status bar's line. */
   undoneAny: "Desfeito.",
@@ -44,9 +50,13 @@ const en: typeof pt = {
   cancel: "Cancel",
   madeMany: (n) => `${n} notes are tokens now.`,
   gone: (names) => (names.length === 1 ? `${names[0]} taken off the board` : `${names.length} tokens taken off the board`),
+  went: (names, board) => (names.length === 1 ? `${names[0]} went to ${board}` : `${names.length} tokens went to ${board}`),
   undo: "Undo",
   undoTitle: "Puts back on the board what just left it",
   back: (names) => (names.length === 1 ? `${names[0]} is back on the board.` : `${names.length} tokens are back on the board.`),
+  scenes: (names) => (names.length === 1 ? `the scene “${names[0] || "Untitled"}”` : `${names.length} scenes`),
+  sceneGone: (names) => (names.length === 1 ? `The scene “${names[0] || "Untitled"}” was taken off the board` : `${names.length} scenes were taken off the board`),
+  sceneBack: (names) => (names.length === 1 ? `The scene “${names[0] || "Untitled"}” is back on the board.` : `${names.length} scenes are back on the board.`),
   undone: (names) => (names.length === 1 ? `Undone: ${names[0]}` : `Undone: ${names.length} tokens`),
   undoneAny: "Undone.",
   redone: "Redone.",

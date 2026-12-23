@@ -47,12 +47,22 @@ fn face_image(node: &mut Value) -> Option<&mut Value> {
         .filter(|f| f.is_string())
 }
 
+/// Whether a face's picture is told by its name (`faces`), not its path.
+fn named(slot: &Value) -> bool {
+    slot.as_str()
+        .is_some_and(|f| f.starts_with(crate::faces::PREFIX))
+}
+
 /// A token's face picture re-rooted at the share; one beside the share is
 /// taken off the face (its path would say what is beside it).
 fn face_out(scope: &Scope, node: &mut Value) {
     let Some(slot) = face_image(node) else {
         return;
     };
+    // The name a player is told a picture by is no path (`faces`).
+    if named(slot) {
+        return;
+    }
     match slot.as_str().and_then(|f| scope.to_rel(f)) {
         Some(rel) => *slot = Value::String(rel),
         None => {
@@ -65,7 +75,7 @@ fn face_out(scope: &Scope, node: &mut Value) {
 
 /// A token's face picture from a window of `scope`, joined to the share's.
 fn face_in(scope: &Scope, node: &mut Value) -> Result<(), ContractError> {
-    if let Some(slot) = face_image(node) {
+    if let Some(slot) = face_image(node).filter(|s| !named(s)) {
         let full = scope.to_full(slot.as_str().unwrap_or_default())?;
         *slot = Value::String(full);
     }
@@ -112,16 +122,6 @@ pub fn element_in(scope: &Scope, json: &str) -> Result<String, ContractError> {
     Ok(v.to_string())
 }
 
-/// The locked text card standing for `node`, a card of a file outside the
-/// share: its id, place and size, the words, nothing else.
-fn locked(node: &Value, words: &str) -> Value {
-    json!({
-        "id": node["id"], "type": "text",
-        "x": node["x"], "y": node["y"], "width": node["width"], "height": node["height"],
-        "text": words, "verso": { "locked": true },
-    })
-}
-
 /// The `file` of `node`, if it is a string.
 fn file_of(node: &Value) -> Option<&str> {
     node.get("file").and_then(Value::as_str)
@@ -150,7 +150,7 @@ pub fn canvas_out(scope: &Scope, canvas: &mut Value, words: &str) {
                     }
                 }
             }
-            None => *n = locked(n, words),
+            None => *n = verso_core::board_sight::locked_node(n, words),
         }
         true
     });

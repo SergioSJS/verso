@@ -17,7 +17,7 @@ import { forgetFiles, forgetMoves } from "./files";
 import { loadFolderLayer } from "./folderLayer";
 import { openingAnswered, refusedJustNow } from "./folderPermission";
 import { loadFocuses } from "./focuses";
-import { currentFolder, LAST_FOLDER, nameFolderButton, secondary, setCurrentFolder, setFolderName } from "./folder";
+import { allNotes, currentFolder, LAST_FOLDER, nameFolderButton, secondary, setCurrentFolder, setFolderName } from "./folder";
 import { layout, newSpace, openIn, setCurrent, showSpace, Space, spaces } from "./layout/spaces";
 import { beginRestore, endRestore } from "./layout/restoring";
 import { askDiscard } from "./leaves/leaf";
@@ -28,10 +28,11 @@ import { enterFolderTheme, page, pushWalkRules } from "./settings";
 import { t } from "./strings";
 import { listAll, showOutline } from "./tree/tree";
 import { attachFolderLayouts } from "./statblock/folderWire";
-import { focusOnOpen, watchPerson } from "./screen/openFocus";
+import { focusOnceUp, focusOnOpen, watchPerson } from "./screen/openFocus";
 import { receiveShared } from "./screen/shared";
 import { openSharedFolderDialog } from "./dialogs/sharedFolder";
 import { can, host } from "./can";
+import { arriveAtTable } from "./play/arrive";
 import { sh } from "./shareStrings";
 
 /** A popped-out window joins the session: the folder is open already. */
@@ -133,6 +134,13 @@ function tellVolume(info: FolderInfo): void {
   // A fact of the folder, said once: a toast, never a line of the list.
   flash("info", info.name, t.lateOutsideChanges(fs));
 }
+/** "Nenhuma nota" was so when the folder opened: a player given their first
+ *  files since reads how many there are, not that there are none. */
+addEventListener("verso:files-listed", () => {
+  if (ui.status.textContent !== t.indexed(0, 0, 0)) return;
+  const n = allNotes.filter((f) => /\.md$/i.test(f)).length;
+  if (n > 0) ui.status.textContent = t.indexed(0, n, 0);
+});
 export async function showFolder(info: FolderInfo): Promise<void> {
   forgetMoves();
   setCurrentFolder(info.key);
@@ -163,18 +171,32 @@ export async function showFolder(info: FolderInfo): Promise<void> {
   // What the person does while the folder comes in is hers (watchPerson).
   const acted = watchPerson();
   beginRestore();
+  let tables: Promise<void> = Promise.resolve();
   try {
-    await showListsAndTabs(info);
+    ({ tables } = await showListsAndTabs(info));
   } finally {
     endRestore();
   }
-  if (!acted()) focusOnOpen(ui.search);
+  // A player with no tab lands at the table (play/arrive.ts).
+  arriveAtTable(tables);
+  if (!acted()) keyboardOnOpen();
   // What another app handed to the phone's Verso, kept until a folder is
   // here (ADR 0118 item 5).
   if (host() === "mobile") void receiveShared();
 }
-/** The folder's lists, then its tabs as they were left. */
-async function showListsAndTabs(info: FolderInfo): Promise<void> {
+/** Where the keyboard is once a folder is open: the search, or the board in
+ *  front, whose own keys move a token and change its mode. A player who read
+ *  the page again found them typed in the search (the review of 2026-12-22). */
+function keyboardOnOpen(): void {
+  const leaf = layout().activeLeaf;
+  if (leaf?.kind !== "board") return void focusOnOpen(ui.search);
+  focusOnceUp(leaf.el, ".excalidraw", () => {
+    if (layout().activeLeaf === leaf) leaf.focusContent();
+  });
+}
+/** The folder's lists, then its tabs as they were left. Answers what is
+ *  still being asked: the folder's tables (wrapped, not awaited here). */
+async function showListsAndTabs(info: FolderInfo): Promise<{ tables: Promise<void> }> {
   ui.collapse.disabled = false;
   ui.search.disabled = false;
   ribbon?.paint();
@@ -192,7 +214,7 @@ async function showListsAndTabs(info: FolderInfo): Promise<void> {
   // (ADR 0081 item 7).
   void loadShares();
   // The folder's tables, and which notes are released (ADR 0110).
-  void loadCampaign();
+  const tables = loadCampaign();
   let restored = false;
   try {
     const saved = secondary ? null : localStorage.getItem(`verso.spaces:${info.key}`);
@@ -213,6 +235,7 @@ async function showListsAndTabs(info: FolderInfo): Promise<void> {
     // A layout that does not parse: start with one workspace.
   }
   if (!restored) newSpace();
+  return { tables };
 }
 /** Whether this window can open a folder it does not list yet: the
  *  desktop's picker, a browser's server, Android's shared storage — not

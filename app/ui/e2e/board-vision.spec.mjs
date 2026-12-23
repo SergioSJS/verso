@@ -164,8 +164,12 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-scene-vision-on").check();
       await page.getByTestId("board-scene-vision-scope").selectOption("party");
       await page.getByTestId("board-scene-apply").click();
+      await expect(page.locator("#status")).toContainText(/no escuro, .* enxerga 60 ft|in the dark, .* sees 60 ft/);
       await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toEqual({ scope: "party" });
       expect(await calls(page, "table_sight_scope")).toEqual([]);
+      // On, the players' tokens are given sight as the quick switch gives it:
+      // the heroine's (a group edits her sheet), 12 cells of 5 ft.
+      expect((await nodeOf(app, "t1")).verso.token.vision).toEqual({ darkvision: 60 });
       // Per token, live, no ghosts: who gains what is said before anything changes.
       await app.select("cena");
       await (await sceneButton(page)).click();
@@ -186,6 +190,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-grid-more").click();
       await page.getByTestId("board-scene-vision-on").uncheck();
       await page.getByTestId("board-scene-apply").click();
+      // Asked first at a table: the players would see all of it (2026-12-22).
+      await page.getByTestId("board-scene-vision-off-anyway").click();
       await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toBeUndefined();
     });
 
@@ -235,6 +241,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-fog-forget").click();
       await page.getByTestId("board-fog-clear-no").click();
       expect(await calls(page, "table_fog_forget")).toEqual([]);
+      // The question takes the keyboard, on No: Esc is No, and the mode stays.
+      await page.getByTestId("board-fog-more").click();
+      await page.getByTestId("board-fog-forget").click();
+      await expect(page.getByTestId("board-fog-clear-no")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("board-fog-clear-ask")).toHaveCount(0);
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "fog");
+      expect(await calls(page, "table_fog_forget")).toEqual([]);
       await page.getByTestId("board-fog-more").click();
       await page.getByTestId("board-fog-forget").click();
       await page.getByTestId("board-fog-clear-yes").click();
@@ -272,6 +286,81 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.waitForTimeout(100);
       await app.select("t1");
       await expect(layer).toHaveAttribute("data-viewing", "t1");
+    });
+
+    test("a token's view put away comes back with a click on the same token: after a tool, and after an Esc typed off the map (2026-12-22)", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
+      const layer = page.locator(".board-vision-ghosts");
+      const at = await app.centerOf("t1");
+      await page.mouse.click(at.x, at.y);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await mode(page, "fog");
+      await expect(layer).toHaveAttribute("data-viewing", "");
+      await mode(page, "tokens");
+      await page.mouse.click(at.x, at.y);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      // The keyboard on a button of the top line: Esc puts the view away,
+      // the token stays selected.
+      await page.getByTestId("board-scene-bar-scene").focus();
+      await page.keyboard.press("Escape");
+      await expect(layer).toHaveAttribute("data-viewing", "");
+      await page.waitForTimeout(500);
+      await page.mouse.click(at.x, at.y);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+    });
+
+    test("in a live scene the server is told of a player's drag on the way, and of its end (2026-12-22)", async ({ app, page }) => {
+      await furnish(app, "player");
+      const bits = await pack(page, () => false);
+      const sight = await pack(page, () => true);
+      const s = scene({ vision: { live: true }, fog: { v: 1, step: 20, cols: 20, rows: 20, bits, sight, ghosts: [] } });
+      delete s.verso.scene.map;
+      await openBoard(app, [s, HERO]);
+      await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.9 }, scrollX: 10, scrollY: 200 } }));
+      // Below the first-time tip, which lies over the top of the map.
+      const at = await app.centerOf("t1");
+      const cell = 50 * 0.9;
+      const told = async () => (await calls(page, "table_sight_drag")).map((c) => [c.token, c.x, c.y, c.end]);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + cell, at.y, { steps: 4 });
+      // Mid-drag, nothing dropped: her place one cell on, and it is no end.
+      await expect.poll(async () => (await told()).some(([t, x, , end]) => t === "t1" && x >= 140 && !end), { timeout: 4000 }).toBe(true);
+      expect((await told()).some(([, , , end]) => end)).toBe(false);
+      await page.mouse.up();
+      await expect.poll(async () => (await told()).filter(([, , , end]) => end).length, { timeout: 4000 }).toBe(1);
+      // Dropped, and the token clicked at once: the end is told all the
+      // same. The click put it off for good, and her sight stood there.
+      const now = await app.centerOf("t1");
+      await page.mouse.move(now.x, now.y);
+      await page.mouse.down();
+      await page.mouse.move(now.x + cell, now.y, { steps: 4 });
+      await page.mouse.up();
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect.poll(async () => (await told()).filter(([, , , end]) => end).length, { timeout: 4000 }).toBe(2);
+      const all = (await told()).length;
+      await page.waitForTimeout(2500);
+      expect((await told()).length, "nothing said after the end").toBe(all);
+    });
+
+    test("a player's token that sees nothing in a dark scene says why, once, and a lit place does not (2026-12-22)", async ({ app, page }) => {
+      await furnish(app, "player");
+      const bits = await pack(page, () => true);
+      // In sight: the squares under her token alone (110..160 of 20 units).
+      const sight = await pack(page, (c, r) => c >= 5 && c <= 7 && r >= 5 && r <= 7);
+      const dark = scene({ vision: {}, light: "dark", fog: { v: 1, step: 20, cols: 20, rows: 20, bits, sight, ghosts: [] } });
+      delete dark.verso.scene.map;
+      await openBoard(app, [dark, HERO]);
+      const said = page.getByTestId("board-dark-said");
+      await expect(said).toHaveAttribute("data-shown", "1");
+      await expect(said).toContainText(/Hero[ií]na não enxerga nada em volta|Hero[ií]na sees nothing around/);
+      await expect(said).toBeVisible();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dark-${phone ? "phone" : "desktop"}.png` });
+      // It goes by itself, and the board drawn again does not say it again.
+      await expect(said).toHaveAttribute("data-shown", "0", { timeout: 9000 });
+      await expect(said).toHaveAttribute("data-n", "1");
     });
 
     // Was "in Jogar a click on a token shows its sight with no chip, fog mode

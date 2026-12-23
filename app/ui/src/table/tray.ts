@@ -217,6 +217,7 @@ export class Tray {
     });
     this.observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => this.fit()) : null;
     this.observer?.observe(this.scroll);
+    this.scroll.addEventListener("scroll", () => this.cue(), { passive: true });
     this.paint();
     // A phone: the sheet rises above the keyboard while a field of the row has it (the message field's own does the same).
     const follow = (): void => {
@@ -239,7 +240,11 @@ export class Tray {
     b.setAttribute("aria-label", ts.add(label));
     b.setAttribute("aria-keyshortcuts", "Delete Shift+Enter");
     const shape = dieIcon(kind, "tray-die-icon");
-    if (shape) b.append(shape);
+    // Under the shape on a touch screen, which has no tooltip to name it: a
+    // new player could not tell a d8 from a d10 (2026-12-22; table.css).
+    const name = h("span", "tray-die-name", label);
+    name.setAttribute("aria-hidden", "true");
+    if (shape) b.append(shape, name);
     else b.append(h("span", "tray-die-text", label));
     const count = h("span", "tray-count");
     count.setAttribute("aria-hidden", "true");
@@ -438,6 +443,7 @@ export class Tray {
       this.place(false, false);
       this.moved = { keep: false, mod: false };
       this.paint();
+      this.cue();
       return;
     }
     const active = document.activeElement;
@@ -453,8 +459,17 @@ export class Tray {
       }
     }
     this.moved = state;
+    this.cue();
     if (active instanceof HTMLElement && document.activeElement !== active && this.el.contains(active)) active.focus({ preventScroll: true });
     this.paint();
+  }
+
+  /** Whether the row goes on past an edge, said there (table.css): on a
+   *  phone KH and KL were whole off the screen with nothing to tell of them. */
+  private cue(): void {
+    const { scrollLeft, clientWidth, scrollWidth } = this.scroll;
+    this.row.classList.toggle("more-before", scrollLeft > 4);
+    this.row.classList.toggle("more-after", scrollLeft + clientWidth < scrollWidth - 4);
   }
 
   private place(keep: boolean, mod: boolean): void {

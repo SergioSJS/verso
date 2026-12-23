@@ -20,9 +20,15 @@ import { type BoardHost } from "./types";
 export async function newTokenFor(host: Pick<BoardHost, "fileText" | "exists" | "tokens">, note: string): Promise<Token> {
   const t = newToken(note, host.tokens?.playerEdits);
   if (t.name === undefined) return t;
+  const path = await faceOf(host, note);
+  return path ? { ...t, image: path } : t;
+}
+
+/** The picture `note` names for its token (`token-image`), a file of the folder. */
+export async function faceOf(host: Pick<BoardHost, "fileText" | "exists" | "tokens">, note: string): Promise<string | null> {
   const text = await host.fileText(note).catch(() => null);
   const target = text ? notePicture(text) : null;
-  if (!target) return t;
+  if (!target) return null;
   const path = host.tokens?.resolve(target, note) ?? (host.exists(target) ? target : null);
-  return path && host.exists(path) ? { ...t, image: path } : t;
+  return path && host.exists(path) ? path : null;
 }

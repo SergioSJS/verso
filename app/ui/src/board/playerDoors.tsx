@@ -12,7 +12,7 @@
 // token moved: her sight with it), a moment after. The buttons are placed
 // from the camera of each frame, as the game master's are (doorButtons.tsx).
 
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DoorSeen as Seen } from "../bindings";
 import { ICON } from "./doorButtons";
 import { doorSide } from "./playHit";
@@ -78,20 +78,27 @@ export function usePlayerDoors({ host, ws, watch, changed, cellOf }: { host: Boa
       b.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -50%)`;
     });
   };
-  useEffect(() => {
+  // After each drawing: the doors may be told before the board's layer is
+  // there to hold them (a slow device), and stayed one over the other in its
+  // corner until the view next moved.
+  useLayoutEffect(() => {
     if (lastView.current) place(lastView.current);
+  });
+  useEffect(() => {
     return watch(place);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watch, list]);
 
   const turn = (d: Seen): void => {
     if (!doors?.turn) return;
-    if (d.locked && !d.open) {
-      host.status(ws.doorIsLocked);
-      return;
-    }
+    if (host.looks) return host.status(host.looks.said);
+    // Asked of the server whatever the icon says: it may have been unlocked
+    // a moment ago, and the server's word on a locked one is the same.
     void doors.turn(d.scene, d.wall).then((r) => {
-      if (r === "locked") host.status(ws.doorIsLocked);
+      if (r === "locked") {
+        host.status(ws.doorIsLocked);
+        ask();
+      }
       else if (r === null) host.status(ws.doorNotTurned);
       else {
         setList(r);

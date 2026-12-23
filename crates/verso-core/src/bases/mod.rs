@@ -14,6 +14,7 @@
 
 mod eval;
 mod pattern;
+mod place;
 mod time;
 mod value;
 
@@ -77,6 +78,13 @@ impl BaseQuery {
                         .strip_prefix(root.as_str())
                         .is_some_and(|rest| rest.starts_with('/'))
             })
+    }
+}
+
+impl BaseQuery {
+    /// The paths of the query's files as its window names them.
+    pub(crate) fn place(&self) -> place::Place<'_> {
+        place::Place(&self.within)
     }
 }
 
@@ -652,7 +660,7 @@ fn run_with(base: &Base, query: &BaseQuery, facts: &Facts<'_>, budget: u64) -> B
     }
     let now =
         query.now_ms.clamp(-time::MAX_MS, time::MAX_MS) + i64::from(query.offset_minutes) * 60_000;
-    let env = Env::new(
+    let mut env = Env::new(
         facts,
         &formulas,
         query.this.as_deref(),
@@ -661,6 +669,7 @@ fn run_with(base: &Base, query: &BaseQuery, facts: &Facts<'_>, budget: u64) -> B
         now,
         budget,
     );
+    env.place = query.place();
     let filters: Vec<Compiled> = base
         .filters
         .iter()

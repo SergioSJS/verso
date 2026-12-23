@@ -11,6 +11,7 @@
 import type { BaseCell, BaseColumn, BaseRow, PropertyValue } from "../bindings";
 import { cellText, columnLabel, h, isoDay, isoDateTime, noteKey, propertyValue, renderCell } from "./cells";
 import { cellKey, shownAfterEdit } from "./edited";
+import type { MenuItem } from "../menu";
 import type { RenderCtx } from "./view";
 import * as Y from "./yaml";
 
@@ -31,6 +32,27 @@ function summariesFor(ctx: RenderCtx, k: number): string[] {
   return out;
 }
 
+/** The least width of the table: a column's own when it was given one, and
+ *  room for a word ("em_andamento" whole) when it was not. */
+function leaveRoom(table: HTMLElement, cols: readonly HTMLElement[]): void {
+  const given = cols.map((c) => parseFloat(c.style.width)).filter((w) => w > 0);
+  table.style.setProperty("--room", `calc(${given.reduce((a, b) => a + b, 0)}px + ${cols.length - given.length} * 7.5rem)`);
+}
+
+/** Columns past the wrap's edge are hinted by a fade on that side, as the
+ *  dice tray does: a Mac shows no scroll bar until something scrolls. */
+function fadeEdges(wrap: HTMLElement, table: HTMLElement): void {
+  const look = (): void => {
+    const { scrollLeft, clientWidth, scrollWidth } = wrap;
+    wrap.classList.toggle("more-before", scrollLeft > 4);
+    wrap.classList.toggle("more-after", scrollLeft + clientWidth < scrollWidth - 4);
+  };
+  wrap.addEventListener("scroll", look, { passive: true });
+  const sizes = new ResizeObserver(look);
+  sizes.observe(wrap);
+  sizes.observe(table);
+}
+
 export function renderTable(ctx: RenderCtx): HTMLElement {
   const { s, result, view } = ctx;
   const wrap = h("div", "base-table-wrap");
@@ -40,8 +62,8 @@ export function renderTable(ctx: RenderCtx): HTMLElement {
   const table = h("table", "base-table");
   const height = typeof view["rowHeight"] === "string" ? (view["rowHeight"] as string) : "short";
   table.dataset["height"] = height;
-  // Each column keeps room for a word on a narrow screen: the table then
-  // scrolls sideways in its wrap instead of breaking words letter by letter.
+  // Each column keeps room for a word: the table then scrolls sideways in its
+  // wrap instead of breaking words letter by letter.
   table.style.setProperty("--cols", String(result.columns.length));
   const sizes = (view["columnSize"] && typeof view["columnSize"] === "object" ? (view["columnSize"] as Record<string, number>) : {}) ?? {};
   const colgroup = h("colgroup");
@@ -57,6 +79,8 @@ export function renderTable(ctx: RenderCtx): HTMLElement {
   result.columns.forEach((c, k) => headRow.append(header(ctx, c, k, cols[k] ?? h("col"), sizes)));
   thead.append(headRow);
   table.append(colgroup, thead);
+  leaveRoom(table, cols);
+  fadeEdges(wrap, table);
   const grouped = ctx.groups.some((g) => g.key !== null);
   const summaryRow = (summaries: (BaseCell | null)[]): HTMLTableRowElement | null => {
     if (!summaries.some((x) => x !== null)) return null;
@@ -120,24 +144,24 @@ function header(ctx: RenderCtx, c: BaseColumn, k: number, col: HTMLTableColEleme
   const menu = (x: number, y: number) => {
     if (!ctx.change) return;
     const change = ctx.change;
-    const items: [string, () => void][] = [
-      [`${s.sortBy}: ${s.ascending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "ASC" }]))],
-      [`${s.sortBy}: ${s.descending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "DESC" }]))],
+    const items: MenuItem[] = [
+      [`${s.sortBy}: ${s.ascending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "ASC" }])), "sort"],
+      [`${s.sortBy}: ${s.descending}`, () => change((t, i) => Y.setViewKey(t, i, "sort", [{ property: c.id, direction: "DESC" }])), "sort"],
       ["—", () => {}],
       [s.remove, () => {
         const order = Array.isArray(view["order"]) ? (view["order"] as unknown[]).map(String) : ctx.result.columns.map((x) => x.id);
         change((t, i) => Y.setViewKey(t, i, "order", order.filter((x) => x !== c.id)));
-      }],
+      }, "colDelete"],
       ["—", () => {}],
       [s.noSummary, () => {
         const m = { ...((view["summaries"] as Record<string, string>) ?? {}) };
         delete m[c.id];
         change((t, i) => Y.setViewKey(t, i, "summaries", Object.keys(m).length ? m : undefined));
-      }],
-      ...summariesFor(ctx, k).map((name) => [`${s.summarize.replace("…", "")}: ${s.summaryNames[name] ?? name}`, () => {
+      }, "close"],
+      ...summariesFor(ctx, k).map((name): MenuItem => [`${s.summarize.replace("…", "")}: ${s.summaryNames[name] ?? name}`, () => {
         const m = { ...((view["summaries"] as Record<string, string>) ?? {}), [c.id]: name };
         change((t, i) => Y.setViewKey(t, i, "summaries", m));
-      }] as [string, () => void]),
+      }, "hash"]),
     ];
     ctx.host.menu(x, y, items);
   };
@@ -164,6 +188,8 @@ function header(ctx: RenderCtx, c: BaseColumn, k: number, col: HTMLTableColEleme
       const move = (ev: PointerEvent) => {
         w = Math.max(60, Math.min(900, w0 + ev.clientX - x0));
         col.style.width = `${w}px`;
+        const table = th.closest("table");
+        if (table) leaveRoom(table, [...table.querySelectorAll("col")]);
       };
       const up = () => {
         grip.removeEventListener("pointermove", move);
@@ -197,7 +223,7 @@ function rowEl(ctx: RenderCtx, row: BaseRow): HTMLTableRowElement {
     } else {
       td.append(renderCell(cell, ctx.host, row.path));
     }
-    if (key && row.note) editable(ctx, td, row, key, cell);
+    if (key && row.note && ctx.host.edits(row.path)) editable(ctx, td, row, key, cell);
     tr.append(td);
   });
   return tr;

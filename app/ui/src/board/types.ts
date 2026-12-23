@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo, SoloClear, SoloSight, TableSight } from "../bindings";
+import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo, SightRoute, SoloClear, SoloSight, TableSight } from "../bindings";
 import { type CanvasDoc, type El } from "./model";
 import type { FogMap } from "./fogTiles";
 import type { Layouts } from "./roomModel";
@@ -11,6 +11,7 @@ import type { BoardPreview } from "./hooks";
 import type { Bring } from "./play";
 import type { Ruler } from "./ruler";
 import type { Ping } from "./ping";
+import type { NotAdded } from "../table/notAdded";
 
 /** One of the others on a board edited together, as Excalidraw draws a
  *  collaborator: pointer, selection, name and colour (ADR 0082 item 12). */
@@ -59,6 +60,12 @@ export type BoardRoomLink = {
   scene: (elements: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>) => void;
   /** What waits to go out, now. */
   push: () => void;
+  /** Elements this window is moving that go to the room only with what
+   *  follows them, in one step (a scene's map, `useMapFollow.ts`); null: go. */
+  keepBack?: (ids: readonly string[] | null) => void;
+  /** What the board changed so far goes out now, and was answered: a
+   *  question to the server about it is asked after this. */
+  settled?: () => Promise<void>;
   /** Whether this window's version of an element is still on its way. */
   mine: (e: El) => boolean;
   /** The texts this window laid out: the only ones it measures again. */
@@ -138,11 +145,13 @@ export type BoardHost = {
    *  last sent, and the tab has nothing unsaved of the board's. */
   settled?: () => void;
   /** Open a file in a tab; `view` is the way a data file's card shows it
-   *  (text or diagram), which the tab then opens in. */
-  openFile: (path: string, aside: boolean, view?: "text" | "diagram") => void;
+   *  (text or diagram), which the tab then opens in; `part` is the part of
+   *  it to go to (a heading, `^id`, a PDF's `page=3`). */
+  openFile: (path: string, aside: boolean, view?: "text" | "diagram", part?: string) => void;
   /** Draw a note into `el` as the reading view draws it (sanitized, its
-   *  images and embeds resolved, its links live). */
-  renderNote: (el: HTMLElement, path: string) => Promise<void>;
+   *  images and embeds resolved, its links live); `part`: that heading's
+   *  section, or that `^id`'s block, alone. */
+  renderNote: (el: HTMLElement, path: string, part?: string) => Promise<void>;
   /** Draw a text card's Markdown the same way, from the board's folder. */
   renderText: (el: HTMLElement, text: string) => Promise<void>;
   /** A text file's whole text, as the window holds it (an open tab's first,
@@ -161,14 +170,19 @@ export type BoardHost = {
   /** A copy of a picture at the size a card shows it (null: none made). */
   pictureCopy: (src: string) => Promise<string | null>;
   exists: (path: string) => boolean;
-  /** Choose a file of the folder; `query` fills the search first. */
-  pickFile: (query?: string) => Promise<string | null>;
+  /** Choose a file of the folder; `query` fills the search first; `only`:
+   *  its notes or its pictures alone, and what is asked, in words. */
+  pickFile: (query?: string, only?: { notes?: boolean; pictures?: boolean; title?: string; near?: string }) => Promise<string | null>;
   /** A note made beside the board (its folder) by its name, or the one of
    *  that name already there: its path; null when not made (said). */
   newNote?: (name: string) => Promise<string | null>;
-  /** Show the PDF at `path` inside `el` (ADR 0057 point 3); the function
-   *  returned takes it down. */
-  renderPdf: (el: HTMLElement, path: string) => () => void;
+  /** The notes the table's players do not see yet, for who runs it (absent
+   *  outside a table): whether a note is one, releasing it, and hearing any
+   *  released or hidden. */
+  unreleased?: { is: (path: string) => boolean; release: (path: string) => Promise<boolean>; changed: (then: () => void) => () => void } | undefined;
+  /** Show the PDF at `path` inside `el` (ADR 0057 point 3), at the page
+   *  `part` names; the function returned takes it down. */
+  renderPdf: (el: HTMLElement, path: string, part?: string) => () => void;
   /** The player of the sound file at `path` inside `el` (ADR 0116,
    *  amendment of 2026-11-01); the function returned takes it down. */
   renderAudio?: (el: HTMLElement, path: string) => () => void;
@@ -266,9 +280,16 @@ export type BoardHost = {
      *  of it takes the note's name as its public face (ADR 0121 Q12,
      *  decided 2026-11-18). Absent, or false where the window cannot tell. */
     playerEdits?: (note: string) => boolean;
+    /** Whether the note `note` is a creature's: at a table this window runs,
+     *  one no player edits, whose tokens keep their damage on themselves
+     *  (2026-12-22). Undefined where the window cannot tell. */
+    creature?: (note: string) => boolean | undefined;
+    /** Whether no player of the table sees the note `note`, as the table
+     *  told the game master; false where the window cannot tell. */
+    unseen?: (note: string) => boolean;
     /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
      *  server's table adds this board's token to the end of it. Absent outside one. */
-    initiative?: { add: (token: string) => Promise<boolean> };
+    initiative?: { add: (token: string) => Promise<"added" | NotAdded> };
     /** The player window (ADR 0121 T7b'): the game master of a table on a server
      *  chooses a player (a menu at `at`) and opens the scene `scene` of this board
      *  as that player is served it, in a window of its own. Absent outside one. */
@@ -285,6 +306,13 @@ export type BoardHost = {
       make: (note: string, bytes: Uint8Array, ext: "webp" | "png") => Promise<{ status: "ok"; file: string; linked: boolean } | { status: "refused" | "failed" }>;
     };
   };
+  /** This window is *See as player* (ADR 0110 item 13), only for looking:
+   *  the board is the player's, live, and nothing on it acts. `said`: what
+   *  is said when an act is tried; `hers`: whether the note `note` is one
+   *  the player edits (her token's), which the page's own access never says;
+   *  `known`: whether that was told yet; `changed`: told when it is; returns
+   *  its undo. Absent in every other window. */
+  looks?: { said: string; hers: (note: string) => boolean; known: () => boolean; changed: (run: () => void) => () => void } | undefined;
   /** The doors of the board's scenes as they are played (ADR 0121 item 7,
    *  T8; Status item 18 (b)): the game master of a server's table has them
    *  kept on the server, per table, a toggle one small message; the file's
@@ -316,7 +344,19 @@ export type BoardHost = {
    *  already (then the first stroke asks nothing); false when unknown.
    *  `changed`: told when the table's access may have changed (a hide, a
    *  release); returns its undo. */
-  fogPicture?: { hide: (path: string) => Promise<boolean>; hidden?: (path: string) => Promise<boolean>; changed?: (then: () => void) => () => void };
+  fogPicture?: {
+    hide: (path: string) => Promise<boolean>;
+    hidden?: (path: string) => Promise<boolean>;
+    changed?: (then: () => void) => () => void;
+    /** The picture "Sees" for the table. */
+    show?: (path: string) => Promise<boolean>;
+    /** Whether the board itself is shown to someone at the table. */
+    boardShown?: () => Promise<boolean>;
+  };
+  /** Whether any player of the board's table sees it (null: not known, or no
+   *  player yet), the access dialog that shows it to them, and word that the
+   *  access may have changed (returns its undo). Absent where nobody sets it. */
+  shownTo?: { anyone: () => Promise<boolean | null>; show: () => void; changed: (then: () => void) => () => void };
   /** A fogged map's tiles (ADR 0121 item 9, T11b): a table's on a server.
    *  A player's `map` and `tiles` (masked on the server); the game master's
    *  `state` and `put` (his device cuts and uploads). Each throws when the
@@ -328,6 +368,10 @@ export type BoardHost = {
     tiles: (scene: string, at: FogTileAt[]) => Promise<FogTile[]>;
     state: (scene: string) => Promise<FogTilesState>;
     put: (scene: string, upload: FogUpload) => Promise<FogTilesState>;
+    /** `run` when the server says the maps of this board stand otherwise:
+     *  to the game master's window, a player lacks one; to a player's, one
+     *  was made, or what she sees at the table changed. Returns its undo. */
+    heard?: (run: () => void) => () => void;
   };
   /** A video map's poster (ADR 0121 item 9, "As built (a video map)"): the
    *  game master's window writes the still frame `bytes` (JPEG) beside the
@@ -367,6 +411,9 @@ export type BoardHost = {
     ghostRemove: (scene: string, token: string) => Promise<boolean>;
     view: (scene: string, token: string | null) => Promise<TableSight | null>;
     drag: (token: string, x: number, y: number, end: boolean) => void;
+    /** The way of a token to a place tapped (item 5a), as the server finds
+     *  it through what the token sees; null when it could not be asked. */
+    route: (token: string, x: number, y: number) => Promise<SightRoute | null>;
   };
   /** Solo play (ADR 0121 item 10, "solo and local play", 2026-11-18): in a
    *  folder of this computer with no table, the host runs the same sight
@@ -379,7 +426,13 @@ export type BoardHost = {
     there: () => boolean;
     sight: (scene: string, elements: string, token: string | null, explore: boolean) => Promise<SoloSight | null>;
     clear: (scene: string, clear: SoloClear) => Promise<number | null>;
+    /** The way of a token to a place tapped, worked out by the app's host. */
+    route: (elements: string, token: string, x: number, y: number) => Promise<SightRoute | null>;
   };
+  /** A board of a server's folder that is no table, where token vision, the
+   *  fog mode and the pause wait for one (`play/noTableHost.ts`): `there`
+   *  while it is; `make` makes the folder a table, null for who may not. */
+  noTable?: { there: () => boolean; make: () => (() => void) | null };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;
   /** The players of the board's table as its game master knows them, for
@@ -442,6 +495,9 @@ export type BoardWhere = {
   summon: (scene: string, who: readonly string[] | null, rect: [number, number, number, number] | null) => Promise<import("../bindings").TableSummoned | null>;
   /** The players who edit the note (null: this window cannot know). */
   editors: (note: string) => string[] | null;
+  /** The names of the players at the table who do not see the file — of
+   *  `among` (accounts) only, when given (null: this window cannot know). */
+  blind?: (file: string, among?: readonly string[] | null) => string[] | null;
   /** The board, as this window names it. */
   board: () => string;
 };
@@ -516,6 +572,10 @@ export type CardEditing = {
   recheck: () => Promise<void>;
   /** The caret where the pointer is, and the keyboard in the editor. */
   focusAt: (x: number, y: number) => void;
+  /** The caret at the heading or the block the card shows, brought to the
+   *  top: the editor holds the whole note, and what lay under the pointer
+   *  is elsewhere in it. */
+  focusPart: (part: string) => void;
   /** Undo or redo in the editor, the keyboard in it. */
   run: (command: "undo" | "redo") => void;
   destroy: () => void;

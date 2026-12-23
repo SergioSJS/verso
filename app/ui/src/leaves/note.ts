@@ -63,7 +63,7 @@ import { boardText, LOCALE, t, typedText } from "../strings";
 import { flashSaved } from "../quietStatus";
 import { writeOverSeen } from "./overSeen";
 import { markCurrent } from "../tree/tree";
-import { KeptCard } from "./board";
+import { type KeptCard } from "./cardEditor";
 import { ConflictBanner, GoneBanner, keepCopy } from "./conflict";
 import { askDiscard, Leaf } from "./leaf";
 import * as cover from "./note/cover";
@@ -75,10 +75,10 @@ import * as live from "./note/live";
 import * as web from "./note/web";
 import { cleanCopy } from "./note/copyClean";
 import { jumpToFootnote } from "./note/footnote";
-import { PdfLeaf } from "./pdf";
+import { toPart } from "./toPart";
 import { fromDisk, lineSeparator } from "./text";
 import { type ClosedWhy, closedLine, type CollabHandlers, type CollabSession, joinBusy, joinCollab, joinGiveUp, type JoinAnswer, joinPending, onJoinRetry, sideCan } from "../collab";
-import { applyToRoom, edited } from "../roomHandover";
+import { applyToRoom, carried } from "../roomHandover";
 import { Stopwatch } from "../slowOps";
 import { tableWidths } from "../tableWidths";
 import { applyChange, throughRoom } from "../roomWrites";
@@ -265,7 +265,7 @@ export class NoteLeaf extends Leaf {
   cancelReposition?: () => void;
   /** Bumped by every load and every check: a read that comes back after a
    *  newer one began, or after the tab went, changes nothing. */
-  private loads = 0;
+  loads = 0;
   private checks = 0;
   /** A check waits for the properties panel to let go. */
   private checkWaits = false;
@@ -382,7 +382,7 @@ export class NoteLeaf extends Leaf {
       },
       table: {
         labels: { ...t.tableEdit, cell: (r, c) => (r === 0 ? t.tableEdit.headerCell : t.tableEdit.cell.replace("{r}", String(r))).replace("{c}", String(c)) },
-        menu: (x, y, items) => showMenu(x, y, items as MenuItem[]),
+        menu: showMenu,
         // The cells' HTML is a note's like any other: cleaned before it
         // reaches the editor (threat-model.md, gap 1).
         render: async (md) => cleanHtmlText(await commands.renderMarkdown(md)),
@@ -670,42 +670,8 @@ export class NoteLeaf extends Leaf {
     const notePart = hashIdx >= 0 ? rawTarget.slice(0, hashIdx).trim() : rawTarget;
     const headingPart = hashIdx >= 0 ? rawTarget.slice(hashIdx + 1).trim() : "";
 
-    const jumpToHeading = (leaf: Leaf, heading: string) => {
-      // Of a PDF, the page and the passage the link names.
-      if (leaf instanceof PdfLeaf) return void leaf.loading.then(() => leaf.goToFragment(heading));
-      if (!heading || !(leaf instanceof NoteLeaf)) return;
-      void leaf.loading.then(() => {
-        // `#^id`: the block the id names, from its first line (spec Q3,
-        // Q21); with the id twice, the last (Q4).
-        if (heading.startsWith("^")) {
-          const id = heading.slice(1);
-          const block = [...(leaf.note?.blocks ?? [])].reverse().find((b) => b.id === id);
-          if (block) leaf.jumpTo(block.first_line);
-          return;
-        }
-        const cleanHd = heading.toLowerCase().replace(/^#+\s*/, "");
-        const hds = leaf.headings();
-        const match = hds.find((h) => {
-          const t = h.text.trim().toLowerCase();
-          return t === cleanHd || t.replace(/\s+/g, "-") === cleanHd;
-        });
-        if (match) {
-          leaf.jumpTo(match.line);
-          return;
-        }
-        const doc = leaf.editor.state.doc;
-        for (let i = 1; i <= doc.lines; i++) {
-          const lineText = doc.line(i).text.trim();
-          if (lineText.startsWith("#") && lineText.replace(/^#+\s*/, "").toLowerCase() === cleanHd) {
-            leaf.jumpTo(i);
-            return;
-          }
-        }
-      });
-    };
-
     if (!notePart) {
-      if (headingPart) jumpToHeading(this, headingPart);
+      if (headingPart) toPart(this, headingPart);
       return;
     }
 
@@ -717,18 +683,18 @@ export class NoteLeaf extends Leaf {
         const name = to ? await openSiblingFrom(this.path, to) : null;
         if (name) {
           const leaf = openIn(this.pane, name);
-          if (headingPart && leaf) jumpToHeading(leaf, headingPart);
+          if (headingPart && leaf) toPart(leaf, headingPart);
           return;
         }
         const r = await commands.resolveAttachment(this.path, notePart);
-        if (r.status === "ok" && r.data) jumpToHeading(openIn(this.pane, r.data), headingPart);
+        if (r.status === "ok" && r.data) toPart(openIn(this.pane, r.data), headingPart);
         else ui.status.textContent = ls.noSibling;
       })();
       return;
     }
     if (to) {
       const leaf = openIn(this.pane, to);
-      if (headingPart && leaf) jumpToHeading(leaf, headingPart);
+      if (headingPart && leaf) toPart(leaf, headingPart);
       return;
     }
     // Not in what was shared with the person: said, and no note is made
@@ -743,13 +709,13 @@ export class NoteLeaf extends Leaf {
     void commands.resolveAttachment(this.path, key).then((r) => {
       if (r.status === "ok" && r.data) {
         const leaf = openIn(this.pane, r.data);
-        jumpToHeading(leaf, headingPart);
+        toPart(leaf, headingPart);
         return;
       }
       // Note does not exist: auto-create note like Obsidian
       void createNote(dirOf(this.path), notePart, this.pane, false, false, this.path).then(() => {
         if (headingPart && this.pane.active instanceof NoteLeaf) {
-          jumpToHeading(this.pane.active, headingPart);
+          toPart(this.pane.active, headingPart);
         }
       });
     });
@@ -823,11 +789,18 @@ export class NoteLeaf extends Leaf {
   addProperty(): void {
     this.props.addProperty();
   }
-  load(path: string, force = false, retry = false): Promise<void> {
+  /** `seen`: read again under the person writing it (`textsSeen`): what is
+   *  on screen stays until the note is read, and what was typed over the
+   *  texts seen goes into it, the caret where it was. */
+  load(path: string, force = false, retry = false, seen: readonly string[] | null = null): Promise<void> {
     this.loadsRunning++;
-    const run = this.doLoad(path, force, retry);
+    if (seen) this.joiningRoom = true;
+    const run = this.doLoad(path, force, retry, seen);
     this.loading = run;
-    const done = (): void => void this.loadsRunning--;
+    const done = (): void => {
+      this.loadsRunning--;
+      if (seen) this.joiningRoom = false;
+    };
     run.then(done, done);
     return run;
   }
@@ -880,11 +853,11 @@ export class NoteLeaf extends Leaf {
     if (back) this.goneBanner.hide();
     if (note.data.revision === this.revision) return back ? "back" : "same";
     // A shared note: its room brings the change in, for everyone at once.
-    // A synced folder's live note: sync brought the room's save down —
-    // the reading view and the properties follow the file when it holds
-    // the editor's text (ADR 0082 item 6).
+    // A synced folder's live note: the reading view and the properties follow
+    // the file when it holds the editor's text (ADR 0082 item 6). A server's
+    // reader is never told that the room wrote it (ADR 0087): the file says.
     if (this.collab?.live) {
-      if (this.collab.synced && note.data.text === this.editorText()) this.refresh(note.data);
+      if (this.collab.synced ? note.data.text === this.editorText() : this.collab.reader) this.refresh(note.data);
       return back ? "back" : "same";
     }
     if (this.dirty) {
@@ -919,7 +892,7 @@ export class NoteLeaf extends Leaf {
   }
   /** Read `path` into the editor. Over unsaved text only when forced (the
    *  user chose to discard it) or on a yes. */
-  private async doLoad(path: string, force: boolean, retry = false): Promise<void> {
+  private async doLoad(path: string, force: boolean, retry: boolean, seen: readonly string[] | null): Promise<void> {
     this.retryBailed = false;
     this.cancelReposition?.();
     if (this.dirty && !force && !(await askDiscard())) return;
@@ -994,7 +967,7 @@ export class NoteLeaf extends Leaf {
         this.collab = null;
       }
     }
-    if (joining && !joined) {
+    if (joining && !joined && !seen) {
       // The room is not in yet: the text shows now, the room takes over
       // when it joins, with what was typed meanwhile (`takeRoom`).
       this.joiningRoom = true;
@@ -1024,7 +997,9 @@ export class NoteLeaf extends Leaf {
     this.collab = shared;
     this.liveOthers = shared?.others() ?? [];
     if (shared) presenceOpened(path, this.liveOthers);
+    const back = seen ? this.typedKept(seen) : null;
     this.show(note.data);
+    back?.();
     watch.step("render");
     this.paintLive();
     watch.report(`open ${path}`);
@@ -1042,20 +1017,20 @@ export class NoteLeaf extends Leaf {
   /** The room joined after the text was shown: the editor binds to it, the
    *  cursor kept, and what was typed meanwhile goes into the room as one
    *  edit (nothing lost, nothing twice). */
-  private takeRoom(room: CollabSession, note: NoteText, base: string): void {
+  takeRoom(room: CollabSession, note: NoteText, base: string): void {
     const typed = this.editor.state.doc.toString();
     const sel = this.editor.state.selection.main;
     this.collab = room;
+    this.roomSeen = null;
     this.liveOthers = room.others();
     presenceOpened(note.path, this.liveOthers);
     this.eol = room.crlf ? "\r\n" : "\n";
     this.readOnly = !may(note.path, "edit") || room.reader;
     this.editor.setState(this.editorState(room.initial(), room.extension()));
-    const edit = typed === base || this.readOnly ? null : edited(base, typed);
-    if (edit) applyToRoom(room.text, base, edit);
+    const { edits, at } = this.readOnly ? carried(base, base, room.initial()) : applyToRoom(room.text, base, typed);
     const len = this.editor.state.doc.length;
-    this.editor.dispatch({ selection: { anchor: Math.min(sel.anchor, len), head: Math.min(sel.head, len) } });
-    this.setDirty(edit !== null);
+    this.editor.dispatch({ selection: { anchor: Math.min(at(sel.anchor), len), head: Math.min(at(sel.head), len) } });
+    this.setDirty(edits.length > 0);
     this.props.render(note.properties, note.text, this.readOnly, note.note_type);
     this.applyMode();
     this.updateWords();
@@ -1083,9 +1058,10 @@ export class NoteLeaf extends Leaf {
         });
       },
       conflict: () => void this.collabConflict(),
-      closed: (why) => {
+      closed: (why, held) => {
+        this.roomSeen = why === undefined || why === "typed" ? (this.collab?.hadTexts() ?? null) : null;
         this.collab = null;
-        void this.roomClosed(why);
+        void this.roomClosed(why, held);
       },
       remote: () => {
         this.previewStale = true;
@@ -1108,25 +1084,12 @@ export class NoteLeaf extends Leaf {
   declare readAnew: typeof live.readAnew;
   declare keepTyped: typeof live.keepTyped;
   declare keptOut: typeof live.keptOut;
-  /** The room closed: the note read again from the disk, on its own (at a
-   *  device's rename's new name, ADR 0079). Text the room never took
-   *  ("lost") goes beside it in a copy first (live.ts `keepTyped`). Gone
-   *  from the disk, or no copy made, the tab keeps its text out of the
-   *  room, said in words — never the system's text of a failed read. */
-  private async roomClosed(why?: ClosedWhy): Promise<void> {
-    const path = this.path;
-    await this.loading;
-    if (this.destroyed || path !== this.path) return;
-    const load = this.loads;
-    const note = await commands.readNote(path);
-    if (this.destroyed || load !== this.loads || path !== this.path || movingNow(path)) return;
-    const gone = note.status !== "ok" && note.error.kind === "not_found";
-    const copy = why === "lost" && !gone ? await this.keepTyped(path, note.status === "ok" ? note.data.text : null) : "same";
-    if (this.destroyed || load !== this.loads || path !== this.path) return;
-    if (gone || copy === null) return this.keptOut(gone);
-    await this.load(path, true);
-    ui.status.textContent = copy !== "same" ? t.lostKept(name(copy)) : (closedLine(why) ?? ui.status.textContent);
-  }
+  declare roomClosed: typeof live.roomClosed;
+  declare typedAgain: typeof live.typedAgain;
+  declare textsSeen: typeof live.textsSeen;
+  declare typedKept: typeof live.typedKept;
+  /** What the room that closed under the tab last had (`textsSeen`). */
+  roomSeen: readonly string[] | null = null;
   private async collabConflict(): Promise<void> {
     const fresh = await opening.readNote(this.path);
     if (fresh.status !== "ok") return fail(fresh.error);
@@ -1144,6 +1107,7 @@ export class NoteLeaf extends Leaf {
   /** `note` in the editor from scratch: a new state, a new history. */
   private show(note: NoteText): void {
     window.clearTimeout(this.saveTimer);
+    this.roomSeen = null;
     this.path = note.path;
     this.setTitle(name(this.path));
     this.title.textContent = name(this.path);
@@ -1198,10 +1162,11 @@ export class NoteLeaf extends Leaf {
     persistSoon();
     return edit !== null;
   }
-  /** Renamed: read at the new place, unless text was typed meanwhile —
-   *  then it stays, and its next save goes to the new place. */
+  /** Renamed: read at the new place under the person writing it. Text typed
+   *  out of any room stays, and its next save goes to the new place. */
   override moved(path: string): void {
-    if (!this.dirty) return void this.load(path, true);
+    const seen = this.textsSeen();
+    if (seen || !this.dirty) return void this.load(path, true, false, seen);
     this.path = path;
     this.setTitle(name(path));
     this.title.textContent = name(path);

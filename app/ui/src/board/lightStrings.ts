@@ -64,6 +64,8 @@ const pt = {
   darknessHint: "Quanto o mapa escurece para os jogadores numa cena Escura (padrão 86%). A Penumbra e a escuridão translúcida do mestre acompanham na mesma proporção.",
   hues: "Cada luz na sua cor",
   huesHint: "Ligado, os jogadores passam a ver a cor de cada luz no brilho dela. Desligado (o padrão), eles veem um brilho quente e nunca recebem a cor de uma luz.",
+  huesHere: "Jogadores veem cores",
+  huesSaid: (on: boolean, scene: string): string => (on ? `${scene}: os jogadores veem cada luz na sua cor.` : `${scene}: os jogadores veem as luzes num brilho quente, sem as cores.`),
 };
 
 const en: typeof pt = {
@@ -116,6 +118,8 @@ const en: typeof pt = {
   darknessHint: "How much the map darkens for the players in a Dark scene (86% by default). Dim and the game master's translucent darkness follow in the same proportion.",
   hues: "Each light in its own colour",
   huesHint: "On, the players see each light's colour in its glow. Off (the default), they see a warm glow and are never sent a light's colour.",
+  huesHere: "Players see colours",
+  huesSaid: (on, scene) => (on ? `${scene}: the players see each light in its own colour.` : `${scene}: the players see the lights in a warm glow, without their colours.`),
 };
 
 export type LightStrings = typeof pt;

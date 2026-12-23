@@ -29,6 +29,11 @@
 //   Alt-drag lands where the pointer lets go;
 // - a map card pasted alone into another scene is offered as that scene's
 //   map;
+// - a player's character stands on a board once: a copy leaves out the one
+//   whose token stays on this board (`character`; a scene cut, or pasted
+//   into another board, brings it). Copied, "Bia" read "Bia 1" to everyone,
+//   her second token kept hit points apart from her sheet's, and she would
+//   have seen through both (the play test of 2026-12-22);
 // - what stands in a scene goes with it (`strays`): a token put there by
 //   "＋ Adicionar token" or moved there by a teleport was in no scene's
 //   frame, or in the one it left, and stayed behind (the real-Mac review
@@ -37,9 +42,11 @@
 // Pure: no DOM, no Excalidraw. The window's hook is `sceneCopyLayer.tsx`.
 
 import { type ItemOp, FOGGED, boundsOf, itemData, itemOf, isFogItem } from "./fog";
+import type { Brought } from "./sceneCopyStrings";
 import { type CanvasNode, type El, isMap, isNode, nodeData } from "./model";
-import { isToken } from "./token";
+import { isToken, noteName, tokenNote, tokenOf } from "./token";
 import { type Scene, sceneOf, withScene } from "./scene";
+import { hiddenData } from "./hidden";
 import { pointId } from "./teleportEdit";
 import { type Area, areaOf, boundsOf as areaBounds, isArea, outline, withArea } from "./area";
 
@@ -62,6 +69,14 @@ export type Said = {
   offers: { card: string; scene: string; name: string }[];
   /** The scenes copied, by name. */
   scenes: string[];
+  /** Made beside its original by a duplicate, not pasted. */
+  duplicated?: boolean;
+  /** The copies were made hidden from the players. */
+  hidden?: boolean;
+  /** What came with them, of what a person draws on a scene. */
+  brought: Brought[];
+  /** The players' characters left where they stand, by name. */
+  stayed: string[];
   /** A line said after the fact (a map card taken as a scene's map). */
   done?: string;
 };
@@ -82,6 +97,10 @@ export type Duplication = {
   lang?: string;
   /** An Alt-drag: the copies follow the pointer, never moved aside. */
   dragging?: boolean;
+  /** The scenes copied are hidden from the players as they are made. */
+  hide?: boolean;
+  /** Whether the note `note` is a player's character (a player edits it). */
+  character?: (note: string) => boolean;
 };
 
 /** A fog item made for a copy (an element the hook restores). */
@@ -93,6 +112,15 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = (e: Box): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** A name no scene of the board has, for a copy of `name`: "Cripta 2",
+ *  "Cripta 3". Two scenes of one name could not be told apart in the scene's
+ *  menu, his or a player's (the play test of 2026-12-22). */
+export function freeName(name: string, taken: ReadonlySet<string>): string {
+  if (name === "" || !taken.has(name)) return name;
+  const stem = name.replace(/ \d{1,3}$/, "");
+  for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}`)) return `${stem} ${n}`;
+}
 
 /** The gap left between a moved copy and the frame it would overlap. */
 const GAP = 80;
@@ -173,7 +201,7 @@ function cleanData(e: El): El["customData"] {
 /** The duplication made right; null when it holds nothing to change. */
 export function fixDuplicates(d: Duplication): Fixed | null {
   const lang = d.lang ?? "en";
-  const said: Said = { unlinked: 0, covered: [], refused: 0, offers: [], scenes: [] };
+  const said: Said = { unlinked: 0, covered: [], refused: 0, offers: [], scenes: [], brought: [], stayed: [] };
   const dups = d.next.filter((e) => d.dupToOrig.has(e.id) && !e.isDeleted);
   if (dups.length === 0) return null;
   const out = new Map<string, El>();
@@ -232,6 +260,24 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     put(e, { frameId: c.el.id, customData: areaCopyData(now(e).customData, a, c.el.id) } as Partial<El>);
   }
 
+  // A player's character whose token stays on this board is not made twice.
+  const character = d.character;
+  if (character && copies.length > 0) {
+    const noted = (e: El): string | null => {
+      const node = e.isDeleted ? null : nodeData(e);
+      return node && tokenOf(node) ? tokenNote(node) : null;
+    };
+    const here = new Set(d.prev.map(noted));
+    const into = new Set(copies.map((c) => c.el.id));
+    for (const e of dups) {
+      const note = into.has(e.frameId ?? "") ? noted(e) : null;
+      if (note === null || !here.has(note) || !character(note)) continue;
+      veto.add(e.id);
+      const name = tokenOf(nodeData(e))?.name || noteName(note);
+      if (!said.stayed.includes(name)) said.stayed.push(name);
+    }
+  }
+
   // Where the copies land. A duplicate (⌘D, the menu's Duplicate) is made
   // a step off its original (Excalidraw's half a grid cell): back on the
   // original's row, then beside what it would cover. A paste lands where
@@ -286,8 +332,18 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     }
   }
 
+  const nameOf = (e: El): string => (typeof e["name"] === "string" ? e["name"] : (nodeData(e)?.label ?? ""));
+  const names = new Set(d.prev.filter((e) => e.type === "frame" && !e.isDeleted).map(nameOf));
+  said.duplicated = copies.length > 0 && !d.dragging && stepped;
   const fresh: Fresh[] = [];
   for (const c of copies) {
+    const given = nameOf(c.el);
+    const name = freeName(given, names);
+    names.add(name);
+    if (name !== given) {
+      c.node = { ...c.node, label: name };
+      put(c.el, { name });
+    }
     const rest: Record<string, unknown> = { ...c.scene.rest };
     if (Array.isArray(rest["teleports"])) {
       rest["teleports"] = (rest["teleports"] as unknown[]).flatMap((p) => {
@@ -333,7 +389,7 @@ export function fixDuplicates(d: Duplication): Fixed | null {
       } else {
         fresh.push(freshItem(d.newId(), c.el.id, (maxN.get(c.el.id) ?? 0) + 1, ["all", "cover"], at));
         c.items += 1;
-        said.covered.push(c.node.label ?? "");
+        said.covered.push(name);
       }
     }
     if (c.items > 0) rest[FOGGED] = true;
@@ -348,7 +404,17 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     }
     const node = withScene(c.node, { ...c.scene, map, anchor, rest });
     put(c.el, { customData: { ...(now(c.el).customData ?? {}), canvas: node } });
-    said.scenes.push(c.node.label ?? "");
+    if (d.hide) {
+      put(c.el, { customData: hiddenData(now(c.el), true) });
+      said.hidden = true;
+    }
+    said.scenes.push(name);
+    const had = (what: Brought, is: boolean): void => {
+      if (is && !said.brought.includes(what)) said.brought.push(what);
+    };
+    had("fog", c.items > 0);
+    had("walls", isRecord(rest["walls"]) && Array.isArray(rest["walls"]["segments"]) && rest["walls"]["segments"].length > 0);
+    had("teleports", Array.isArray(rest["teleports"]) && rest["teleports"].length > 0);
   }
 
   // A map card pasted alone into another scene: offered as its map.
@@ -423,4 +489,17 @@ export function strays(els: readonly El[], scenes: readonly string[], lang = "en
     out.push({ id: e.id, frameId: home.id });
   }
   return out;
+}
+
+/** What goes with the scenes cut: their frames, what stands in them, their
+ *  fog, the areas on them, the texts bound to any of these, and whatever
+ *  else was selected (`strays` made the members the frames' own first). */
+export function cutWith(els: readonly El[], scenes: ReadonlySet<string>, picked: Readonly<Record<string, boolean>>): string[] {
+  const out = new Set<string>();
+  for (const e of els) {
+    const of = itemOf(e)?.of ?? areaOf(e)?.of;
+    if (scenes.has(e.id) || picked[e.id] || (typeof e.frameId === "string" && scenes.has(e.frameId)) || (of !== undefined && scenes.has(of))) out.add(e.id);
+  }
+  for (const e of els) if (typeof e.containerId === "string" && out.has(e.containerId)) out.add(e.id);
+  return [...out];
 }

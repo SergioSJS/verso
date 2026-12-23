@@ -9,6 +9,7 @@
 // (an hour, or the player left the table) the window is replaced by a page
 // that says so, and nothing read is left on it.
 
+import { looksAs } from "../lensOn";
 import { startVisitorBridge } from "../web/bridge";
 import { lead, page } from "../web/form";
 import { notice } from "../web/notice";
@@ -24,11 +25,11 @@ function ended(): void {
 /** Open the view of `token`, then the window (`start`). */
 export async function lensPage(token: string, start: (board: string | null) => Promise<void>): Promise<void> {
   let status = 0;
-  let body: { name?: unknown } | null = null;
+  let body: { name?: unknown; account?: unknown } | null = null;
   try {
     const res = await fetch(`/v/${encodeURIComponent(token)}/state`, { credentials: "same-origin" });
     status = res.status;
-    body = (await res.json().catch(() => null)) as { name?: unknown } | null;
+    body = (await res.json().catch(() => null)) as { name?: unknown; account?: unknown } | null;
   } catch {
     status = 0;
   }
@@ -45,7 +46,8 @@ export async function lensPage(token: string, start: (board: string | null) => P
     document.documentElement.dataset.playAs = v.name;
     if (windowed.scene) document.documentElement.dataset.playScene = windowed.scene;
   }
-  startVisitorBridge(token, ended, "/v", windowed !== null);
+  if (typeof body?.account === "string") looksAs(body.account);
+  startVisitorBridge(token, ended, "/v");
   addEventListener("verso:role", (e) => (document.documentElement.dataset.role = (e as CustomEvent<string | null>).detail ?? ""));
   // On a TV the banner would stay over the board: the window says whose eyes
   // these are in its own corner.

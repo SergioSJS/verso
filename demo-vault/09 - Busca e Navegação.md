@@ -64,7 +64,7 @@ Cada painel lembra por onde passou: **‹** e **›** no canto de cima, à esque
 - **Tags** — as tags do cofre;
 - **Favoritos** — as notas marcadas com a estrela;
 - **Focos** — as raízes nomeadas da árvore de arquivos;
-- **Calendário** — as notas diárias (veja [[12 - Notas Diárias, Calendário e Templates]]).
+- **Calendário** — as notas com data, os eventos e as notas diárias (veja [[12 - Notas Diárias, Calendário e Templates]]).
 
 Numa mesa, o painel ganha também **Mesa** e **Música**. Uma aba se oculta e muda de lugar pelo botão direito — veja [[10 - Abas, Painéis, Espaços de Trabalho e Janelas]].
 

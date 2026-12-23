@@ -147,6 +147,9 @@ type Place = (String, String);
 #[derive(Default)]
 pub struct Rooms {
     map: Mutex<HashMap<Place, Arc<Mutex<Room>>>>,
+    /// The folders a board was opened in since the server started
+    /// (`board_far::recover`).
+    boards: Mutex<HashSet<String>>,
 }
 
 fn refused(message: &str) -> ContractError {
@@ -287,6 +290,12 @@ impl Rooms {
         lock(&self.map)
             .get(&(key.to_owned(), path.to_owned()))
             .map(Arc::clone)
+    }
+
+    /// Whether no board of the folder `key` was opened yet since the server
+    /// started; asked once, it is no more.
+    fn first_board_of(&self, key: &str) -> bool {
+        lock(&self.boards).insert(key.to_owned())
     }
 
     /// Whether a note is shared now.
@@ -457,6 +466,9 @@ pub fn join(
     path: &str,
     user: &str,
 ) -> Result<CollabJoin, ContractError> {
+    if kind_of(path) == Kind::Board {
+        players::recover(server, key);
+    }
     let joined = match join_room(server, (client, reader), key, path, user) {
         Err(e) if e.message == BROKEN => {
             reload(server, key, path, "its state could not be made");
@@ -978,11 +990,17 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
         return Ok(r.revision.clone());
     }
     // A board: the file a window made of exactly the state the room holds
-    // (collab_board.rs); none yet, it is written when one comes.
+    // (collab_board.rs), or the server's own of what players alone changed
+    // (collab_players_own.rs); neither yet, it is written when one comes.
+    let mut same = false;
     let (bytes, text) = if r.kind == Kind::Board {
         match r.board.canvas_now(&r.doc) {
             Some(json) => (json, None),
-            None => return Err(not_drawn()),
+            None => {
+                let (json, already) = players::own_file(server, &r).ok_or_else(not_drawn)?;
+                same = already;
+                (json, None)
+            }
         }
     } else {
         let text = text_of(&r.doc);
@@ -1003,7 +1021,11 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
         let on_disk: &[u8] = bytes.as_ref();
         crate::sync::sha256(on_disk)
     };
-    let written = write_file(server, &r, bytes, revision);
+    let written = if same {
+        Ok(revision)
+    } else {
+        write_file(server, &r, bytes, revision)
+    };
     match written {
         Ok(revision) => {
             r.revision = revision;
@@ -1033,7 +1055,6 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
                         &event("collab-update", &path, "update", &json!(b64(&update))),
                     );
                     r.board.whole_saved = players::whole_edits(&r.doc, &r.writers);
-                    players::sync(server, &mut r);
                 }
             }
             // The folder's log for sync follows the save (ADR 0079 item 4),
@@ -1042,7 +1063,12 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
             let authors = std::mem::take(&mut r.authors);
             crate::sync::reconcile_saved(server, &r.key, &path, &authors);
             if r.kind == Kind::Board {
-                crate::readers::board_saved(server, &r.key, &path);
+                // Judged with what the file, written now, lets the players
+                // open: a picture just put on the board stayed a locked card
+                // of theirs until something else changed (2026-12-22).
+                players::sync(server, &mut r);
+                let entries = || restore::entries_now_of_room(&r);
+                crate::readers::board_saved(server, &r.key, &path, &entries);
             }
             let mut saved = event("collab-saved", &path, "revision", &json!(r.revision));
             saved["payload"]["hash"] = json!(hash);
@@ -1249,6 +1275,19 @@ pub fn write_all(server: &Server, key: &str) -> Result<(), ContractError> {
         }
     }
     Ok(())
+}
+
+/// Every room with something to write, written now: the server was told to
+/// stop. A room that cannot be written (a board no window drew into a file
+/// yet, a change on the disk to choose from) stays as it was, in the log.
+pub fn write_every_room(server: &Server) {
+    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map).values().map(Arc::clone).collect();
+    for room in rooms {
+        if let Err(e) = write(server, &room) {
+            let path = lock(&room).path.clone();
+            crate::log::warn(&format!("stopping: {path} was not written: {}", e.message));
+        }
+    }
 }
 
 /// The folder changed outside: a shared note that changed enters its room

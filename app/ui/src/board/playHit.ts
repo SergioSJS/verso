@@ -33,6 +33,45 @@ export function hitToken(tokens: readonly HitToken[], x: number, y: number, zoom
   return best;
 }
 
+/** The tokens a press at (x, y) means, the one it takes first: what
+ *  `hitToken` hits, and those that stand at the same place (their middles
+ *  within a quarter of the smaller side: two in one cell, a figure in the
+ *  middle of a 3 × 3 creature), which no point of the cell reaches. Those
+ *  `first` says (the ones this person moves) come before the others, then
+ *  the ones above (2026-12-23: a player's own token under an orc's was
+ *  "not hers", and a token dropped on another could not be taken back). */
+export function hitPile(tokens: readonly HitToken[], x: number, y: number, zoom: number, touch: boolean, first: (id: string) => boolean = () => false): string[] {
+  const top = hitToken(tokens, x, y, zoom, touch);
+  const t = top === null ? undefined : tokens.find((k) => k.id === top);
+  if (!t) return [];
+  const side = (k: HitToken): number => Math.min(k.width, k.height);
+  const least = (touch ? MIN_HIT.touch : MIN_HIT.mouse) / 2 / zoom;
+  // And each under the pointer itself: a press on a large creature's rim is
+  // never the figure's in its middle.
+  const near = (k: HitToken): boolean =>
+    Math.hypot(k.x + k.width / 2 - t.x - t.width / 2, k.y + k.height / 2 - t.y - t.height / 2) <= Math.min(side(k), side(t)) / 4 &&
+    Math.hypot(x - k.x - k.width / 2, y - k.y - k.height / 2) <= Math.max(side(k) / 2, least);
+  const pile = tokens.filter((k) => k.id === t.id || near(k)).map((k) => k.id).reverse();
+  // The one hit leads; the rest follow from the top down.
+  pile.splice(pile.indexOf(t.id), 1);
+  pile.unshift(t.id);
+  return [...pile.filter(first), ...pile.filter((id) => !first(id))];
+}
+
+/** Which of `pile` a press takes: with Shift one not selected yet, of those
+ *  this person moves (`mine`) when there is any, so that her own token is
+ *  let go of rather than an orc's refused; else the one already selected (it
+ *  is dragged, not the one over it), or the first. */
+export function pileTakes(pile: readonly string[], selected: readonly string[], shift: boolean, mine: (id: string) => boolean = () => true): string | null {
+  if (!shift) return pile.find((id) => selected.includes(id)) ?? pile[0] ?? null;
+  const own = pile.filter(mine);
+  const of = own.length > 0 ? own : pile;
+  return of.find((id) => !selected.includes(id)) ?? of[0] ?? null;
+}
+
+/** The one of `pile` after `id`, or null after the last. */
+export const pileNext = (pile: readonly string[], id: string): string | null => pile[pile.indexOf(id) + 1] ?? null;
+
 /** A door's button for the pointer: its middle, in board units. */
 export type HitDoor = { scene: string; wall: string; x: number; y: number };
 

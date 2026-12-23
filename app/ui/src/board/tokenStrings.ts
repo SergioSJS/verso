@@ -4,7 +4,9 @@
 
 // The words of tokens on a board (ADR 0121 step T4), in both languages.
 
+import type { NotAdded } from "../table/notAdded";
 import { type BarState } from "./token";
+import { type Mark } from "./tokenState";
 
 export type TokenStrings = {
   makeToken: string;
@@ -25,6 +27,7 @@ export type TokenStrings = {
   labelHint: string;
   facePicture: string;
   pickPicture: string;
+  pickPictureAsk: string;
   clearPicture: string;
   noPicture: string;
   barHeading: string;
@@ -37,12 +40,15 @@ export type TokenStrings = {
   noTrackers: string;
   /** A token hidden from the players, said to the game master. */
   hiddenBadge: string;
+  /** Not hidden, but no player is served it: no face, its note unseen. */
+  unseenBadge: string;
+  marks: Record<Mark, string>;
   barShown: string;
   barHint: string;
   apply: string;
   cancel: string;
   unmake: string;
-  /** The token, said: its name, the players' name, its size, its bar. */
+  /** The token, said: its name (one with none served says so), the players' name, its size, its bar. */
   token: (name: string) => string;
   players: (name: string) => string;
   noFace: string;
@@ -62,7 +68,7 @@ export type TokenStrings = {
   addInitiative: string;
   addInitiativeTitle: string;
   initiativeAdded: (name: string) => string;
-  initiativeNot: string;
+  initiativeNot: Record<NotAdded, string>;
 };
 
 const pt: TokenStrings = {
@@ -83,6 +89,7 @@ const pt: TokenStrings = {
   labelHint: "Escrito dentro do token, numa faixa ao pé dele. Desligado, o nome aparece só quando alguém age sobre o token. Cada um lê o nome que pode ler.",
   facePicture: "Imagem para os jogadores",
   pickPicture: "Escolher imagem…",
+  pickPictureAsk: "Que figura usar no token?",
   clearPicture: "Sem imagem",
   noPicture: "Nenhuma (as iniciais)",
   barHeading: "A barra",
@@ -93,12 +100,14 @@ const pt: TokenStrings = {
   barMissing: (k) => `${k} (não está mais na ficha)`,
   noTrackers: "A ficha desta nota não tem contador: o token não mostra barra.",
   hiddenBadge: "escondido dos jogadores",
+  unseenBadge: "os jogadores não o veem: não tem rosto e a nota é só sua",
+  marks: { dead: "Morto", prone: "Caído", asleep: "Inconsciente", stunned: "Atordoado", bound: "Preso", afraid: "Amedrontado", poisoned: "Envenenado", focus: "Concentrado", marked: "Marcado" },
   barShown: "Mostrar aos jogadores que não veem a nota o estado da barra",
   barHint: "Em quatro passos (ileso, ferido, muito ferido, caído), nunca o número. Desligado: só o mestre e quem move o token veem a barra.",
   apply: "Aplicar",
   cancel: "Cancelar",
   unmake: "Voltar a ser um cartão",
-  token: (n) => `Token ${n}`,
+  token: (n) => (n ? `Token ${n}` : "Token sem nome"),
   players: (n) => `jogadores: ${n}`,
   noFace: "sem rosto: os jogadores que não veem a nota não o veem",
   hiddenToken: "token",
@@ -115,7 +124,11 @@ const pt: TokenStrings = {
   addInitiative: "Pôr na iniciativa",
   addInitiativeTitle: "Acrescenta este token ao fim da lista de iniciativa da mesa",
   initiativeAdded: (n) => `${n} entrou na iniciativa.`,
-  initiativeNot: "Não deu para pôr na iniciativa: já está na lista, ou a lista está cheia.",
+  initiativeNot: {
+    there: "Não foi para a iniciativa: já está na lista.",
+    full: "Não foi para a iniciativa: a lista está cheia. Tire dela quem não luta mais.",
+    refused: "Não foi para a iniciativa: a mesa recusou.",
+  },
 };
 
 const en: TokenStrings = {
@@ -136,6 +149,7 @@ const en: TokenStrings = {
   labelHint: "Written inside the token, on a strip at its foot. Off, the name shows only when someone acts on the token. Each person reads the name they may read.",
   facePicture: "Picture for the players",
   pickPicture: "Choose a picture…",
+  pickPictureAsk: "Which picture for the token?",
   clearPicture: "No picture",
   noPicture: "None (the initials)",
   barHeading: "The bar",
@@ -146,12 +160,14 @@ const en: TokenStrings = {
   barMissing: (k) => `${k} (no longer in the sheet)`,
   noTrackers: "This note's sheet has no tracker: the token shows no bar.",
   hiddenBadge: "hidden from the players",
+  unseenBadge: "the players do not see it: it has no face and its note is yours alone",
+  marks: { dead: "Dead", prone: "Prone", asleep: "Unconscious", stunned: "Stunned", bound: "Restrained", afraid: "Frightened", poisoned: "Poisoned", focus: "Concentrating", marked: "Marked" },
   barShown: "Show the players who do not see the note the bar's state",
   barHint: "In four steps (unhurt, hurt, badly hurt, down), never the number. Off: only the game master and whoever moves the token see the bar.",
   apply: "Apply",
   cancel: "Cancel",
   unmake: "Make it a card again",
-  token: (n) => `Token ${n}`,
+  token: (n) => (n ? `Token ${n}` : "Token with no name"),
   players: (n) => `players: ${n}`,
   noFace: "no face: players who do not see the note do not see it",
   hiddenToken: "token",
@@ -168,7 +184,11 @@ const en: TokenStrings = {
   addInitiative: "Add to initiative",
   addInitiativeTitle: "Adds this token to the end of the table's initiative list",
   initiativeAdded: (n) => `${n} joined the initiative.`,
-  initiativeNot: "Could not add it to the initiative: it is on the list already, or the list is full.",
+  initiativeNot: {
+    there: "Not added to the initiative: it is on the list already.",
+    full: "Not added to the initiative: the list is full. Take off who fights no more.",
+    refused: "Not added to the initiative: the table refused it.",
+  },
 };
 
 export function tokenStrings(lang: string): TokenStrings {

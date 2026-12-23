@@ -170,6 +170,7 @@ const pt = {
   emptyView: "Nenhum arquivo nesta visão.",
   editCell: "Editar",
   cellWriteFailed: "Não foi possível gravar a propriedade.",
+  undoStale: "Nada foi desfeito: as propriedades da nota mudaram depois disso.",
   refusedShape: "Esta propriedade tem um formato que o Verso não reescreve: edite no código da nota.",
   weekdaysShort: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
   /** The calendar's column of week numbers (ADR 0093 item 9). */
@@ -386,6 +387,7 @@ const en: Strings = {
   emptyView: "No files in this view.",
   editCell: "Edit",
   cellWriteFailed: "The property could not be written.",
+  undoStale: "Nothing was undone: the note's properties changed after that.",
   refusedShape: "This property has a shape Verso does not rewrite: edit it in the note's source.",
   weekdaysShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   weekShort: "Wk",

@@ -8,6 +8,7 @@
 // computer, the window itself, with nothing sent. The strip and the player
 // read one `SoundSource` and never ask which side of the wire it is on.
 
+import { InLine } from "./inLine";
 import type { ContractError, TablePlayback, TablePlayed, TableTime } from "../../bindings";
 import { Clock } from "./sync";
 
@@ -213,6 +214,7 @@ export async function serverSound(deps: {
   })();
   const every = setInterval(() => void sample(), SAMPLE_EVERY_MS);
   const failed = (e: unknown): R<never> => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError });
+  const line = new InLine();
   return {
     shared: true,
     table,
@@ -226,12 +228,14 @@ export async function serverSound(deps: {
       take(r.data.playback);
       return {};
     },
-    async change(wish, value = null, looping) {
-      if (!m) return null;
-      const r = await api.change(wish, m.revision, value, looping ?? null, table).catch(failed);
-      if (r.status !== "ok") return deps.explain(r.error);
-      take(r.data);
-      return null;
+    change(wish, value = null, looping) {
+      return line.run(wish === "master", async () => {
+        if (!m) return null;
+        const r = await api.change(wish, m.revision, value, looping ?? null, table).catch(failed);
+        if (r.status !== "ok") return deps.explain(r.error);
+        take(r.data);
+        return null;
+      });
     },
     cannotPlay(revision) {
       void api.cannot(revision, table).catch(() => undefined);

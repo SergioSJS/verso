@@ -12,9 +12,10 @@
 // beyond twice that, explored between; the players' sight is every token's
 // disc. A test sets `ghosts` and reads `calls`.
 
-import type { ContractError, FogCleared, SightDrag, SightGhost, TableSight } from "../bindings";
+import type { ContractError, FogCleared, SightDrag, SightGhost, SightRoute, TableSight } from "../bindings";
 import type { Campaign } from "./campaign";
 import type { Core } from "./core";
+import { harnessRoute } from "./route";
 
 function refuse(message: string): never {
   const e: ContractError = { kind: "refused", message };
@@ -96,6 +97,15 @@ export class TableSightHarness {
       if (typeof a["token"] !== "string" || typeof a["x"] !== "number" || typeof a["y"] !== "number") refuse("not a place of a token");
       this.calls.push(["table_sight_drag", { ...a, end: a["end"] === true }]);
       return { taken: true };
+    };
+    h["table_sight_route"] = (a): SightRoute => {
+      const [, board] = this.place(a["table"], a["board"], "route");
+      if (typeof a["token"] !== "string" || typeof a["x"] !== "number" || typeof a["y"] !== "number") refuse("not a place of a token");
+      this.calls.push(["table_sight_route", a]);
+      const doc = JSON.parse(this.core.read(board) ?? "{}") as { nodes?: (Box & { id: string; verso?: { token?: unknown; scene?: unknown } })[] };
+      const token = doc.nodes?.find((n) => n.id === a["token"] && n.verso?.token !== undefined);
+      if (!token) refuse("not a token of a scene");
+      return harnessRoute((doc.nodes ?? []).filter((n) => n.verso?.scene).map((n) => ({ ...n, scene: n.verso?.scene })), token, a["x"], a["y"]);
     };
   }
 

@@ -26,6 +26,8 @@ The list on the left comes in four groups. A section only shows where it applies
 - **Hotkeys**: the keys for each command.
 - **Credits and acknowledgements**: who and what Verso draws from, with the notices each licence asks for.
 
+At the foot of the list, **Support on Ko-fi** opens in your browser the page where you can buy a coffee for the person who makes Verso, which is free.
+
 **Notes & Editor**
 - **Editor**: preview tabs, the mode notes open in, spell check, block handles, link suggestions and line numbers.
 - **Files and links**: the folder's space and the trash's size, how long version history is kept, build folders and `.gitignore`, the largest file an import takes, the folders hidden from the picker, the format of new links, and the folders for attachments and templates.

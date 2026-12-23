@@ -131,6 +131,51 @@ describe("a scene's ambience playlist and a rejoin of the same table", () => {
   });
 });
 
+describe("a change while a scene's sound plays (2026-12-23)", () => {
+  test("Repeat turned on goes round from the last track, turned off ends the list", async () => {
+    A.setAmbienceTable({ table: "T", controls: true, playback: [], folder: F });
+    await A.playAmbience(at, "list.md", { loop: false, volume: 100 }, ask);
+    await settle();
+    assert.equal(await A.loopAmbience(at, "list.md", true), null);
+    for (let i = 0; i < 4; i++) await second();
+    assert.deepEqual(s.log, ["play a.mp3", "play b.mp3", "play c.mp3", "play a.mp3", "play b.mp3"], "round again");
+    assert.equal(await A.loopAmbience(at, "list.md", false), null);
+    for (let i = 0; i < 4; i++) await second();
+    assert.deepEqual(s.log.slice(5), ["play c.mp3", "stop"], "to the end, once");
+  });
+
+  test("Repeat pressed in a window that does not walk the list loops no track of it", async () => {
+    A.setAmbienceTable({ table: "T", controls: true, playback: [], folder: F });
+    await A.playAmbience(at, "list.md", { loop: false, volume: 100 }, ask);
+    await settle();
+    B.setAmbienceTable({ table: "T", controls: true, playback: s.playback(), folder: F });
+    assert.equal(await B.loopAmbience(at, "list.md", true), null);
+    await settle();
+    assert.deepEqual(s.log, ["play a.mp3"], "nothing sent: the list would never end");
+  });
+
+  test("Repeat of a track after another window's list there is the track's", async () => {
+    B.setAmbienceTable({ table: "T", controls: true, playback: [], folder: F });
+    await B.playAmbience(at, "list.md", { loop: false, volume: 100 }, ask);
+    await settle();
+    A.setAmbienceTable({ table: "T", controls: true, playback: s.playback(), folder: F });
+    await A.playAmbience(at, "z.mp3", { loop: false, volume: 100 }, ask);
+    await settle();
+    B.setAmbienceTable({ table: "T", controls: true, playback: s.playback(), folder: F });
+    assert.equal(await B.loopAmbience(at, "z.mp3", true), null);
+    assert.equal(s.log.at(-1), "loop");
+  });
+
+  test("quick steps of the volume: none refused, the last one kept", async () => {
+    A.setAmbienceTable({ table: "T", controls: true, playback: [], folder: F });
+    await A.playAmbience(at, "a.mp3", { loop: true, volume: 100 }, ask);
+    await settle();
+    const said = await Promise.all([90, 80, 70, 60].map((v) => A.changeAmbience(at, "master", v)));
+    assert.deepEqual(said, [null, null, null, null]);
+    assert.ok(!s.log.some((l) => l.startsWith("refused")), s.log.join(", "));
+  });
+});
+
 describe("a scene's track past its end that nobody moves on", () => {
   test("is stopped by a game master's window after a few seconds, once across his windows", async () => {
     // Played by a window that closed since; two others of his at the table.

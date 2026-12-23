@@ -7,19 +7,23 @@
 //! sees it**, view-only. The page is a window of its own, at `/v/<token>`,
 //! that speaks the contract over `/v/<token>/ws` and fetches files under
 //! `/v/<token>/f/`, as a read link's does (`visit.rs`, ADR 0105) — the
-//! same allowlist of commands that read, never one that writes, rolls,
-//! joins a room or the table's roster. (The player window, `?play=1`,
-//! ADR 0121 T7b', follows boards' rooms too, read-only: see [`follows`].)
+//! same allowlist of commands that read, never one that writes, rolls or
+//! joins the table's roster. It joins the rooms of **boards**, read-only
+//! (see [`follows`]): what a player sees in a scene with vision — her sight,
+//! what she explored, the tokens in it — is the room's to say, and read from
+//! the file alone the page said that she sees nothing (the play test of
+//! 2026-12-22). The player window (ADR 0121 T7b') is this page on a screen
+//! of its own.
 //!
 //! What it is served is never computed by the window: the connection is
 //! the **player's account through a credential that only reads**, so every
 //! door of the server answers it with the player's own projection — the
 //! veil of ADR 0113 for that account, the locks of its links, the board
 //! without its secret pins, the pins revealed to it (`table_pins`), its
-//! dashboard. Nothing it does is in the player's name: it cannot write, and
-//! it is not counted at the table (no `table_join`, no room). It is the
-//! piece the player window of ADR 0121 T7b' is built on: any window that
-//! opens the page sees as the player sees.
+//! dashboard. Nothing it does is in the player's name: it cannot write, it
+//! is not counted at the table (no `table_join`) and says nothing in a room
+//! (no presence). It is the piece the player window of ADR 0121 T7b' is
+//! built on: any window that opens the page sees as the player sees.
 //!
 //! A lens is the game master's: made by him only (the folder's owner on the
 //! folder itself), for a player of that table, for an hour, kept in memory.
@@ -31,7 +35,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket};
-use axum::extract::{Path, Query, WebSocketUpgrade};
+use axum::extract::{Path, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde_json::{Value, json};
@@ -197,7 +201,9 @@ fn gone() -> ApiError {
 }
 
 /// What the page learns before it opens its socket: whose eyes, and the
-/// table. The same 404 for every lens that does not open.
+/// table. The account is the player's own, as her window is told it: the
+/// page finds her sheets by it (`TableDashboard::sheets`), so her tokens.
+/// The same 404 for every lens that does not open.
 pub async fn state(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Response> {
     let s = Arc::clone(&ctx.server);
     let t = token.clone();
@@ -209,6 +215,7 @@ pub async fn state(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Response> {
     };
     Ok(ok(json!({
         "name": who.account.name,
+        "account": lens.account,
         "table": lens.root,
         "expires": lens.expires,
     })))
@@ -227,10 +234,16 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
     let (found, path, role, scope) = match crate::shares::opening(&ctx.server, &who, &lens.opens)? {
         crate::shares::Opening::Folder(found, role) => (found, path, role, None),
         crate::shares::Opening::Share(found, scope, role) => {
-            let full = scope.to_full(&path).map_err(|_| ApiError::not_found())?;
+            // The name a token's picture is told by is of no share (`faces`).
+            let full = if path.starts_with(crate::faces::PREFIX) {
+                path
+            } else {
+                scope.to_full(&path).map_err(|_| ApiError::not_found())?
+            };
             (found, full, role, Some(scope))
         }
     };
+    let share = scope.clone();
     let door = crate::access::Door::build(
         &ctx.server,
         &who,
@@ -239,6 +252,12 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
         scope,
     );
     let reads_only = door.projects() || door.veiled();
+    // The picture a token wears, by the name a player was told it by.
+    if door.veiled() && path.starts_with(crate::faces::PREFIX) {
+        let path =
+            crate::faces::real(&ctx.server, &found, &who.account.id, share.as_ref(), path).await?;
+        return crate::files::send(&ctx.server, &ctx.headers, found, path, reads_only).await;
+    }
     if door.veiled() {
         let key = crate::access::key(&ctx.server, &found)?;
         let (s, p, a) = (
@@ -262,7 +281,6 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
 pub async fn ws(
     ctx: Ctx,
     Path(token): Path<String>,
-    Query(ask): Query<HashMap<String, String>>,
     upgrade: WebSocketUpgrade,
 ) -> ApiResult<Response> {
     if !crate::auth::origin_ok(&ctx.server, &ctx.headers, &ctx.peer) {
@@ -287,25 +305,23 @@ pub async fn ws(
         return Err(gone());
     };
     let server = Arc::clone(&ctx.server);
-    // The player window (ADR 0121 T7b'): the same page that also follows the
-    // boards' rooms, read-only (see `allowed_in`).
-    let play = ask.get("play").is_some_and(|v| v == "1");
     Ok(upgrade
         .max_message_size(crate::inflight::TEXT)
         .max_frame_size(crate::inflight::TEXT)
         .on_upgrade(move |socket| async move {
-            run(server, token, lens, who, play, socket).await;
+            run(server, token, lens, who, socket).await;
         }))
 }
 
 /// Whether the page may call `cmd`: what a read link's page may, and the
 /// table's own reads, which answer the player as the player.
 ///
-/// The player window's Play view draws from these too: a scene's map under
+/// The board draws from these too: a scene's map under
 /// fog as tiles (`table_fog_map`, `table_fog_tiles_get`, masked by what the
 /// chosen player is served, byte for byte as she is), whether a scene is
-/// paused (`table_pauses`) and the initiative list as she is told it
-/// (`table_initiative`). Left out on purpose: `table_fog_tiles` and
+/// paused (`table_pauses`), the initiative list as she is told it
+/// (`table_initiative`) and the doors she sees now (`table_doors_seen`;
+/// never `table_door_turn`). Left out on purpose: `table_fog_tiles` and
 /// `table_fog_tiles_put` (the game master's cutting and upload), `table_here`
 /// (the window is no one at the table), `table_sight_view` and `table_doors`
 /// (the game master's and a co-game-master's), `table_join` and
@@ -324,15 +340,16 @@ pub fn allowed(cmd: &str) -> bool {
                 | "table_pauses"
                 | "table_fog_map"
                 | "table_fog_tiles_get"
+                | "table_doors_seen"
         )
 }
 
-/// What the player window (`?play=1`) may do besides: join the room of a
-/// **board** and leave it, to follow it live as the player is served it (the
-/// read-only shadow of `players::join_shadow`, ADR 0121 item 6, Q8), and the
-/// game master's "Bring everyone here" with it. Never `collab_update`,
-/// `collab_awareness` (it sends no cursor and is no one at the board), a roll,
-/// a save, nor any note's room.
+/// What the page may do besides: join the room of a **board** and leave it,
+/// to follow it live as the player is served it (the read-only shadow of
+/// `players::join_shadow`, ADR 0121 item 6, Q8), and the game master's
+/// "Bring everyone here" with it. Never `collab_update`, `collab_awareness`
+/// (it sends no cursor and is no one at the board), a roll, a save, nor any
+/// note's room.
 fn follows(r: &Request) -> bool {
     matches!(r.cmd.as_str(), "collab_join" | "collab_leave")
         && r.args
@@ -341,14 +358,7 @@ fn follows(r: &Request) -> bool {
             .is_some_and(|p| crate::access::Kind::of_path(p) == crate::access::Kind::Board)
 }
 
-async fn run(
-    server: Arc<Server>,
-    token: String,
-    lens: Lens,
-    who: Who,
-    play: bool,
-    mut socket: WebSocket,
-) {
+async fn run(server: Arc<Server>, token: String, lens: Lens, who: Who, mut socket: WebSocket) {
     let client = server.client_id();
     let (tx, mut rx, slow) = Outbox::new(QUEUE);
     let tx = tx.counted_by(server.inflight.budget());
@@ -465,7 +475,7 @@ async fn run(
                         tokio::time::sleep(turn).await;
                     }
                     let id = request.id;
-                    let answer = handle(&server, &who, (&token, play), &client, request).await;
+                    let answer = handle(&server, &who, &token, &client, request).await;
                     drop(bytes);
                     match answer {
                         Ok(value) => tx.answer(json!({ "id": id, "ok": value }), permit).await,
@@ -490,7 +500,7 @@ async fn run(
 async fn handle(
     server: &Arc<Server>,
     who: &Arc<Who>,
-    (token, play): (&str, bool),
+    token: &str,
     client: &str,
     r: Request,
 ) -> Result<Value, ContractError> {
@@ -498,7 +508,7 @@ async fn handle(
     let Some((lens, _)) = blocking(move || Ok(judged(&s, &t))).await? else {
         return Err(refused(ENDED));
     };
-    if !allowed(&r.cmd) && !(play && follows(&r)) {
+    if !allowed(&r.cmd) && !follows(&r) {
         return Err(refused("view only: seeing as a player"));
     }
     match r.cmd.as_str() {
@@ -511,21 +521,15 @@ async fn handle(
             };
             crate::rpc::command(server, who, client, ask).await
         }
-        // The player's seat, with no writing, no rooms and no table.
+        // The player's seat, with no writing and no table; the rooms are the
+        // boards' alone, read-only (`follows`).
         "capabilities" => {
             let access = crate::access::Door::of(server, who, client)
                 .ok()
                 .map(|d| d.folder_access());
             to_value(Capabilities {
                 host: Host::Server,
-                can: if play {
-                    // The player window follows the boards' rooms (read-only).
-                    let mut can = Can::FOLDER.to_vec();
-                    can.push(Can::Collab);
-                    can
-                } else {
-                    Can::FOLDER.to_vec()
-                },
+                can: [Can::FOLDER, &[Can::Collab]].concat(),
                 latency_ms: None,
                 access,
                 trash_cap: None,

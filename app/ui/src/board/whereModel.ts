@@ -102,11 +102,16 @@ type Spot = { x: number; y: number; width: number; height: number };
  *  her to WHERE THE GM CALLED"): a call on the mode rail that carries the
  *  game master's place lands on that place, whatever tokens she has there;
  *  any other request on the tokens it names (`tokens`, hers or a player's),
- *  else on the place it carries, else on the scene (null). */
-export function landingOf<T>(r: { called: boolean; rect: Rect4 | null }, railed: boolean, tokens: T | null): { kind: "rect"; box: Spot } | T | null {
-  const rect = r.rect ? { kind: "rect" as const, box: { x: r.rect[0], y: r.rect[1], width: r.rect[2], height: r.rect[3] } } : null;
-  if (r.called && railed && rect) return rect;
-  return tokens ?? rect;
+ *  else on the place it carries, else on the scene (null).
+ *
+ *  A call's place is what the game master sees, fitted to her screen. Any
+ *  other request's is a token's box, sent there by a teleport: landed on as
+ *  a token is, at play's zoom, also while the board just opened does not
+ *  hold the token yet (fitted, one cell filled the screen, at 1162 %). */
+export function landingOf<T>(r: { called: boolean; rect: Rect4 | null }, railed: boolean, tokens: T | null): { kind: "rect"; box: Spot } | { kind: "token"; box: Spot; side: number } | T | null {
+  const box = r.rect ? { x: r.rect[0], y: r.rect[1], width: r.rect[2], height: r.rect[3] } : null;
+  if (r.called) return box && (railed || tokens === null) ? { kind: "rect", box } : tokens;
+  return tokens ?? (box ? { kind: "token", box, side: Math.min(box.width, box.height) } : null);
 }
 
 /** Whether a call's scene is one she is served on that board, from her own

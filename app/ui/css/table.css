@@ -148,10 +148,14 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
   .table-menu { width: 2.2rem; height: 2.2rem; min-width: 2.2rem; opacity: 1; }
     .table-input { font-size: 16px; }
   .table-older { min-height: 2.2rem; }
-  .table-roster-button { height: 40px; min-width: 40px; font-size: 14px; }
+  .table-roster-button { height: 44px; min-width: 44px; font-size: 14px; }
 }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .table-menu { width: 2.2rem; height: 2.2rem; min-width: 2.2rem; opacity: 1; }
+  /* The entry's ⋯: 44 px to a finger, in the entry's own right margin. */
+  .table-menu { width: 44px; height: 44px; min-width: 44px; top: 0; right: 0; opacity: 1; }
+  .table-entry { padding-right: 46px; min-height: 44px; box-sizing: border-box; }
+  /* The Mesa's sheet is as wide as the screen: its eight tabs share it, up to 44 px (34 in the drawer of the other tabs, the maintainer's measure of 2026-11-01). */
+  body[data-right-tab="table"] .right-tab { width: clamp(34px, (100vw - 46px) / 8, 44px); }
 }
 
 /* The dice tray (ADR 0107, "The tray made compact", 2026-10-23): ONE row under the message field, as Foundry's Dice Tray has it. */
@@ -166,6 +170,20 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 .tray-die:focus-visible, .tray-tool:focus-visible, .tray-keep:focus-visible, .tray-mod:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
 .tray-die-icon { width: 20px; height: 20px; display: block; }
 .tray-die-text { font: 700 .72rem var(--mono); }
+.tray-die-name { display: none; }
+@media (pointer: coarse) {
+  .tray-die:has(> .tray-die-name) { align-content: center; }
+  .tray-die-name { display: block; font: 600 .62rem/1 var(--ui); color: var(--ink-3); }
+  .tray-die.active .tray-die-name { color: inherit; }
+}
+/* The row goes on past an edge (tray.ts `cue`): it fades there, with a chevron. */
+.tray-row.more-after .tray-scroll { -webkit-mask-image: linear-gradient(to left, transparent, #000 2.2rem); mask-image: linear-gradient(to left, transparent, #000 2.2rem); }
+.tray-row.more-before .tray-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.2rem); mask-image: linear-gradient(to right, transparent, #000 2.2rem); }
+.tray-row.more-before.more-after .tray-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.2rem calc(100% - 2.2rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.2rem calc(100% - 2.2rem), transparent); }
+.tray-row { position: relative; }
+.tray-row.more-after::after, .tray-row.more-before::before { content: "›"; position: absolute; top: 50%; transform: translateY(-50%); font: 700 1.1rem/1 var(--ui); color: var(--seal); pointer-events: none; }
+.tray-row.more-after::after { right: 2px; }
+.tray-row.more-before::before { content: "‹"; left: 2px; }
 .tray-tool svg { display: block; }
 .tray-count { position: absolute; top: -.1rem; right: -.1rem; min-width: .95rem; height: .95rem; padding: 0 .2rem; box-sizing: border-box; border-radius: 999px; background: var(--seal); color: var(--paper); font: 700 .62rem/.95rem var(--ui); text-align: center; pointer-events: none; }
 .tray-dot { position: absolute; top: .3rem; right: .2rem; width: .45rem; height: .45rem; border-radius: 50%; background: var(--seal); pointer-events: none; }
@@ -217,7 +235,7 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 }
 
 /* A phone, the Mesa's room (fix/phone-table-space, 2026-10-24): the header is ONE row, the composer ONE line like a chat's,
-   the dice row behind a button that remembers its state. Every control stays, named and 40 px tall. */
+   the dice row behind a button that remembers its state. Every control stays, named and 44 px tall. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .table-view { gap: .25rem; }
   .table-head { display: flex; align-items: center; gap: .3rem; min-width: 0; }
@@ -225,7 +243,7 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
   .table-head .table-top { flex: 0 0 auto; flex-wrap: nowrap; container-type: normal; margin-left: auto; }
   .table-top .table-bar { margin-left: 0; }
   .table-win-label, .table-hide-label { display: none; }
-  .table-win-button, .table-hide { min-width: 40px; min-height: 40px; justify-content: center; }
+  .table-win-button, .table-hide { min-width: 44px; min-height: 44px; justify-content: center; }
   .table-view.choosing .table-head { display: none; }
   .table-log { gap: .2rem; }
   .table-entry { padding-top: .25rem; padding-bottom: .25rem; }
@@ -237,11 +255,15 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
   .table-box-bar { display: contents; }
   .table-box-bar > * { order: 1; }
   .table-box-spacer { display: none; }
-  .table-box > .table-input { order: 2; flex: 1 1 0; width: auto; min-height: 40px; padding-top: .55rem; padding-bottom: .55rem; }
+  .table-box > .table-input { order: 2; flex: 1 1 0; width: auto; min-height: 44px; padding-top: .65rem; padding-bottom: .65rem; }
+  /* Its words on the one line it has (the text she types stays at 16 px, or iOS zooms the page). */
+  .table-box > .table-input::placeholder { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .table-box-bar > .table-send { order: 3; }
-  .table-box-bar .iconic, .table-box-bar .tray-tool { width: 36px; height: 40px; min-width: 36px; }
-  .table-box-bar > .table-send { width: 40px; min-width: 40px; margin: 0 .15rem .0 0; align-self: flex-end; }
-  .table-box-bar .tray-mode { height: 40px; width: 36px; padding: 0; justify-content: center; }
+  /* 44 px each from 386 px of phone up (2026-12-22: they were 36 by 40); a narrower one gives a little of their width to the field, which has the line's one text. */
+  .table-box { --box-btn: clamp(36px, 11.4vw, 44px); }
+  .table-box-bar .iconic, .table-box-bar .tray-tool { width: var(--box-btn); height: 44px; min-width: var(--box-btn); }
+  .table-box-bar > .table-send { width: 44px; min-width: 44px; margin: 0 .15rem .0 0; align-self: flex-end; }
+  .table-box-bar .tray-mode { height: 44px; width: var(--box-btn); padding: 0; justify-content: center; }
   .table-box-bar .tray-mode-label { display: none; }
   .table-box-bar .tray-toggle { display: inline-grid; }
   .tray-toggle[aria-expanded="true"] { color: var(--seal); border-color: var(--seal); background: var(--seal-wash); }
@@ -255,10 +277,12 @@ body[data-table-unread] .top-right #toggle-right::after { top: 0; right: -.15rem
 .table-initiative-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 32px; }
 .table-initiative-row.is-acted .table-initiative-text { text-decoration: line-through; opacity: 0.65; }
 .table-initiative-name { display: flex; align-items: center; gap: 6px; flex: 1 1 8em; cursor: pointer; }
+.table-initiative-name.is-read { cursor: default; }
+.table-initiative-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; color: var(--ink-3); }
 .table-initiative-check { width: 18px; height: 18px; }
 .table-initiative-meta { font-size: 0.8em; opacity: 0.75; }
 .table-initiative-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
-.table-initiative-add-field { flex: 1 1 8em; min-width: 0; }
+.table-initiative-add-field { flex: 1 1 8em; min-width: 0; font: inherit; font-size: .88rem; padding: .3rem .55rem; border: 1px solid var(--control-line); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .table-initiative-keys { flex-basis: 100%; margin: 0; font-size: 0.78em; opacity: 0.7; }
 .table-initiative-empty { margin: 0; font-size: 0.85em; opacity: 0.75; }
 @media (max-width: 700px) {

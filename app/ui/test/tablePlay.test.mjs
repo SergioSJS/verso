@@ -35,6 +35,15 @@ test("one note released is one notice by its name; several are one notice that o
   assert.doesNotMatch(many.sentence, /A|B\.md/);
 });
 
+test("releases one after another are one notice of them all; another table's, or a late one, is its own", () => {
+  const last = { table: "Mesa", at: 1000, key: "k", paths: ["Goblin 1.md"] };
+  assert.deepEqual(m.newsJoined(null, "Mesa", ["Goblin 1.md"], 1000), ["Goblin 1.md"]);
+  assert.deepEqual(m.newsJoined(last, "Mesa", ["Goblin 2.md"], 2000), ["Goblin 1.md", "Goblin 2.md"]);
+  assert.deepEqual(m.newsJoined(last, "Mesa", ["Goblin 1.md"], 2000), ["Goblin 1.md"], "the same note twice is one");
+  assert.deepEqual(m.newsJoined(last, "Outra", ["X.md"], 2000), ["X.md"]);
+  assert.deepEqual(m.newsJoined(last, "Mesa", ["X.md"], 1000 + m.NEWS_JOIN), ["X.md"]);
+});
+
 test("the session line: none yet, under way, the last one", () => {
   assert.match(m.sessionLine({ last: null, in_session: false }), /Nenhuma|No session/);
   const now = { last: { n: 3, path: null, opened: "2026-11-15T20:00:00Z", closed: null }, in_session: true };
@@ -88,4 +97,10 @@ test("the player window's address names a board and maybe a scene, in a fragment
   assert.deepEqual(m.playWindowOf(m.playWindowHash("Mesa.canvas", null)), { board: "Mesa.canvas", scene: null });
   // A plain lens, a note, an absolute path or one that climbs out are not a player window.
   for (const bad of ["", "#", "#play=", "#play=Nota.md", "#play=/etc/x.canvas", "#play=../x.canvas", "#play=a/../../x.canvas", "#other=Mesa.canvas"]) assert.equal(m.playWindowOf(bad), null, bad);
+});
+
+test("whose the tokens are in See as player: her own sheets and the group's notes, never another player's", () => {
+  const d = { sheets: [{ path: "Mesa/Ana.md", account: "acc-ana" }, { path: "Mesa/Bia.md", account: "acc-bia" }], group: ["Mesa/Grupo.md"] };
+  assert.deepEqual(m.sheetsOf(d, "acc-ana"), ["Mesa/Ana.md", "Mesa/Grupo.md"]);
+  assert.deepEqual(m.sheetsOf(d, "acc-nobody"), ["Mesa/Grupo.md"]);
 });

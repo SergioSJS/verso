@@ -195,18 +195,25 @@ export async function closeSpace(s: Space): Promise<void> {
 export let persistTimer: number | undefined;
 export function persistSoon(): void {
   window.clearTimeout(persistTimer);
-  persistTimer = window.setTimeout(() => {
-    try {
-      if (!currentFolder || popout || secondary) return;
-      localStorage.setItem(
-        `verso.spaces:${currentFolder}`,
-        JSON.stringify({ current: current ? spaces.indexOf(current) : 0, spaces: spaces.map((s) => ({ label: s.label, layout: s.layout.serialize() })) }),
-      );
-    } catch {
-      // No storage: nothing remembered.
-    }
-  }, 300);
+  persistTimer = window.setTimeout(persistNow, 300);
 }
+function persistNow(): void {
+  window.clearTimeout(persistTimer);
+  persistTimer = 0;
+  try {
+    if (!currentFolder || popout || secondary) return;
+    localStorage.setItem(
+      `verso.spaces:${currentFolder}`,
+      JSON.stringify({ current: current ? spaces.indexOf(current) : 0, spaces: spaces.map((s) => ({ label: s.label, layout: s.layout.serialize() })) }),
+    );
+  } catch {
+    // No storage: nothing remembered.
+  }
+}
+// A page left or reloaded within the wait keeps the tab just opened.
+addEventListener("pagehide", () => {
+  if (persistTimer) persistNow();
+});
 
 /* ---------- Opening things ---------- */
 export function openIn(pane: Pane, path: string): Leaf {
@@ -219,8 +226,23 @@ export function openNote(path: string, aside: boolean, fresh = false, preview = 
   if (afterRestore(() => void openNote(path, aside, fresh, preview))) return null;
   document.body.classList.remove("side-open");
   let pane = paneToOpenIn();
-  if (aside) pane = layout().split(pane, "row");
+  // Beside what is open; a pane with nothing open is where it goes (an
+  // imported map opened in a new split beside an empty pane, 2026-12-22).
+  if (aside && pane.leaves.length > 0) pane = layout().panes().find((p) => p.leaves.length === 0) ?? layout().split(pane, "row");
   return pane.open(path, false, fresh, preview && !aside && !fresh);
+}
+const besides = new WeakMap<Leaf, Pane>();
+/** A file opened beside the tab that asks for it (a board's pin, card or
+ *  token): where it already shows, or in the pane the last one went to, as
+ *  a preview. A click on each clue of a map made one split more each time
+ *  (2026-12-22). */
+export function openBeside(from: Leaf, path: string): Leaf | null {
+  if (afterRestore(() => void openBeside(from, path))) return null;
+  document.body.classList.remove("side-open");
+  const others = layout().panes().filter((p) => p !== from.pane);
+  const pane = others.find((p) => p.leaves.some((l) => l.path === path)) ?? others.find((p) => p === besides.get(from) || p.leaves.length === 0) ?? layout().split(from.pane, "row");
+  besides.set(from, pane);
+  return pane.open(path, false, false, true);
 }
 export function openFolder(path: string, preview = false): void {
   if (afterRestore(() => openFolder(path, preview))) return;

@@ -10,6 +10,7 @@
 @import "./css/panels.css";
 @import "./css/pdf.css";
 @import "./css/bases.css";
+@import "./css/calendar.css";
 @import "./css/update.css";
 @import "./css/board.css";
 @import "./css/maps.css";
@@ -19,6 +20,7 @@
 @import "./css/vtt.css";
 @import "./css/tablebar.css";
 @import "./css/rail.css";
+@import "./css/picked.css";
 @import "./css/organize.css";
 @import "./css/frame.css";
 @import "./css/toprow.css";
@@ -52,3 +54,5 @@
 @import "./css/datagraph.css";
 @import "./css/terminal.css";
 @import "./css/play.css";
+@import "./css/walk.css";
+@import "./css/answers.css";

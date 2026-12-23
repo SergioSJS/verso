@@ -9,7 +9,8 @@
 //! and her sheet (`Livre.md`), Bia only sees the board and edits the sheet.
 //! Her move onto a point lands at its pair in the other scene, for the
 //! game master's room and her own window; a two-way link does not loop;
-//! the far end paused or unseen refuses the move with the plain answer;
+//! a shown point into a paused scene refuses the move by its name, and one
+//! into a scene she does not see is a plain move;
 //! walls on the way to a point still block; where a point leads and a
 //! hidden point never reach her; with vision on, her sight after the
 //! arrival is the far end's. And her key moves, one cell a press, never
@@ -292,6 +293,40 @@ fn her_move_onto_a_point_lands_at_its_pair_and_a_two_way_link_never_loops() {
     });
 }
 
+/// Stairs she sees into a scene the game master hides (2026-12-22: "blocked"
+/// read as a wall): an ordinary cell for her, paused or not. The token stands
+/// on it and moves on, and nothing says there is a scene there.
+#[test]
+fn a_shown_point_into_a_hidden_scene_is_an_ordinary_cell() {
+    crate::tests::block_on(async {
+        const VAULT: &[&str] = &["zqtp", "\"to\":", "vault", "Cofre", "blocked", "paused"];
+        let mut all = nodes(&Value::Null);
+        all[0]["verso"]["scene"]["teleports"]
+            .as_array_mut()
+            .unwrap()
+            .push(
+                json!({ "id": "tp-stairs", "at": [245, 525], "to": "zqtp-vault", "shown": true }),
+            );
+        let (mut m, gm) = staged_with(all).await;
+        for (n, on) in [false, true].into_iter().enumerate() {
+            let set = json!({ "board": PATH, "scene": "vault", "paused": on });
+            let r = m.owner.call("table_pause_set", set).await;
+            assert!(r.get("ok").is_some(), "{r}");
+            let v = 2 + 10 * n as i64;
+            for (i, to) in [(210, 490), (210, 420)].into_iter().enumerate() {
+                let (_, c, _) = join(&mut m.ana, VAULT).await;
+                assert!(c.has_text("tp-stairs"), "the stairs are hers to see");
+                let put = moved(&c, "t-ana", to, v + 2 * i as i64);
+                let (got, events) = send(&mut m.ana, &put, VAULT).await;
+                assert!(got.get("ok").is_some(), "{on}: {got}");
+                c.take(&events);
+                assert_eq!(gm_at(&mut m, &gm).await, at(to.0, to.1), "{on}");
+                hear(&mut m.ana, 200, VAULT).await;
+            }
+        }
+    });
+}
+
 /// The token's box as an element has it.
 pub(crate) fn boxed(e: &Value) -> [i64; 4] {
     ["x", "y", "width", "height"].map(|k| e[k].as_f64().map_or(-1, |v| v.round() as i64))
@@ -456,7 +491,8 @@ fn a_file_never_teleports_the_room_does() {
         // window holds is made again from the file), she moves a cell in
         // the room; then her file puts the token on the hidden point
         // instead: not taken (the room teleports; a file would leave it on
-        // the point), the disk's place stays. The room's place, then, is.
+        // the point), the room's place is what is written
+        // (`board_moves::lay_room`).
         join(&mut m.ana, LEAKS).await;
         let left = m.owner.call("collab_leave", json!({ "path": PATH })).await;
         assert!(left.get("ok").is_some(), "{left}");
@@ -487,7 +523,7 @@ fn a_file_never_teleports_the_room_does() {
         };
         send_file(&mut m, (70, 70)).await;
         // Never written on the point, however long the room takes.
-        assert_eq!(written(&mut m, (70, 70)).await, at(70, 140));
+        assert_eq!(written(&mut m, (70, 70)).await, at(140, 140));
         // A plain move, room and file alike: written as before T14.
         let (got, _) = step(&mut m.ana, (210, 140), 3).await;
         assert!(got.get("ok").is_some(), "{got}");

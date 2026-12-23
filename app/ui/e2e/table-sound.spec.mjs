@@ -230,6 +230,20 @@ test("a refusal is said in the window's language, never the server's English", a
   await expect(page.locator("#status")).toHaveText("Esta pasta não tem mesa: a música toca só nesta janela.");
 });
 
+test("a folder without sound files tells who can put them where, and a player only that nothing plays", async ({ app, page }) => {
+  for (const [role, told] of [["owner", true], ["reader", false]]) {
+    await app.open("?vault=empty");
+    await page.evaluate((r) => {
+      const t = window.__harness.table;
+      t.role = r;
+      t.up = true;
+    }, role);
+    const view = await openMusic(page);
+    await expect(now(view)).toContainText("Nada tocando");
+    await expect(view.getByText(/Ponha MP3/)).toBeVisible({ visible: told });
+  }
+});
+
 test("a player's Music tab: no controls, their own volume, mute and Follow; a track they do not see is named as one, with why, and nothing is fetched", async ({ app, page }, info) => {
   await stubPlay(page);
   await atTable(app, page, "reader");

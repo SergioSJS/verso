@@ -87,6 +87,33 @@ async function chooseSource(page) {
   await expect(page.getByTestId("board-maker-source")).toContainText("retrato-goblin.png");
 }
 
+test("the folder's pictures are offered for a token, in the question's words: no note, any kind of picture", async ({ app, page }) => {
+  await openBoard(app, page);
+  await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 8;
+    await window.__harness.invoke("create_file", { path: "goblin de frente.png", base64: c.toDataURL("image/png").split(",")[1] });
+    await window.__harness.invoke("create_file", { path: "Fotos/goblin.webp", base64: c.toDataURL("image/webp").split(",")[1] });
+  });
+  await app.folderChanged(["goblin de frente.png", "Fotos/goblin.webp"], true);
+  await openMaker(app, page);
+  await page.getByTestId("board-maker-folder").click();
+  const quick = page.locator(".quick:not([hidden])");
+  await expect(quick.getByRole("combobox", { name: "Que figura recortar?" })).toBeVisible();
+  const names = () => quick.locator(".quick-list li > button > span:not(.path)").allTextContents();
+  // A note could be chosen, and then nothing happened (2026-12-22).
+  await quick.locator("input").fill("goblin");
+  await expect.poll(names).toEqual(["goblin de frente.png", "goblin.webp", "retrato-goblin.png"]);
+  await quick.locator("input").fill("zqnada");
+  await expect(quick.locator(".quick-none")).toHaveText("Nada encontrado.");
+  // Escape leaves the picker, and the maker stays under it.
+  await page.keyboard.press("Escape");
+  await expect(quick).toHaveCount(0);
+  await expect(page.getByTestId("board-token-maker")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("board-token-maker")).toHaveCount(0);
+});
+
 const picturesOf = async (app) => (await app.files()).filter((f) => /token.*\.(webp|png)$/i.test(f));
 
 for (const size of [null, { width: 390, height: 844 }]) {

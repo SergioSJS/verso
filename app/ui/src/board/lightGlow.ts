@@ -32,6 +32,9 @@
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { drawEdgePicture } from "./lightEdge";
+import { toneOf } from "./lightLook";
+import { DIM } from "./softMask";
+import { drawMask } from "./visionDraw";
 
 /** How dark a scene is drawn, by its gloom (0 day, 1 dim, 2 dark): a
  *  player's, and the game master's (translucent: he sees all), at the
@@ -42,10 +45,62 @@ const NIGHT = [6, 8, 22] as const;
 /** How much of the darkness her sight lifts where it holds no light (what
  *  her darkvision shows, and her own token). */
 export const SIGHT_LIFT = 0.5;
+/** How much of it is lifted where she only remembers the map. The veil of
+ *  what she explored (`softMask.ts` `DIM`) already tells it from what she
+ *  sees: with the whole darkness under it 7 % of the map was left, darker
+ *  than the fog round it (the review of 2026-12-22). A third is left now:
+ *  lighter than the fog, darker than what her darkvision shows. */
+export const EXPLORED_LIFT = 0.6;
+
+/** A viewer's veil over a scene as the board draws it (`visionDraw.ts`
+ *  `layerImage`, its look `SOLID`): clear in sight, `DIM` where explored,
+ *  solid where covered. */
+export type Veil = { image: HTMLCanvasElement | CanvasImageSource; cols: number; rows: number; step: number };
+
+/** How opaque the veil is drawn as an eraser of the darkness, so that where
+ *  it is `DIM` a player's darkness is left at `1 - EXPLORED_LIFT` of its
+ *  tone `player`; `laid`: the darkness already laid there (the game
+ *  master's own is lighter: both come to the same map remembered). Where
+ *  the veil is clear nothing is lifted, where it is solid nothing shows. */
+export function memoryLift(player: number, laid: number): number {
+  if (laid <= 0) return 0;
+  return Math.min(1, Math.max(0, 1 - (player * (1 - EXPLORED_LIFT)) / laid) / (DIM / 255));
+}
 /** How much a light lifts the darkness at its core (the map shown clearly),
  *  and how strongly it warms the map in its colour. */
 const LIFT = 1;
 const TINT = 0.3;
+
+const holds = (poly: readonly number[], x: number, y: number): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i]!, poly[i + 1]!, poly[j]!, poly[j + 1]!];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+const kept = new WeakMap<readonly GmLight[], readonly number[]>();
+/** How strongly each light warms the map, so that lights standing together
+ *  warm it as much as one does: laid one over the other, the torches of a
+ *  party in one room turned the map and every face orange (2026-12-22).
+ *  `m` counts the lights at a light's centre: itself, and each other that
+ *  reaches it, less the farther it stands; `m` of its share laid over each
+ *  other come to `TINT`. The darkness is still lifted by each in full. */
+export function tintShares(lights: readonly GmLight[]): readonly number[] {
+  const had = kept.get(lights);
+  if (had) return had;
+  const out = lights.map((l) => {
+    let m = 1;
+    for (const o of lights) {
+      if (o === l || !(o.r > 0)) continue;
+      const far = Math.hypot(o.x - l.x, o.y - l.y) / o.r;
+      if (far < 1 && holds(o.poly, l.x, l.y)) m += 1 - far;
+    }
+    return 1 - (1 - TINT) ** (1 / m);
+  });
+  kept.set(lights, out);
+  return out;
+}
 /** A light with no colour is warm: a torch's. */
 export const WARM = "#ffad4d";
 /** How long a new level takes to settle (E), in milliseconds. */
@@ -78,9 +133,10 @@ export type LitScene = {
   gm: boolean;
   lights: readonly GmLight[];
   glow: PlayerGlow | null;
-  /** Her sight's picture (squares in sight), lifting the darkness a part. */
-  sight: { image: HTMLCanvasElement; k: number; step: number } | null;
-  /** Her own tokens' boxes: never drawn dark. */
+  /** Whether she is served her sight of it (a scene with vision): it lifts
+   *  the darkness a part, wherever her veil does not cover. */
+  sees: boolean;
+  /** Her own tokens' boxes: never drawn as dark as the floor. */
   own: readonly Box[];
 };
 
@@ -257,9 +313,17 @@ export function phaseOf(id: string): number {
 }
 
 /** Everything drawn this frame: the scenes, each one's darkness now (the
- *  fade's value), the time for the flicker (null: still). How long it
- *  took, in milliseconds. */
-export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitScene[], dark: (s: LitScene) => number, v: ViewNow, dpr: number, t: number | null): number {
+ *  fade's value), the time for the flicker (null: still), and the veil a
+ *  viewer's squares are drawn with (`veilOf`; none: nothing remembered).
+ *  How long it took, in milliseconds.
+ *
+ *  Her sight has no picture of its own: the veil above this canvas is solid
+ *  wherever she sees nothing, so what her sight lifts is lifted over the
+ *  whole scene, and the veil itself, drawn as an eraser, lifts the rest
+ *  where she remembers the map. One picture for both, so no edge of the one
+ *  can lie beside the other's (the band between a token's darkvision and a
+ *  torch's circle, the review of 2026-12-22). */
+export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitScene[], dark: (s: LitScene) => number, v: ViewNow, dpr: number, t: number | null, veilOf: (scene: string) => Veil | null = () => null): number {
   const t0 = performance.now();
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
@@ -281,30 +345,42 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
     ctx.clip();
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgba(${NIGHT[0]},${NIGHT[1]},${NIGHT[2]},${a})`;
+    const laid = s.sees ? a * (1 - SIGHT_LIFT) : a;
+    ctx.fillStyle = `rgba(${NIGHT[0]},${NIGHT[1]},${NIGHT[2]},${laid})`;
     ctx.fillRect(bx, by, bw, bh);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "medium";
-    // The darkness lifted: her sight a part, her own tokens, every glow.
+    // The darkness lifted: what is remembered, her own tokens, every glow.
     ctx.globalCompositeOperation = "destination-out";
-    if (s.sight) {
-      ctx.globalAlpha = SIGHT_LIFT;
-      const [sw, sh] = sizeOf(s.sight, z);
-      drawEdgePicture(ctx, s.sight, bx, by, sw, sh);
+    const veil = veilOf(s.id);
+    if (veil) {
+      // A player's tone now, whoever looks (his darkness eases as hers).
+      const his = s.gm ? toneOf(s.gloom, true, s.darkness) : 0;
+      ctx.globalAlpha = memoryLift(his > 0 ? (a * toneOf(s.gloom, false, s.darkness)) / his : a, laid);
+      drawMask(ctx, veil.image, bx, by, veil.cols * veil.step * z, veil.rows * veil.step * z);
     }
     if (s.own.length > 0) {
       ctx.globalAlpha = SIGHT_LIFT;
-      for (const o of s.own) ctx.fillRect(X(o.x), Y(o.y), o.width * z, o.height * z);
+      ctx.fillStyle = "#000";
+      // Round, as a token is drawn: a square lit its corners on the floor.
+      ctx.beginPath();
+      for (const o of s.own) {
+        const rx = (o.width * z) / 2;
+        const ry = (o.height * z) / 2;
+        ctx.moveTo(X(o.x) + 2 * rx, Y(o.y) + ry);
+        ctx.ellipse(X(o.x) + rx, Y(o.y) + ry, rx, ry, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
     }
-    const glows = (draw: (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded?: boolean) => void, k: number): void => {
-      for (const l of s.lights) {
+    const glows = (draw: (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded?: boolean) => void, k: number, shares: readonly number[] | null = null): void => {
+      for (const [i, l] of s.lights.entries()) {
         const f = t !== null && l.flicker ? wavered(t, phaseOf(l.id)) : 1;
         const g = 1 + (f - 1) * 0.5;
         const r = l.r * g * z;
         const cx = X(l.x);
         const cy = Y(l.y);
         if (cx + r < 0 || cy + r < 0 || cx - r > W || cy - r > H) continue;
-        ctx.globalAlpha = Math.min(1, k * f);
+        ctx.globalAlpha = Math.min(1, (shares?.[i] ?? k) * f);
         drawGmLight(ctx, l, cx, cy, g * z);
       }
       if (s.glow) {
@@ -319,7 +395,7 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
     glows(put, LIFT);
     // Warmed in the light's colour over the map.
     ctx.globalCompositeOperation = "source-over";
-    glows(put, TINT);
+    glows(put, TINT, s.lights.length > 1 ? tintShares(s.lights) : null);
     ctx.restore();
   }
   ctx.globalAlpha = 1;

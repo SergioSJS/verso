@@ -22,13 +22,15 @@
 // question and no way back (`tvLayer.tsx`). The board (`view.tsx`) only
 // places what this returns.
 
-import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isHidden } from "./hidden";
+import { hiddenData, isHidden } from "./hidden";
+import { hiddenStrings } from "./hiddenStrings";
 import { HALF, MOON, SUN } from "./lightDraw";
 import { type El } from "./model";
+import { sceneHolding } from "./tokenFit";
 import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, distinctNames, meets, playScenes, rectOf, sceneNear } from "./play";
 import { type ScenesPlay } from "./sceneLayer";
 import { PlayBar } from "./playBar";
@@ -45,29 +47,41 @@ import { useMoves } from "./useMoves";
 import { useUndo } from "./useUndo";
 import { downNow } from "./roomDown";
 import { nodeData } from "./model";
+import { duplicateScene } from "./sceneCopyLayer";
+import { isToken, tokenNote } from "./token";
 import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
 import { visionStrings } from "./visionStrings";
-import { turnVisionOn } from "./visionQuick";
+import { sayHeld } from "./heldLine";
+import { sightSaid, turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
+import { useTeleportShut } from "./teleportShut";
 import { addTokenFromPicker } from "./playAdd";
-import { guardedOf, useMapGuard } from "./mapPicture";
+import { guardedOf, plainOf, shownScenes, useMapGuard } from "./mapPicture";
+import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
 import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
 import { useRailPlay } from "./railPlay";
 import { type NotesActs } from "./railNotes";
+import { type TokenGroup } from "./tokenGroup";
 import { whereStrings } from "../play/whereStrings";
 import { railStrings } from "./railStrings";
 import { answersNo, askLeft, PING } from "./ping";
 import { typing } from "./tokenGuard";
 import { type MenuItem } from "./barModel";
 import { ambienceStrings } from "./ambienceStrings";
-import { STRENGTHS, WEATHER_KINDS } from "./weather";
+import { STRENGTHS, WEATHER_KINDS, type WeatherKind } from "./weather";
 
 /** A cloud, the weather's submenu (Lucide's `cloud`, ISC). */
+/** What falls or drifts, under the cloud of *Clima*. */
+const WEATHER_ICO: Record<WeatherKind, string> = {
+  rain: "M11.2 8.5H5.6a3.2 3.2 0 1 1 3-4.1h.8a2.1 2.1 0 1 1 1.8 4.1zM5.5 11l-.8 2.5M8.3 11l-.8 2.5M11.1 11l-.8 2.5",
+  snow: "M8 2v12M2.8 5l10.4 6M13.2 5 2.8 11M6.5 3 8 4.5 9.5 3M6.5 13 8 11.5 9.5 13",
+  mist: "M3 5h10M2 8h9M5 11h9",
+};
 const CLOUD = "M11.6 12.7H6a4.7 4.7 0 1 1 4.5-6h1.1a3 3 0 1 1 0 6z";
 import { TvChrome, tvOf } from "./tvLayer";
 
@@ -85,6 +99,8 @@ type Deps = {
   container?: RefObject<HTMLDivElement | null>;
   /** Set when the person changed the board: what the board then saves. */
   touched?: { current: boolean };
+  /** Filled with the asking of a torch of hers lit or put out (useMoves.ts), for the token's buttons, drawn before this layer. */
+  torch?: { current: (id: string, lit: boolean) => void } | undefined;
   /** What the scenes give the table (doors, quick fog, the grid's aligner,
    *  token vision, the editors). */
   sp?: ScenesPlay;
@@ -94,6 +110,8 @@ type Deps = {
   rail: RailState;
   /** Notas mode's acts (R8), the board's. */
   notes?: NotesActs | undefined;
+  /** What is done to several tokens at once (tokenLayer.tsx). */
+  group?: TokenGroup | undefined;
 };
 
 /** Excalidraw's own zoom range. */
@@ -111,7 +129,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, sp, watch, rail, notes }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
+export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, torch, sp, watch, rail, notes, group }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const tv = useMemo(tvOf, []);
@@ -121,6 +139,18 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // Tokens moved by keys and drops, and the scene's pause (ADR 0121 T10):
   // the player window moves nothing.
   const mv = useMoves({ api, host, scenes, elements, master, container: tv ? undefined : container, touched });
+  if (torch) torch.current = mv.torch;
+  // Whose the tokens are: who moves one, or — in *See as player*, where
+  // nothing moves — what the server told of the player's sheets.
+  const looks = host.looks;
+  const [, setKnown] = useState(0);
+  useEffect(() => looks?.changed(() => setKnown((n) => n + 1)), [looks]);
+  const owned = (el: El): boolean => {
+    if (!looks) return mv.movable(el);
+    const node = el.isDeleted ? undefined : nodeData(el);
+    const note = node && isToken(node) ? tokenNote(node) : null;
+    return note !== null && looks.hers(note);
+  };
   // ⌘Z: the board's steps and this window's own moves, one order (the decision of 2026-11-19).
   const undo = useUndo({ api, container: tv ? undefined : container, mv, master, refused: () => downNow(host.room) });
   const glide = useRef(0);
@@ -229,7 +259,13 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       host.status(rs.bringStayed);
     };
     window.addEventListener("keydown", keys, true);
-    return () => window.removeEventListener("keydown", keys, true);
+    return () => {
+      window.removeEventListener("keydown", keys, true);
+      // The question's keys go with it (any later words stay): they stood
+      // in the status bar for minutes (2026-12-22).
+      const line = document.getElementById("status");
+      if (line?.textContent === rs.askKeys) line.textContent = "";
+    };
   }, [asking?.started]);
   // What a viewer does when the game master brings everyone to `rect`.
   const arrive = (rect: Box, who = ""): void => {
@@ -301,7 +337,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const openWindow = (testId: string): void => {
     if (!playerWindow) return;
     const scene = sceneNear(scenesRef.current, viewBox());
-    const r = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+    // This board's own button: another board's, in a tab behind, stands nowhere.
+    const r = (container?.current?.closest(".leaf") ?? document).querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
     playerWindow.open({ x: r ? r.left : 40, y: r ? r.bottom : 80 }, scene?.id ?? null);
   };
 
@@ -312,7 +349,6 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const sc = sceneNear(scenesRef.current, viewBox());
     if (sc) mv.togglePause(sc);
   };
-  const pausedNames = scenes.filter((x) => mv.paused.has(x.id)).map((x) => x.name);
 
   // Where everyone is (ADR 0121 item 13): this window says where it plays;
   // a call or the game master's "go there" moves the board there.
@@ -323,7 +359,11 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const [nearId, setNearId] = useState<string | null>(null);
   useEffect(() => (watch ? watch((v) => setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null)) : undefined), [watch]);
   const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
-  const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null, movable: mv.movable, land: landAt, view: viewBox, container, railed: true });
+  // A player is told of the pause of the scene she looks at, and of those
+  // her tokens stand in; not of another's of the board (2026-12-22).
+  const stops = (x: PlayScene): boolean => mv.canPause || x.id === looking || elements.some((e) => !e.isDeleted && owned(e) && sceneHolding(scenes, { x: e.x + e.width / 2, y: e.y + e.height / 2 })?.id === x.id);
+  const pausedNames = scenes.filter((x) => mv.paused.has(x.id) && stops(x)).map((x) => x.name);
+  const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null || looks !== undefined, movable: owned, land: landAt, view: viewBox, container, railed: true });
   const player = !tv && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
 
   // The board takes the keys (its Tokens layer), never away from a field
@@ -398,17 +438,22 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     },
   });
 
+  // A player's token on a teleport that does not take it: told him.
+  const shutNote = useTeleportShut({ api, host, elements, scenes, on: master && !tv, lastMoved: mv.lastMoved });
+
   const barScene = scenes.find((x) => x.id === nearId) ?? scenes[0];
   const revealAll = (id: string): void => {
     void ask(ps.fogRevealAsk, { yes: ps.fogRevealYes, no: ps.cancel }).then((yes) => {
       if (yes) sp?.fog?.all(id, "reveal");
     });
   };
-  // The pause is one switch: its name stays, its icon pressed says it (2026-11-18).
-  const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string } | undefined => {
+  // The pause is one switch: its name stays, its icon pressed says it
+  // (2026-11-18). In a menu, where it is read, the words say what a press
+  // does now (`inMenu`; 2026-12-22: "Pausar a cena" on a paused scene).
+  const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string; inMenu?: { label: string; d: string } } | undefined => {
     if (!mv.canPause || tv) return undefined;
     const on = mv.paused.has(sc.id);
-    return { on, run: () => mv.togglePause(sc), label: mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle };
+    return { on, run: () => mv.togglePause(sc), label: mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle, ...(on ? { inMenu: { label: mv.ms.resume, d: ICO.resume } } : {}) };
   };
   const scenesShort = distinctNames(scenes);
   // Token vision behind ⋯: the quick switch.
@@ -428,10 +473,10 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
           title: vsw.quickOnTitle,
           run: () => {
             const a = api.current;
-            const r = a ? turnVisionOn(a, s.id, s.box, host.lang) : null;
+            const r = a ? turnVisionOn(a, s.id, s.box, host.lang, host.tokens?.playerEdits) : null;
             if (!r) return;
             if (touched) touched.current = true;
-            host.status(vsw.quickDone(r.names, r.range === null ? "" : `${r.range.toLocaleString(host.lang)} ${r.unit}`.trim()));
+            sayHeld(host.status, host.noTable?.there() ? vsw.noTableDone : sightSaid(vsw, r, host.lang));
           },
         }
       : undefined;
@@ -439,19 +484,16 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // (the gate's B1): a chip while one is readable (mapPicture.tsx).
   const sceneIds = useMemo(() => new Set(scenes.map((s) => s.id)), [scenes]);
   const visionIds = useMemo(() => new Set(scenes.filter((s) => hasVision(s.id)).map((s) => s.id)), [scenes, elements]);
-  const guarded = useMemo(
-    () =>
-      guardedOf(
-        scenes,
-        (id) => visionIds.has(id) || (sp?.fog?.painted(id) ?? null) !== null,
-        (id) => {
-          const p = restOf(id)?.[PLAYERS];
-          return typeof p === "string" ? p : null;
-        },
-      ),
-    [scenes, elements, visionIds, sp?.fog],
-  );
-  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
+  const [guarded, plain] = useMemo(() => {
+    const covers = (id: string): boolean => visionIds.has(id) || (sp?.fog?.painted(id) ?? null) !== null;
+    const players = (id: string): string | null => {
+      const p = restOf(id)?.[PLAYERS];
+      return typeof p === "string" ? p : null;
+    };
+    return [guardedOf(scenes, covers, players), plainOf(shownScenes(scenes, elements as unknown as El[]), covers, players)] as const;
+  }, [scenes, elements, visionIds, sp?.fog]);
+  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, plain, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
+  const unseen = useBoardUnseen(host, master && scenes.length > 0 && !tv && host.sight?.there() === true);
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
   // In a scene with vision cover-all does nothing to see (painted fog never
   // hides sight): its exploration begun again instead, asked first (the
@@ -480,7 +522,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     scenes,
     elements,
     selected,
-    movable: mv.movable,
+    movable: owned,
     placed: mv.placed,
     live,
     watch,
@@ -505,7 +547,50 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         if (v && v.width > 0) addTokenFromPicker({ api, host, ps, touched, focus: () => container?.current?.querySelector<HTMLElement>(".board-tokens-mode")?.focus({ preventScroll: true }) }, sc, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom }, v.width, v.height);
       }
     : undefined;
-  const railed = useRail({ rail, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: false, tv: tv !== null, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet, notes });
+  const railed = useRail({ rail, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: false, tv: tv !== null, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet, notes, group });
+  // A scene's name is its frame's: asked, and written as a double click on
+  // the frame's own title writes it, one step of the history.
+  const renameScene = async (sc: PlayScene): Promise<void> => {
+    const said = await host.prompt(rs.sceneRenameAsk, sc.name === host.strings.untitledGroup ? "" : sc.name, false);
+    const name = said?.trim();
+    const a = api.current;
+    if (!a || !name || name === sc.name) return;
+    if (touched) touched.current = true;
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === sc.id && !e.isDeleted ? newElementWith(e, { name } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  };
+  // The scenes kept from the players, marked in the chip and its menu, and
+  // the act that hides one or shows it (2026-12-22: it was only in Desenho,
+  // on the frame's own border).
+  const hs = hiddenStrings(host.lang);
+  const hides = master && writable && host.secret !== undefined;
+  const hiddenScenes = useMemo(() => new Set(hides ? elements.filter((e) => e.type === "frame" && !e.isDeleted && isHidden(e)).map((e) => e.id) : []), [hides, elements]);
+  const hideScene = (sc: PlayScene): void => {
+    const a = api.current;
+    const frame = a?.getSceneElements().find((e) => e.id === sc.id);
+    if (!a || !frame) return;
+    const on = !isHidden(frame as unknown as El);
+    if (touched) touched.current = true;
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === sc.id && !e.isDeleted ? newElementWith(e, { customData: hiddenData(e as unknown as El, on) } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    host.status((on ? hs.sceneHidden : hs.sceneShown)(sc.name));
+  };
+  // A scene duplicated from its menu: at a table hidden from the players as
+  // it is made (it is being prepared), then the board goes there.
+  const copyMade = useRef<string | null>(null);
+  const copyScene = async (sc: PlayScene): Promise<void> => {
+    const a = api.current;
+    if (!a) return;
+    if (touched) touched.current = true;
+    copyMade.current = await duplicateScene(a, container?.current, sc.id, { hide: hides, lang: host.lang });
+    if (copyMade.current && scenesRef.current.some((s) => s.id === copyMade.current)) goToCopy();
+  };
+  const goToCopy = (): void => {
+    const id = copyMade.current;
+    copyMade.current = null;
+    if (id) toScene(id);
+  };
+  useEffect(() => {
+    if (copyMade.current && scenes.some((s) => s.id === copyMade.current)) goToCopy();
+  }, [scenes]);
   // The scene chip's acts (ADR 0124 item 10), for the scene it names: bring
   // everyone (Foundry's Activate), pause it, its grid (the aligner) and its
   // settings — who runs the table only.
@@ -514,7 +599,11 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const out: MenuItem[] = [];
     if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
     const pz = pauseOf(sc);
-    if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
+    if (pz) out.push({ id: "scene-pause", ...(pz.inMenu ?? { d: ICO.pause, label: rs.scenePause }), title: pz.title, run: pz.run, testId: "board-scene-bar-scene-pause" });
+    if (hides) {
+      const off = hiddenScenes.has(sc.id);
+      out.push({ id: "scene-hide", icon: off ? "eye" : "eyeOff", label: off ? hs.sceneShow : hs.sceneHide, title: off ? hs.sceneShowTitle : hs.sceneHideTitle, run: () => hideScene(sc), testId: "board-scene-bar-scene-hide" });
+    }
     // Dia · Penumbra · Escuro as one choice, the scene's level checked (UX 5
     // and M1 of the real-app test of 2026-11-21: in Penumbra the menu offered
     // Amanhecer and Penumbra, no Anoitecer and no mark of the level).
@@ -530,10 +619,10 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (wt) {
       const as = ambienceStrings(host.lang);
       const now = wt.now;
-      const sub: MenuItem[] = [{ id: "weather-none", label: as.kinds.none, run: () => wt.set(null), checked: now === null, testId: "board-scene-bar-weather-none" }];
+      const sub: MenuItem[] = [{ id: "weather-none", icon: "close", label: as.kinds.none, run: () => wt.set(null), checked: now === null, testId: "board-scene-bar-weather-none" }];
       for (const kind of WEATHER_KINDS) {
         for (const strength of STRENGTHS) {
-          sub.push({ id: `weather-${kind}-${strength}`, label: `${as.kinds[kind]} · ${as.strengths[strength].toLowerCase()}`, run: () => wt.set({ kind, strength }), checked: now?.kind === kind && now.strength === strength, testId: `board-scene-bar-weather-${kind}-${strength}` });
+          sub.push({ id: `weather-${kind}-${strength}`, d: WEATHER_ICO[kind], label: `${as.kinds[kind]} · ${as.strengths[strength].toLowerCase()}`, run: () => wt.set({ kind, strength }), checked: now?.kind === kind && now.strength === strength, testId: `board-scene-bar-weather-${kind}-${strength}` });
         }
       }
       out.push({ id: "scene-weather", d: CLOUD, label: `${as.weather} ›`, title: as.weatherHint, run: () => undefined, sub, testId: "board-scene-bar-weather" });
@@ -542,6 +631,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     // The map lock (mapLock.ts, the maintainer's 2026-11-20): pressed while locked.
     const lk = sp.mapLock(sc.id);
     if (lk) out.push({ id: "scene-map-lock", icon: lk.locked ? "lock" : "unlock", label: lk.label, title: lk.title, run: lk.run, testId: "board-scene-bar-map-lock" });
+    if (writable) out.push({ id: "scene-rename", d: "M11.2 2.6l2.2 2.2L5.6 12.6l-3 .8.8-3z", label: rs.sceneRename, title: rs.sceneRenameTitle, run: () => void renameScene(sc), testId: "board-scene-bar-scene-rename" });
+    if (writable) out.push({ id: "scene-copy", icon: "copy", label: hides ? rs.sceneCopyHidden : rs.sceneCopy, title: rs.sceneCopyTitle, run: () => void copyScene(sc), testId: "board-scene-bar-scene-copy" });
     out.push({ id: "scene-settings", icon: "gear", label: rs.sceneSettings, title: rs.sceneSettingsTitle, run: () => sp.settings(sc.id), testId: "board-scene-bar-scene-settings" });
     return out;
   };
@@ -555,6 +646,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         ps={ps}
         title={ps.title(barScene.name)}
         scenes={scenesShort}
+        hiddenScenes={hiddenScenes}
+        hiddenWord={hs.sceneMark}
         scene={barScene.id}
         onScene={toScene}
         testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
@@ -641,6 +734,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       {guard.box}
       {followNote}
+      {shutNote}
     </>
   );
   // The notes stand in one stack at the board's top, inside its canvas,
@@ -651,10 +745,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const layer = tv ? (
     <>
       {railed.layer}
-      <TvChrome ps={ps} name={tv.name} scenes={scenes} scene={tv.scene} live={live} land={(rect) => {
-        const v = live.current;
-        if (v && v.width > 0) setBoard(boardCamera(rect, v.width, v.height));
-      }} />
+      <TvChrome ps={ps} name={tv.name} scenes={scenes} scene={tv.scene} live={live} watch={watch} fit={boardCamera} aim={setBoard} />
     </>
   ) : (
     <>
@@ -665,7 +756,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         {bringNote}
         {wh.notice}
         {rp.notes}
-        {guard.chip}
+        {guard.chip ?? unseen}
       </div>
     </>
   );

@@ -7,12 +7,27 @@
 
 import type { Scope } from "./vision";
 
-const list = (names: readonly string[], and: string): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}`);
+const NAMELESS = { e: ["um token sem nome", "tokens sem nome"], and: ["a token with no name", "tokens with no name"] } as const;
+/** Those with no name are counted, last: never "a token with no name" three times over. */
+const counted = (names: readonly string[], and: keyof typeof NAMELESS): readonly string[] => {
+  const [one, many] = NAMELESS[and];
+  const named = names.filter((n) => n !== one);
+  const rest = names.length - named.length;
+  return rest === 0 ? names : [...named, rest === 1 ? one : `${rest} ${many}`];
+};
+const list = (all: readonly string[], and: keyof typeof NAMELESS): string => joined(counted(all, and), and);
+const joined = (names: readonly string[], and: string): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}`);
 
 const pt = {
   // The scene's settings.
   vision: "Visão dos tokens",
   visionHint: "Cada jogador vê só o que os tokens dele veem; as paredes param a visão. O que foi explorado fica escurecido, e o resto, coberto.",
+  // A server's folder that is no table (play/noTableHost.ts).
+  noTable: "Aqui a visão dos tokens, o modo névoa e a pausa ainda não fazem nada: no servidor, eles valem numa mesa, e esta pasta não é uma. A escolha fica guardada na cena até lá.",
+  noTableOwner: "Quem é dono da pasta pode torná-la uma mesa.",
+  noTableMake: "Aplicar e tornar a pasta uma mesa",
+  noTableMakeTitle: "Grava estes ajustes e transforma a pasta numa mesa: você é o mestre e escolhe o que os jogadores veem",
+  noTableDone: "Visão dos tokens gravada na cena. Ela começa a valer quando a pasta for uma mesa: veja em Ajustes da cena.",
   scope: "Quem compartilha a visão",
   scopes: { player: "Por jogador", party: "Pelo grupo", token: "Por token" } as Record<Scope, string>,
   scopeHints: {
@@ -34,6 +49,11 @@ const pt = {
   scopeYes: "Mudar",
   scopeNo: "Cancelar",
   scopeFailed: "A mesa não mudou quem compartilha a visão: nada foi gravado.",
+  // Turning vision off where the players may see the scene.
+  offAsk: "Desligar a visão dos tokens?",
+  offShows: "Sem ela, os jogadores veem a cena inteira, menos o que a névoa cobre: o mapa, os tokens e as notas que a visão escondia. O que um aparelho receber não pode ser tomado de volta.",
+  offCover: "Cobrir tudo e desligar",
+  offAnyway: "Desligar sem cobrir",
   // The token's dialog.
   tokenVision: "Visão",
   tokenVisionHint: "Só o mestre vê estes valores.",
@@ -73,6 +93,8 @@ const pt = {
   viewEnded: "Vendo tudo de novo.",
   // The token view: why nothing shows (2026-11-18, the maintainer's test).
   blind: (name: string) => `${name} não vê nada: em Ajustes do token, confira se ele dá visão e, numa cena escura, a visão no escuro dele.`,
+  // A player's own token that sees nothing (darkNotice.tsx).
+  inDark: (names: readonly string[]) => `Está escuro: ${list(names, "e")} ${names.length === 1 ? "não enxerga" : "não enxergam"} nada em volta. Só com uma luz por perto ou visão no escuro.`,
   // Fog mode (the maintainer, 2026-11-19), and the quick switch.
   fogMode: "Modo névoa",
   fogModeTitle: "Ligado: a névoa como os jogadores a têm, translúcida; com um token escolhido, só o que o jogador dele vê. Desligado: o mapa todo; com um token escolhido, até onde ele vê",
@@ -81,7 +103,7 @@ const pt = {
   quickDone: (names: readonly string[], range: string) => (names.length && range ? `Visão dos tokens ligada: no escuro, ${list(names, "e")} ${names.length === 1 ? "enxerga" : "enxergam"} ${range}.` : "Visão dos tokens ligada."),
   party: "Do grupo: revela a névoa ao explorar",
   partyHint: "Numa pasta sem servidor, só os tokens do grupo abrem a névoa no modo névoa. Sem nenhum marcado, contam os tokens sem nome público.",
-  noName: "um token sem nome",
+  noName: NAMELESS.e[0] as string,
   // What a player is shown.
   lastSeenOf: (name: string) => `Visto por último: ${name}`,
   inSight: (scene: string, names: readonly string[], ghosts: readonly string[]) =>
@@ -92,6 +114,11 @@ const pt = {
 const en: typeof pt = {
   vision: "Token vision",
   visionHint: "Each player sees only what their tokens see; walls stop sight. What was explored stays dimmed, the rest covered.",
+  noTable: "Token vision, the fog mode and the pause do nothing here yet: on a server they work at a table, and this folder is not one. The scene keeps the choice until then.",
+  noTableOwner: "The folder's owner can make it a table.",
+  noTableMake: "Apply and make the folder a table",
+  noTableMakeTitle: "Saves these settings and turns the folder into a table: you are the game master and choose what the players see",
+  noTableDone: "Token vision saved in the scene. It starts working when the folder is a table: see the scene's settings.",
   scope: "Who shares sight",
   scopes: { player: "Per player", party: "Per party", token: "Per token" },
   scopeHints: {
@@ -112,6 +139,10 @@ const en: typeof pt = {
   scopeYes: "Change",
   scopeNo: "Cancel",
   scopeFailed: "The table did not change who shares sight: nothing was saved.",
+  offAsk: "Turn token vision off?",
+  offShows: "Without it, the players see the whole scene but for what the fog covers: the map, the tokens and the notes that vision was hiding. What a device receives cannot be taken back.",
+  offCover: "Cover all and turn off",
+  offAnyway: "Turn off without covering",
   tokenVision: "Vision",
   tokenVisionHint: "Only the game master sees these values.",
   darkvision: (unit) => `Darkvision (${unit})`,
@@ -147,6 +178,7 @@ const en: typeof pt = {
   viewOf: (name) => `${name}'s view`,
   viewEnded: "Seeing all again.",
   blind: (name) => `${name} sees nothing: in the token's settings, check that it gives sight and, in a dark scene, its darkvision.`,
+  inDark: (names) => `It is dark: ${list(names, "and")} ${names.length === 1 ? "sees" : "see"} nothing around. Only with a light nearby or darkvision.`,
   fogMode: "Fog mode",
   fogModeTitle: "On: the fog as the players have it, translucent; with a token picked, only what its player sees. Off: the whole map; with a token picked, how far it sees",
   quickOn: "Token vision",
@@ -154,7 +186,7 @@ const en: typeof pt = {
   quickDone: (names, range) => (names.length && range ? `Token vision on: in the dark, ${list(names, "and")} ${names.length === 1 ? "sees" : "see"} ${range}.` : "Token vision on."),
   party: "Party: reveals the fog when exploring",
   partyHint: "In a folder with no server, only the party's tokens open the fog in fog mode. With none marked, the tokens with no public name count.",
-  noName: "a token with no name",
+  noName: NAMELESS.and[0],
   lastSeenOf: (name) => `Last seen: ${name}`,
   inSight: (scene, names, ghosts) => `${scene}: ${names.length ? `in sight ${list(names, "and")}` : "nothing in sight"}${ghosts.length ? `. Last seen: ${list(ghosts, "and")}` : ""}.`,
   playersFogSaid: (scene) => `${scene}: the players' fog is shown.`,

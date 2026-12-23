@@ -34,9 +34,8 @@ import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { doorsOf } from "./doorButtons";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
-import { moveStrings } from "./moveStrings";
 import { importVerb } from "./importPlace";
-import { pasteAt } from "./pasteAt";
+import { pasteAt, pasteThrough } from "./pasteAt";
 import { prettyKeys } from "../keyNames";
 import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
@@ -55,8 +54,12 @@ import { type EmptyItem, TokensMode } from "./tokensMode";
 import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
-import { type NotesActs, noteOf } from "./railNotes";
-import { hitToken } from "./playHit";
+import { useWalk } from "./useWalk";
+import { WalkLayer, padToken } from "./walkLayer";
+import { duplicateTokens, pasteTokens, tokensInClipboard } from "./tokenAdd";
+import { type NotesActs, noteOf, useUnreleased } from "./railNotes";
+import { type TokenGroup } from "./tokenGroup";
+import { hitPile, hitToken, pileTakes } from "./playHit";
 import { boardNumbering, labelsOf, tokensOf } from "./token";
 import { myTargets, onBoard, retarget, targetForKey, targetOf } from "./targets";
 import { setTargets } from "./targetMarks";
@@ -71,7 +74,7 @@ type Box = { x: number; y: number; width: number; height: number };
 function escLetsGo(e: KeyboardEvent, root: HTMLElement): boolean {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false;
   // A bring's or a call's question is up: its Esc is Não (M14).
-  if (document.querySelector(".board-bring-ask")) return false;
+  if ((root.closest(".leaf") ?? document).querySelector(".board-bring-ask")) return false;
   const t = e.target;
   if (t === document.body) {
     if (!root.isConnected || root.offsetParent === null) return false;
@@ -112,12 +115,19 @@ type Deps = {
   bringHere?: (() => void) | undefined;
   /** Notas mode's acts (R8): pin, new note, card, hide. */
   notes?: NotesActs | undefined;
+  /** What is done to several tokens at once (tokenLayer.tsx). */
+  group?: TokenGroup | undefined;
   /** C: the selected token's sheet (a player's own, with none selected). */
   sheet?: (() => void) | undefined;
 };
 
+/** *Mover livre*'s icon (16 × 16): the four ways, no wall in them. */
+const FREE = "M8 1.8v12.4M1.8 8h12.4M6 3.8l2-2 2 2M6 12.2l2 2 2-2M3.8 6l-2 2 2 2M12.2 6l2 2-2 2";
 /** The eraser's icon (16 × 16). */
 const ERASER = "M2.5 10.5l6-6.5 5 4.5-5 5.5H5.5zM7 13.5h7M5 7.5l5 4.5";
+
+/** Whether the device's first pointer is a finger. */
+const touchFirst = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 /** The modes whose editor the board already has. */
 const EDITORS = ["measure", "walls", "fog", "teleport", "light", "sound"] as const;
@@ -133,6 +143,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const active = scenes.length > 0 && !d.hidden && !d.tv;
   const pings = usePings({ host, rs, scenes, live: d.live, watch: d.watch });
+  const unreleased = useUnreleased(host, d.selected);
 
   // What the scenes offer now: the editors (who runs the scene), the ruler.
   const anyId = scenes[0]?.id;
@@ -152,8 +163,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const seat: Seat = master ? "master" : host.room?.reader === true ? "reader" : "player";
   // One who only sees the board draws where a scene lets the players
   // annotate (0121 T10c; a reader's strokes, decided 2026-11-20).
-  const readerMay = seat === "reader" && openScenes(d.elements).length > 0;
-  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable || readerMay ? null : seat === "reader" ? rs.readerNoDraw : rs.noDraw };
+  const readerMay = seat === "reader" && !host.looks && openScenes(d.elements).length > 0;
+  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable || readerMay ? null : host.looks ? host.looks.said : seat === "reader" ? rs.readerNoDraw : rs.noDraw };
   const modes = railModes(seat, offered, { noMeasure: rs.noMeasure });
   const modesKey = modes.map((m) => `${m.id}:${m.off === null ? 1 : 0}`).join(",");
   const mode = rail.mode;
@@ -186,6 +197,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // the board's: `focusOnWay` (2026-11-22: J then X left Notas chosen).
   const refocus = useRef(false);
   const focusOnWay = useRef(false);
+  // Desenho clicked: its tools' letters (P, R, T…) are Excalidraw's, heard
+  // only on the drawing; they did nothing from the rail's button (2026-12-22).
+  const toDrawing = useRef(false);
   useEffect(() => {
     if (!refocus.current) {
       focusOnWay.current = false;
@@ -195,18 +209,21 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const t = window.setTimeout(() => {
       focusOnWay.current = false;
       const ae = document.activeElement;
-      if (ae && ae !== document.body) return;
+      const clicked = toDrawing.current;
+      toDrawing.current = false;
+      if (!clicked && ae && ae !== document.body) return;
       const root = d.container?.current?.querySelector<HTMLElement>(".excalidraw");
       const to = mode === "draw" ? root : root?.querySelector<HTMLElement>(".board-tokens-mode, .board-ruler, .board-walls, .board-fog, [data-board-tool]");
       to?.focus({ preventScroll: true });
     }, 0);
     return () => window.clearTimeout(t);
   }, [mode]);
-  const choose = (m: ModeId): void => {
+  const choose = (m: ModeId, clicked = false): void => {
     if (m === "tokens" || !isEditor(m) || tools[m]) {
       const root = d.container?.current?.closest(".board-root");
       refocus.current = (root !== null && root !== undefined && root.contains(document.activeElement)) || (focusOnWay.current && document.activeElement === document.body);
       focusOnWay.current = refocus.current;
+      toDrawing.current = clicked && m === "draw" && mode !== "draw";
       rail.setMode(m);
       setSaid(rs.said(m));
       if (master) rememberMode(host.path(), m);
@@ -425,6 +442,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const pingAt = (at: { x: number; y: number }, bring: boolean): void => {
     const sc = sceneAt(scenes, at);
     if (!sc) return;
+    // Told to nobody from a window that only looks.
+    if (host.looks) return host.status(host.looks.said);
     pings.ping(sc, at);
     const v = view();
     if (bring && master && d.bringTo && v) d.bringTo(bringAt(v, at));
@@ -436,6 +455,12 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     return (mid ? sceneAt(scenes, mid) : null) ?? scenes[0];
   };
   const selectedToken = d.selected && !d.selected.isDeleted && d.mv.movable(d.selected) ? d.selected : undefined;
+  const walk = useWalk({ api, host, scenes, master, move: d.mv.hop, say: d.mv.tell, words: d.mv.ms });
+  const [finger, setFinger] = useState(touchFirst);
+  // Another mode, or another token: a way asked is let go of.
+  const walkNo = walk.no;
+  const walkStop = walk.stop;
+  useEffect(() => () => (walkNo(), walkStop()), [mode, selectedToken?.id, walkNo, walkStop]);
 
   // T (ADR 0124's T, built 2026-11-21): the token under the pointer, else
   // the one selected (the keyboard's way, also with the pointer resting on
@@ -454,7 +479,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const z = d.live.current?.zoom ?? 1;
     const toks = tokensOf(d.elements).map((t) => ({ id: t.el.id, ...(d.mv.placed.get(t.el.id) ?? t.el), width: t.el.width, height: t.el.height }));
     const sel = d.selected && toks.some((t) => t.id === d.selected?.id) ? d.selected.id : null;
-    const id = targetOf(at ? hitToken(toks, at.x, at.y, z, false) : null, sel);
+    // Of several in one place, for who runs the scene the one selected, which
+    // is drawn over the others; a player's own is not what she aims at.
+    const under = !at ? null : master ? pileTakes(hitPile(toks, at.x, at.y, z, false), sel ? [sel] : [], false) : hitToken(toks, at.x, at.y, z, false);
+    const id = targetOf(under, sel);
     const mine = onBoard(myTargets.get(host.path()), new Set(toks.map((t) => t.id)));
     if (!id) {
       if (mine.length > 0) sayTarget(tgs.cleared);
@@ -474,6 +502,44 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const select = (id: string | null): void => {
     api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
   };
+
+  const selectMany = (ids: readonly string[]): void => {
+    api.current?.updateScene({ appState: { selectedElementIds: Object.fromEntries(ids.map((id) => [id, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  // Tokens pasted in Tokens mode (⌘V): on the cells under the pointer, one
+  // step, never at the middle of a narrow pane (tokenAdd.ts).
+  const pasteRef = useRef<(text: string) => boolean>(() => false);
+  pasteRef.current = (text) => {
+    const a = api.current;
+    const copied = master && d.writable && a ? tokensInClipboard(text) : null;
+    const v = view();
+    const at = pointNow() ?? (v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null);
+    if (!a || !copied || !at) return false;
+    pasteTokens(a, copied, at, host.lang);
+    return true;
+  };
+  useEffect(() => {
+    if (!active) return;
+    const root = d.container?.current;
+    const onPaste = (e: ClipboardEvent): void => {
+      if (!root || typing(e.target) || !(e.target === document.body || (e.target instanceof Node && root.contains(e.target)))) return;
+      if (root.offsetParent === null) return;
+      // Two boards side by side and the keyboard on neither: one alone
+      // takes it, the one under the pointer when there is one.
+      const over = e.target === document.body ? document.querySelector(".board-canvas:hover") : null;
+      if (e.defaultPrevented || (over && over !== root && !root.contains(over) && !over.contains(root))) return;
+      if (mode !== "tokens" || !pasteRef.current(e.clipboardData?.getData("text/plain") ?? "")) {
+        // Anything else is Excalidraw's own paste, in every mode (another
+        // board in sight beside this one: the pointer's).
+        if (d.writable && (e.target !== document.body || client.current)) pasteThrough(root, client.current, api.current, mode === "draw");
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("paste", onPaste, true);
+    return () => document.removeEventListener("paste", onPaste, true);
+  }, [active, mode, d.container, d.writable]);
 
   // Space tapped: the game master pauses the scene in view, or it goes on
   // (ADR 0124 item 8; solo play too, answer B2).
@@ -583,10 +649,44 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const emptyItems = (at: { x: number; y: number }, client: { x: number; y: number }): EmptyItem[] => {
     // On a scene's map: *Mover mapa* and its lock first (mapMoveLayer.tsx, 2026-11-22).
     const out: EmptyItem[] = [...(sp?.mapItems(at) ?? [])];
-    if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
-    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
-    if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
+    if (importer) out.push({ id: "import", icon: "foldedMap", label: importer.label, title: importer.title, run: importer.run });
+    out.push({ id: "paste", icon: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current, { at, lang: host.lang }).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
+    if (sceneAt(scenes, at)) out.push({ id: "ping", d: ICO.ping, label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
     return out;
+  };
+  // A finger's tap on a scene's map: the way there of the token selected,
+  // asked and shown (useWalk.ts); on a scene's map only, so a tap off it
+  // still lets the token go.
+  const canWalk = host.sight?.there() === true || host.solo?.there() === true;
+  const walkTo = (id: string, at: { x: number; y: number }): boolean => {
+    if (walk.going) {
+      walk.stop();
+      return true;
+    }
+    if (!canWalk || selectedToken?.id !== id || !sceneAt(scenes, at)) return false;
+    walk.ask(id, at);
+    return true;
+  };
+  const walkOff = (): boolean => {
+    const on = walk.asked !== null || walk.going !== null;
+    walk.no();
+    walk.stop();
+    return on;
+  };
+  // Several tokens selected: what is done to all of them at once.
+  const groupItems = (ids: readonly string[]): EmptyItem[] => {
+    const a = api.current;
+    if (!a || !master || !d.writable) return [];
+    const n = ids.length;
+    return [
+      ...(d.group ? [
+        { id: "group-show", icon: "eye" as const, label: rs.groupShow(n), title: rs.groupShowTitle, run: () => d.group?.show(ids) },
+        { id: "group-hide", icon: "eyeOff" as const, label: rs.groupHide(n), title: rs.groupHideTitle, run: () => d.group?.hide(ids) },
+        ...(host.tokens?.initiative ? [{ id: "group-initiative", icon: "list" as const, label: rs.groupInitiative(n), title: rs.groupInitiativeTitle, run: () => d.group?.initiative(ids) }] : []),
+      ] : []),
+      { id: "group-copy", icon: "copy" as const, label: rs.groupCopy(n), title: rs.groupCopyTitle, run: () => void duplicateTokens(a, ids, host.lang) },
+      ...(d.group ? [{ id: "group-remove", icon: "trash" as const, danger: true, label: rs.groupRemove(n), title: rs.groupRemoveTitle, run: () => d.group?.remove(ids) }] : []),
+    ];
   };
   const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (
     <TokensMode
@@ -597,12 +697,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       scenes={scenes}
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
-      notMine={kind === "tokens" ? () => host.status(moveStrings(host.lang).notYours) : undefined}
+      notMine={kind === "tokens" ? () => d.mv.tell(host.looks?.said ?? d.mv.ms.notYours) : undefined}
+      under={kind === "tokens" ? (n, touch) => d.mv.tell(d.mv.ms.under(n, touch)) : undefined}
       emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}
+      moveMany={kind === "tokens" ? d.mv.moveMany : undefined}
+      selectMany={kind === "tokens" ? selectMany : undefined}
+      groupItems={kind === "tokens" ? groupItems : undefined}
       doors={kind === "tokens" ? doors : () => []}
       flip={master ? walls?.flip : sp?.playerDoors?.turn}
+      doorItems={master && kind === "tokens" && walls ? { of: walls.doorMenu, label: walls.ws.doorMenu } : undefined}
       selected={kind === "tokens" ? (d.selected?.id ?? null) : null}
       select={kind === "tokens" ? select : () => undefined}
       pick={kind === "notes" ? select : undefined}
@@ -612,6 +717,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       ping={pingAt}
       pointer={host.room ? (x, y, down) => host.room?.pointer(x, y, "pointer", down ? "down" : "up") : undefined}
       letGoTargets={kind === "tokens" ? letGoTargets : undefined}
+      walkTo={kind === "tokens" ? walkTo : undefined}
+      walkOff={kind === "tokens" ? walkOff : undefined}
+      finger={kind === "tokens" ? setFinger : undefined}
     />
   );
   if (d.tv && scenes.length > 0 && !d.hidden) {
@@ -641,7 +749,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const tokenTools: SubTool[] = master
     ? [
         ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = sceneInView(); if (sc) d.addToken?.(sc); }, icon: "plus" as const, testId: "board-rail-add-token" }] : []),
-        { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
+        { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: FREE, testId: "board-rail-free" },
       ]
     : [];
   // Notas mode's tools (R8): who runs the table has them all; a player who
@@ -659,9 +767,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
           ...(host.pins?.reveal
             ? [{ id: "reveal", label: rs.notesReveal, title: noteSel?.pin && noteSel.secret ? rs.notesRevealTitle : rs.notesPickPin, run: () => {
                 const s = noteSel;
-                if (s?.pin && s.secret) host.pins?.reveal?.(s.id, document.querySelector<HTMLElement>('[data-testid="board-rail-notes-reveal"]'), () => n.secret(s.id));
+                if (s?.pin && s.secret) host.pins?.reveal?.(s.id, (d.container?.current ?? document).querySelector<HTMLElement>('[data-testid="board-rail-notes-reveal"]'), () => n.secret(s.id));
               }, disabled: !(noteSel?.pin && noteSel.secret), icon: "eye" as const, testId: "board-rail-notes-reveal" }]
             : []),
+          ...(unreleased !== null ? [{ id: "release", label: rs.notesRelease, title: rs.notesReleaseTitle, run: () => void host.unreleased?.release(unreleased), icon: "unlock" as const, testId: "board-rail-notes-release" }] : []),
         ]
       : d.writable
         ? [{ id: "card", label: rs.notesCard, title: rs.notesCardTitle, run: () => void n.card(), icon: "note" as const, testId: "board-rail-notes-card" }]
@@ -688,10 +797,20 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const foot = !master ? d.mine : d.bringHere ? { label: rs.bring, title: rs.bringTitle, run: d.bringHere, testId: "board-rail-bring", d: ICO.bring } : undefined;
 
   // A finger's words where the pointer is a finger (QA of 2026-11-20, F11).
-  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const touch = touchFirst();
   const layer = (
     <>
       {mode === "tokens" && input("tokens")}
+      {mode === "tokens" && (
+        <WalkLayer
+          ms={d.mv.ms}
+          api={api}
+          walk={walk}
+          token={finger && rail.hud === null ? padToken(selectedToken, selectedToken && d.mv.placed.get(selectedToken.id), selectedToken ? (labelsOf(d.elements, boardNumbering(host.path()), !!host.tokens && !host.tokens.master()).own.get(selectedToken.id) ?? "") : "", selectedToken ? (sceneAt(scenes, { x: selectedToken.x + selectedToken.width / 2, y: selectedToken.y + selectedToken.height / 2 })?.grid ?? null) : null) : null}
+          step={(id, to, wind, held) => d.mv.nudge(id, to, `pad-${wind}`, held)}
+          letGo={(wind) => d.mv.letGo(`pad-${wind}`)}
+        />
+      )}
       {mode === "notes" && input("notes")}
       {pings.layer}
       <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />

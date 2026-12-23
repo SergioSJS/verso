@@ -1286,6 +1286,14 @@ impl Fogs {
     /// Gone before this is asked (`canvas_secret::drawn_is_secret`).
     #[must_use]
     pub fn hides(&self, id: &str, v: &Value, own: bool) -> bool {
+        self.hides_but(id, v, own, &|_| false)
+    }
+
+    /// [`Fogs::hides`], the fog of the scenes `but` says left out: a card
+    /// she set down over a hidden scene lies in none she knows
+    /// (`canvas_over`).
+    #[must_use]
+    pub fn hides_but(&self, id: &str, v: &Value, own: bool, but: &dyn Fn(&str) -> bool) -> bool {
         if own {
             return false;
         }
@@ -1323,6 +1331,7 @@ impl Fogs {
         // is withheld, lit or not — she is served it as masked tiles.
         if self.scenes.iter().any(|s| {
             s.drawn
+                && !but(&s.id)
                 && s.id != id
                 && crate::scene_drawing::withheld_shaped(v, shape.as_ref(), &s.rect)
         }) {
@@ -1333,7 +1342,8 @@ impl Fogs {
         };
         let token = crate::canvas_token::is_token_value(node.unwrap_or(v));
         let annotation = crate::board_vision::is_annotation(v);
-        self.scenes.iter().filter(|s| s.id != id).any(|s| {
+        let others = self.scenes.iter().filter(|s| s.id != id && !but(&s.id));
+        others.into_iter().any(|s| {
             let Some(seen) = &s.seen else {
                 return touches(s, &shape);
             };

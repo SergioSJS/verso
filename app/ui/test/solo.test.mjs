@@ -56,6 +56,13 @@ describe("the quick switch", () => {
     assert.equal(out.has("gob"), false);
     assert.equal(s.quickRange(null), null);
   });
+  test("at a table it is the players' own tokens that see, named or not, and no creature", () => {
+    const els = [card("ana", 10, { size: 1, name: "Ana" }), card("gob", 60, { size: 1 })];
+    const out = s.quickVision(s.sceneTokens(els, BOX), GRID, new Set(["ana"]));
+    assert.deepEqual([...out].map(([id, t]) => [id, t.rest]), [["ana", { vision: { darkvision: 18 } }]]);
+    // No player's token there yet: as in a folder of this computer.
+    assert.deepEqual([...s.quickVision(s.sceneTokens(els, BOX), GRID, new Set()).keys()], ["gob"]);
+  });
 });
 
 // Gate B2 in solo Explorar (the core's `SceneFog::shows_point`): the party

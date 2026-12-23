@@ -30,7 +30,7 @@ test("a token not hers, a stroke not hers: one line each, in both languages, nev
 test("the drag and the eraser say it", () => {
   const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
   assert.match(read("board/tokensMode.tsx"), /if \(el\) live\.current\.notMine\?\.\(\);/);
-  assert.match(read("board/railLayer.tsx"), /notMine=\{kind === "tokens" \? \(\) => host\.status\(moveStrings\(host\.lang\)\.notYours\)/);
+  assert.match(read("board/railLayer.tsx"), /notMine=\{kind === "tokens" \? \(\) => d\.mv\.tell\(host\.looks\?\.said \?\? d\.mv\.ms\.notYours\)/);
   const room = read("boardRoom.ts");
   assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_TOKEN\)/);
   assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_STROKE\)/);
@@ -60,7 +60,9 @@ test("the scene chip: Dia, Penumbra, Escuro as one choice with the level checked
   assert.match(t, /label: `\$\{as\.weather\} ›`[^\n]*sub,/);
   const bar = readFileSync(new URL("../src/board/playBar.tsx", import.meta.url), "utf8");
   assert.match(bar, /if \(it\.sub\) return setSubOf\(it\);/);
-  assert.match(bar, /aria-haspopup=\{it\.sub \? "menu" : undefined\}/);
+  assert.match(bar, /opens=\{it\.sub !== undefined\}/);
+  const row = readFileSync(new URL("../src/board/vttUi.tsx", import.meta.url), "utf8");
+  assert.match(row, /aria-haspopup=\{p\.opens \? "menu" : undefined\}/);
 });
 
 test("the board takes the keys on landing, on a scene chosen and on closing the help; its ring is quiet (real-app 2026-11-21 UX 10, M2)", () => {
@@ -108,7 +110,7 @@ test("the phone: one undo on a board with a scene; no Trocar arquivo where the c
   assert.match(css, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) \.board-table-bar\) \.phone-head \.phone-undo \{ display: none; \}/);
   assert.doesNotMatch(css, /\.board-table-bar\) \.phone-head \.phone-(hist|redo) \{ display: none; \}/);
   const view = readFileSync(new URL("../src/board/view.tsx", import.meta.url), "utf8");
-  assert.match(view, /relink=\{mayRelink\(selectedData\) \? relink : undefined\}/);
+  assert.match(view, /relink=\{!tokenInPlay && mayRelink\(selectedData\) \? relink : undefined\}/);
   assert.match(view, /if \(readOnly \|\| asReader !== null \|\| host\.room\?\.reader === true\) return false;/);
 });
 
@@ -124,14 +126,14 @@ test("a reader's pen: a choice, never 'Caneta: desligado'; her first stroke kept
 test("a name gone a moment from the room is still named a little (real-app 2026-11-21 M14)", () => {
   const c = readFileSync(new URL("../src/collab.ts", import.meta.url), "utf8");
   assert.match(c, /const PRESENCE_GRACE_MS = 5000;/);
-  assert.match(c, /if \(now - at < PRESENCE_GRACE_MS\) \{\n\s+names\.add\(n\);/);
+  assert.match(c, /const left = Math\.max\(PRESENCE_GRACE_MS - \(now - at\), this\.graceTill - now\);\n\s+if \(left > 0\) \{\n\s+names\.add\(n\);/);
   // The held name's end is what the presence was last told: the same
   // person back is a change (e2e notify.spec "presence: by default").
   assert.match(c, /this\.graceTimer = undefined;[\s\S]{0,300}this\.seen = this\.others\(\);\n\s+this\.handlers\.presence\?\.\(\);/);
   // Fable 2026-11-22 ui M11: the wait is to the soonest held name's end
   // (two names gone 3 s apart: the second was held up to 10 s), and leaving
   // the room ends it (it called others() on a destroyed awareness).
-  assert.match(c, /soonest = Math\.min\(soonest, PRESENCE_GRACE_MS - \(now - at\)\)/);
+  assert.match(c, /soonest = Math\.min\(soonest, left\)/);
   assert.match(c, /window\.clearTimeout\(this\.graceTimer\);\n\s+this\.graceTimer = window\.setTimeout\(/);
   assert.match(c, /leave\(\): void \{[\s\S]{0,200}window\.clearTimeout\(this\.graceTimer\);/);
 });

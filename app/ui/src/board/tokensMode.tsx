@@ -15,7 +15,8 @@
 //   the scene's cells, with the path from where it stands and the distance
 //   in the scene's units (Foundry's drag ruler); the drop is the judged
 //   move (`useMoves`: the room's for a player, the walls' for the game
-//   master, Alt or "Mover livre" passing them).
+//   master, Alt or "Mover livre" passing them). Several selected (Shift +
+//   a click or a box) go together, each judged as its own (2026-12-22).
 // - A click on a door's button (who runs the scene) opens or shuts it; on
 //   a note's card, its note opens beside. A double click on a token opens
 //   its note beside.
@@ -35,19 +36,22 @@ import { flushSync } from "react-dom";
 import { type El, nodeData } from "./model";
 import { elementsStamp } from "./lightCache";
 import { type PlayScene, pressHeld } from "./play";
-import { DOUBLE, DRAG_FROM, type HitDoor, hitPlay } from "./playHit";
+import { DOUBLE, DRAG_FROM, type HitDoor, hitPile, hitPlay, pileNext, pileTakes } from "./playHit";
 import { cardAt, notesIn } from "./playCards";
+import { DOOR_MENU } from "./doorButtons";
 import { PING, holdState } from "./ping";
 import { reading } from "./ruler";
 import { type RailStrings } from "./railStrings";
 import { contextClick, dropAt } from "./tokenMove";
 import { MAC } from "../platform";
 import { tokenNote, tokensOf } from "./token";
+import { tellHand } from "./tokenHand";
+import { type MenuAct, MenuActs } from "./vttUi";
 
 type Box = { x: number; y: number; width: number; height: number };
 
 /** An act of the empty board's right-click menu in Tokens mode. */
-export type EmptyItem = { id: string; label: string; title?: string; run: () => void };
+export type EmptyItem = MenuAct;
 
 type Props = {
   rs: RailStrings;
@@ -59,6 +63,9 @@ type Props = {
   /** A drag began on a token this person does not move: said (UX 1 of
    *  2026-11-21), the map panned as before. */
   notMine?: (() => void) | undefined;
+  /** A token taken with `n` more at the same place: another press takes the
+   *  next. Said. */
+  under?: ((n: number, finger: boolean) => void) | undefined;
   /** A right click on the empty board: a few acts for who runs the scenes
    *  (UX 6 of 2026-11-21); none, no menu. */
   emptyItems?: ((at: { x: number; y: number }, client: { x: number; y: number }) => readonly EmptyItem[]) | undefined;
@@ -67,12 +74,22 @@ type Props = {
   /** The doors' buttons who runs the scene opens and shuts; none for a player. */
   doors: () => HitDoor[];
   flip?: ((scene: string, wall: string) => void) | undefined;
+  /** A door's menu, for who runs the scene (a right click, a finger held,
+   *  the menu key on its button): open, shut, lock, unlock. */
+  doorItems?: { of: (scene: string, wall: string) => readonly EmptyItem[]; label: string } | undefined;
   selected: string | null;
   select: (id: string | null) => void;
   hud: string | null;
   setHud: (id: string | null) => void;
   /** A note's file opened beside the board. */
   open: (file: string) => void;
+  /** Several tokens selected (Shift + a click adds one or takes it out,
+   *  Shift + a drag on the map takes those in its box, a finger held on
+   *  one adds it): dragged, they go together. */
+  selectMany?: ((ids: readonly string[]) => void) | undefined;
+  moveMany?: ((to: readonly { id: string; x: number; y: number }[], free?: boolean) => void) | undefined;
+  /** The right click's menu on one of several tokens selected. */
+  groupItems?: ((ids: readonly string[]) => readonly EmptyItem[]) | undefined;
   /** Notas mode: a card clicked is selected too (its tools act on it). */
   pick?: ((id: string) => void) | undefined;
   /** A press held still at a board point; `bring`: with Shift. */
@@ -80,6 +97,14 @@ type Props = {
   /** Where the pointer is, for the others on the board (Excalidraw's own
    *  pointer, which takes no pointer here, told it before). */
   pointer?: ((x: number, y: number, down: boolean) => void) | undefined;
+  /** A finger's tap on a scene's map with a token of this person's selected:
+   *  a way there is asked (useWalk.ts, ADR 0121 item 5a); whether it was. */
+  walkTo?: ((id: string, at: { x: number; y: number }) => boolean) | undefined;
+  /** A way asked or walked now is let go of (Esc, a press on a token);
+   *  whether there was one. */
+  walkOff?: (() => boolean) | undefined;
+  /** A finger pressed, or a mouse: the arrows are a finger's. */
+  finger?: ((touch: boolean) => void) | undefined;
   /** Esc with nothing else to let go: this person's targets (ADR 0124's
    *  T); whether there were any. */
   letGoTargets?: (() => boolean) | undefined;
@@ -92,6 +117,8 @@ type Grab = {
   at: number;
   /** The token pressed, the door, the note's card (its file). */
   token: string | null;
+  /** The tokens at the place pressed, the one it takes first (playHit.ts). */
+  pile: readonly string[];
   door: HitDoor | null;
   card: string | null;
   cardId: string | null;
@@ -100,11 +127,15 @@ type Grab = {
   dy: number;
   /** The view when the press began (a pan from where it began). */
   view: { scrollX: number; scrollY: number; zoom: number };
-  mode: "press" | "drag" | "pan" | "pinged";
+  mode: "press" | "drag" | "pan" | "pinged" | "box" | "added";
   shift: boolean;
+  /** Where the press fell on the board. */
+  from: { x: number; y: number };
 };
 
-type Drag = { id: string; from: Box; to: { x: number; y: number }; scene: PlayScene | null };
+/** A token dragged with the one under the pointer: from where, and to where. */
+type Mate = { id: string; from: Box; to: { x: number; y: number } };
+type Drag = { id: string; from: Box; to: { x: number; y: number }; scene: PlayScene | null; mates: Mate[] };
 
 const centre = (b: Box): { x: number; y: number } => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 const holds = (b: Box, p: { x: number; y: number }): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
@@ -125,7 +156,38 @@ export function TokensMode(p: Props): JSX.Element {
   const heldMenu = useRef(false);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[]; label?: string } | null>(null);
+  /** The menu of a door, at a point of the window. False: it has none. */
+  const doorMenu = (d: { scene: string; wall: string }, client: { x: number; y: number }): boolean => {
+    const of = live.current.doorItems;
+    const items = of?.of(d.scene, d.wall) ?? [];
+    const r = root.current?.getBoundingClientRect();
+    if (!of || items.length === 0 || !r) return false;
+    live.current.setHud(null);
+    setMenu({ x: client.x - r.left, y: client.y - r.top, items, label: of.label });
+    return true;
+  };
+  /** The menu of the several tokens selected, `token` among them, at a point
+   *  of the window. False: one at most, or nothing to do to them. */
+  const manyMenu = (token: string, client: { x: number; y: number }): boolean => {
+    const several = picked();
+    const items = several.length > 1 && several.includes(token) ? (live.current.groupItems?.(several) ?? []) : [];
+    const r = root.current?.getBoundingClientRect();
+    if (items.length === 0 || !r) return false;
+    live.current.setHud(null);
+    setMenu({ x: client.x - r.left, y: client.y - r.top, items, label: live.current.rs.groupMenu });
+    return true;
+  };
+  useEffect(() => {
+    const stage = root.current?.parentElement;
+    if (!stage) return;
+    const ask = (e: Event): void => {
+      const b = (e.target as HTMLElement).getBoundingClientRect();
+      doorMenu((e as CustomEvent<{ scene: string; wall: string }>).detail, { x: b.right, y: b.bottom });
+    };
+    stage.addEventListener(DOOR_MENU, ask);
+    return () => stage.removeEventListener(DOOR_MENU, ask);
+  }, []);
   const menuBox = useRef<HTMLDivElement>(null);
   // Kept whole inside the board: a right click near its right or bottom
   // edge drew it partly outside (Fable 2026-11-22 ui M9).
@@ -152,7 +214,11 @@ export function TokensMode(p: Props): JSX.Element {
    *  came first (the drop lost, or a cell short). */
   const dragNow = useRef<Drag | null>(null);
   const putDrag = (d: Drag | null): void => {
+    const was = dragNow.current;
     dragNow.current = d;
+    // Who follows the hand (the sight of a scene that is live).
+    if (d && (!was || was.to.x !== d.to.x || was.to.y !== d.to.y)) tellHand(p.api, { kind: "drag", id: d.id, x: d.to.x, y: d.to.y });
+    else if (!d && was) tellHand(p.api, { kind: "end" });
     setDrag(d);
   };
   const live = useRef(p);
@@ -162,6 +228,7 @@ export function TokensMode(p: Props): JSX.Element {
     () => () => {
       window.clearTimeout(hold.current);
       pressHeld.now = false;
+      if (dragNow.current) tellHand(live.current.api, { kind: "end" });
     },
     [],
   );
@@ -197,6 +264,24 @@ export function TokensMode(p: Props): JSX.Element {
       return { t, box: { x: at.x, y: at.y, width: t.el.width, height: t.el.height } };
     });
   };
+  /** The tokens selected now, as the board holds them, of those this layer
+   *  is given and this person moves. */
+  const picked = (): string[] => {
+    const ids = appState()?.selectedElementIds as Record<string, boolean> | undefined;
+    if (!ids) return [];
+    return live.current.elements.filter((e) => ids[e.id] && !e.isDeleted && live.current.movable(e)).map((e) => e.id);
+  };
+  const [box, setBox] = useState<Box | null>(null);
+  /** The box drawn by Shift + a drag, from the press to the board's `at`. */
+  const boxTo = (g: Grab, at: { x: number; y: number }): Box => ({ x: Math.min(g.from.x, at.x), y: Math.min(g.from.y, at.y), width: Math.abs(at.x - g.from.x), height: Math.abs(at.y - g.from.y) });
+  /** `id` put into the selection, or taken out of it. */
+  const toggle = (id: string): void => {
+    const el = live.current.elements.find((e) => e.id === id && !e.isDeleted);
+    if (!el || !live.current.movable(el)) return live.current.notMine?.();
+    const was = picked();
+    live.current.setHud(null);
+    live.current.selectMany?.(was.includes(id) ? was.filter((x) => x !== id) : [...was, id]);
+  };
   const stopHold = (): void => {
     window.clearTimeout(hold.current);
     hold.current = 0;
@@ -206,6 +291,7 @@ export function TokensMode(p: Props): JSX.Element {
     grab.current = null;
     pressHeld.now = false;
     putDrag(null);
+    setBox(null);
   };
 
   const down = (e: ReactPointer<HTMLDivElement>): void => {
@@ -214,6 +300,7 @@ export function TokensMode(p: Props): JSX.Element {
     if (!st || !at) return;
     root.current?.focus({ preventScroll: true });
     lastPointer.current = e.pointerType;
+    p.finger?.(e.pointerType !== "mouse");
     heldMenu.current = false;
     pointers.current.add(e.pointerId);
     // A second finger: the board's pinch (boardNav.ts), never a drag.
@@ -221,22 +308,22 @@ export function TokensMode(p: Props): JSX.Element {
     const toks = tokenList();
     const zoom = st.zoom.value;
     const touch = e.pointerType === "touch" || coarse();
-    const hit = hitPlay(
-      toks.map((x) => ({ id: x.t.el.id, ...x.box })),
-      p.doors(),
-      at.x,
-      at.y,
-      zoom,
-      touch,
-    );
-    const token = hit && "token" in hit ? hit.token : null;
+    const boxes = toks.map((x) => ({ id: x.t.el.id, ...x.box }));
+    const hit = hitPlay(boxes, p.doors(), at.x, at.y, zoom, touch);
+    const mine = new Set(toks.filter((x) => live.current.movable(x.t.el)).map((x) => x.t.el.id));
+    const pile = hit && "token" in hit ? hitPile(boxes, at.x, at.y, zoom, touch, (id) => mine.has(id)) : [];
+    const token = pileTakes(pile, p.selected ? [p.selected] : picked(), e.shiftKey && !!p.selectMany, (id) => mine.has(id));
     // The right button: the token's floating buttons, or none. On a Mac,
     // Ctrl+click is the right click (WebKit gives it as the left button).
     if (contextClick(e, MAC)) {
       e.preventDefault();
-      if (token) {
+      if (token && manyMenu(token, { x: e.clientX, y: e.clientY })) {
+        // Theirs is open.
+      } else if (token) {
         p.select(token);
         p.setHud(token);
+      } else if (hit && "door" in hit && doorMenu(hit.door, { x: e.clientX, y: e.clientY })) {
+        // Its menu is open.
       } else {
         p.setHud(null);
         const items = p.emptyItems?.(at, { x: e.clientX, y: e.clientY }) ?? [];
@@ -257,6 +344,7 @@ export function TokensMode(p: Props): JSX.Element {
       y: e.clientY,
       at: performance.now(),
       token,
+      pile,
       door: hit && "door" in hit ? hit.door : null,
       card: cardId ? (notes.find((c) => c.el.id === cardId)?.file ?? null) : null,
       cardId,
@@ -265,9 +353,21 @@ export function TokensMode(p: Props): JSX.Element {
       view: { scrollX: st.scrollX, scrollY: st.scrollY, zoom },
       mode: "press",
       shift: e.shiftKey,
+      from: at,
     };
     grab.current = g;
     pressHeld.now = true;
+    // A finger held on a token while another is selected: both are (a
+    // mouse has Shift).
+    if (token && e.pointerType === "touch" && p.selectMany && picked().some((id) => id !== token)) {
+      stopHold();
+      hold.current = window.setTimeout(() => {
+        if (grab.current !== g || g.mode !== "press") return;
+        g.mode = "added";
+        toggle(token);
+        navigator.vibrate?.(12);
+      }, PING.holdMs);
+    }
     // Held still off a token: a ping (Shift: everyone brought here).
     if (!token) {
       stopHold();
@@ -280,6 +380,10 @@ export function TokensMode(p: Props): JSX.Element {
         // A finger held on a scene's map, for who runs it: the right
         // click's menu (*Mover mapa*, its lock, and the ping among the
         // rest, 2026-11-22), never a ping the table sees by mistake.
+        if (finger && g.door && doorMenu(g.door, client)) {
+          heldMenu.current = true;
+          return;
+        }
         const items = finger ? (live.current.emptyItems?.(at, client) ?? []) : [];
         const r = root.current?.getBoundingClientRect();
         if (items.some((it) => it.id.startsWith("map-")) && r) {
@@ -324,10 +428,22 @@ export function TokensMode(p: Props): JSX.Element {
     if (g.mode === "press") {
       if (holdState({ ms: performance.now() - g.at, px: far }) !== "moved" && far < DRAG_FROM) return;
       stopHold();
+      if (!g.token && g.shift && p.selectMany && e.pointerType === "mouse") {
+        g.mode = "box";
+        p.setHud(null);
+      }
+    }
+    if (g.mode === "box") {
+      const at = boardAt(e);
+      if (at) setBox(boxTo(g, at));
+      return;
+    }
+    if (g.mode === "press") {
       const el = g.token ? live.current.elements.find((x) => x.id === g.token && !x.isDeleted) : undefined;
       if (el && live.current.movable(el)) {
         g.mode = "drag";
         p.setHud(null);
+        p.walkOff?.();
       } else {
         if (el) live.current.notMine?.();
         g.mode = "pan";
@@ -349,7 +465,20 @@ export function TokensMode(p: Props): JSX.Element {
     if (!g.token || !at || !t) return null;
     const raw = { x: at.x - g.dx, y: at.y - g.dy, width: t.box.width, height: t.box.height };
     const scene = sceneAt(p.scenes, centre(raw)) ?? sceneAt(p.scenes, centre(t.box));
-    return { id: g.token, from: dragNow.current?.from ?? t.box, to: dropAt(raw, scene, t.t.token.size), scene };
+    const from = dragNow.current?.from ?? t.box;
+    const to = dropAt(raw, scene, t.t.token.size);
+    // The others selected with it go as far as it does, each on its cell.
+    let mates = dragNow.current?.mates;
+    if (!mates) {
+      const ids = live.current.moveMany ? picked() : [];
+      mates = ids.length > 1 && ids.includes(g.token) ? tokenList().filter((x) => x.t.el.id !== g.token && ids.includes(x.t.el.id)).map((x) => ({ id: x.t.el.id, from: x.box, to: x.box })) : [];
+    }
+    const size = new Map(mates.length > 0 ? tokenList().map((x) => [x.t.el.id, x.t.token.size] as const) : []);
+    mates = mates.map((m) => {
+      const b = { ...m.from, x: m.from.x + to.x - from.x, y: m.from.y + to.y - from.y };
+      return { ...m, to: dropAt(b, sceneAt(p.scenes, centre(b)) ?? sceneAt(p.scenes, centre(m.from)), size.get(m.id) ?? 1) };
+    });
+    return { id: g.token, from, to, scene, mates };
   };
 
   const up = (e: ReactPointer<HTMLDivElement>): void => {
@@ -363,9 +492,23 @@ export function TokensMode(p: Props): JSX.Element {
     // pan's end is (below).
     const d = g.mode === "drag" ? (dragAt(g, e) ?? dragNow.current) : null;
     putDrag(null);
+    setBox(null);
     if (g.mode === "drag" && d) {
+      if (d.mates.length > 0 && p.moveMany) {
+        p.moveMany([{ id: d.id, ...d.to }, ...d.mates.map((m) => ({ id: m.id, ...m.to }))].map(({ id, x, y }) => ({ id, x, y })), e.altKey);
+        return;
+      }
       p.moveTo(d.id, d.to.x, d.to.y, e.altKey);
       p.select(d.id);
+      return;
+    }
+    // The tokens whose middle the box holds, with those selected before.
+    if (g.mode === "box") {
+      const at = boardAt(e);
+      const b = at ? boxTo(g, at) : null;
+      if (!b) return;
+      const inside = tokenList().filter((x) => holds(b, centre(x.box)) && live.current.movable(x.t.el)).map((x) => x.t.el.id);
+      p.selectMany?.([...new Set([...picked(), ...inside])]);
       return;
     }
     // A pan ends where the button is let go, and is drawn now: React
@@ -380,12 +523,16 @@ export function TokensMode(p: Props): JSX.Element {
     // A click: a token is selected (a second one soon after opens its note
     // beside), a door opened or shut, a note's card opened beside; the
     // empty map lets go of the selection and the buttons.
+    if (g.token && g.shift && p.selectMany) return toggle(g.token);
     if (g.token) {
       const t = performance.now();
       const last = lastTap.current;
-      if (last && last.id === g.token && t - last.at < DOUBLE.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE.px) {
+      // In a pile the first press of the two went on to the one under it: the
+      // double click is still the first one's, picked again.
+      if (last && (last.id === g.token || g.pile.includes(last.id)) && t - last.at < DOUBLE.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE.px) {
         lastTap.current = null;
-        const el = p.elements.find((x) => x.id === g.token);
+        if (last.id !== g.token) p.select(last.id);
+        const el = p.elements.find((x) => x.id === last.id);
         const node = el ? nodeData(el) : null;
         const file = node ? tokenNote(node) : null;
         if (file) p.open(file);
@@ -393,10 +540,27 @@ export function TokensMode(p: Props): JSX.Element {
       }
       lastTap.current = { id: g.token, at: t, x: e.clientX, y: e.clientY };
       // A finger has no right button: a tap on the token already selected
-      // opens its buttons (and a third puts them away).
-      if (e.pointerType !== "mouse" && p.selected === g.token) p.setHud(p.hud === g.token ? null : g.token);
-      else if (p.hud !== g.token) p.setHud(null);
-      p.select(g.token);
+      // opens its buttons, a third lets it go (with the arrows round it);
+      // on one of several, the menu of them all.
+      if (e.pointerType !== "mouse" && manyMenu(g.token, { x: e.clientX, y: e.clientY })) {
+        heldMenu.current = e.pointerType === "touch";
+        return;
+      }
+      if (e.pointerType !== "mouse" && p.selected === g.token) {
+        if (p.walkOff?.()) return;
+        const open = p.hud === g.token;
+        p.setHud(open ? null : g.token);
+        // The next one at the same place, if there is one, before none.
+        if (open) p.select(pileNext(g.pile, g.token));
+        return;
+      }
+      p.walkOff?.();
+      // The one already selected pressed again: the one under it.
+      const id = p.selected === g.token && g.pile.length > 1 ? (pileNext(g.pile, g.token) ?? g.pile[0]!) : g.token;
+      if (p.hud !== id) p.setHud(null);
+      p.select(id);
+      if (g.pile.length > 1) p.under?.(g.pile.length - 1, e.pointerType !== "mouse");
+      tellHand(p.api, { kind: "click", id });
       return;
     }
     if (g.door && p.flip) {
@@ -408,6 +572,14 @@ export function TokensMode(p: Props): JSX.Element {
       p.open(g.card);
       return;
     }
+    // A finger on the map: the buttons put away first, the token kept; then
+    // a way there is asked for the token selected.
+    if (e.pointerType !== "mouse" && p.selected) {
+      if (p.hud) return p.setHud(null);
+      const at = boardAt(e);
+      if (at && p.walkTo?.(p.selected, at)) return;
+    }
+    p.walkOff?.();
     p.setHud(null);
     p.select(null);
   };
@@ -425,12 +597,17 @@ export function TokensMode(p: Props): JSX.Element {
         e.stopPropagation();
         return cancel();
       }
+      if (p.walkOff?.()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (p.hud) {
         e.preventDefault();
         e.stopPropagation();
         return p.setHud(null);
       }
-      if (p.selected) {
+      if (p.selected || (p.selectMany && picked().length > 0)) {
         e.preventDefault();
         e.stopPropagation();
         p.select(null);
@@ -443,9 +620,17 @@ export function TokensMode(p: Props): JSX.Element {
       return;
     }
     if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
-      if (!p.selected) return;
-      e.preventDefault();
-      p.setHud(p.selected);
+      if (p.selected) {
+        e.preventDefault();
+        return p.setHud(p.selected);
+      }
+      const last = tokenList().filter((x) => picked().includes(x.t.el.id)).pop();
+      const st = appState();
+      const r = root.current?.getBoundingClientRect();
+      if (!last || !st || !r) return;
+      const z = st.zoom.value;
+      const client = { x: r.left + (last.box.x + last.box.width + st.scrollX) * z, y: r.top + (last.box.y + st.scrollY) * z };
+      if (manyMenu(last.t.el.id, client)) e.preventDefault();
     }
   };
 
@@ -468,6 +653,10 @@ export function TokensMode(p: Props): JSX.Element {
         <line className="board-tokens-path" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
         <circle className="board-tokens-from" cx={a.x} cy={a.y} r={4} />
         <rect className="board-tokens-ghost" x={corner.x} y={corner.y} width={box.width * z} height={box.height * z} rx={3} />
+        {drag.mates.map((m) => {
+          const c = screen(m.to);
+          return <rect key={m.id} className="board-tokens-ghost" x={c.x} y={c.y} width={m.from.width * z} height={m.from.height * z} rx={3} data-testid="board-tokens-mate" />;
+        })}
         {far && (
           <g transform={`translate(${b.x + Math.max(14, (box.width * z) / 2 + 6)} ${b.y - 12})`}>
             <rect className="board-tokens-far-bg" x={0} y={-12} width={far.length * 8 + 14} height={24} rx={6} />
@@ -480,6 +669,10 @@ export function TokensMode(p: Props): JSX.Element {
     );
   }
 
+  const bst = box ? appState() : undefined;
+  const picking = box && bst && (
+    <div className="board-tokens-box" aria-hidden="true" data-testid="board-tokens-box" style={{ transform: `translate(${(box.x + bst.scrollX) * bst.zoom.value}px, ${(box.y + bst.scrollY) * bst.zoom.value}px)`, width: box.width * bst.zoom.value, height: box.height * bst.zoom.value }} />
+  );
   return (
     <div
       ref={root}
@@ -500,6 +693,12 @@ export function TokensMode(p: Props): JSX.Element {
         // own time (Chrome on Android): on a scene's map, the same menu.
         const g = grab.current;
         if (!g || g.mode !== "press" || lastPointer.current !== "touch") return;
+        if (g.door && doorMenu(g.door, { x: e.clientX, y: e.clientY })) {
+          stopHold();
+          g.mode = "pinged";
+          heldMenu.current = true;
+          return;
+        }
         const at = boardAt(e);
         const items = at ? (p.emptyItems?.(at, { x: e.clientX, y: e.clientY }) ?? []) : [];
         const r = root.current?.getBoundingClientRect();
@@ -517,12 +716,13 @@ export function TokensMode(p: Props): JSX.Element {
       }}
     >
       {ruler}
+      {picking}
       {menu && (
         <div
           ref={menuBox}
           className="vtt-menu board-empty-menu"
           role="menu"
-          aria-label={p.rs.emptyMenu}
+          aria-label={menu.label ?? p.rs.emptyMenu}
           data-testid="board-empty-menu"
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
           onPointerDown={(e) => e.stopPropagation()}
@@ -546,23 +746,15 @@ export function TokensMode(p: Props): JSX.Element {
             all[(i + step + all.length) % all.length]?.focus();
           }}
         >
-          {menu.items.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              role="menuitem"
-              className="vtt-menu-item"
-              title={it.title}
-              data-testid={`board-empty-menu-${it.id}`}
-              onClick={() => {
-                setMenu(null);
-                root.current?.focus({ preventScroll: true });
-                it.run();
-              }}
-            >
-              <span>{it.label}</span>
-            </button>
-          ))}
+          <MenuActs
+            items={menu.items}
+            testId="board-empty-menu"
+            onPick={(it) => {
+              setMenu(null);
+              root.current?.focus({ preventScroll: true });
+              it.run();
+            }}
+          />
         </div>
       )}
     </div>

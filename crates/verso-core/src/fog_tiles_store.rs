@@ -55,10 +55,34 @@ static HASHED: Mutex<Vec<(PathBuf, String, String, String)>> = Mutex::new(Vec::n
 const HASHED_KEPT: usize = 64;
 
 impl Workspace {
+    fn fog_store_path(&self) -> PathBuf {
+        self.index_path().with_extension("fogtiles")
+    }
+
     fn fog_store(&self) -> Result<TileStore, CoreError> {
-        TileStore::open(&self.index_path().with_extension("fogtiles"))
+        TileStore::open(&self.fog_store_path())
             .map(|s| s.keeping(FOG_MAPS_KEPT))
             .map_err(CoreError::Index)
+    }
+
+    /// Boards renamed or moved, old path to new, themselves or with their
+    /// folder: the tiles of their scenes go with them, the picture being the
+    /// same. Without it a board renamed in the middle of the game covered its
+    /// map for every player until the game master's device cut it all again
+    /// (the play test of 2026-12-22). What cannot follow is cut again.
+    pub(crate) fn fog_tiles_follow(&self, moved: &[(String, String)]) {
+        let Some(mut store) = TileStore::open_kept(&self.fog_store_path()) else {
+            return;
+        };
+        let now = |key: &str| {
+            let (board, scene) = key.split_once('\u{0}')?;
+            moved.iter().find_map(|(old, new)| {
+                let rest = board.strip_prefix(old.as_str())?;
+                (rest.is_empty() || rest.starts_with('/'))
+                    .then(|| fog_key(&format!("{new}{rest}"), scene))
+            })
+        };
+        let _ = store.follow(now);
     }
 
     /// The SHA-256 of the picture at `relative`, kept by its length and
@@ -112,6 +136,39 @@ impl Workspace {
             ready: row.state == State::Ready && have == total,
             bytes,
         }))
+    }
+
+    /// What is kept of the tiles of a scene of a board, when they are of the
+    /// picture `hash`. Not all there, and another scene lies on the same
+    /// picture with its tiles whole, on a board `like` allows (its own
+    /// table's): they are this one's too. A scene duplicated in the middle of
+    /// the game was cut again, piece by piece, covered to every player
+    /// meanwhile (the play test of 2026-12-22).
+    pub fn fog_tiles_row_of(
+        &self,
+        (board, scene): (&str, &str),
+        hash: &str,
+        like: impl Fn(&str) -> bool,
+    ) -> Result<Option<FogRow>, CoreError> {
+        let own = self.fog_tiles_row(board, scene)?.filter(|r| r.hash == hash);
+        if hash.is_empty() || own.as_ref().is_some_and(|r| r.ready) {
+            return Ok(own);
+        }
+        let mut store = self.fog_store()?;
+        let key = fog_key(board, scene);
+        let whose = |k: &str| k.split_once('\u{0}').is_some_and(|(b, _)| like(b));
+        let Some(from) = store.same(&key, hash, whose).map_err(CoreError::Index)? else {
+            return Ok(own);
+        };
+        // Asked for now, so the last to go when room is made.
+        store.map(&from).map_err(CoreError::Index)?;
+        let bytes = store.bytes(&from).map_err(CoreError::Index)?;
+        store
+            .make_room(&key, bytes, FOG_BYTES_MOST)
+            .map_err(CoreError::Index)?;
+        store.copy(&from, &key).map_err(CoreError::Index)?;
+        drop(store);
+        Ok(self.fog_tiles_row(board, scene)?.filter(|r| r.hash == hash))
     }
 
     /// Keep tiles of a scene's picture `hash` of `width` × `height` pixels:

@@ -42,7 +42,8 @@ test("the roster, the owner's Mesa window button and hide + menu are in one row 
   }
   const win = view.getByRole("button", { name: "Abrir a janela da Mesa" });
   await expect(win).toBeVisible();
-  const ys = async (loc) => (await loc.boundingBox()).y;
+  // Their middles: on a phone the buttons are a finger's, taller than the roster's words.
+  const ys = async (loc) => { const b = await loc.boundingBox(); return b.y + b.height / 2; };
   const roster = view.locator(".table-roster-button");
   const hide = view.getByRole("button", { name: "Ocultar daqui pra trás" });
   const menu = view.locator(".table-menu-button");

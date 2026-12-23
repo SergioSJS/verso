@@ -16,7 +16,7 @@
 
 use super::*;
 use serde_json::Value;
-use verso_contract::{SightGhost, SightGlow, SoloClear, SoloSight};
+use verso_contract::{SightGhost, SightGlow, SightRoute, SoloClear, SoloSight};
 use verso_core::board_solo::{self, Ask, Clear, Elements, SoloError};
 
 /// Refused on a window on a server's folder: a table's sight is the
@@ -97,6 +97,28 @@ pub(crate) fn board_solo_sight<R: tauri::Runtime>(
             }),
             seen: v.seen,
         })
+    })
+}
+
+/// The way of a token to a place tapped (ADR 0121 item 5a) with no server:
+/// `elements` as [`board_solo_sight`]'s, the frames of the board's scenes and
+/// the token's card. Nothing moves. Refused on a window on a server's folder.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn board_solo_route<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    elements: String,
+    token: String,
+    x: f64,
+    y: f64,
+) -> Result<SightRoute, ContractError> {
+    local_only(&window)?;
+    let els = Elements::of(&elements).map_err(|e| solo_refused(&e))?;
+    let way = board_solo::route(&els, &token, [x, y]).map_err(|e| solo_refused(&e))?;
+    Ok(SightRoute {
+        found: way.is_some(),
+        paused: false,
+        way: way.unwrap_or_default(),
     })
 }
 

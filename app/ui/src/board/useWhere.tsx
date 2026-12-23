@@ -149,14 +149,9 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
             })
             .map((t) => boxOf(t.el)),
         );
-      } else if (r.rect && !r.called) {
-        // A token sent to this board by a teleport (the game master's or
-        // solo play's own move, teleportFarMove.ts): the place is its box
-        // here, landed on as a token is (centred, at play's zoom), never
-        // fitted to the screen.
-        named = landOn([{ x: r.rect[0], y: r.rect[1], width: r.rect[2], height: r.rect[3] }]);
       }
-      // A call on the rail lands on the game master's place (2026-11-20).
+      // A call on the rail lands on the game master's place (2026-11-20),
+      // a teleport on the box her token has here (teleportFarMove.ts).
       at = landingOf(r, railed, named);
     }
     deps.current.land(sc ? sc.id : null, at);

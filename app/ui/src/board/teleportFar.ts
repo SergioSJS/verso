@@ -12,7 +12,8 @@
 // master's judged moves and solo play's (teleportFarMove.ts).
 
 import { type Rect, judgeScene, sceneAt } from "./moveJudge";
-import { type TpScene, boxIn, cellOf, pickedPoint, pointsOf } from "./teleports";
+import { BARE, type Ground, placeAt } from "./landing";
+import { NONE, type TpScene, cellOf, pickedPoint, pointsOf } from "./teleports";
 
 /** A move onto a point of another board. */
 export type Far = { point: string; board: string; to: string; shown: boolean };
@@ -25,16 +26,17 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
  *  for no move at all. */
 export function farAfter(scenes: readonly TpScene[], from: Rect, to: Rect): Far | null {
   if (from.every((v, i) => Math.abs(v - to[i]!) < 1e-6)) return null;
-  const p = pickedPoint(scenes, to);
+  const p = pickedPoint(scenes, to, from);
   if (!p || p.to === null || p.board === undefined) return null;
   return { point: p.id, board: p.board, to: p.to, shown: p.shown };
 }
 
 /** Where a token of `cells` cells lands on the other board (core
- *  `landing_there`): the scene holding its point `to` and its box there;
- *  null when that board holds no such point, two of them, or holds it in
- *  no scene. */
-export function landingThere(scenes: readonly TpScene[], to: string, cells = 1): { scene: string; rect: Rect } | null {
+ *  `landing_there`), as `ground` stands there: the scene holding its point
+ *  `to` and its box there (null: no room for it, landing.ts); null at all
+ *  when that board holds no such point, two of them, or holds it in no
+ *  scene. */
+export function landingThere(scenes: readonly TpScene[], to: string, cells = 1, ground: Ground = BARE): { scene: string; rect: Rect | null } | null {
   let end: [number, number] | null = null;
   for (const s of scenes) {
     for (const p of s.points) {
@@ -46,7 +48,7 @@ export function landingThere(scenes: readonly TpScene[], to: string, cells = 1):
   if (!end) return null;
   const scene = sceneAt(scenes, [end[0], end[1], end[0], end[1]]);
   if (!scene) return null;
-  return { scene: scene.id, rect: boxIn(scene.cell ?? { size: 70, sizeY: 70, angle: 0, square: null }, end, cells) };
+  return { scene: scene.id, rect: placeAt(scenes, scene, scene.cell ?? NONE, end, cells, ground) };
 }
 
 /** The scenes of a board's file (its cards), as the judge and the points read them. */
@@ -78,13 +80,6 @@ export function withCard(doc: Record<string, unknown>, card: Record<string, unkn
 /** A board's name as a person reads it: its file's name, no `.canvas`. */
 export function boardName(path: string): string {
   return (path.split("/").pop() ?? path).replace(/\.canvas$/, "");
-}
-
-/** The points of a board's file a picker offers, scene by scene: each
- *  point's id, its scene and its place (for a name: its scene's and its
- *  order there). */
-export function pointsToPick(doc: unknown): { scene: string; sceneName: string; points: string[] }[] {
-  return scenesOfCanvas(doc).map((s) => ({ scene: s.id, sceneName: s.name, points: s.points.map((p) => p.id) }));
 }
 
 /** The ids of `points` whose far end is gone: their board cannot be read

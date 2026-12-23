@@ -166,6 +166,13 @@ describe("the aligner's words", () => {
     }
     assert.match(pt.reason({ kind: "image", support: 0.94 }, "pt-BR"), /94 %/);
   });
+  test("with no grid there is none to drag, and after the second click of a measure there is none to click (the VTT review of 2026-12-22)", async () => {
+    const { GRID_ALIGN_STRINGS } = await import("./.bundles/gridAlignStrings/gridAlignStrings.mjs");
+    const { pt, en } = GRID_ALIGN_STRINGS;
+    assert.doesNotMatch(pt.readyNone + en.readyNone, /Arraste|Drag/);
+    assert.match(pt.measureCount, /aplique/);
+    assert.match(en.measureCount, /apply/);
+  });
   test("a video map's grid is looked for in a frame of it, and the words say so (real-app retest 2026-11-22: a 1024 px video's map had no grid drawn)", async () => {
     const { GRID_ALIGN_STRINGS } = await import("./.bundles/gridAlignStrings/gridAlignStrings.mjs");
     const { pt, en } = GRID_ALIGN_STRINGS;

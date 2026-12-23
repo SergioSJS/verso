@@ -401,7 +401,7 @@ class TableView {
     }
     if (items.length === 0) {
       // Nothing in the log but pinned entries above it: the pinned list says it all.
-      const empty = pinned.length > 0 && !src.hidden() ? [] : [h("li", "table-empty", src.hidden() ? tt.emptyOff : server ? tt.emptyServer : tt.empty)];
+      const empty = pinned.length > 0 && !src.hidden() ? [] : [h("li", "table-empty", src.hidden() ? tt.emptyOff : server ? (server.canSendImage() || server.canSendFile() ? tt.emptyServer : tt.emptyServerNoFile) : tt.empty)];
       this.list.replaceChildren(...empty);
     } else syncChildren(this.list, items);
     // The cards are watched too: one growing late (dice, an image, a font) moves the end while the log follows it.

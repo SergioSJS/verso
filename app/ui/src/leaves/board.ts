@@ -2,26 +2,23 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { embeddedHtml, fragmentOf, hasBlock } from "../blockEmbed";
 import { listen } from "@tauri-apps/api/event";
 import { boardDoors } from "../play/doors";
+import { boardNoTable } from "../play/noTableHost";
 import { boardPause } from "../play/scenePause";
 import { boardWhere } from "../play/where";
 import { boardFogTiles } from "../play/fogTilesHost";
 import { boardSight } from "../play/sightHost";
 import { boardSolo } from "../play/soloHost";
-import { tablePlayersAt } from "../campaign";
+import { boardLooks } from "../play/lensLooks";
+import { hiddenFromTable, releaseNotes, tableFor, tablePlayersAt } from "../campaign";
 import { boardPins } from "../play/pins";
-import { historyField, isolateHistory, redo, undo } from "@codemirror/commands";
-import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
-import { syntaxHighlighting } from "@codemirror/language";
-import { languages } from "@codemirror/language-data";
-import { EditorState, type Extension, Prec } from "@codemirror/state";
-import { type KeyBinding, keymap } from "@codemirror/view";
-import { classHighlighter } from "@lezer/highlight";
-import { Strikethrough, Table, TaskList } from "@lezer/markdown";
+import { redo, undo } from "@codemirror/commands";
+import { type Extension } from "@codemirror/state";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { EditorView } from "codemirror";
-import { commands, type ContractError, type MapInfo, type NoteText, type Written } from "../bindings";
+import { commands, type ContractError, type MapInfo } from "../bindings";
 import { boardPathFor, readDrawing, toBoard } from "../board/convert";
 import { listedPath } from "../board/model";
 import { askMapsEarly, takeEarlyMap } from "../board/mapsEarly";
@@ -29,14 +26,11 @@ import { pictureCopy } from "../board/pictureCopy";
 import { openStep } from "../board/openTimes";
 import { linkTo, withRelation } from "../board/relation";
 import { type BoardHandle, type BoardHost, type CardEditing, type SavedView } from "../board/types";
+import { boardMissing } from "./boardMissing";
 import { boardPoster } from "./boardPoster";
 import { afterFileChange } from "../changes";
 import { promptText } from "../dialog";
 import { h, ui } from "../dom";
-import { minimalEdit } from "../edit";
-import { completeMarkdown } from "../editor/complete";
-import { posAt } from "../editor/posAt";
-import { baseEditorExtensions } from "../editor/extensions";
 import { fail } from "../errors";
 import { freeName, readable, textBase64, unlinkable, unportable } from "../files";
 import { guardCreate } from "../readerNotice";
@@ -45,35 +39,33 @@ import { icon } from "../icons";
 import { renderSticker } from "../labels";
 import { served } from "../secret/blocks";
 import { audioCard, audioImages, audioTarget, placeAudio } from "../audio/embed";
-import { imageUrl, noteImages } from "../images";
+import { noteImages } from "../images";
 import { comboOf, runHotkey } from "../keys";
 import { Pane } from "../layout/pane";
 import { wireDice } from "../dice/card";
 import { wireRollBlocks } from "../rollblock/wire";
-import { openNote } from "../layout/spaces";
-import { listKeymap } from "../listKeymap";
-import { livePreview, redraw, sizeOf } from "../live";
+import { drawStatblocks } from "../statblock/onCard";
+import { openBeside, openNote } from "../layout/spaces";
+import { sizeOf } from "../live";
 import { plan, quick } from "../main";
 import { renderMermaid } from "../mermaid";
 import { fetchFirst, opening } from "../opening";
 import { dirOf, Kind, kindOf, name } from "../paths";
 import { parsePdfSpec, PdfView } from "../pdf";
 import { keyLinks, typeset, wireCallouts } from "../render";
-import { resolveNoteByName, withNoteLinks } from "../resolve";
+import { resolveNoteByName, sliceHeading, withNoteLinks } from "../resolve";
 import { boardTokens } from "./boardTokens";
 import { approveOrigin, frameWarning, localHost, pictureGate, setHtml } from "../sanitize";
 import { frameable } from "../screen/framed";
 import { embedFrame } from "./web";
 import { searchNotes } from "../search";
 import { settings } from "../settings";
+import { pv } from "../preview/strings";
 import { boardText, LANG, t } from "../strings";
 import { boardSection } from "./boardSheet";
 import { flashSaved } from "../quietStatus";
-import { tableKeymap } from "../table";
-import { ConflictBanner, fileMade, keepCopy } from "./conflict";
 import { pdfHost } from "./pdf";
-import { fromDisk, lineSeparator } from "./text";
-import { readOnlyText } from "./readOnlyText";
+import { toPart } from "./toPart";
 import { TextLeaf } from "./textfile";
 import { dataHost, fileText, openData, renderCode } from "./boardData";
 import { asset, fromRoot } from "../version";
@@ -82,11 +74,14 @@ import type { BoardSession } from "../boardRoom";
 import { atTable, may, seat } from "../access";
 import { a as attachText } from "../attach";
 import { attachSub, imageRoute } from "../board/imageRoute";
+import { openAccess } from "../accessDialog";
 import { NoteAccess } from "../noteAccess";
-import { type CollabHandlers, type CollabSession, joinCollab, ySyncAnnotation } from "../collab";
+import { type CollabHandlers } from "../collab";
 import { ordered } from "../board/roomModel";
 import * as boardLive from "./boardLive";
-import { boardReadsOnly, cardTypedCopy, DownBanner, downText, guardDown } from "./boardDown";
+import { cardEditor, type KeptCard } from "./cardEditor";
+import { boardReadsOnly, DownBanner, downText, guardDown } from "./boardDown";
+import { RelayoutBar } from "./boardRelayout";
 import { preview } from "../preview/install";
 import { defaultImportFolder, showWatabouImport } from "../watabou/dialog";
 
@@ -153,6 +148,9 @@ export class BoardLeaf extends TextLeaf {
   declare holdRevision: typeof boardLive.holdRevision;
   /** Whether no room takes this board by what it is (see `roomsBack`). */
   roomless = false;
+  /** Kept out of its room by its layout alone (boardRelayout.ts). */
+  byLayout = false;
+  readonly relayoutBar = new RelayoutBar(this);
   /** A rejoin by `roomsBack` is on its way: no second load beside it. */
   joining = false;
   /** A synced folder's board out of its room: its save on this computer. */
@@ -179,7 +177,7 @@ export class BoardLeaf extends TextLeaf {
     // the bar, then Board | Texto and who is here (board/tableLayer.tsx).
     this.el.querySelector(".leaf-head")?.append(this.headBar, this.boardModes, this.access.el);
     this.host.before(this.boardHost);
-    this.boardHost.before(this.downBanner.el);
+    this.boardHost.before(this.downBanner.el, this.relayoutBar.el);
     guardDown(this.boardHost, () => this.room?.down === true, () => this.room?.downTried());
     // Excalidraw opens its search on ⌘F with Shift too: the window's ⌘⇧F
     // (focus mode, or whatever the person bound to it) never ran on a
@@ -192,6 +190,14 @@ export class BoardLeaf extends TextLeaf {
       true,
     );
     this.paintFace();
+  }
+  /** Not on a board with a scene, which shows the rail in its place
+   *  (board.css): written and then hidden as the rail came, the line pushed
+   *  the board down and let it up again, and a first touch on a phone fell
+   *  26 px off the token (2026-12-23). Nor on the empty one of a player
+   *  whose only scene is hidden, which has its own words. */
+  protected override saysReads(text: string): boolean {
+    return !/"scene"\s*:/.test(text) && !(atTable() && !/"id"\s*:/.test(text));
   }
   override async load(path: string, force = false, retry = false): Promise<void> {
     this.loadsRunning++;
@@ -298,6 +304,8 @@ export class BoardLeaf extends TextLeaf {
   declare followSaved: typeof boardLive.followSaved;
   declare takeOutsideIn: typeof boardLive.takeOutsideIn;
   declare roomsBack: typeof boardLive.roomsBack;
+  declare laidOut: typeof boardLive.laidOut;
+  declare relayoutNow: typeof boardLive.relayoutNow;
   declare joinRetried: typeof boardLive.joinRetried;
   /** A link of a rolled table's row, followed from a die on a card. */
   followDice(target: string, from: string): void {
@@ -311,6 +319,8 @@ export class BoardLeaf extends TextLeaf {
   declare overwriteInRoom: typeof boardLive.overwriteInRoom;
   declare overwriteLocal: typeof boardLive.overwriteLocal;
   declare applyCanvas: typeof boardLive.applyCanvas;
+  /** Times in a row the board's own code did not come. */
+  private missed = 0;
   /** Draw the editor's text as the board: a first mount, or the new text
    *  over the board already there. Not JSON: said, and the text shown. */
   private async showBoard(): Promise<void> {
@@ -321,7 +331,9 @@ export class BoardLeaf extends TextLeaf {
       if (this.board.load(text)) return;
     } else {
       this.boardHost.replaceChildren(h("p", "board-loading", boardText.loading));
-      const mod = await loadBoardModule();
+      const mod = await loadBoardModule().catch(() => null);
+      if (!mod) return this.boardHost.replaceChildren(boardMissing(++this.missed, () => void this.showBoard()));
+      this.missed = 0;
       openStep("module");
       if (this.board) return void this.showBoard();
       const mount = h("div", "board-mount");
@@ -346,6 +358,7 @@ export class BoardLeaf extends TextLeaf {
     // A node names its file as the canvas wrote it; the folder is read by
     // the name it lists (see `listedPath`).
     const listed = (path: string): string => listedPath(path, [allNotes, allFiles]) ?? path;
+    const tokens = boardTokens(listed, () => this.path);
     return {
       strings: boardText,
       lang: LANG,
@@ -361,20 +374,26 @@ export class BoardLeaf extends TextLeaf {
       settled: () => {
         if (this.pendingBoard === null && this.cards.size === 0) this.setDirty(false);
       },
-      openFile: (path, aside, view) => {
+      openFile: (path, aside, view, part = "") => {
         openData(listed(path), view);
-        void openNote(listed(path), aside);
+        const leaf = aside ? openBeside(this, listed(path)) : openNote(listed(path), false);
+        if (part) toPart(leaf, part);
       },
       fileText: (path) => fileText(listed(path)),
       renderCode: (el, text, path) => renderCode(el, text, listed(path)),
       data: dataHost(listed),
-      renderNote: async (el, path) => {
+      renderNote: async (el, path, part = "") => {
         const r = await opening.readNote(listed(path));
         if (r.status === "ok") {
-          await drawCard(el, r.data.html, listed(path));
+          // A heading or a block renamed since: said over the note, which is
+          // shown whole; never to a player, whom its name may not be for.
+          const gone = !part || !tokens.master() ? "" : part.startsWith("^") ? (hasBlock(`#${part}`, r.data) ? "" : pv.noBlock(part.slice(1))) : pv.noHeading(part);
+          await drawCard(el, await embeddedHtml(`#${part}`, r.data), listed(path), part, gone);
           // The note's `dice:` codes are dice here as in its own tab; the
           // roll is the board's, the note is not written (ADR 0088).
-          wireDice(el, { path: () => listed(path), follow: (target, from) => this.followDice(target, from) });
+          const dice = { path: () => listed(path), follow: (target: string, from: string) => this.followDice(target, from) };
+          drawStatblocks(el, listed(path), dice);
+          wireDice(el, dice);
           wireRollBlocks(el, listed(path), ROLL_HOST);
         } else el.replaceChildren();
       },
@@ -382,7 +401,9 @@ export class BoardLeaf extends TextLeaf {
         await drawCard(el, await commands.renderMarkdown(text), this.path);
         // A `dice:` code of a text card is a die, as in a note; its roll is
         // the board's, nothing is written (ADR 0088).
-        wireDice(el, { path: () => this.path, follow: (target, from) => this.followDice(target, from) });
+        const dice = { path: () => this.path, follow: (target: string, from: string) => this.followDice(target, from) };
+        drawStatblocks(el, this.path, dice);
+        wireDice(el, dice);
         wireRollBlocks(el, this.path, ROLL_HOST);
       },
       noteText: async (path) => {
@@ -392,7 +413,7 @@ export class BoardLeaf extends TextLeaf {
       fileSrc: (path) => convertFileSrc(listed(path), "verso"),
       pictureCopy: (src) => pictureCopy(src),
       exists: (path) => listedPath(path, [allNotes, allFiles]) !== undefined,
-      pickFile: (query) => quick.pick(query),
+      pickFile: (query, only) => quick.pick(query, only),
       // Notas mode's "Nova nota aqui" (ADR 0124 R8): a note beside the board.
       newNote: async (name) => {
         const clean = name.trim().replace(/\.md$/i, "");
@@ -409,12 +430,12 @@ export class BoardLeaf extends TextLeaf {
         await afterFileChange();
         return r.data.path;
       },
-      renderPdf: (el, path) => {
+      renderPdf: (el, path, part = "") => {
         const rel = listed(path);
         const view = new PdfView(pdfHost(() => rel));
         view.container.setAttribute("aria-label", name(rel));
         el.replaceChildren(view.el);
-        void fetchFirst(rel).then(() => view.load(convertFileSrc(rel, "verso")));
+        void fetchFirst(rel).then(() => view.load(convertFileSrc(rel, "verso"), part ? parsePdfSpec(`#${part}`).page : undefined));
         return () => {
           view.destroy();
           el.replaceChildren();
@@ -457,21 +478,33 @@ export class BoardLeaf extends TextLeaf {
       videoPoster: boardPoster(listed),
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
+      noTable: boardNoTable(() => this.path),
       players: () => tablePlayersAt(this.path),
+      unreleased: tableFor(this.path) && {
+        is: (path) => hiddenFromTable(listed(path)),
+        release: (path) => releaseNotes([listed(path)], true),
+        changed: (then) => {
+          addEventListener("verso:campaign-status", then);
+          return () => removeEventListener("verso:campaign-status", then);
+        },
+      },
       // The fog's map picture set to "Does not see" (ADR 0121 T11a, Q6b), as the import does.
       fogPicture: {
         hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok",
         // Already "Does not see" for the whole table and every player named.
-        hidden: async (path) => {
-          const got = await commands.accessGet([listed(path)]);
-          const set = got.status === "ok" ? got.data[0]?.set : undefined;
-          return set !== undefined && set.whole === "none" && set.rows.every((r) => r.level === "none");
+        hidden: async (path) => (await hiddenFromAll(listed(path))) === true,
+        show: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "see", rows: [] }, secret_name: null })).status === "ok",
+        boardShown: async () => (await hiddenFromAll(this.path)) === false,
+        changed: accessHeard,
+      },
+      shownTo: {
+        anyone: async () => {
+          const got = await commands.accessGet([this.path]);
+          const info = got.status === "ok" ? got.data[0] : undefined;
+          return info?.manage && info.players.length > 0 ? info.players.some((p) => (info.set.rows.find((r) => r.account === p.id)?.level ?? info.set.whole) !== "none") : null;
         },
-        // The access heard changing (campaign.ts hears the same events).
-        changed: (then) => {
-          const stops = ["access-changed", "campaign-changed"].map((name) => listen(name, () => then()));
-          return () => void Promise.all(stops).then((fs) => fs.forEach((f) => f()));
-        },
+        show: () => void openAccess([this.path]),
+        changed: accessHeard,
       },
       web: {
         gate: (url) => pictureGate(url),
@@ -486,7 +519,8 @@ export class BoardLeaf extends TextLeaf {
         words: { local: t.embedLocal, approve: t.embedApprove, approveAnyway: t.embedApproveAnyway },
         isLocal: (hostname) => localHost(hostname),
       },
-      tokens: boardTokens(listed, () => this.path),
+      tokens,
+      looks: boardLooks(listed),
       sticker: (path, size) => (settings.stickers ? renderSticker(allEntries.get(listed(path))?.label?.sticker, size) : null),
       status: (text) => (ui.status.textContent = text),
       prefs: {
@@ -627,13 +661,14 @@ export class BoardLeaf extends TextLeaf {
       }
       if (r.data.warnings.length > 0) ui.status.textContent = r.data.warnings.join(" · ");
       else flashSaved(ui.status, t.saved);
+      this.laidOut();
     });
     this.saving = run.catch(() => undefined);
     return run;
   }
   /** The diff of rewriting a canvas in another layout, and the user's
    *  answer: true once, for this tab, when they agree. */
-  private async agreeRelayout(mine: string): Promise<boolean> {
+  async agreeRelayout(mine: string): Promise<boolean> {
     const after = await commands.boardPreview(this.path, mine);
     const now = await opening.readText(this.path);
     if (after.status !== "ok" || now.status !== "ok") return false;
@@ -831,352 +866,6 @@ export class BoardLeaf extends TextLeaf {
 }
 methods(BoardLeaf, boardLive);
 
-/* A note edited inside its card on a board (ADR 0057): the note editor
- * in Live Preview, saved as a note's tab saves it — after a pause, over
- * the revision read, atomically — and a refused write shows both versions
- * in the card until the user decides (invariant 11). Keys, and the
- * clipboard, stay in the card: Excalidraw takes a text box that is not an
- * <input> for the board, and would read Delete or a letter as its own.
- * Where the side keeps rooms, the card is in the note's room as a tab is
- * (ADR 0082 item 12): the others' edits come in, the room writes the
- * file; a tab of this window on the same note shares the window's place
- * in the room. */
-/** A card's editor as it was left: its text, selection and undo history,
- *  and the revision and line separator that text stands on. */
-export type KeptCard = { json: unknown; revision: string; eol: string };
-export function cardEditor(host: HTMLElement, path: string, onExit: () => void, kept: Map<string, KeptCard>, onEdit?: () => void, autoFocus = false): CardEditing {
-  const editorHost = h("div", "editor card-editor");
-  const conflict = new ConflictBanner(
-    () => void reload(),
-    () => void overwrite(),
-    () => void keepBoth(),
-  );
-  host.replaceChildren(conflict.el, editorHost);
-  for (const type of ["keyup", "keypress", "paste", "copy", "cut"]) host.addEventListener(type, (e) => e.stopPropagation());
-  host.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onExit();
-    }
-  });
-  let view: EditorView | null = null;
-  let revision = "";
-  let eol = "\n";
-  let dirty = false;
-  let timer: number | undefined;
-  let saving: Promise<void> = Promise.resolve();
-  let gone = false;
-  /** The note's room, while the card is in it. */
-  let room: CollabSession | null = null;
-  const inRoom = (): boolean => room !== null && room.live;
-  const text = (): string => view?.state.doc.sliceString(0, undefined, eol) ?? "";
-  let readOnly = false;
-  const extensions = (): Extension[] => {
-    const md = markdown({ codeLanguages: languages, extensions: [Table, TaskList, Strikethrough] });
-    const live = livePreview({
-      imageUrl: (target) => imageUrl(path, target, () => view?.dispatch({ effects: redraw.of(null) })),
-      navigate: (target) => {
-        const to = resolveNoteByName(target.split(/[#^]/)[0] ?? "", path);
-        if (to) openNote(to, false);
-        else ui.status.textContent = t.unresolved(target);
-      },
-      copyLabels: { copy: t.copyCode, copied: t.codeCopied },
-      notePath: () => path,
-    });
-    const keys: KeyBinding[] = [
-      { key: "Mod-s", run: () => (void save(), true) },
-      { key: "Escape", run: () => (onExit(), true) },
-    ];
-    return [
-        baseEditorExtensions,
-        md.language.data.of({ autocomplete: completeMarkdown }),
-        md,
-        syntaxHighlighting(classHighlighter),
-        EditorView.contentAttributes.of({ spellcheck: String(settings.spellcheck), autocorrect: settings.spellcheck ? "on" : "off", autocapitalize: "off", "aria-label": name(path) }),
-        tableKeymap,
-        listKeymap,
-        keymap.of(markdownKeymap),
-        EditorView.lineWrapping,
-        live,
-        readOnly ? readOnlyText : [],
-        Prec.high(keymap.of(keys)),
-        EditorView.updateListener.of((u) => {
-          if (!u.docChanged || u.transactions.some((tr) => tr.annotation(fromDisk))) return;
-          // The others' edits, brought in by the room: nothing of the card's.
-          if (room && u.transactions.every((tr) => !tr.docChanged || tr.annotation(ySyncAnnotation) !== undefined)) return;
-          dirty = true;
-          // An edit keeps the board's tab, as an edit keeps a note's (ADR 0059).
-          onEdit?.();
-          // In the room, the room writes the note once the edits settle.
-          if (inRoom()) return;
-          window.clearTimeout(timer);
-          timer = window.setTimeout(() => {
-            if (dirty && !conflict.up) void save();
-          }, Math.max(0.3, settings.autosave) * 1000);
-        }),
-      ];
-  };
-  const show = (note: NoteText): void => {
-    revision = room ? room.revision : note.revision;
-    const sep = lineSeparator(note.text);
-    eol = room ? (room.crlf ? "\r\n" : "\n") : (sep ?? "\n");
-    // Mixed line endings, or a reader on a server (ADR 0076 item 11).
-    readOnly = sep === null || !may(note.path, "edit") || (room?.reader ?? false);
-    const st = room ? EditorState.create({ doc: room.initial(), extensions: [extensions(), room.extension()] }) : EditorState.create({ doc: note.text, extensions: extensions() });
-    if (view) view.setState(st);
-    else view = new EditorView({ parent: editorHost, state: st });
-    dirty = false;
-    conflict.hide();
-  };
-  // The card entered again takes up where it was left, ⌘Z included: the
-  // disk's text, if it moved on meanwhile, comes in as one edit of its own.
-  const resume = (note: NoteText, k: KeptCard): boolean => {
-    const sep = lineSeparator(note.text);
-    if (sep === null || sep !== k.eol) return false;
-    let st: EditorState;
-    try {
-      st = EditorState.fromJSON(k.json, { extensions: extensions() }, { history: historyField });
-    } catch {
-      return false;
-    }
-    eol = sep;
-    revision = k.revision;
-    view = new EditorView({ parent: editorHost, state: st });
-    if (note.revision !== k.revision) {
-      const now = sep === "\n" ? note.text : note.text.split(sep).join("\n");
-      const edit = minimalEdit(st.doc.toString(), now);
-      if (edit) view.dispatch({ changes: edit, annotations: [fromDisk.of(true), isolateHistory.of("full")] });
-      revision = note.revision;
-    }
-    dirty = false;
-    return true;
-  };
-  // What the card does when the note's room speaks.
-  const handlers: CollabHandlers = {
-    saved: (rev) => {
-      revision = rev;
-      dirty = false;
-    },
-    conflict: () => void roomConflict(),
-    // Text the room never took ("lost"): beside the note in a copy first, as
-    // its tab keeps it; none made, the card keeps it, unsaved, unread over.
-    closed: (why) => {
-      room = null;
-      void (why === "lost" && view ? cardTypedCopy(path, text()) : Promise.resolve("same" as const)).then((copy) => {
-        if (copy === null) dirty = true;
-        else void reload();
-      });
-    },
-    remote: () => {},
-    local: () => {
-      // Out of the room on a synced folder: the card saves here, over the
-      // local file's revision (ADR 0082 item 8).
-      void opening.readNote(path).then((r) => {
-        if (r.status !== "ok" || inRoom()) return;
-        revision = r.data.revision;
-        if (r.data.text !== text()) {
-          dirty = true;
-          void save();
-        }
-      });
-    },
-    live: () => {
-      if (room) revision = room.revision;
-    },
-    anew: () => {
-      room?.release(handlers);
-      room = null;
-      void reload();
-    },
-    settle: () => save(),
-  };
-  const ready = opening.readNote(path).then(async (r) => {
-    if (gone) return;
-    if (r.status !== "ok") return fail(r.error);
-    room = lineSeparator(r.data.text) === null ? null : await joinCollab(path, handlers);
-    if (gone) {
-      room?.release(handlers);
-      room = null;
-      return;
-    }
-    const k = room ? undefined : kept.get(path);
-    if (!k || !resume(r.data, k)) show(r.data);
-    if (autoFocus && view) view.focus();
-  });
-  /** The note changed on disk while the room's edits waited. */
-  const roomConflict = async (): Promise<void> => {
-    const fresh = await opening.readNote(path);
-    if (fresh.status !== "ok") return fail(fresh.error);
-    conflict.show({ text: fresh.data.text, revision: fresh.data.revision }, text());
-  };
-  const written = (w: Written, mine: string): void => {
-    revision = w.note.revision;
-    if (text() === mine) dirty = false;
-    if (w.warnings.length === 0) flashSaved(ui.status, t.saved);
-    else ui.status.textContent = `${t.saved} ${w.warnings.join("; ")}`;
-  };
-  const refused = async (e: ContractError): Promise<void> => {
-    if (e.kind !== "changed") return fail(e);
-    const fresh = await opening.readNote(path);
-    if (fresh.status !== "ok") return fail(fresh.error);
-    conflict.show({ text: fresh.data.text, revision: fresh.data.revision }, text());
-  };
-  const save = (): Promise<void> => {
-    const run = saving.then(async () => {
-      if (!view || !dirty) return;
-      if (conflict.up) {
-        ui.status.textContent = t.conflictPendingBoth;
-        return;
-      }
-      if (room && inRoom()) {
-        const r = await commands.collabSave(path);
-        if (r.status === "ok") {
-          revision = r.data;
-          dirty = false;
-          flashSaved(ui.status, t.saved);
-        } else if (r.error.kind === "changed") await roomConflict();
-        else fail(r.error);
-        return;
-      }
-      const mine = text();
-      const r = await commands.writeNote(path, mine, revision);
-      if (r.status === "ok") written(r.data, mine);
-      else await refused(r.error);
-    });
-    saving = run.catch(() => undefined);
-    return run;
-  };
-  const overwrite = (): Promise<void> => {
-    const run = saving.then(async () => {
-      const disk = conflict.disk;
-      if (!view || !disk) return;
-      if (room && inRoom()) {
-        const r = await commands.collabResolve(path, "mine");
-        if (r.status !== "ok") return fail(r.error);
-        conflict.hide();
-        revision = r.data;
-        dirty = false;
-        return;
-      }
-      const mine = text();
-      const r = await commands.writeNote(path, mine, disk.revision);
-      if (r.status !== "ok") return refused(r.error);
-      conflict.hide();
-      written(r.data, mine);
-    });
-    saving = run.catch(() => undefined);
-    return run;
-  };
-  const reload = async (): Promise<void> => {
-    await saving;
-    // In the room, the disk's text for everyone in it.
-    if (room && inRoom() && conflict.up) {
-      const back = await commands.collabResolve(path, "disk");
-      if (back.status !== "ok") return fail(back.error);
-      conflict.hide();
-      dirty = false;
-      return;
-    }
-    const r = await opening.readNote(path);
-    if (r.status !== "ok") return fail(r.error);
-    if (!room && !gone && lineSeparator(r.data.text) !== null) room = await joinCollab(path, handlers);
-    if (gone) return;
-    show(r.data);
-  };
-  // "Keep both", as a note's tab offers it: the card's text goes beside
-  // the note in a copy named as sync names one (ADR 0079 item 8), and the
-  // card takes the disk's version — the card stays on its note. The lists
-  // are read again after the chain of saves, not in it: that reading
-  // rechecks this card, which waits for the chain (an embed's keep both
-  // hung there, its banner left up).
-  const keepBoth = async (): Promise<void> => {
-    const run = saving.then(async (): Promise<string | null> => {
-      if (!view || !conflict.up) return null;
-      const mine = text();
-      const copy = await keepCopy(path, async (at) => {
-        const r = await commands.createNote(at, mine);
-        return r.status === "ok" ? { status: "ok", data: r.data.path } : r;
-      });
-      if (!copy) return null;
-      // In the room, it goes back to the disk's text for everyone in it.
-      if (room && inRoom()) {
-        const back = await commands.collabResolve(path, "disk");
-        if (back.status !== "ok") fail(back.error);
-        conflict.hide();
-        dirty = false;
-        return copy;
-      }
-      const r = await opening.readNote(path);
-      if (r.status !== "ok") fail(r.error);
-      else show(r.data);
-      return copy;
-    });
-    saving = run.then(() => undefined, () => undefined);
-    const copy = await run;
-    if (!copy) return;
-    await fileMade();
-    ui.status.textContent = t.keptBoth(name(path), name(copy));
-  };
-  return {
-    isDirty: () => dirty,
-    isConflicted: () => conflict.up,
-    targetPath: () => path,
-    async flush() {
-      await ready;
-      window.clearTimeout(timer);
-      if (conflict.up) return false;
-      if (dirty) await save();
-      return !dirty && !conflict.up;
-    },
-    // The folder changed: text typed here is saved, which meets any
-    // difference; with nothing typed, the disk's text comes in as one edit.
-    async recheck() {
-      await ready;
-      await saving;
-      // In the room, the room brings every change in.
-      if (!view || gone || conflict.up || inRoom()) return;
-      if (dirty) return void (await save());
-      const r = await opening.readNote(path);
-      if (gone || r.status !== "ok" || r.data.revision === revision || !view) return;
-      const sep = lineSeparator(r.data.text);
-      if (sep === null || sep !== eol) return show(r.data);
-      const now = sep === "\n" ? r.data.text : r.data.text.split(sep).join("\n");
-      const edit = minimalEdit(view.state.doc.toString(), now);
-      if (edit) view.dispatch({ changes: edit, annotations: [fromDisk.of(true), isolateHistory.of("full")] });
-      revision = r.data.revision;
-    },
-    run(command) {
-      void ready.then(() => {
-        if (!view || gone) return;
-        view.focus();
-        (command === "undo" ? undo : redo)(view);
-      });
-    },
-    focusAt(x, y) {
-      void ready.then(() => {
-        if (!view || gone) return;
-        view.focus();
-        const at = posAt(view, { x, y });
-        view.dispatch({ selection: { anchor: at ?? view.state.doc.length } });
-      });
-    },
-    destroy() {
-      gone = true;
-      window.clearTimeout(timer);
-      // Kept only when all of it is on disk: a text not saved (a conflict
-      // left open) would come back over the file. In a room the room's
-      // text comes back, never a history of it.
-      if (view && !dirty && !conflict.up && !readOnly && !room) kept.set(path, { json: view.state.toJSON({ history: historyField }), revision, eol });
-      else kept.delete(path);
-      room?.release(handlers);
-      room = null;
-      view?.destroy();
-      host.replaceChildren();
-    },
-  };
-}
-
 /** HTML the core rendered — a note's, or a board's text card — drawn as
  *  the reading view draws a note, outside a note's tab (a board's card,
  *  ADR 0057): callouts, math, diagrams; images and files resolved from
@@ -1206,17 +895,18 @@ export const cardDrawn = new WeakMap<HTMLElement, string>();
 /** A board's card drawn again (the folder changed, ADR 0057): not at all
  *  when its note says the same and embeds nothing, and otherwise drawn
  *  aside and swapped in once its pictures are decoded — the card never
- *  shows blank while it is redrawn. */
-export async function drawCard(el: HTMLElement, html: string, source: string): Promise<void> {
-  const key = `${source}\n${html}`;
+ *  shows blank while it is redrawn. `part`: the heading whose section alone
+ *  it shows; `gone`: what is said over the note when it has no such part. */
+export async function drawCard(el: HTMLElement, html: string, source: string, part = "", gone = ""): Promise<void> {
+  const key = `${source}#${part}\n${gone}\n${html}`;
   // A note it embeds may have changed while it did not; a picture it
   // embeds is the same address, served as it was.
   const embedsNote = Array.from(html.matchAll(/<span class="embed" data-target="([^"]*)"/g)).some((m) => !/\.(png|jpe?g|gif|webp|svg|bmp|avif|pdf)(#[^"]*)?$/i.test(m[1] ?? "") && !audioTarget(m[1] ?? ""));
   if (cardDrawn.get(el) === key && !embedsNote) return;
   cardDrawn.set(el, key);
-  if (!el.firstChild) return renderReading(el, html, source);
+  if (!el.firstChild) return renderReading(el, html, source, 0, false, part, gone);
   const fresh = h("div");
-  await renderReading(fresh, html, source);
+  await renderReading(fresh, html, source, 0, false, part, gone);
   await Promise.all(Array.from(fresh.querySelectorAll("img"), (img) => img.decode().catch(() => undefined)));
   if (cardDrawn.get(el) !== key) return;
   el.replaceChildren(...Array.from(fresh.childNodes));
@@ -1234,8 +924,9 @@ export function readingClicks(el: HTMLElement, source: string): void {
     if (!a || !el.contains(a)) return;
     if (a.classList.contains("wikilink")) {
       ev.preventDefault();
-      const to = resolveNoteByName((a.dataset["target"] ?? "").split(/[#^]/)[0] ?? "", el.dataset["source"] ?? source);
-      if (to) openNote(to, ev.metaKey || ev.ctrlKey);
+      const target = a.dataset["target"] ?? "";
+      const to = resolveNoteByName(target.split(/[#^]/)[0] ?? "", el.dataset["source"] ?? source);
+      if (to) toPart(openNote(to, ev.metaKey || ev.ctrlKey), fragmentOf(target));
       else ui.status.textContent = t.unresolved(a.dataset["target"] ?? "");
     } else if (a.classList.contains("tag")) {
       ev.preventDefault();
@@ -1247,9 +938,12 @@ export function readingClicks(el: HTMLElement, source: string): void {
 }
 
 /** `quiet`: what it embeds is read without bringing a file down from
- *  iCloud (a hover preview is not an opening, ADR 0085). */
-export async function renderReading(el: HTMLElement, html: string, source: string, depth = 0, quiet = false): Promise<void> {
+ *  iCloud (a hover preview is not an opening, ADR 0085). `part`: the
+ *  heading whose section alone is shown (a block's `^id` is `embeddedHtml`'s);
+ *  `gone`: the line over the whole note when it has no such heading or block. */
+export async function renderReading(el: HTMLElement, html: string, source: string, depth = 0, quiet = false, part = "", gone = ""): Promise<void> {
   setHtml(el, withNoteLinks(html, source));
+  if (part && !sliceHeading(el, part) && gone) el.prepend(h("p", "part-gone", gone));
   wireCallouts(el);
   keyLinks(el);
   typeset(el);
@@ -1269,17 +963,19 @@ export async function renderReading(el: HTMLElement, html: string, source: strin
       if (note && note.endsWith(".md") && depth < 1) {
         const r = await opening.readNote(note, quiet);
         if (r.status !== "ok") return;
+        const target = span.dataset["target"] ?? "";
+        const at = fragmentOf(target);
         const box = h("section", "embed-note");
-        const head = h("a", "embed-note-title", name(note));
+        const head = h("a", "embed-note-title", at && !at.startsWith("^") ? `${name(note)} › ${at}` : name(note));
         head.href = "#";
         head.addEventListener("click", (e) => {
           e.preventDefault();
-          openNote(note, false);
+          toPart(openNote(note, false), at);
         });
         const body = h("div", "embed-note-body");
         box.append(head, body);
         span.replaceWith(box);
-        await renderReading(body, r.data.html, note, depth + 1, quiet);
+        await renderReading(body, await embeddedHtml(target, r.data), note, depth + 1, quiet, at);
         return;
       }
       const found = await commands.resolveAttachment(source, spec.file);
@@ -1315,7 +1011,20 @@ export async function renderReading(el: HTMLElement, html: string, source: strin
 }
 
 /** A path as the folder lists it (its case), or as given. */
+/** `then` on each word that the table's access may have changed (campaign.ts
+ *  hears the same events); returns its undo. */
+const accessHeard = (then: () => void): (() => void) => {
+  const stops = ["access-changed", "campaign-changed"].map((name) => listen(name, () => then()));
+  return () => void Promise.all(stops).then((fs) => fs.forEach((f) => f()));
+};
 const listedHere = (path: string): string => listedPath(path, [allNotes, allFiles]) ?? path;
+
+/** Whether a file is "Does not see" for the whole table and everyone named; undefined when it cannot be known. */
+async function hiddenFromAll(path: string): Promise<boolean | undefined> {
+  const got = await commands.accessGet([path]);
+  const set = got.status === "ok" ? got.data[0]?.set : undefined;
+  return set && set.whole === "none" && set.rows.every((r) => r.level === "none");
+}
 /** How the core draws the map picture at `path` (ADR 0090 item 4). */
 async function openMap(path: string): Promise<MapInfo> {
   const r = await commands.mapOpen(listedHere(path));
@@ -1351,6 +1060,8 @@ export function loadBoardModule(): Promise<typeof import("../board/view")> {
     // Excalidraw's words and the board's module downloaded together: the
     // words no longer wait for the module to have run.
     boardModule = Promise.all([import("../board/view"), import("../board/boardLocale").then((l) => l.completeLocale(LANG))]).then(([mod]) => mod);
+    // One that did not come is asked for again the next time.
+    boardModule.catch(() => (boardModule = null));
   }
   return boardModule;
 }

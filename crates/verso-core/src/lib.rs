@@ -47,16 +47,20 @@ pub mod bases;
 pub mod board;
 pub mod board_area;
 pub mod board_fog;
+pub mod board_landing;
 pub mod board_light;
 pub mod board_move;
+pub mod board_route;
 pub mod board_sight;
 pub mod board_solo;
 pub mod board_sound;
 pub mod board_teleport;
 pub mod board_teleport_far;
 pub mod board_vision;
+pub mod calendars;
 pub mod canvas;
 pub mod canvas_keys;
+pub mod canvas_over;
 pub mod canvas_scene;
 pub mod canvas_secret;
 pub mod canvas_token;
@@ -66,6 +70,7 @@ pub mod history;
 pub mod scene_anchor;
 pub mod scene_cache;
 pub mod scene_drawing;
+pub mod secret_scene;
 pub mod servers;
 pub mod session;
 pub mod sync;
@@ -492,6 +497,12 @@ pub struct IndexReport {
     /// outside it (`docs/reference/watcher-decision.md`).
     pub changed: Vec<String>,
     pub gone: Vec<String>,
+    /// The batch's notes and boards this workspace wrote itself since the
+    /// last batch that named them: the index held them already, and the
+    /// watch hears them too. Only what it wrote: a watch may name a file
+    /// nobody touched since it was opened (macOS tells what came just
+    /// before). Said by a narrowed run alone.
+    pub current: Vec<String>,
     /// The listing's shape — which entries, of which kinds — is not what it
     /// was before the run: a tree or a folder view draws it again. Lengths
     /// and times alone do not count: every save changes them, and a note
@@ -770,6 +781,9 @@ pub struct Workspace {
     stamped_focuses: HashMap<String, Vec<Focus>>,
     /// The last read focuses from .space/waypoints.json, for concurrent reapply (ADR 0062 D7).
     last_focuses: Option<Vec<Focus>>,
+    /// The notes and boards this workspace wrote and no batch of the watch
+    /// has named since ([`IndexReport::current`]).
+    own_writes: HashSet<String>,
     /// Whether focuses are synced to .space/waypoints.json for this workspace (ADR 0062 D5, D9).
     sync_focuses: bool,
     /// The computer's history of the folder's files, when kept (ADR 0091
@@ -973,6 +987,7 @@ impl Workspace {
             layer: folder_settings::Layer::default(),
             stamped_focuses: HashMap::new(),
             last_focuses: None,
+            own_writes: HashSet::new(),
             sync_focuses: false,
             history: None,
         };

@@ -12,7 +12,7 @@
 // a test plays with `show`, `reveal` and `revealPin`.
 
 import { emit } from "@tauri-apps/api/event";
-import type { ContractError, TableDashboard, TableNews, TablePin, TableRecap, TableSession, TableSheet } from "../bindings";
+import type { ContractError, TableDashboard, TableNews, TableNow, TablePin, TableRecap, TableSession, TableSheet } from "../bindings";
 import type { Campaign } from "./campaign";
 import type { Core } from "./core";
 import type { Table } from "./table";
@@ -32,6 +32,8 @@ export class TablePlay {
   private readonly next = new Map<string, string>();
   /** The window's *Novidades* (a player's), newest last. */
   private readonly news: TableNews[] = [];
+  /** Where the table plays, as the server would tell this window's person; a test says it. */
+  now: TableNow | null = null;
   /** What the game master showed, for a test to read. */
   readonly shown: string[] = [];
   /** The lenses made, by account, for a test to read. */
@@ -138,7 +140,7 @@ export class TablePlay {
     const sheets: TableSheet[] = notes.flatMap((n) => (n.grant.kind === "player" ? [{ path: n.path, account: n.grant.account, name: name(n.grant.account) }] : []));
     const group = notes.filter((n) => n.grant.kind === "group").map((n) => n.path);
     const news = [...this.news].reverse().filter((n) => covers(root, n.path) && this.sees(n.path));
-    return { table: root, viewer: this.campaign.viewer, open: t.open, last: last ? this.sessionOf(last) : null, in_session: last !== null && last.closed === null, next: this.next.get(root) ?? "", news, sheets, group };
+    return { table: root, viewer: this.campaign.viewer, open: t.open, last: last ? this.sessionOf(last) : null, in_session: last !== null && last.closed === null, next: this.next.get(root) ?? "", news, sheets, group, now: this.now };
   }
 
   private open(root: string, path: string): TableSession {

@@ -6,8 +6,11 @@
 //! 2026-11-22, "É PRA PORTA APARECER PARA JOGADOR ABRIR SIM!"; it replaces
 //! ADR 0121 item 7's "only the game master opens a door"). A player is told
 //! of a door — where its icon goes (its wall's middle), open or shut,
-//! locked or not — only while she sees it: in a scene with vision, when a
-//! square by its middle is in her sight now; in a scene without vision,
+//! locked or not — only while she sees it: in a scene with vision, when the
+//! floor before it, on either side, is in her sight now
+//! (`verso_core::board_vision::faces`), or, in the dark too, when a token
+//! she sees through touches the door (`touches`, decided 2026-12-23): she
+//! finds it with her hand, and may open it; in a scene without vision,
 //! when the scene has no painted fog (fails closed: a fogged scene without
 //! vision tells her of none). A secret door is never told, and no wall ever
 //! is (`board_sight`'s allowlist stands).
@@ -17,16 +20,17 @@
 //! - `table_door_turn`: open a shut door or shut an open one, the asker
 //!   seeing it and it not locked; refused with words when it is locked. Its
 //!   state is the table's play state (`table_doors.rs`), the game master's
-//!   windows hear it as his own change, every window of the table is told
-//!   the doors changed (`table-doors-seen`, no state in it), and the
-//!   players' sight follows.
+//!   windows hear it as his own change, the windows of who sees the door
+//!   are told the doors changed ([`tell_players`]: `table-doors-seen`, no
+//!   state in it), and the players' sight follows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use verso_contract::{ContractError, DoorSeen, DoorsChange, TableDoorsChanged, TableDoorsSeen};
-use verso_core::board_fog::{Bits, Raster};
+use verso_core::board_fog::Raster;
+use verso_core::board_vision::{faces, touches};
 use verso_service::lock;
 
 use crate::auth::Who;
@@ -52,24 +56,71 @@ fn num(v: &Value) -> Option<f64> {
     v.as_f64().filter(|x| x.is_finite())
 }
 
-/// How many squares round a door's middle are looked at: the squares
-/// wholly in sight stop short of the wall the door lies in (measured: none
-/// of the eight neighbours of a door seen from 300 units off).
-const NEAR: u32 = 3;
+/// A door as its scene's file has it: its wall's id and line on the board.
+pub(crate) struct Written<'a> {
+    pub(crate) wall: &'a str,
+    pub(crate) line: [f64; 4],
+    pub(crate) open: bool,
+    pub(crate) locked: bool,
+    pub(crate) secret: bool,
+}
 
-/// Whether a square near `(x, y)` (on the board) is set in `bits`: within
-/// [`NEAR`] squares of the one holding the point (a door lies on a wall,
-/// which the squares in sight stop short of).
-fn near_in(ra: &Raster, bits: &Bits, (x, y): (f64, f64)) -> bool {
-    let Some((c, r)) = verso_core::board_vision::square_at(ra, [x, y]) else {
-        return false;
-    };
-    let (c0, r0) = (c.saturating_sub(NEAR), r.saturating_sub(NEAR));
-    let (c1, r1) = (
-        (c + NEAR).min(ra.cols.saturating_sub(1)),
-        (r + NEAR).min(ra.rows.saturating_sub(1)),
-    );
-    (r0..=r1).any(|rr| (c0..=c1).any(|cc| bits.get(cc, rr)))
+/// The scene the element `el` is, if it is one.
+pub(crate) fn scene_of(el: &Value) -> Option<&Value> {
+    el.pointer("/customData/canvas/verso/scene")
+        .or_else(|| el.pointer("/verso/scene"))
+}
+
+/// Whether the scene has painted fog, or stands covered by it.
+pub(crate) fn fogged(scene: &Value) -> bool {
+    scene.get("fog").is_some() || scene.get("fogged").is_some()
+}
+
+/// The doors of `scene`, whose corner is at `(x, y)` on the board.
+pub(crate) fn doors_in(scene: &Value, (x, y): (f64, f64)) -> impl Iterator<Item = Written<'_>> {
+    let segs = scene
+        .pointer("/walls/segments")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    segs.iter().filter_map(move |seg| {
+        let door = seg.get("door").filter(|d| d.is_object())?;
+        let wall = seg.get("id").and_then(Value::as_str)?;
+        let line: Vec<f64> = seg
+            .get("line")
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(num).collect())
+            .unwrap_or_default();
+        let [a, b, c, d] = line[..] else {
+            return None;
+        };
+        let is = |k: &str| door.get(k) == Some(&Value::Bool(true));
+        Some(Written {
+            wall,
+            line: [x + a, y + b, x + c, y + d],
+            open: is("open"),
+            locked: is("locked"),
+            secret: is("secret"),
+        })
+    })
+}
+
+/// Whether a player whose sight of the scene `played` is `view` sees the
+/// door on `line`, or touches it with a token of hers. With no vision in the scene all of it is hers, but under
+/// its painted fog (fails closed).
+pub(crate) fn before_her(
+    played: &verso_core::board_move::Scene,
+    line: &[f64; 4],
+    (view, fogged): (Option<&verso_core::board_vision::SceneView>, bool),
+    open: &dyn Fn(&str, bool) -> bool,
+) -> bool {
+    match (view, Raster::of(&played.rect)) {
+        (Some(v), Some(ra)) => {
+            faces(played, line, (&ra, &v.insight), open)
+                || v.bodies.iter().any(|b| touches(played, line, b, open))
+        }
+        _ => !fogged,
+    }
 }
 
 /// The doors of `board` the asker sees now.
@@ -93,79 +144,66 @@ pub(crate) fn seen(
     } else {
         Some(crate::table_sight_cmds::eyes_of_place(server, place, board))
     };
+    // A scene hidden from the players is none of hers, by its own mark or by
+    // the hidden group it stands in: one she is served, as everywhere else.
+    let hers = if all {
+        BTreeSet::new()
+    } else {
+        crate::table_scene_seen::served_kept(
+            server,
+            (&place.key, &place.folder),
+            &place.account,
+            board,
+        )
+    };
     let mut out = Vec::new();
     for (id, el, json) in &els {
-        let Some(scene) = el
-            .pointer("/customData/canvas/verso/scene")
-            .or_else(|| el.pointer("/verso/scene"))
-        else {
+        let Some(scene) = scene_of(el) else {
             continue;
         };
-        if el.get("isDeleted") == Some(&Value::Bool(true)) {
+        if !all && !hers.contains(id) {
             continue;
         }
-        // A scene hidden from the players is none of hers.
-        if !all && verso_core::board_sight::secret_as_the_file_reads_it(json) {
-            continue;
-        }
-        let (Some(x), Some(y), Some(w), Some(h)) = (
-            el.get("x").and_then(num),
-            el.get("y").and_then(num),
-            el.get("width").and_then(num),
-            el.get("height").and_then(num),
+        // The scene's place, its file's while only players are in the room
+        // (`place_of`): read of the element alone, a board they opened
+        // before the game master had no door at all (2026-12-22).
+        let (Some([x, y, _, _]), Some(played)) = (
+            verso_core::board_fog::place_of(el),
+            verso_core::scene_cache::scene_of_entry(json),
         ) else {
             continue;
         };
         let view = eyes.as_ref().and_then(|e| e.scenes.get(id.as_str()));
-        let raster = Raster::of(&[x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)]);
-        let fogged = scene.get("fog").is_some() || scene.get("fogged").is_some();
-        let segs = scene
-            .pointer("/walls/segments")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        for seg in segs {
-            let Some(door) = seg.get("door").filter(|d| d.is_object()) else {
-                continue;
-            };
-            let Some(wall) = seg.get("id").and_then(Value::as_str) else {
-                continue;
-            };
-            if !all && door.get("secret") == Some(&Value::Bool(true)) {
+        // Another door of the scene stops her eyes while it is shut.
+        let open = |w: &str, start: bool| {
+            kept.get(&(id.clone(), w.to_owned()))
+                .map_or(start, |(open, _)| *open)
+        };
+        let fogged = fogged(scene);
+        for door in doors_in(scene, (x, y)) {
+            if !all && door.secret {
                 continue;
             }
-            let line: Vec<f64> = seg
-                .get("line")
-                .and_then(Value::as_array)
-                .map(|l| l.iter().filter_map(num).collect())
-                .unwrap_or_default();
-            if line.len() != 4 {
-                continue;
-            }
-            let at = (x + (line[0] + line[2]) / 2.0, y + (line[1] + line[3]) / 2.0);
             let sees = all
-                || match (view, &raster) {
-                    (Some(v), Some(ra)) => near_in(ra, &v.insight, at),
-                    // No vision in the scene: all of it is hers, but under
-                    // its painted fog (fails closed).
-                    _ => !fogged && eyes.is_some(),
-                };
+                || eyes.is_some()
+                    && before_her(
+                        &played,
+                        &door.line,
+                        (view.map(AsRef::as_ref), fogged),
+                        &open,
+                    );
             if !sees {
                 continue;
             }
-            let start = (
-                door.get("open") == Some(&Value::Bool(true)),
-                door.get("locked") == Some(&Value::Bool(true)),
-            );
             let (open, locked) = kept
-                .get(&(id.clone(), wall.to_owned()))
+                .get(&(id.clone(), door.wall.to_owned()))
                 .copied()
-                .unwrap_or(start);
+                .unwrap_or((door.open, door.locked));
             out.push(DoorSeen {
                 scene: id.clone(),
-                wall: wall.to_owned(),
-                x: at.0,
-                y: at.1,
+                wall: door.wall.to_owned(),
+                x: (door.line[0] + door.line[2]) / 2.0,
+                y: (door.line[1] + door.line[3]) / 2.0,
                 open,
                 locked,
             });
@@ -226,6 +264,7 @@ pub async fn command(
                 }
                 crate::collab::sight_changed(&s, &place.key, &board);
                 tell(&s, &place, (&asker, &given), &row);
+                tell_players(&s, &place, (&asker, &board), Some((&scene, &wall)));
                 to_value(TableDoorsSeen {
                     table: place.table_name(),
                     board: given.clone(),
@@ -238,35 +277,111 @@ pub async fn command(
     }
 }
 
-/// The game master's windows hear the turn as a change of his own (they
-/// keep every door's state); every other window of the table's folder is
-/// told only that the doors of the board changed, and asks again what it
-/// sees.
-fn tell(server: &Server, place: &At, (asker, board): (&str, &str), row: &DoorRow) {
-    let (masters, others): (Vec<String>, Vec<String>) = {
-        let clients = lock(&server.clients);
-        let here: Vec<(String, bool)> = clients
-            .iter()
-            .filter(|(id, _)| id.as_str() != asker)
-            .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
-            .map(|(id, c)| {
-                let runs = c.scope.is_none()
-                    && crate::access::may_client(
-                        server,
-                        c,
-                        crate::access::Action::Run,
-                        &place.root,
-                        crate::access::Kind::Table,
-                    );
-                (id.clone(), runs)
-            })
-            .collect();
-        let (m, o): (Vec<_>, Vec<_>) = here.into_iter().partition(|(_, runs)| *runs);
-        (
-            m.into_iter().map(|x| x.0).collect(),
-            o.into_iter().map(|x| x.0).collect(),
-        )
+/// The windows of the table's folder but the asker's own, and whether each
+/// runs the play, and makes the players' tiles.
+pub(crate) fn windows(server: &Server, place: &At, asker: &str) -> Vec<Window> {
+    lock(&server.clients)
+        .iter()
+        .filter(|(id, _)| id.as_str() != asker)
+        .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
+        .map(|(id, c)| Window {
+            id: id.clone(),
+            account: c.account.clone(),
+            scope: c.scope.clone(),
+            runs: c.scope.is_none()
+                && crate::access::may_client(
+                    server,
+                    c,
+                    crate::access::Action::Run,
+                    &place.root,
+                    crate::access::Kind::Table,
+                ),
+            cuts: c.scope.is_none()
+                && crate::access::may_client(
+                    server,
+                    c,
+                    crate::access::Action::FogTiles,
+                    &place.root,
+                    crate::access::Kind::Table,
+                ),
+        })
+        .collect()
+}
+
+pub(crate) struct Window {
+    pub(crate) id: String,
+    account: String,
+    scope: Option<crate::scope::Scope>,
+    pub(crate) runs: bool,
+    /// Cuts and uploads a map's tiles (`Action::FogTiles`).
+    pub(crate) cuts: bool,
+}
+
+/// The place of the player's window `w`, at the table of `place`, and the
+/// window's id.
+pub(crate) fn hers(place: &At, w: Window) -> (String, At) {
+    let at = At {
+        folder: place.folder.clone(),
+        key: place.key.clone(),
+        root: place.root.clone(),
+        scope: w.scope,
+        master: false,
+        runs: false,
+        pauses: false,
+        fog_tiles: false,
+        account: w.account,
+        name: String::new(),
+        veil: Arc::clone(&place.veil),
     };
+    (w.id, at)
+}
+
+/// The players who see the door `which` of `board` (a path of the folder)
+/// now — any of its doors, when none is named — are told its doors changed,
+/// and ask again what they see: the game master's lock, unlock or reset
+/// changes nothing else of what they are served, and the icon kept its old
+/// state (the review of 2026-12-22). One who sees no such door hears
+/// nothing: not that a door she has not found was touched.
+pub(crate) fn tell_players(
+    server: &Server,
+    place: &At,
+    (asker, board): (&str, &str),
+    which: Option<(&str, &str)>,
+) {
+    let mut sees: HashMap<String, bool> = HashMap::new();
+    for w in windows(server, place, asker) {
+        if w.runs {
+            continue;
+        }
+        let (id, hers) = hers(place, w);
+        let Some(named) = hers.rel(board) else {
+            continue;
+        };
+        let told = *sees.entry(hers.account.clone()).or_insert_with(|| {
+            hers.sees(server, board)
+                && seen(server, &hers, board).is_ok_and(|doors| {
+                    doors
+                        .iter()
+                        .any(|d| which.is_none_or(|(s, w)| d.scene == s && d.wall == w))
+                })
+        });
+        if told {
+            server.push(
+                &[id],
+                &json!({ "event": "table-doors-seen", "payload": { "table": hers.table_name(), "board": named } }),
+            );
+        }
+    }
+}
+
+/// The game master's windows hear the turn as a change of his own (they
+/// keep every door's state); the players' only that the doors changed.
+fn tell(server: &Server, place: &At, (asker, board): (&str, &str), row: &DoorRow) {
+    let masters: Vec<String> = windows(server, place, asker)
+        .into_iter()
+        .filter(|w| w.runs)
+        .map(|w| w.id)
+        .collect();
     let table = place.table_name();
     if !masters.is_empty() {
         let payload = TableDoorsChanged {
@@ -283,11 +398,8 @@ fn tell(server: &Server, place: &At, (asker, board): (&str, &str), row: &DoorRow
             &masters,
             &json!({ "event": "table-doors", "payload": payload }),
         );
-    }
-    let all: Vec<String> = others.into_iter().chain(masters).collect();
-    if !all.is_empty() {
         server.push(
-            &all,
+            &masters,
             &json!({ "event": "table-doors-seen", "payload": { "table": table, "board": board } }),
         );
     }

@@ -292,6 +292,13 @@ export const commands = {
 	 */
 	openUrl: (url: string) => typedError<null, ContractError>(__TAURI_INVOKE("open_url", { url })),
 	/**
+	 *  The page where a person may support Verso, in the browser of the system
+	 *  and not in a window of the app: it takes a payment, with the person's own
+	 *  sign-ins and its pop-ups. One fixed address, nothing from the window
+	 *  (`app/ui/src/support.ts` has it for a browser's window).
+	 */
+	openSupportPage: () => typedError<null, ContractError>(__TAURI_INVOKE("open_support_page")),
+	/**
 	 *  Bring down a file of the folder whose content is only in the cloud,
 	 *  because the user opened it (ADR 0043, amended on 2026-09-30): true when
 	 *  it was fetched, false when there was nothing to fetch; the window then
@@ -531,7 +538,7 @@ export const commands = {
 	 *  moment there, and what the browser would otherwise swallow — a
 	 *  script error, a rejected promise. The source is the window's, the
 	 *  text is the window's; nothing else is added and nothing is sent
-	 *  anywhere (`log.rs`).
+	 *  anywhere.
 	 */
 	logWrite: (level: string, message: string) => typedError<null, ContractError>(__TAURI_INVOKE("log_write", { level, message })),
 	/**
@@ -539,6 +546,23 @@ export const commands = {
 	 *  the user can read it before it goes anywhere.
 	 */
 	logRead: () => typedError<string, ContractError>(__TAURI_INVOKE("log_read")),
+	/**
+	 *  The calendars of other services this device reads, in the order they
+	 *  were added.
+	 */
+	calendarLinks: () => typedError<CalendarLink[], ContractError>(__TAURI_INVOKE("calendar_links")),
+	/**
+	 *  Read the calendar at an address and go on reading it. The address goes
+	 *  to the system's keychain and is never answered back.
+	 */
+	calendarLinkAdd: (address: string, name: string) => typedError<CalendarAnswer, ContractError>(__TAURI_INVOKE("calendar_link_add", { address, name })),
+	/**  What a calendar has now, asked of its service. */
+	calendarLinkRead: (id: string) => typedError<CalendarAnswer, ContractError>(__TAURI_INVOKE("calendar_link_read", { id })),
+	/**
+	 *  Give a calendar another name, or stop reading it (`name` null): its
+	 *  address leaves the keychain. Nothing changes at its service.
+	 */
+	calendarLinkChange: (id: string, name: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("calendar_link_change", { id, name })),
 	/**
 	 *  The window's language, for the native menu ("pt" or "en"); pushed at
 	 *  start-up and when the setting changes.
@@ -1041,6 +1065,11 @@ export const commands = {
 	 */
 	tableSightDrag: (table: string | null, board: string, token: string, x: number | null, y: number | null, end: boolean | null) => typedError<SightDrag, ContractError>(__TAURI_INVOKE("table_sight_drag", { table, board, token, x, y, end })),
 	/**
+	 *  The way of a token to a place tapped (ADR 0121 item 5a), worked out on
+	 *  the server: a wall never reaches a player's window. Nothing moves.
+	 */
+	tableSightRoute: (table: string | null, board: string, token: string, x: number | null, y: number | null) => typedError<SightRoute, ContractError>(__TAURI_INVOKE("table_sight_route", { table, board, token, x, y })),
+	/**
 	 *  A scene's view in solo play (ADR 0121 item 10, no server): `elements`
 	 *  is the scene's elements as the window holds them (a JSON array: its
 	 *  frame, its tokens' cards, its fog items; 4 MB and 20,000 at most).
@@ -1057,6 +1086,12 @@ export const commands = {
 	 *  Refused on a window on a server's folder.
 	 */
 	boardSoloClear: (path: string, scene: string, clear: SoloClear) => typedError<number, ContractError>(__TAURI_INVOKE("board_solo_clear", { path, scene, clear })),
+	/**
+	 *  The way of a token to a place tapped (ADR 0121 item 5a) with no server:
+	 *  `elements` as [`board_solo_sight`]'s, the frames of the board's scenes and
+	 *  the token's card. Nothing moves. Refused on a window on a server's folder.
+	 */
+	boardSoloRoute: (elements: string, token: string, x: number | null, y: number | null) => typedError<SightRoute, ContractError>(__TAURI_INVOKE("board_solo_route", { elements, token, x, y })),
 	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
@@ -2241,6 +2276,49 @@ export type Block = {
 export type BlockKind = "paragraph" | "list" | "table" | "heading" | "quote" | "code";
 
 /**
+ *  What came of adding or reading one: the calendar and its text, or why
+ *  not.
+ */
+export type CalendarAnswer = {
+	link: CalendarLink | null,
+	/**  The iCalendar file as it came; the window reads it. */
+	text: string | null,
+	problem: CalendarProblem | null,
+};
+
+/**
+ *  A calendar this device reads. Its address is a password to it: it stays
+ *  in the system's keychain and never comes back to the window.
+ */
+export type CalendarLink = {
+	id: string,
+	/**  The person's name for it, or the one the calendar gives itself. */
+	name: string,
+	/**  Where it is read from (`calendar.google.com`), never the address. */
+	host: string,
+};
+
+/**  Why a calendar was not added or not read. */
+export type CalendarProblem = 
+/**  Not an `https` or `webcal` address. */
+"not_an_address" | 
+/**
+ *  Something answered, and it is no calendar: the page of one, most
+ *  often.
+ */
+"not_a_calendar" | 
+/**  More than the app reads. */
+"too_big" | 
+/**  The address no longer opens it: it was reset, or typed wrong. */
+"gone" | 
+/**  No answer, or the service out of order. */
+"unreachable" | 
+/**  The system's keychain could not keep the address, or give it back. */
+"no_keyring" | 
+/**  This device no longer has its address. */
+"forgotten";
+
+/**
  *  Who has access to a note of a table (`campaign_access`, ADR 0110
  *  item 4 as amended 2026-10-23): the note's audience and, per player, what
  *  they can do. To the game master every player is listed, those without
@@ -2527,7 +2605,14 @@ export type Can =
  *  *Open another folder…* out there; the desktop's is the system's
  *  folder picker.
  */
-"shared_storage";
+"shared_storage" | 
+/**
+ *  Read a calendar of another service by its secret `.ics` address
+ *  (ADR 0127 item 8): this app's alone, on every system — a page may
+ *  not ask another site for it, and a server never fetches an address
+ *  it is given. Where it is absent the calendar offers no subscription.
+ */
+"calendar_links";
 
 export type Capabilities = Capabilities_Serialize | Capabilities_Deserialize;
 
@@ -3483,6 +3568,15 @@ export type FolderChanged = {
 	 *  is among `removed`, the new one among `changed`, as here too.
 	 */
 	moved?: Moved[],
+	/**
+	 *  Notes and boards of the batch the index already held as they are:
+	 *  what the side wrote itself (a window's save, a room's file), so that
+	 *  a window knows which note to read again and leaves the others alone.
+	 *  With `changed` and `removed`, the whole batch; `None` when the run
+	 *  cannot tell (a walk of the folder, an older side): anything may have
+	 *  changed, and a window reads again all it shows.
+	 */
+	written?: string[] | null,
 	/**
 	 *  Whether which entries there are, or of which kind, changed: a tree
 	 *  or a folder view is drawn again only then.
@@ -5408,6 +5502,26 @@ export type SightGlow = {
 	rings: ([(number | null), (number | null), (number | null), (number | null), (number | null), (number | null)])[],
 };
 
+/**
+ *  What `table_sight_route` answers: the way of a token to a place tapped
+ *  (ADR 0121 item 5a). Nothing has moved: the window asks first, then walks
+ *  it a step at a time, each judged as any move is.
+ */
+export type SightRoute = {
+	/**
+	 *  Whether there is a way she may be told of: none through what the
+	 *  token sees now is `false`, never why.
+	 */
+	found: boolean,
+	/**  Whether it is refused because the game master paused the scene. */
+	paused: boolean,
+	/**
+	 *  The middle of the token at each step, on the board, its own place
+	 *  left out; empty when it already stands there.
+	 */
+	way: ([(number | null), (number | null)])[],
+};
+
 /**  Why a note that links to what moved got no rewrite. */
 export type SkipReason = 
 /**  A placeholder: present, content not downloaded (ADR 0043). */
@@ -5766,6 +5880,13 @@ export type TableDashboard = {
 	 *  asker sees them.
 	 */
 	group: string[],
+	/**
+	 *  Where the table is playing: the board the game master is on, or last
+	 *  called the players to, as far as the asker sees it — a window with no
+	 *  tab lands there. `None` when the server knows of none the asker sees.
+	 *  Absent from a server before 2026-12-22.
+	 */
+	now?: TableNow | null,
 };
 
 /**
@@ -5992,6 +6113,14 @@ export type TableNewsTold = {
 	table: string,
 	/**  The notes, as the window names them. */
 	paths: string[],
+};
+
+/**  The board a table is playing on, as the asker sees it. */
+export type TableNow = {
+	/**  The board, as the window names it. */
+	board: string,
+	/**  The scene's group node id, when the asker is served that scene. */
+	scene: string | null,
 };
 
 /**  A page of older entries (`table_history`), oldest first. */

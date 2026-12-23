@@ -116,7 +116,9 @@ async function checkRow(page, info, label) {
     await expect(m).toBeVisible();
     const items = await m.locator(".vtt-menu-item").all();
     expect(items.length).toBeGreaterThan(0);
-    for (const it of items) expect(inside(await it.boundingBox(), { x: 0, y: 0, width: view.width, height: view.height }), "the item in the window").toBe(true);
+    // Every row in the window at once at the sizes tested (a phone's sheet
+    // takes the height it needs; with more scenes than fit it scrolls).
+    for (const it of items) expect(inside(await it.boundingBox(), { x: 0, y: 0, width: view.width, height: view.height }), `${await it.textContent()} in the window`).toBe(true);
     await painted(page, items);
     if (OUT && info.project.name === "chromium") await page.screenshot({ path: `${OUT}/head-${label}-${btn.replace("board-scene-bar-", "")}-${info.project.name}.png` });
     await page.keyboard.press("Escape");
@@ -168,6 +170,50 @@ test("@layout a split view: the board's row in its half, whole", async ({ app, p
   await checkRow(page, info, "split");
   // The other pane's row is its own: no bar in it.
   await expect(page.locator(".pane").filter({ hasNot: page.getByTestId("board-scene-bar") }).locator(".board-head-bar:visible")).toHaveCount(0);
+});
+
+// The review of 2026-12-22: with the Mesa open beside a split view the
+// door's and the pause's icons lay over Board | Texto and "2/2"; on a
+// tablet the path was cut at its left ("cumba").
+test("@layout at every width of its pane nothing of the row is cut or over another; the path ends in …", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit", "tablet-webkit"].includes(info.project.name), "a phone hides the row");
+  if (info.project.name !== "tablet-webkit") await page.setViewportSize({ width: 1440, height: 900 });
+  await furnish(app, { board: boardOf({ two: true }), live: true });
+  await page.evaluate(() => {
+    const h = window.__harness;
+    for (const who of ["Bia", "Caio", "Davi"]) h.rooms.present("Mundo/Cena.canvas", who);
+    h.where.told(["Bia", "Caio", "Davi"].map((name) => ({ account: name.toLowerCase(), name, board: "Mundo/Cena.canvas", scene: "cena" })), "Mundo");
+  });
+  const pane = page.locator(".pane", { has: page.getByTestId("board-scene-bar") });
+  const whole = Math.round((await pane.boundingBox()).width);
+  const bar = page.getByTestId("board-scene-bar");
+  const head = page.locator(".leaf-head", { has: bar });
+  // Who is here is said once, in the tab's row: the drawing's own circles
+  // over the map said it a second time (the review of 2026-12-22).
+  const saidOnce = async (when) => {
+    await expect(page.locator(".App-menu_top .UserList"), `${when}: no second row of circles`).toBeHidden();
+  };
+  await expect(head.locator(".live-who-chip")).toHaveCount(3);
+  // Desenho has Excalidraw's own tools in that row as well.
+  await page.getByTestId("board-rail").locator('[data-mode="draw"]').click();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "draw");
+  if (OUT) await page.screenshot({ path: `${OUT}/head-draw-${info.project.name}.png` });
+  await saidOnce("Desenho");
+  await page.getByTestId("board-rail").locator('[data-mode="tokens"]').click();
+  for (const width of [whole, 1000, 900, 820, 760, 700, 640, 600, 520, 440, 384].filter((w) => w <= whole)) {
+    await pane.evaluate((p, w) => ((p.style.flex = "none"), (p.style.width = `${w}px`)), width);
+    const box = async () => (await parts(head)).parts.map((p) => `${p.name}:${Math.round(p.x)}`).join(" ");
+    let was = "";
+    await expect.poll(async () => { const now = await box(); const same = now === was; was = now; return same; }, { intervals: [120] }).toBe(true);
+    const { head: hb, parts: ps } = await parts(head);
+    for (const p of ps) expect(inside(p, hb), `${width}: ${p.name} inside the row`).toBe(true);
+    for (const a of ps) for (const b of ps) if (a !== b) expect(overlap(a, b), `${width}: ${a.name} over ${b.name}`).toBe(false);
+    await painted(page, await head.locator(".tbar-btn:visible, .modes button:visible, .crumbs .crumb:visible").all());
+    const cut = await head.locator(".crumbs").evaluate((c) => ({ mask: getComputedStyle(c).maskImage, right: [...c.querySelectorAll(".crumb")].filter((e) => e.offsetWidth > 0).every((e) => e.getBoundingClientRect().left >= c.getBoundingClientRect().left - 0.5) }));
+    expect(cut, `${width}: the path`).toEqual({ mask: "none", right: true });
+    await saidOnce(`${width}`);
+    if (OUT && [whole, 820, 600, 384].includes(width)) await page.screenshot({ path: `${OUT}/head-width-${width}-${info.project.name}.png`, clip: { ...(await pane.boundingBox()), height: 220 } });
+  }
 });
 
 test("a board with no scene keeps its row: no bar in it", async ({ app, page }) => {

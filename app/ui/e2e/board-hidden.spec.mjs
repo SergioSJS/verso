@@ -11,6 +11,7 @@
 // with a count. At a phone's size (390 x 844) the same is the ⋯ sheet's.
 
 import { test, expect } from "./fixtures.mjs";
+import { furnish } from "./board-rail-kit.mjs";
 
 const BOARD = "Mesa.canvas";
 const CARD = { id: "nota", type: "text", text: "Goblin", x: 0, y: 0, width: 200, height: 80 };
@@ -227,3 +228,36 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("board-tool-new-hidden")).toHaveCount(0);
   });
 });
+
+// Hiding from the players is of who runs the table: the server refuses it
+// from anyone else, so a player who may edit the board is offered none of it
+// (found in the live round of 2026-12-23).
+for (const seat of ["owner", "player"]) {
+  test(`at a table, ${seat === "owner" ? "who runs it has" : "a player who edits the board is not offered"} what hides from the players`, async ({ app, page }) => {
+    const runs = seat === "owner";
+    await furnish(app, { seat });
+    // The board is the whole table's to edit.
+    await page.evaluate(() => {
+      window.__harness.campaign.sets.set("Mundo/Cena.canvas", { whole: "edit", rows: new Map() });
+      window.__harness.emit("access-changed", { paths: ["Mundo/Cena.canvas"] });
+    });
+    const draw = page.getByTestId("board-rail-draw");
+    await expect(draw).toBeEnabled();
+    await draw.click();
+    await expect(draw).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("board-tool-new-hidden")).toHaveCount(runs ? 1 : 0);
+    // A drawn element selected: its button, and the right-click menu's item.
+    const id = await page.evaluate(() => {
+      const board = window.__VERSO_TEST__.board;
+      const one = { id: "risco", type: "rectangle", x: -400, y: -300, width: 160, height: 90, angle: 0, strokeColor: "#1e1e1e", backgroundColor: "#ffc9c9", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 0, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false };
+      const z = board.getAppState().zoom.value;
+      board.updateScene({ elements: [...board.getSceneElementsIncludingDeleted(), one], appState: { selectedElementIds: { risco: true }, scrollX: 400 / z + 300, scrollY: 400 / z + 200 } });
+      return one.id;
+    });
+    await expect(page.getByTestId("board-tool-hide")).toHaveCount(runs ? 1 : 0);
+    const at = await app.centerOf(id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(page.locator(".context-menu")).toBeVisible();
+    await expect(page.getByTestId("board-menu-hide")).toHaveCount(runs ? 1 : 0);
+  });
+}

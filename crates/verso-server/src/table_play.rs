@@ -409,6 +409,7 @@ async fn dashboard(server: &Arc<Server>, place: At) -> Result<Value, ContractErr
             news,
             sheets,
             group,
+            now: crate::table_where::playing(&s, &place, &here),
         })
     })
     .await

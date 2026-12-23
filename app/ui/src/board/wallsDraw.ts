@@ -6,8 +6,10 @@
 // editor is on (ADR 0121 step T8): on the same canvas as the grid, once per
 // frame. Never drawn for anyone else: a player's window is never sent the
 // key. A wall is a dark line with a light edge (seen over any map); a door
-// is drawn thick, orange when shut, a dashed green when open, a dashed
-// violet with a mark when secret, and a bar across when locked. A wall's
+// is drawn thick, orange when shut and a green when open, violet with a
+// ring on it when secret; an open one is dashed whatever its colour (the
+// picked one too), and a locked one has a bar across, inside the ring of a
+// secret one: its state is never hidden by its kind (2026-12-22). A wall's
 // kind is told by its line's pattern (`DASH`), never by colour alone: solid
 // for sight and light, long dashes for a half wall (movement only), dots
 // for sight only, a dash and a dot for light only — on an unbroken light
@@ -31,6 +33,9 @@ export const NO_LOOK: EditorLook = { scene: null, picked: null, end: null, curso
 /** A wall's line by its kind, in screen pixels (a dash and its gap, …):
  *  the editor's and the game master's view outside it alike. */
 export const DASH: Readonly<Record<Blocks, readonly number[]>> = { "sight+light": [], move: [10, 8], sight: [0.1, 8], light: [9, 7, 0.1, 7] };
+
+/** An open door's line: a gap wider than the round ends that eat it. */
+export const OPEN_DASH: readonly number[] = [7, 9];
 
 const DARK = "rgba(25,20,20,0.95)";
 const EDGE = "rgba(255,255,255,0.85)";
@@ -63,28 +68,39 @@ export function drawWalls(ctx: CanvasRenderingContext2D, scenes: readonly (Walls
     const d = w.door;
     if (picked) {
       line(x1, y1, x2, y2, "rgba(255,255,255,0.95)", 9);
-      line(x1, y1, x2, y2, "#1d4ed8", 5, d ? [] : [...DASH[w.blocks]]);
+      line(x1, y1, x2, y2, "#1d4ed8", 5, d ? (d.open ? [...OPEN_DASH] : []) : [...DASH[w.blocks]]);
     } else if (d) {
       const ink = d.secret ? "#7c3aed" : d.open ? "#15803d" : "#c2410c";
       line(x1, y1, x2, y2, EDGE, 8);
-      line(x1, y1, x2, y2, ink, 5, d.open || d.secret ? [7, 4] : []);
+      line(x1, y1, x2, y2, ink, 5, d.open ? [...OPEN_DASH] : []);
     } else {
       line(x1, y1, x2, y2, EDGE, 6);
       line(x1, y1, x2, y2, DARK, w.blocks === "sight" ? 4 : 3, [...DASH[w.blocks]]);
     }
     if (d && (d.locked || d.secret)) {
-      // A bar across for a lock, a ring for a secret: told by shape, not by colour alone.
+      // A bar across for a lock, a ring for a secret, the bar in the ring
+      // for both: told by shape, not by colour alone.
       const mx = X((x1 + x2) / 2);
       const my = Y((y1 + y2) / 2);
       ctx.setLineDash([]);
       ctx.lineWidth = 2 * px;
       ctx.strokeStyle = picked ? "#1d4ed8" : DARK;
       ctx.fillStyle = EDGE;
-      ctx.beginPath();
-      if (d.secret) ctx.arc(mx, my, 6 * px, 0, Math.PI * 2);
-      else ctx.rect(mx - 6 * px, my - 4 * px, 12 * px, 8 * px);
-      ctx.fill();
-      ctx.stroke();
+      const both = d.secret && d.locked;
+      if (d.secret) {
+        ctx.beginPath();
+        ctx.arc(mx, my, (both ? 9 : 6) * px, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (d.locked) {
+        const [w2, h2] = both ? [4, 2] : [6, 4];
+        if (both) ctx.fillStyle = ctx.strokeStyle;
+        ctx.beginPath();
+        ctx.rect(mx - w2 * px, my - h2 * px, w2 * 2 * px, h2 * 2 * px);
+        ctx.fill();
+        if (!both) ctx.stroke();
+      }
     }
     if (picked && ends) {
       for (const [ex, ey] of [[x1, y1], [x2, y2]] as const) {

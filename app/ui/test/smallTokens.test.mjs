@@ -284,3 +284,9 @@ describe("a small token is read at its exact spot and size, the file untouched (
     assert.deepEqual([w.x, w.y, w.width, w.height], [263, 473, 18, 18], "a move writes whole numbers, the size as the file has it");
   });
 });
+
+test("a token with no name served is said so, never by a name it has not (2026-12-22: Token token)", () => {
+  assert.equal(st.tokenStrings("pt-BR").token(""), "Token sem nome");
+  assert.equal(st.tokenStrings("en").token(""), "Token with no name");
+  assert.equal(st.tokenStrings("pt-BR").token("Ogro 1"), "Token Ogro 1");
+});

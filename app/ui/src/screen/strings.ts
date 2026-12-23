@@ -20,10 +20,15 @@ export type ScreenStrings = {
   /** The side panels' handles over a canvas (edgeHandles.ts). */
   edgeFiles: string;
   edgePanel: string;
+  edgeTable: string;
   /** The phone's one top bar (2026-11-14): the open tabs behind a count,
    *  the note's name and folder, a mode button; the rest in a sheet. */
   openTabs: (n: number) => string;
   headTitle: (name: string) => string;
+  /** The way back to the board she came from: a table's is its map. */
+  backMap: string;
+  backBoard: string;
+  backTo: (word: string, name: string) => string;
   modeToEdit: string;
   modeToRead: string;
   sheet: string;
@@ -68,8 +73,12 @@ export type ScreenStrings = {
   graphMakeAsk: (name: string) => string;
   graphMakeYes: string;
   graphMissingLegend: string;
-  /** The graph's count when notes that do not exist yet are drawn. */
-  graphNodesMissing: (notes: number, links: number, missing: number) => string;
+  /** What the graph shows: notes, boards, links, and notes that do not exist yet. */
+  graphCount: (notes: number, boards: number, links: number, missing: number) => string;
+  graphBusy: string;
+  graphBoards: string;
+  graphBoardLegend: string;
+  graphBoardNode: (name: string) => string;
   /** Said beside the count when a shared folder will not name missing notes. */
   graphMissingShared: string;
   /** The card beside a link in Edit mode (item 4). */
@@ -145,8 +154,12 @@ const pt: ScreenStrings = {
   barPanel: "Painel",
   edgeFiles: "Abrir os arquivos",
   edgePanel: "Abrir o painel da direita",
+  edgeTable: "Abrir a mesa",
   openTabs: (n) => (n === 1 ? "1 aba aberta" : `${n} abas abertas`),
   headTitle: (name) => `${name} — abas, caminho e modo`,
+  backMap: "Mapa",
+  backBoard: "Board",
+  backTo: (word, name) => `${word}: voltar a ${name}`,
   modeToEdit: "Leitura. Tocar para editar",
   modeToRead: "Edição. Tocar para ler",
   sheet: "Abas e opções",
@@ -174,7 +187,11 @@ const pt: ScreenStrings = {
   graphMakeAsk: (name) => `Criar a nota "${name}"?`,
   graphMakeYes: "Criar",
   graphMissingLegend: "Nota que ainda não existe",
-  graphNodesMissing: (n, m, k) => `${n} nota${n === 1 ? "" : "s"} · ${m} link${m === 1 ? "" : "s"} · ${k} ainda não existe${k === 1 ? "" : "m"}`,
+  graphCount: (n, b, m, k) => [`${n} nota${n === 1 ? "" : "s"}`, b > 0 ? `${b} board${b === 1 ? "" : "s"}` : "", `${m} link${m === 1 ? "" : "s"}`, k > 0 ? `${k} ainda não existe${k === 1 ? "" : "m"}` : ""].filter(Boolean).join(" · "),
+  graphBusy: "Arrumando o grafo…",
+  graphBoards: "Mostrar boards",
+  graphBoardLegend: "Board",
+  graphBoardNode: (name) => `${name}, board`,
   graphMissingShared: "numa pasta compartilhada, notas que não existem não aparecem",
   graphShowAll: "Mostrar tudo",
   graphClearFilter: "Limpar o filtro",
@@ -241,8 +258,12 @@ const en: ScreenStrings = {
   barPanel: "Panel",
   edgeFiles: "Open the files",
   edgePanel: "Open the right panel",
+  edgeTable: "Open the table",
   openTabs: (n) => (n === 1 ? "1 open tab" : `${n} open tabs`),
   headTitle: (name) => `${name} — tabs, path and mode`,
+  backMap: "Map",
+  backBoard: "Board",
+  backTo: (word, name) => `${word}: back to ${name}`,
   modeToEdit: "Reading. Tap to edit",
   modeToRead: "Editing. Tap to read",
   sheet: "Tabs and options",
@@ -270,7 +291,11 @@ const en: ScreenStrings = {
   graphMakeAsk: (name) => `Create the note "${name}"?`,
   graphMakeYes: "Create",
   graphMissingLegend: "Note that does not exist yet",
-  graphNodesMissing: (n, m, k) => `${n} note${n === 1 ? "" : "s"} · ${m} link${m === 1 ? "" : "s"} · ${k} not created yet`,
+  graphCount: (n, b, m, k) => [`${n} note${n === 1 ? "" : "s"}`, b > 0 ? `${b} board${b === 1 ? "" : "s"}` : "", `${m} link${m === 1 ? "" : "s"}`, k > 0 ? `${k} not created yet` : ""].filter(Boolean).join(" · "),
+  graphBusy: "Arranging the graph…",
+  graphBoards: "Show boards",
+  graphBoardLegend: "Board",
+  graphBoardNode: (name) => `${name}, board`,
   graphMissingShared: "in a shared folder, notes that do not exist are not shown",
   graphShowAll: "Show all",
   graphClearFilter: "Clear the filter",

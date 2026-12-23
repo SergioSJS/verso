@@ -59,6 +59,9 @@ const CANVAS_AFTER = 250;
 /** How many times in a row the board's own change to an element it took
  *  in goes to the room before the room's version is let stand. */
 const SELF_MADE_MOST = 3;
+/** How soon an element taken from her sight while she holds it is looked at
+ *  again: once she lets go it is gone before she wonders. */
+const HELD_AGAIN_MS = 300;
 /** How many passes in a row an element the room holds and the board does
  *  not draw is handed to the board again before it is let be. */
 const MISSING_MOST = 3;
@@ -69,9 +72,10 @@ const BRING_FOR = 4000;
 
 /** Whether the board's element `e` is still `drawn`, the element it drew of
  *  the file: but for what the board sets by itself as it draws (its
- *  repaired order, the frame it falls in, the arrows bound to it). */
+ *  repaired order, the frame it falls in, the arrows bound to it, a card's
+ *  marker gone once it is validated). */
 function sameDrawn(e: El, drawn: El): boolean {
-  const own = (x: El): El => ({ ...x, index: null, frameId: null, boundElements: null });
+  const own = (x: El): El => ({ ...x, index: null, frameId: null, boundElements: null, link: null });
   return sameSubstance(own(e), own(drawn));
 }
 
@@ -461,6 +465,10 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
 
   /** Whether this window's version of `e` is its own, still on its way. */
   mine(e: El): boolean {
+    // What this window never sends is never a change on its way: a marker
+    // her board adjusted by itself stood against the room's next version of
+    // it, and won half the time (the review of 2026-12-22).
+    if (this.mute(e)) return false;
     // One who only sees the board never draws the file in: what her board
     // drew of it, unchanged, is the file's, not hers, and the room's
     // version wins (a reload in a room no game master's window drew in:
@@ -557,6 +565,19 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.pushTimer = window.setTimeout(() => this.push(), PUSH_EVERY);
   }
 
+  /** What a drag here moves that goes only with what follows it, once it is
+   *  let go (`keepBack`). */
+  private kept: ReadonlySet<string> = new Set();
+  /** `ids` wait here until `keepBack(null)`: a scene's map dragged went out a
+   *  step ahead of its scene, and the room had it for a moment out of its
+   *  place in it — another shape of the scene, on which every player's
+   *  explored map is forgotten (the play test of 2026-12-22). */
+  keepBack(ids: readonly string[] | null): void {
+    const had = this.kept.size > 0;
+    this.kept = new Set(ids ?? []);
+    if (had && this.kept.size === 0) this.pushSoon();
+  }
+
   /** What waits to go out, now. */
   push(): void {
     window.clearTimeout(this.pushTimer);
@@ -578,6 +599,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       const sent = this.putRanks.get(e.id);
       const r = rankOf(e);
       if (sent && sent.version === r.version && sent.nonce === r.nonce) return false;
+      // A scene's map on its way: with its scene, once let go (`keepBack`).
+      if (this.kept.has(e.id) && !e.isDeleted) return false;
       // A player's token being dragged goes on its drop, never on the way:
       // the drop is the move the room judges (ADR 0121 T10, item 10).
       if (this.shadow && this.dragging?.[e.id] && isToken(nodeData(e))) return false;
@@ -753,9 +776,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   private pullIds = new Set<string>();
   private pullBackground: string | null | undefined = undefined;
   private pullQueued = false;
+  private heldTimer: number | undefined;
+  /** What the room took from her while her board was busy with it, until a
+   *  pull that names it is taken: another change of the room in between
+   *  forgot it, and the token stayed on her board. */
+  private readonly held = new Set<string>();
 
   /** [`pull`], now. */
   private pullNow(ids: ReadonlySet<string>, background: string | null | undefined): void {
+    for (const id of ids) this.held.delete(id);
     const all = this.resolved();
     // An element the room no longer holds at all (every entry of it gone,
     // as a player's shadow loses what she is not served now): deleted on
@@ -790,6 +819,12 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     const taken = new Set<string>();
     for (const p of this.panes) for (const id of p.apply(remote, background, gone)) taken.add(id);
     for (const [id, r] of gone) if (taken.has(id)) this.known.set(id, r);
+    // What the room took from her sight while she had it in her hand (a
+    // token hidden as she drags it) goes once she lets go: no change of the
+    // room says it again.
+    for (const id of gone.keys()) if (!taken.has(id)) this.held.add(id);
+    window.clearTimeout(this.heldTimer);
+    if (this.held.size > 0) this.heldTimer = window.setTimeout(() => this.pull(this.held, undefined), HELD_AGAIN_MS);
     let own = false;
     const again = new Set<string>();
     for (const e of remote) {
@@ -941,6 +976,13 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     await this.sendCanvas();
   }
 
+  /** What the board changed so far is in the room (or the room's link is
+   *  down, and it goes with the rejoin). */
+  settled(): Promise<void> {
+    this.push();
+    return this.rested();
+  }
+
   /** The changes of a canvas given anew — its text edited, a link
    *  rewritten — as elements at versions that win (roomModel.ts). */
   patch(elements: readonly El[]): void {
@@ -1082,6 +1124,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   }
 
   override leave(): void {
+    window.clearTimeout(this.heldTimer);
     window.clearTimeout(this.pushTimer);
     window.clearTimeout(this.canvasTimer);
     window.clearTimeout(this.pointerTimer);

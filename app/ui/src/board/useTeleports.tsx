@@ -106,6 +106,7 @@ export function useTeleports({ api, host, runs, scenes, fresh, writeMany, paint,
       watch={watch}
       here={host.where?.board() ?? null}
       orphans={orphans}
+      blind={(board) => host.where?.blind?.(board) ?? []}
     />
   ) : null;
   const tool: BarTool | null = can ? { id: "teleports", label: ts.tool, desc: ts.toolDesc, d: ICO.teleport, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-teleports" } : null;

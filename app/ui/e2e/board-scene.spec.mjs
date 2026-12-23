@@ -131,9 +131,47 @@ test("a scene whose map moved inside it says so, and follows the map when asked"
   // The aligner opens with the drift's two ways beside its tools.
   await expect(page.getByTestId("board-grid-strip")).toContainText("O mapa mudou");
   await page.getByTestId("board-grid-follow").click();
-  await bySave(async () => JSON.stringify((await nodeOf(app, "cena")).verso.scene.anchor.box) === JSON.stringify([40, 20, 800, 600]));
-  expect((await nodeOf(app, "cena")).verso.scene.grid.origin).toEqual([40, 20]);
+  // The frame goes with its map (2026-12-22; it stayed behind and grew): both
+  // at (40, 20), the map and the grid in their places inside it.
+  await bySave(async () => {
+    const n = await nodeOf(app, "cena");
+    return JSON.stringify([n.x, n.y, n.width, n.height, n.verso.scene.anchor.box]) === JSON.stringify([40, 20, 800, 600, [0, 0, 800, 600]]);
+  });
+  expect((await nodeOf(app, "cena")).verso.scene.grid.origin).toEqual([0, 0]);
   await expect(needs).toHaveCount(0);
+});
+
+// Its words stayed at the scene's corner: with the corner out of the view a
+// player read "…da de novo por", on top of the board's menu button (the live
+// round of 2026-12-23).
+test("@layout a scene's words are whole in the view wherever its corner is, and never on the menu button", async ({ app, page }) => {
+  const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
+  const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
+  await openBoard(app, [group, { ...MAP, x: 40, y: 20 }]);
+  const needs = page.getByTestId("board-scene-needs");
+  await expect(needs).toBeVisible();
+  const menu = page.locator(".excalidraw .main-menu-trigger");
+  // The corner in the view, left of it, above it, both, and at its right edge.
+  for (const [left, top] of [[120, 90], [-400, 90], [120, -300], [-400, -300], [-1, -1], ["right", 90]]) {
+    await page.evaluate(([left, top]) => {
+      const a = window.__VERSO_TEST__.board;
+      const x = left === "right" ? a.getAppState().width - 60 : left;
+      a.updateScene({ appState: { zoom: { value: 1 }, scrollX: x, scrollY: top } });
+    }, [left, top]);
+    const where = `${left}, ${top}`;
+    await expect
+      .poll(async () => {
+        const c = await page.locator(".board-canvas").boundingBox();
+        const b = await needs.boundingBox();
+        return b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height;
+      }, { message: `whole in the view with the corner at ${where}` })
+      .toBe(true);
+    if (await menu.isVisible()) {
+      const m = await menu.boundingBox();
+      const b = await needs.boundingBox();
+      expect(b.x < m.x + m.width && m.x < b.x + b.width && b.y < m.y + m.height && m.y < b.y + b.height, `on the menu button with the corner at ${where}`).toBe(false);
+    }
+  }
 });
 
 // Grade… is the scene chip's since ADR 0124 R3.
@@ -194,6 +232,34 @@ test(`a big scene is drawn in bounded time (measured${size ? ", phone size" : ""
 // it; a drag of a selection holding it carries the rest and leaves the map.
 // Who runs the scene moves it on purpose (A1, 2026-11-19): a press on the
 // map already selected drags it, and the scene follows it (no realigning).
+test("the grid leaves out a token's disc, not the lines of the cell it stands in; a card, whole", async ({ app, page }) => {
+  const grid = { type: "square", size: 100, origin: [0, 0], unit: "m", distance: 1.5, shown: true, snap: true, color: "#ff0000", opacity: 1, width: 2 };
+  await openBoard(app, [
+    { id: "cena", type: "group", label: "Cena", x: 0, y: 0, width: 800, height: 600, verso: { scene: { version: 1, grid } } },
+    { id: "orc", type: "file", file: "Orc.md", x: 200, y: 200, width: 200, height: 200, verso: { token: { size: 2 } } },
+    { id: "nota", type: "text", text: "Placa", x: 510, y: 210, width: 180, height: 180 },
+  ]);
+  await app.writeOutside("Orc.md", "# Orc\n");
+  await app.folderChanged(["Orc.md"], true);
+  const canvas = page.getByTestId("board-scene-grid");
+  await expect(canvas).toBeVisible();
+  // The most ink within 3 px of a point of the board.
+  const ink = (x, y) =>
+    canvas.evaluate((c, [x, y]) => {
+      const a = window.__VERSO_TEST__.board.getAppState();
+      const k = c.width / a.width;
+      const at = (v, scroll) => Math.round((v + scroll) * a.zoom.value * k) - 3;
+      const d = c.getContext("2d").getImageData(at(x, a.scrollX), at(y, a.scrollY), 7, 7).data;
+      return Math.max(...d.filter((_, i) => i % 4 === 3));
+    }, [x, y]);
+  await expect.poll(() => ink(100, 150)).toBeGreaterThan(200);
+  // Round the token its cell's four lines are whole; none crosses its face.
+  for (const [x, y] of [[230, 200], [370, 200], [200, 230], [400, 370], [260, 400]]) expect(await ink(x, y), `the cell's line at ${x},${y}`).toBeGreaterThan(200);
+  for (const [x, y] of [[300, 300], [300, 240], [350, 300]]) expect(await ink(x, y), `no line over the token at ${x},${y}`).toBe(0);
+  // A card hides the lines under all of it.
+  expect(await ink(600, 220)).toBe(0);
+});
+
 test.describe("a scene's map is never dragged by accident", () => {
   const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
   const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };

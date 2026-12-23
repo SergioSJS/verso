@@ -189,6 +189,7 @@ test("a drop snaps as the board snaps a token, and lands as let go with no snap"
 });
 
 test("the room's refusal is read as blocked or paused, anything else as refused", () => {
+  assert.equal(m.answerOf("blocked there: no room for the token"), "full");
   assert.equal(m.answerOf("blocked: the token cannot go there"), "blocked");
   assert.equal(m.answerOf("paused: the game master paused the scene"), "paused");
   assert.equal(m.answerOf("a token is the game master's"), "refused");
@@ -314,18 +315,53 @@ test("a key held at a remote table stops where it is let go; a local one moves o
   assert.equal(moved, 20);
 });
 
+test("a step refused is the last its key asks until it is let go", async () => {
+  // 2026-12-22, live on a phone: an arrow held against a wall asked the
+  // same refused move ten times a second, and each refusal had the window
+  // join its room anew.
+  const settle = async (q) => {
+    while (q.pending) await new Promise((r) => setTimeout(r, 1));
+  };
+  const told = [];
+  const q = new m.MoveQueue((a) => told.push(a));
+  let sent = 0;
+  const wall = () => (sent++, Promise.resolve("blocked"));
+  for (let i = 0; i < 20; i++) {
+    q.push(wall, { held: ["pad-e"] });
+    await settle(q);
+  }
+  assert.equal(sent, 1);
+  assert.deepEqual(told, ["blocked"]);
+  // Another way, and a press of its own, are asked.
+  let ok = 0;
+  q.push(() => (ok++, Promise.resolve("ok")), { held: ["pad-n"] });
+  q.push(() => (ok++, Promise.resolve("ok")));
+  await settle(q);
+  assert.equal(ok, 2);
+  // Let go and held again: asked once more; so with the focus gone.
+  q.letGo("pad-e");
+  q.push(wall, { held: ["pad-e"] });
+  await settle(q);
+  assert.equal(sent, 2);
+  q.letGo();
+  q.push(wall, { held: ["pad-e"] });
+  await settle(q);
+  assert.equal(sent, 3);
+});
+
 test("the words, in both languages, never say where", () => {
   const pt = moveStrings("pt-BR");
   const en = moveStrings("en");
   assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
   for (const s of [pt, en]) for (const k of ["blocked", "paused", "refused"]) assert.ok(!/\d/.test(s[k]), s[k]);
   assert.equal(refusedMoveLine("blocked: the token cannot go there", "pt-BR"), pt.blocked);
+  assert.equal(refusedMoveLine("blocked there: no room for the token", "pt-BR"), pt.full);
   assert.equal(refusedMoveLine("paused: the game master paused the scene", "en"), en.paused);
   assert.equal(refusedMoveLine("a token is the game master's", "en"), null);
 });
 
 test("a refusal in the status bar is known in either language, any other line is not (it is put away with the notice)", () => {
-  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "paused", "refused"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
+  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "full", "paused", "refused", "undoBlocked", "undoRefused", "undoNone", "redoNone", "undoMoved", "redoMoved"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
   // "Esse token não é seu." too: it stayed in the status bar after her own
   // move went through (the scenario test of 2026-11-22).
   for (const s of [moveStrings("pt-BR"), moveStrings("en")]) assert.equal(isRefusedMoveLine(s.notYours), true, s.notYours);
@@ -364,7 +400,9 @@ describe("a drag let go before its last move was drawn", () => {
     assert.doesNotMatch(src, /dragRef/, "no drag read from the last render");
   });
   test("the move keeps the drag in a ref as it sets it", () => {
-    assert.match(src, /const putDrag = \(d: Drag \| null\): void => \{\n    dragNow\.current = d;\n    setDrag\(d\);/);
+    const put = src.slice(src.indexOf("const putDrag = "), src.indexOf("  };", src.indexOf("const putDrag = ")));
+    assert.match(put, /dragNow\.current = d;/);
+    assert.ok(put.indexOf("dragNow.current = d;") < put.indexOf("setDrag(d);"), "the ref first");
     assert.doesNotMatch(src.replace(/const putDrag[\s\S]*?\n  \};/, ""), /\bsetDrag\(/, "every change goes through putDrag");
   });
 });

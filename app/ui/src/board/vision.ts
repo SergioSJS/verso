@@ -201,21 +201,34 @@ export function edgesOf(sight: Uint8Array, cols: number, rows: number): Uint8Arr
 
 /** A live drag's places told to the server at most once every `ms` (item
  *  15: 5 a second): the first at once, the last of a burst when its time
- *  comes; `end` drops what waits and tells the end at the last place. */
+ *  comes; `end` drops what waits and tells the end at the last place. A
+ *  token held still is told again every `keep`: a live place stands 3
+ *  seconds at the server (`LIVE_FOR`), for a window that went away. */
 export class Pace {
   private last = -Infinity;
   private waiting: [number, number] | null = null;
   private at: [number, number] | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private stay: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly send: (x: number, y: number, end: boolean) => void,
     private readonly ms = 200,
     private readonly now: () => number = () => Date.now(),
+    private readonly keep = 2000,
   ) {}
+
+  private still(): void {
+    if (this.stay !== null) clearTimeout(this.stay);
+    this.stay = setTimeout(() => {
+      this.stay = null;
+      if (this.at) this.feed(this.at[0], this.at[1]);
+    }, this.keep);
+  }
 
   feed(x: number, y: number): void {
     this.at = [x, y];
+    this.still();
     const t = this.now();
     if (t - this.last >= this.ms && this.timer === null) {
       this.last = t;
@@ -238,6 +251,8 @@ export class Pace {
   end(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    if (this.stay !== null) clearTimeout(this.stay);
+    this.stay = null;
     this.waiting = null;
     const a = this.at;
     this.at = null;

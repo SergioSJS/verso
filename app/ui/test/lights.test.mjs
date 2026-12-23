@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts", "src/board/lightCache.ts", "src/board/lightLook.ts"],
+  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts", "src/board/lightCache.ts", "src/board/lightLook.ts", "src/board/lightEdge.ts", "src/board/softMask.ts", "src/board/visionDraw.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -25,6 +25,9 @@ const sw = await import("./.bundles/lights/lightSweep.mjs");
 const gl = await import("./.bundles/lights/lightGlow.mjs");
 const lc = await import("./.bundles/lights/lightCache.mjs");
 const lk = await import("./.bundles/lights/lightLook.mjs");
+const le = await import("./.bundles/lights/lightEdge.mjs");
+const sm = await import("./.bundles/lights/softMask.mjs");
+const vd = await import("./.bundles/lights/visionDraw.mjs");
 
 const GRID = { type: "square", size: 50, sizeY: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
 const scene = (id, x, rest = {}, grid = GRID) => ({ id, name: id, box: { x, y: 0, width: 500, height: 500 }, scene: { grid, map: null, anchor: null, rest } });
@@ -285,4 +288,149 @@ describe("each light in its own colour (decided 2026-11-21)", () => {
     const light = readFileSync(new URL("../../../crates/verso-core/src/board_light.rs", import.meta.url), "utf8");
     assert.match(light, /pub const HUES: &str = "hues";/);
   });
+});
+
+describe("what is remembered of a dark scene (the review of 2026-12-22)", () => {
+  /** What is left of the map (0…1): under the veil at `veil` (0…255) and
+   *  the darkness laid `laid`, lifted through the veil. */
+  const left = (veil, laid, lift) => (1 - veil / 255) * (1 - laid * (1 - (lift * veil) / 255));
+  test("a player's and the game master's explored map come to the same, read between the fog and what is in sight", () => {
+    for (const gloom of [1, 2])
+      for (const darkness of [0.3, lk.DARK_DEFAULT, 1]) {
+        const [hers, his] = [lk.toneOf(gloom, false, darkness), lk.toneOf(gloom, true, darkness)];
+        const laid = hers * (1 - gl.SIGHT_LIFT);
+        const a = left(sm.DIM, laid, gl.memoryLift(hers, laid));
+        const b = left(sm.DIM, his, gl.memoryLift(hers, his));
+        assert.ok(Math.abs(a - b) < 0.01, `gloom ${gloom}, darkness ${darkness}: hers ${a.toFixed(3)}, his ${b.toFixed(3)}`);
+        assert.ok(a > 0.25, `${a.toFixed(3)} of the map is left`);
+        assert.ok(a < 0.8 * left(0, laid, 0), "darker than what her darkvision shows");
+      }
+  });
+  test("the veil's edge darkens evenly from what is in sight to what is remembered", () => {
+    const hers = lk.toneOf(2, false);
+    const laid = hers * (1 - gl.SIGHT_LIFT);
+    const lift = gl.memoryLift(hers, laid);
+    for (let v = 1; v <= sm.DIM; v++) assert.ok(left(v, laid, lift) < left(v - 1, laid, lift), `at ${v}`);
+  });
+  test("no darkness, nothing lifted", () => assert.equal(gl.memoryLift(0, 0), 0));
+});
+
+describe("lights standing together (lightGlow.ts)", () => {
+  const torch = (id, x, y, r = 100) => ({ id, x, y, r, bright: 50, color: null, flicker: true, poly: [x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r] });
+  const laid = (shares) => 1 - shares.reduce((k, a) => k * (1 - a), 1);
+  test("a light alone warms the map in full, three in one place no more than it", () => {
+    const [one] = gl.tintShares([torch("a", 0, 0)]);
+    assert.ok(one > 0.2);
+    const three = gl.tintShares([torch("a", 0, 0), torch("b", 0, 0), torch("c", 0, 0)]);
+    assert.ok(Math.abs(laid(three) - one) < 1e-9);
+    // Side by side: a little over one's, far from the three laid whole.
+    const near = laid(gl.tintShares([torch("a", 0, 0), torch("b", 10, 0), torch("c", 0, 10)]));
+    assert.ok(near >= one && near < one * 1.15, String(near));
+  });
+  test("out of reach, or behind a wall, each warms its own room in full", () => {
+    const [one] = gl.tintShares([torch("a", 0, 0)]);
+    assert.deepEqual(gl.tintShares([torch("a", 0, 0), torch("b", 101, 0)]), [one, one]);
+    const wall = { ...torch("b", 20, 0), poly: [10, -100, 120, -100, 120, 100, 10, 100] };
+    const [a, b] = gl.tintShares([{ ...torch("a", 0, 0), poly: [-100, -100, 10, -100, 10, 100, -100, 100] }, wall]);
+    assert.equal(a, one);
+    assert.equal(b, one);
+  });
+});
+
+describe("a light's rings (lightEdge.ts)", () => {
+  const ring = { x: 40, y: 40, bright: 16, dim: 32, angle: 360, facing: 0 };
+  test("bright falls into dim with no jump, gone at the reach (the review of 2026-12-22)", () => {
+    let was = le.ringLight([ring], 40, 40);
+    assert.equal(was, 255);
+    for (let d = 0.25; d <= 33; d += 0.25) {
+      const now = le.ringLight([ring], 40 + d, 40);
+      assert.ok(now <= was, `no brighter further out, at ${d}`);
+      if (d < 31) assert.ok(was - now <= 6, `a step of ${was - now} at ${d} squares`);
+      was = now;
+    }
+    assert.equal(was, 0);
+    assert.ok(le.ringLight([ring], 40 + 16, 40) > 200, "bright to its radius");
+  });
+  test("a cone holds its middle and not what lies behind it", () => {
+    const cone = { ...ring, angle: 90, facing: 0 };
+    assert.ok(le.inCone(cone, 10, 5) && !le.inCone(cone, -10, 0) && !le.inCone(cone, 5, 10));
+  });
+
+  /** A viewer's picture of a room: a wall along the row 20, dark above it;
+   *  a torch at (40, 40) of 32 squares; `sees(q, r)`: in sight unlit. */
+  const COLS = 80;
+  const ROWS = 80;
+  function veil(sees) {
+    const n = COLS * ROWS;
+    const lit = new Uint8Array(n);
+    const layer = new Uint8Array(n).fill(1);
+    for (let r = 20; r < ROWS; r++)
+      for (let q = 0; q < COLS; q++) {
+        const nx = Math.max(0, Math.abs(q + 0.5 - ring.x) - 0.5);
+        const ny = Math.max(0, Math.abs(r + 0.5 - ring.y) - 0.5);
+        if (nx * nx + ny * ny < ring.dim * ring.dim) lit[r * COLS + q] = 1;
+        if (lit[r * COLS + q] || sees(q, r)) layer[r * COLS + q] = 0;
+      }
+    let data = null;
+    globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData: (d) => (data = d.data) }) }) };
+    globalThis.ImageData = class {
+      constructor(d) {
+        this.data = d;
+      }
+    };
+    const c = vd.layerImage(COLS, ROWS, layer, { shapes: null, round: { rings: [ring], lit } });
+    delete globalThis.document;
+    delete globalThis.ImageData;
+    const k = vd.pixelsOf(COLS, ROWS);
+    return (q, r) => data[((Math.floor(r * k) + 1) * c.width + Math.floor(q * k) + 1) * 4 + 3];
+  }
+  test("no veil along a light's circle where she sees on past it, up to a wall (2026-12-22)", () => {
+    // Her darkvision: the whole left half.
+    const at = veil((q) => q < 40);
+    for (let r = 21.625; r < 71; r += 0.5) {
+      const x = 40 - Math.sqrt(32 * 32 - (r - 40) * (r - 40));
+      for (let d = -2; d <= 2; d += 0.25) assert.equal(at(x + d, r), 0, `at (${(x + d).toFixed(2)}, ${r})`);
+    }
+  });
+  test("the light's circle is her sight's edge where nothing is seen past it", () => {
+    const at = veil(() => false);
+    for (const a of [0, 0.4, -0.4]) {
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      assert.ok(at(40 + 30.5 * c, 40 + 30.5 * s) < 40, "clear inside it");
+      assert.ok(at(40 + 32.2 * c, 40 + 32.2 * s) > 200, "covered past it");
+    }
+  });
+});
+
+describe("a light given a token by one choice of its menu (2026-12-22)", () => {
+  const token = (rest = {}) => ({ size: 1, rest });
+  test("a candle, a torch and a lantern, in the grid's units; read back as what they are", () => {
+    assert.deepEqual(lt.carryRadii("torch", GRID), { bright: 20, dim: 40 });
+    assert.deepEqual(lt.carryRadii("candle", { ...GRID, unit: "m", distance: 1.5 }), { bright: 1.5, dim: 3 });
+    assert.deepEqual(lt.carryRadii("lantern", null), { bright: 300, dim: 600 });
+    for (const k of lt.CARRY_KINDS) {
+      const t = lt.withCarry(token(), k, GRID);
+      assert.equal(lt.carriedKind(t, GRID), k);
+      assert.equal(t.rest.light.flicker, true, "a torch newly carried flickers");
+    }
+  });
+  test("one put out is lit again by the choice, its colour kept; none takes it away; other radii are 'other'", () => {
+    const out = token({ light: { bright: 20, dim: 40, color: "#aabbcc", off: true } });
+    assert.equal(lt.carriedKind(out, GRID), null, "put out: nothing lit");
+    const lit = lt.withCarry(out, "candle", GRID);
+    assert.deepEqual(lit.rest.light, { bright: 5, dim: 10, color: "#aabbcc" });
+    assert.equal(lt.withCarry(lit, null, GRID).rest.light, undefined);
+    assert.equal(lt.carriedKind(token({ light: { bright: 7, dim: 9 } }), GRID), "other");
+    assert.equal(lt.carriedKind(token(), GRID), null);
+  });
+});
+
+test("at rest, a light under a token has no icon over its face; the others keep theirs", () => {
+  const token = (x) => ({ type: "embeddable", x, y: 0, width: 50, height: 50, customData: { canvas: { type: "file", file: "G.md", verso: { token: { size: 1 } } } } });
+  const card = { type: "embeddable", x: 100, y: 0, width: 50, height: 50, customData: { canvas: { type: "file", file: "G.md" } } };
+  const at = (id, x) => ({ id, scene: "s", x, y: 25, bright: 1, dim: 2 });
+  const lights = [at("a", 25), at("b", 125), at("c", 400)];
+  assert.deepEqual(lt.clearOfTokens(lights, [token(0), card]).map((l) => l.id), ["b", "c"]);
+  assert.equal(lt.clearOfTokens(lights, [card]), lights);
+  assert.deepEqual(lt.clearOfTokens(lights, [{ ...token(0), isDeleted: true }]), lights);
 });

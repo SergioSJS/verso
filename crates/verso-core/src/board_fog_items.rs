@@ -79,6 +79,22 @@ pub fn painted(scene: &Value) -> bool {
     scene.get(FOGGED).and_then(Value::as_bool) == Some(true)
 }
 
+/// Whether the game master has said by fog what players see of the scene
+/// `scene` (its record `record`) among `els`: painted, whatever is covered
+/// now — with all of it revealed too.
+pub fn is_painted<'a>(
+    scene: &str,
+    record: &Value,
+    mut els: impl Iterator<Item = &'a Value>,
+) -> bool {
+    painted(record)
+        || record.get("fog").is_some()
+        || els.any(|v| {
+            v.get("isDeleted").and_then(Value::as_bool) != Some(true)
+                && item_fog(v).and_then(|f| f.get(OF)?.as_str()) == Some(scene)
+        })
+}
+
 /// The fog an element carries as an item: its `customData.verso.fog`, or
 /// its own `verso.fog`.
 #[must_use]
@@ -194,7 +210,11 @@ impl super::Fogs {
                         }
                     }
                 }
-            } else if let Some(s) = scene_of(v) {
+            } else if let Some(s) = scene_of(v)
+                // A scene taken off the board is none, as in the file: with
+                // vision it went on covering what stands where it was.
+                && !crate::board_sight::is_deleted(v)
+            {
                 scenes.push((id, v, s));
             }
         }

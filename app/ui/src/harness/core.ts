@@ -26,12 +26,7 @@ import type {
   DeviceName,
   DeviceRenamed,
   Backlink,
-  BaseCell,
-  BaseColumn,
-  BaseGroup,
   BaseQuery,
-  BaseResult,
-  BaseRow,
   CliState,
   ContractError,
   Edge,
@@ -67,7 +62,9 @@ import type {
   Opened,
   RecentFile,
 } from "../bindings";
+import { type BaseFiles, queryBase } from "./bases";
 import { Bin } from "./trash";
+import { CalendarLinks } from "./calendarLinks";
 import { Clouds } from "./cloud";
 import { CloudFiles } from "./cloudFiles";
 import { LocalServerHarness } from "./localServer";
@@ -209,6 +206,7 @@ export class Core {
   /** The folder's sync (ADR 0079), as a test sets it: the harness has no
    *  server, so what crosses is whatever a test says (`sync-status`). */
   sync: SyncStatus = Core.syncOff();
+  readonly calendarLinks = new CalendarLinks(); // ADR 0127 item 8
   readonly clouds = new Clouds(this, () => Core.syncOff()); // ADR 0104
   readonly cloudFiles = new CloudFiles(() => this.sync, (st) => (this.sync = st)); // ADR 0043
   /** This computer's name as the person set it in Settings › Servers;
@@ -808,96 +806,6 @@ export class Core {
     return [...named.map((n) => n.hit), ...byText].slice(0, limit);
   }
 
-  // ---- Bases, roughly (ADR 0053) -----------------------------------------
-
-  private passes(filter: unknown, path: string): boolean {
-    if (filter === null || filter === undefined) return true;
-    if (Array.isArray(filter)) return filter.every((f) => this.passes(f, path));
-    if (typeof filter === "object") {
-      const f = filter as Record<string, unknown>;
-      if (Array.isArray(f["and"])) return f["and"].every((x) => this.passes(x, path));
-      if (Array.isArray(f["or"])) return f["or"].some((x) => this.passes(x, path));
-      if (Array.isArray(f["not"])) return !f["not"].some((x) => this.passes(x, path));
-      return true;
-    }
-    if (typeof filter !== "string") return true;
-    const call = /^file\.(inFolder|hasTag|hasLink)\("([^"]*)"\)$/.exec(filter.trim());
-    if (!call) return true;
-    const arg = call[2] ?? "";
-    if (call[1] === "inFolder") return arg === "" || path.startsWith(`${arg.replace(/\/+$/, "")}/`);
-    if (call[1] === "hasTag") return isNote(path) && this.tagsOf(path).some((t) => fold(t) === fold(arg) || fold(t).startsWith(`${fold(arg)}/`));
-    return isNote(path) && linksIn(this.text(path)).some((l) => this.resolve(l.target, path) === this.resolve(arg, path));
-  }
-
-  private cell(path: string, id: string, formulas: Record<string, unknown> = {}): BaseCell {
-    if (id === "file.name") return { kind: "text", value: stripMd(baseOf(path)) };
-    // The one formula the harness evaluates: `html("…")`, a literal, as
-    // the core gives it (ADR 0094 item 12); any other is left empty.
-    if (id.startsWith("formula.")) {
-      const f = formulas[id.slice(8)];
-      const m = typeof f === "string" ? /^html\((["'])([\s\S]*)\1\)$/.exec(f.trim()) : null;
-      return m ? { kind: "html", value: m[2] ?? "" } : { kind: "empty" };
-    }
-    if (id === "file.path") return { kind: "text", value: path };
-    if (id === "file.folder") return { kind: "text", value: dirOf(path) };
-    if (!isNote(path)) return { kind: "empty" };
-    const v = propertiesOf(this.text(path))[id.replace(/^note\./, "")];
-    const one = (x: unknown): BaseCell => {
-      if (x === null || x === undefined) return { kind: "empty" };
-      if (typeof x === "number") return { kind: "number", value: x };
-      if (typeof x === "boolean") return { kind: "bool", value: x };
-      if (x instanceof Date) return { kind: "date", value: { ms: x.getTime(), time: false } };
-      const s = String(x);
-      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-      if (d) return { kind: "date", value: { ms: Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3])), time: false } };
-      return { kind: "text", value: s };
-    };
-    return Array.isArray(v) ? { kind: "list", value: v.map(one) } : one(v);
-  }
-
-  private queryBase(q: BaseQuery): BaseResult {
-    const text = q.text ?? (q.path ? this.text(q.path) : "");
-    let base: Record<string, unknown> = {};
-    try {
-      const parsed: unknown = YAML.parse(text);
-      if (parsed !== null && typeof parsed === "object") base = parsed as Record<string, unknown>;
-    } catch {
-      return { views: [], view: null, columns: [], groups: [], total: 0, problems: [{ kind: "notABase", detail: "", error: null }], properties: [] };
-    }
-    const views = (Array.isArray(base["views"]) ? base["views"] : []) as Record<string, unknown>[];
-    const at = q.view === null ? 0 : Math.max(0, views.findIndex((v) => v["name"] === q.view));
-    const view = views[at];
-    const props = (base["properties"] ?? {}) as Record<string, { displayName?: string }>;
-    const order = Array.isArray(view?.["order"]) ? (view["order"] as unknown[]).map(String) : ["file.name"];
-    const ids = [...new Set([...order, ...q.extra])];
-    const columns: BaseColumn[] = ids.map((id) => ({ id, name: props[id]?.displayName ?? null }));
-    const paths = [...this.notes(), ...this.others()].filter((p) => this.passes(base["filters"], p) && this.passes(view?.["filters"], p));
-    const formulas = (base["formulas"] ?? {}) as Record<string, unknown>;
-    const rows: BaseRow[] = paths.map((p) => ({ path: p, note: isNote(p), cells: ids.map((id) => this.cell(p, id, formulas)) }));
-    const by = view?.["groupBy"];
-    const groupBy = typeof by === "string" ? by : by !== null && typeof by === "object" ? String((by as Record<string, unknown>)["property"] ?? "") : "";
-    let groups: BaseGroup[] = [{ key: null, rows, summaries: ids.map(() => null) }];
-    if (groupBy) {
-      const keyed = new Map<string, { key: BaseCell; rows: BaseRow[] }>();
-      for (const r of rows) {
-        const key = this.cell(r.path, groupBy);
-        const k = JSON.stringify(key);
-        keyed.set(k, { key, rows: [...(keyed.get(k)?.rows ?? []), r] });
-      }
-      groups = [...keyed.values()].map((g) => ({ key: g.key, rows: g.rows, summaries: ids.map(() => null) }));
-    }
-    const properties = [...new Set(this.notes().flatMap((p) => Object.keys(propertiesOf(this.text(p)))))].sort();
-    return {
-      views: views.map((v) => ({ name: String(v["name"] ?? ""), kind: String(v["type"] ?? "table") })),
-      view: view ? at : null,
-      columns,
-      groups,
-      total: rows.length,
-      problems: [],
-      properties,
-    };
-  }
-
   // ---- The commands ------------------------------------------------------
 
   /** The answer to every command of the contract, by its name. */
@@ -905,6 +813,7 @@ export class Core {
   agentVisible = false;
   /** The folder's layouts and bundles (ADR 0099 item 2, ADR 0098 item 2). */
   private readonly data = new FolderData({ files: this.files, put: (p, b) => this.put(p, b), accepts: (p, w, g) => this.accepts(p, w, g), trash: (p) => { const to = this.free(`.trash/${p}`); this.move(p, to); this.bin.record(to, p, false); return to; } });
+  private readonly baseFiles: BaseFiles = { notes: () => this.notes(), others: () => this.others(), text: (p) => this.text(p), tags: (p) => this.tagsOf(p), links: (p) => linksIn(this.text(p)).map((l) => this.resolve(l.target, p)), resolve: (t, from) => this.resolve(t, from) };
   readonly handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     pick_folder: () => this.folderInfo(),
     reopen_folder: () => this.folderInfo(),
@@ -1043,6 +952,7 @@ export class Core {
     popout_target: () => null,
     return_to_main: () => null,
     open_url: () => null,
+    open_support_page: (): null => null,
     open_devtools: () => null,
     web_open: (a) => {
       const label = `web-${this.webViews.size + 1}`;
@@ -1311,7 +1221,7 @@ export class Core {
     menu_sections: (a) => menuSections(String(a["language"]), a["features"] as string[]),
     quit_app: () => null,
     reindex: () => this.summary(),
-    query_base: (a) => this.queryBase(a["query"] as BaseQuery),
+    query_base: (a) => queryBase(a["query"] as BaseQuery, this.baseFiles),
     new_window: () => null,
     cli_status: (): CliState => "ours",
     install_cli: (): CliState => "ours",
@@ -1422,6 +1332,7 @@ export class Core {
       return { fresh: true, files };
     },
     ...this.clouds.handlers(),
+    ...this.calendarLinks.handlers(),
     ...this.cloudFiles.handlers(), // ADR 0043
     // The focuses file named without a path (a hidden entry never crosses
     // the contract): the harness keeps the content in the `.icloud` stand-in.
@@ -1439,7 +1350,7 @@ export class Core {
     capabilities: (): Capabilities => ({
       // Seated, the window's side is its own server, as the host forwards it.
       host: this.localServer.isSeated() ? "server" : "desktop",
-      can: ["write", "reveal", "copy_path", "windows", "web_views", "agents", "updates", "devtools", "local_folders", "loose_files", "link", "discover", "serve_away", ...FOLDER_CAN, "terminal", "audio_share"],
+      can: ["write", "reveal", "copy_path", "windows", "web_views", "agents", "updates", "devtools", "local_folders", "loose_files", "link", "discover", "serve_away", ...FOLDER_CAN, "terminal", "audio_share", "calendar_links"],
       latency_ms: null,
       // A server's size cap for a bin (ADR 0080), set by a test.
       ...(this.trashCap === null ? {} : { trash_cap: this.trashCap }),

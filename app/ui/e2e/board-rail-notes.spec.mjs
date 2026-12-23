@@ -17,7 +17,8 @@ const subTools = (page) => page.getByTestId("board-rail-sub").locator("[data-sub
 const nodes = async (app) => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes;
 const live = (page) => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => !e.isDeleted).map((e) => ({ id: e.id, node: e.customData?.canvas ?? null })));
 const pick = async (page, name) => {
-  const field = page.getByRole("combobox", { name: "Abrir…" });
+  // Asked in the mode's own words: a card's, or a pin's.
+  const field = page.locator(".quick:not([hidden])").getByRole("combobox", { name: /Que nota ou arquivo pôr no board\?|O que fixar no mapa\?/ });
   await field.fill(name);
   await expect(page.locator(".quick:not([hidden]) .quick-list li").first()).toContainText(name);
   await field.press("Enter");
@@ -53,6 +54,15 @@ test("Notas: its tools beside the rail; Cartão, Alfinete and Nova nota aqui pla
   await page.locator(".prompt-box .save").click();
   await expect.poll(async () => (await app.files()).includes("Mundo/Altar.md")).toBe(true);
   await expect.poll(async () => (await live(page)).some((e) => e.node?.file === "Mundo/Altar.md" && e.node?.verso?.pin === true)).toBe(true);
+  // The table does not see the new note yet: said, and released from here (2026-12-22).
+  await expect(page.locator("#status")).toContainText("ainda não liberada: use Liberar");
+  const release = page.getByTestId("board-rail-notes-release");
+  await expect(release).toBeVisible();
+  await shoot(page, info, "notes-03-release");
+  await release.click();
+  await expect(page.locator("#status")).toHaveText("Liberada para a mesa.");
+  await expect(release).toHaveCount(0);
+  expect(await page.evaluate(() => window.__harness.campaign.notes.get("Mundo/Altar.md")?.released)).toBe(true);
 
   // A click on the clue's card selects it (and opens its note beside); Esconder makes it secret, and back.
   await app.show("pista");
@@ -69,6 +79,38 @@ test("Notas: its tools beside the rail; Cartão, Alfinete and Nova nota aqui pla
   await hide.click();
   await expect(hide).toHaveAttribute("aria-pressed", "false");
   await shoot(page, info, "notes-02-hidden");
+});
+
+// Seen in a real session (2026-12-22): a pin's note took the board's own
+// tab, so Esconder and Revelar… could never be pressed for a pin; and every
+// card clicked made one split more.
+test("Notas: a pin's note opens beside with the board still there, and the next one takes its place", async ({ app, page }, info) => {
+  await furnish(app);
+  await page.getByTestId("board-rail-notes").click();
+  await onMap(page);
+  for (const name of ["Pista", "Heroina"]) {
+    await page.getByTestId("board-rail-notes-pin").click();
+    await pick(page, name);
+    await expect.poll(async () => (await live(page)).some((e) => e.node?.file === `Mundo/${name}.md` && e.node?.verso?.pin === true)).toBe(true);
+    // The next one is put away from it.
+    await page.evaluate(() => { const b = window.__VERSO_TEST__.board; const s = b.getAppState(); b.updateScene({ appState: { scrollX: s.scrollX - 160 } }); });
+  }
+  const pins = page.locator(".board-pin");
+  await expect(pins).toHaveCount(2);
+  const hide = page.getByTestId("board-rail-notes-hide");
+  for (const name of ["Pista", "Heroina"]) {
+    const id = (await live(page)).find((e) => e.node?.file === `Mundo/${name}.md` && e.node?.verso?.pin === true).id;
+    await app.show(id);
+    await app.settledView();
+    const c = await page.locator(`.board-pin[data-pin="${id}"]`).boundingBox();
+    await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+    await expect(page.locator(".note-title:visible")).toHaveText(name);
+    await expect(page.locator(".board-canvas")).toBeVisible();
+    await expect.poll(async () => page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds))).toEqual([id]);
+    await expect(hide).toBeEnabled();
+    await expect(page.locator(".pane:visible")).toHaveCount(2);
+  }
+  await shoot(page, info, "notes-04-beside");
 });
 
 test("a player who may draw has Cartão only in Notas", async ({ app, page }) => {

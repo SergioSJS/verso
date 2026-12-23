@@ -228,7 +228,10 @@ test("a call asks her first: Não keeps her view; no answer lands her on her tok
   await summon(102);
   await expect(ask).toBeVisible();
   await expect(page.getByTestId("table-call-left")).toHaveText(/^[1-5] s$/);
+  await expect(page.locator("#status")).toContainText("Esc ou N");
   await expect(ask).toHaveCount(0, { timeout: 8000 });
+  // The keys' line goes with the question (2026-12-22).
+  await expect(page.locator("#status")).not.toContainText("Esc ou N");
   await expect.poll(async () => {
     const s = await onScreen(app, { x: 3140, y: 140, width: 70, height: 70 });
     return s.x >= 0 && s.x + s.width <= s.vw && s.width >= 35;
@@ -269,7 +272,8 @@ test("@layout the rail's notes at this size: one stack at the top, inside the bo
   await look(page, 0, 0, 0.6);
   await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"], "Mundo"));
   await expect(page.getByTestId("board-rail-alone")).toBeVisible();
-  await expect(page.getByTestId("board-rail-help")).toBeVisible();
+  // One card of hers at a time: no help about a token she does not have here.
+  await expect(page.getByTestId("board-rail-help")).toHaveCount(0);
   await expect(page.getByTestId("board-pause-note")).toBeVisible();
   const canvas = await page.locator(".board-canvas").boundingBox();
   const stack = await page.getByTestId("board-rail-stack").boundingBox();
@@ -279,8 +283,19 @@ test("@layout the rail's notes at this size: one stack at the top, inside the bo
   for (const isl of await page.locator(".excalidraw .Island").all()) if (await isl.isVisible()) expect(overlap(stack, await isl.boundingBox()), "the stack over the board's top tools").toBe(false);
   // Each note whole, none over another.
   const notes = [];
-  for (const id of ["board-pause-note", "board-rail-alone", "board-rail-help"]) notes.push(await page.getByTestId(id).boundingBox());
+  for (const id of ["board-pause-note", "board-rail-alone"]) notes.push(await page.getByTestId(id).boundingBox());
   for (const n of notes) expect(inside(n, canvas)).toBe(true);
   for (let i = 0; i < notes.length; i++) for (let j = i + 1; j < notes.length; j++) expect(overlap(notes[i], notes[j])).toBe(false);
   await shoot(page, info, "play-03-notes");
+  // On her token, the help takes the other's place; on a finger's window it
+  // stands without the mode's hint, which says the same at the foot.
+  await page.getByTestId("board-rail-alone-mine").click();
+  await expect(page.getByTestId("board-rail-help")).toBeVisible();
+  await expect(page.getByTestId("board-rail-alone")).toHaveCount(0);
+  const hint = page.locator(".board-edit-foot.is-quiet");
+  const finger = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await expect(hint).toBeVisible({ visible: !finger });
+  await shoot(page, info, "play-04-help");
+  await page.getByTestId("board-rail-help-ok").click();
+  await expect(hint).toBeVisible();
 });

@@ -410,6 +410,18 @@ test("a player's indicator says who sees the note, never a game-master control o
   await expect(b).toHaveAccessibleName("Quem vê esta nota: só você e o mestre");
 });
 
+test("on a board the indicator says who sees the board, not the note", async ({ app }) => {
+  await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana"), "Mundo/Quadro.canvas": { audience: { kind: "table" } } });
+  await app.page.evaluate(() => {
+    window.__harness.core.files.get("Mundo/Quadro.canvas").bytes = new TextEncoder().encode(JSON.stringify({ nodes: [{ id: "t", type: "text", text: "oi", x: 0, y: 0, width: 200, height: 60 }], edges: [] }));
+  });
+  await row(app, "Mundo/Quadro.canvas").click();
+  const b = app.page.locator(".note-access-btn:visible");
+  await expect(b).toHaveAccessibleName("Quem vê este board: toda a mesa");
+  await b.click();
+  await expect(app.page.getByRole("dialog", { name: /Quem vê este board/ })).toContainText("Toda a mesa vê este board.");
+});
+
 test("a player cannot reach a note it cannot see, so there is no indicator for it", async ({ app }) => {
   await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana"), "Mundo/Diario.md": players("acc-bia") });
   await expect(row(app, "Mundo/Diario.md")).toHaveCount(0);

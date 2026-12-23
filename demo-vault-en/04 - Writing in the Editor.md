@@ -87,6 +87,7 @@ If another program (Obsidian, Git, an editor) changes an open note:
 ## More Editor Settings
 
 - **Settings › Editor › Spell check** turns the underlining of mistakes on and off.
+- What you type stays **as typed**: straight quotes (`"`) and hyphens (`---`) do not turn into “curly quotes” or a dash, even with that option on in the Mac. Whoever prefers the change turns it on in the right-click menu over the text, under **Substitutions**.
 - **Settings › Editor › Line numbers**, one per mode: Reading, Edit and Source.
 - `Tab` and `⇧Tab` change a list's level.
 - In the palette, **Collapse all sections** and **Expand all sections**.

@@ -20,6 +20,21 @@ export function newsNotice(paths: readonly string[], table: string): { sentence:
   return { sentence: ps.newMany(paths.length), act: "dashboard", arg: table };
 }
 
+/** A notice said a moment ago: the notes it is about. */
+export type RecentNews = { table: string; at: number; key: string; paths: string[] };
+
+/** How long after a notice of a table's another release joins it, ms: a game
+ *  master who shows a scene's creatures one by one said a notice for each,
+ *  stacked over the board (2026-12-22). */
+export const NEWS_JOIN = 20_000;
+
+/** The notes one notice says: those just revealed, with the last notice's
+ *  when it is of the same table and still fresh. */
+export function newsJoined(last: RecentNews | null, table: string, paths: readonly string[], now: number): string[] {
+  const with_ = last && last.table === table && now - last.at < NEWS_JOIN ? last.paths : [];
+  return [...new Set([...with_, ...paths])];
+}
+
 /** When, as the dashboard says it: the day and the time, in the person's locale. */
 export function whenOf(rfc: string): string {
   const t = Date.parse(rfc);
@@ -53,7 +68,8 @@ export function templatePlaces(root: string): string[] {
 }
 
 /** A revealed pin as a canvas node, as the board reads a pin: with the note
- *  it opens only when the server said the player sees it. */
+ *  it opens only when the server said the player sees it, and a locked pin
+ *  (`isLockedPin`) when not. */
 export function nodeOfPin(p: TablePin): CanvasNode {
   const verso: Record<string, unknown> = { pin: true };
   if (p.key) verso["key"] = p.key;
@@ -86,4 +102,9 @@ export function playWindowOf(hash: string): { board: string; scene: string | nul
   const board = q.get("play");
   if (!board || !/\.canvas$/i.test(board) || board.startsWith("/") || board.split(/[\\/]/).includes("..")) return null;
   return { board, scene: q.get("scene") || null };
+}
+
+/** The notes of `d` the player `account` edits, as the window names them. */
+export function sheetsOf(d: Pick<TableDashboard, "sheets" | "group">, account: string): string[] {
+  return [...d.sheets.filter((s) => s.account === account).map((s) => s.path), ...d.group];
 }

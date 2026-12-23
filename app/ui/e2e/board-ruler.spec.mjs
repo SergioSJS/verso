@@ -173,7 +173,9 @@ test("the hint bar says how the ruler works now", async ({ app, page }) => {
   await app.settledView();
   await app.railMode("measure");
   const bar = page.getByTestId("board-ruler");
-  await expect(bar).toContainText("durante o arraste, um clique marca uma curva");
+  // A touch screen has no click: another finger marks the corner there.
+  const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await expect(bar).toContainText(touch ? "durante o arraste, um toque com outro dedo marca uma curva" : "durante o arraste, um clique marca uma curva");
   await expect(bar).not.toContainText("um toque acrescenta um ponto");
 });
 

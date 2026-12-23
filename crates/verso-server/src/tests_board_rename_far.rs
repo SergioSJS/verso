@@ -193,6 +193,42 @@ fn the_servers_rewrite_of_an_open_board_goes_through_its_room() {
     });
 }
 
+/// The same with only a player in the hall's room (2026-12-22): no window
+/// of the whole board makes its file, so the rewrite is on it at once — it
+/// waited in the server's memory for the game master to open the board, and
+/// a restart lost it — and nothing is left waiting.
+#[test]
+fn the_servers_rewrite_of_a_board_only_a_player_has_open_is_on_its_file() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let key = key_of(&m);
+        let (_, _, _) = join(&mut m.ana, CANARIES).await;
+        drawn(&mut m, &hall()).await;
+        let left = m.owner.call("collab_leave", json!({ "path": HALL })).await;
+        assert!(left.get("ok").is_some(), "{left}");
+        let read = m.owner.call("read_text", json!({ "path": HALL })).await;
+        let before = read["ok"]["text"].as_str().unwrap().to_owned();
+        let done = crate::share_links::apply(
+            &m.r.server,
+            &key,
+            (&m.ana_id, "ana@casa.lan"),
+            &m.id,
+            vec![crate::share_links::Outside {
+                path: HALL.to_owned(),
+                revision: read["ok"]["revision"].as_str().unwrap().to_owned(),
+                before: before.clone(),
+                after: before.replace(TOWER, "Torre2.canvas"),
+            }],
+        );
+        assert_eq!(done.laid, [HALL], "{done:?}");
+        let disk = m.owner.call("read_text", json!({ "path": HALL })).await;
+        let text = disk["ok"]["text"].as_str().unwrap();
+        assert!(text.contains("Torre2.canvas"), "{text}");
+        assert!(text.contains("zqwall") && text.contains("zqpin"), "{text}");
+        assert!(crate::collab::write_all(&m.r.server, &key).is_ok());
+    });
+}
+
 /// The same rename by her device (`sync_rename`): a player's device never
 /// puts a board whole (door H), so a far board's rewrite is the server's
 /// there too. Nothing she hears on the way — the answer, the folder's

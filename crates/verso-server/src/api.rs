@@ -277,6 +277,26 @@ pub async fn setup(ctx: Ctx, Json(body): Json<Setup>) -> ApiResult<Response> {
     signed_in(&ctx, &account, json!(null))
 }
 
+/// Whether an invitation is to a table: its folder holds one, or the part
+/// shared is one. The page then says "join the table", not a server's words.
+fn at_table(server: &crate::state::Server, link: &crate::db::Invitation) -> ApiResult<bool> {
+    let (folder, path) = match (&link.share, &link.folder) {
+        (Some(id), _) => match server.db.share(id)? {
+            Some(s) => (s.folder, Some(s.path)),
+            None => return Ok(false),
+        },
+        (None, Some(id)) => (id.clone(), None),
+        (None, None) => return Ok(false),
+    };
+    let tables = server.db.campaigns_of(&folder)?;
+    Ok(match path {
+        Some(p) => tables
+            .iter()
+            .any(|t| crate::campaign::key(&t.root) == crate::campaign::key(&p)),
+        None => !tables.is_empty(),
+    })
+}
+
 /// What an invitation link offers, before it is accepted: the address it
 /// was made for, the folder and the role it carries.
 pub async fn invitation(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Response> {
@@ -308,6 +328,7 @@ pub async fn invitation(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Respon
     Ok(ok(json!({
         "email": link.email,
         "folder": folder,
+        "table": at_table(&ctx.server, &link)?,
         "role": link.role,
         "expires": link.expires,
     })))

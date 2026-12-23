@@ -25,8 +25,11 @@ import type { DoorPlay } from "../bindings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Scene, sceneOf } from "./scene";
 import { ICO, ToolButton } from "./tools";
+import { type RowIcon } from "../icons";
+import { EDIT_ICO } from "./editBar";
+import { type MenuAct } from "./vttUi";
 import { type BoardHost } from "./types";
-import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, unlockDoor, wallsOf, withPlay } from "./walls";
+import { type Door, type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, lockDoor, unlockDoor, edit, wallsOf, withPlay } from "./walls";
 import { type EditorLook, NO_LOOK, drawWalls, drawWallsSeen } from "./wallsDraw";
 import { DoorButtons } from "./doorButtons";
 import { type WallScene, WallsLayer } from "./wallsLayer";
@@ -70,7 +73,9 @@ export type Walls_ = {
   play: WallsPlay | null;
 };
 
-export type WallsPlay = { scenes: readonly (WallScene & { list: Walls["list"] })[]; flip: (scene: string, wall: string) => void; seen: { on: boolean; toggle: () => void }; ws: ReturnType<typeof wallStrings> };
+/** One line of a door's menu. */
+export type DoorItem = MenuAct;
+export type WallsPlay = { scenes: readonly (WallScene & { list: Walls["list"] })[]; flip: (scene: string, wall: string) => void; doorMenu: (scene: string, wall: string) => DoorItem[]; seen: { on: boolean; toggle: () => void }; ws: ReturnType<typeof wallStrings> };
 
 export function useWalls({ api, host, writable, scenes, write, paint, watch }: Deps): Walls_ {
   const ws = useMemo(() => wallStrings(host.lang), [host.lang]);
@@ -142,7 +147,9 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     const scene = el ? sceneOf(nodeData(el as unknown as El), host.lang) : null;
     return scene && readable(scene.rest["walls"]) ? { scene, walls: wallsOf(scene.rest["walls"]) } : null;
   };
-  const playedOf = (scene: string, from: ReadonlyMap<string, DoorPlay> = played): Played => {
+  const playedNow = useRef(played);
+  playedNow.current = played;
+  const playedOf = (scene: string, from: ReadonlyMap<string, DoorPlay> = playedNow.current): Played => {
     const m = new Map<string, { open: boolean; locked: boolean }>();
     for (const d of from.values()) if (d.scene === scene) m.set(d.wall, d);
     return m;
@@ -230,9 +237,39 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     // A finished action's line: the next press or key puts it away (doneLine.ts).
     sayDone(host.status, w.door.open ? ws.doorShut : ws.doorOpened);
   };
+  /** What a right click (or a finger held) on a door offers in Tokens mode:
+   *  play needs a door locked without the wall editor (2026-12-22). Each act
+   *  is done to the walls as they are when it is pressed: a wall another
+   *  window drew while the menu stood open was undone. */
+  const doorMenu = (scene: string, wall: string): DoorItem[] => {
+    const s = sceneWalls.find((x) => x.id === scene);
+    const door = s?.list.find((x) => x.id === wall)?.door;
+    if (!s || !door) return [];
+    const does = (id: string, look: RowIcon, label: string, to: (w: Walls, d: Door) => Walls, said: string, title?: string): DoorItem => ({
+      ...look,
+      id: `door-${id}`,
+      label,
+      title: title ?? label,
+      run: () => {
+        const now = drawn.current.find((x) => x.id === scene);
+        const d = now?.list.find((x) => x.id === wall)?.door;
+        if (!now || !d) return;
+        commit(scene, to(now.walls, d));
+        sayDone(host.status, said);
+      },
+    });
+    const lock = does("lock", { icon: "lock" }, door.open ? ws.shutAndLock : ws.lockAction, (w) => lockDoor(w, wall), ws.doorLocked, ws.lockTitle);
+    // Opened or shut meanwhile by another: it is as the line says already.
+    const turn = (w: Walls, d: Door): Walls => (d.open === door.open ? toggleDoor(w, wall) : w);
+    return [
+      does(door.open ? "shut" : "open", { d: door.open ? EDIT_ICO.door : EDIT_ICO.toggle }, door.open ? ws.shutAction : ws.openAction, turn, door.open ? ws.doorShut : ws.doorOpened),
+      door.locked ? does("unlock", { icon: "unlock" }, ws.unlockAction, (w) => unlockDoor(w, wall), ws.doorUnlocked) : lock,
+      ...(door.secret ? [does("reveal", { icon: "eye" }, ws.revealAction, (w, d) => edit(w, wall, { door: { ...d, secret: false } }), ws.doorRevealed, ws.revealTitle)] : []),
+    ];
+  };
   const doors = seeing ? <DoorButtons ws={ws} scenes={sceneWalls} watch={watch} onToggle={flip} /> : null;
   const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : doors;
   const tool = can ? <ToolButton label={ws.walls} title={ws.wallsTitle} onClick={toggle} icon={ICO.walls} pressed={on} testId="board-tool-walls" /> : null;
   const seenSwitch = can && hasWalls ? { on: shown, toggle: () => setShown((v) => !v) } : null;
-  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null, played, seen: seenSwitch, play: seenSwitch ? { scenes: sceneWalls, flip, seen: seenSwitch, ws } : null };
+  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null, played, seen: seenSwitch, play: seenSwitch ? { scenes: sceneWalls, flip, doorMenu, seen: seenSwitch, ws } : null };
 }

@@ -37,7 +37,11 @@ import { SHADE } from "./softMask";
 
 /** A scene's fog as the canvas draws it. */
 export type FogDrawn =
-  | { id: string; box: Box; painted: Painted; preview: FogOp | null }
+  /** `points`: how many points of a polygon are placed, a dot on each. */
+  /** `more`: the other pieces of the stroke previewed. `given`: a scene
+   *  with vision, where what he revealed is given to the players beyond
+   *  their sight, and he sees it while he paints. */
+  | { id: string; box: Box; painted: Painted; preview: FogOp | null; points?: number | undefined; more?: readonly FogOp[] | undefined; given?: boolean | undefined }
   | { box: Box; squares: { cols: number; rows: number; step: number; image: CanvasImageSource } | null; own: readonly Box[] };
 
 /** How the game master's own painted fog is drawn (see above): not at all
@@ -46,7 +50,8 @@ export type FogDrawn =
  *  their boxes), whose players' view is drawn by token vision. */
 export type GmVeil = { mode: "none" | "painting" | "players"; vision: readonly Box[] };
 
-const FOG = "rgb(28,30,40)";
+/** The fog's colour, solid. */
+export const FOG = "rgb(28,30,40)";
 /** How opaque his strokes are while he paints them: he reads the map
  *  through them. An even shade, no pattern; chosen 2026-11-19 (it was
  *  0.62, hatched, and shown at all times). */
@@ -57,6 +62,8 @@ export const PLAYERS_ALPHA = SHADE.covered / 255;
 /** The game master's fog is told from a dark map by its edge, not by a
  *  heavier shade: an amber line round it. */
 const EDGE = "rgba(251,191,36,0.95)";
+/** What he revealed: the light of *Revelar*'s swatch. */
+const GIVEN = "rgb(255,255,255)";
 
 let off: HTMLCanvasElement | null = null;
 let rim: HTMLCanvasElement | null = null;
@@ -92,8 +99,10 @@ export function fogKeptCount(canvas: HTMLCanvasElement): number {
 }
 
 /** The shape being painted, live (a preview, not his fog yet): the fog's
- *  shade for a cover, a light one for a reveal, and a dashed edge round it. */
-function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number, dpr: number): void {
+ *  shade for a cover, a light one for a reveal, and a dashed edge round it;
+ *  `points`: a dot on each of a polygon's points placed, from the first (a finger's polygon
+ *  was placed blind: the review of 2026-12-22). */
+function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number, dpr: number, points: number): void {
   const cover = o[1] === "cover";
   c.save();
   c.globalCompositeOperation = "source-over";
@@ -117,8 +126,43 @@ function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => n
       c.closePath();
     }
     c.stroke();
+    if (o[0] === "poly") {
+      c.setLineDash([]);
+      c.fillStyle = EDGE;
+      c.strokeStyle = FOG;
+      c.lineWidth = Math.max(1, 1.5 * dpr);
+      const pts = o[2];
+      for (let i = 0; i < Math.min(points * 2, pts.length); i += 2) {
+        c.beginPath();
+        c.arc(X(pts[i]!), Y(pts[i + 1]!), 5 * dpr, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      }
+    }
   }
   c.restore();
+}
+
+/** The edge of `mask` in `color`, `d` pixels wide, just outside it, drawn
+ *  on `ctx`. */
+function edgeOf(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, d: number, color: string): void {
+  rim ??= document.createElement("canvas");
+  if (rim.width !== mask.width || rim.height !== mask.height) {
+    rim.width = mask.width;
+    rim.height = mask.height;
+  }
+  const r = rim.getContext("2d");
+  if (!r) return;
+  r.clearRect(0, 0, rim.width, rim.height);
+  r.globalCompositeOperation = "source-over";
+  for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d]] as const) r.drawImage(mask, x, y);
+  r.globalCompositeOperation = "destination-out";
+  r.drawImage(mask, 0, 0);
+  r.globalCompositeOperation = "source-in";
+  r.fillStyle = color;
+  r.fillRect(0, 0, rim.width, rim.height);
+  r.globalCompositeOperation = "source-over";
+  ctx.drawImage(rim, 0, 0);
 }
 
 /** The game master's fog (composed on `mask`) drawn on `ctx`: one even
@@ -128,24 +172,19 @@ function gmFog(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, dpr: numb
   ctx.globalAlpha = alpha;
   ctx.drawImage(mask, 0, 0);
   ctx.restore();
-  rim ??= document.createElement("canvas");
-  if (rim.width !== mask.width || rim.height !== mask.height) {
-    rim.width = mask.width;
-    rim.height = mask.height;
-  }
-  const r = rim.getContext("2d");
-  if (!r) return;
-  const d = Math.max(1, Math.round(1.5 * dpr));
-  r.clearRect(0, 0, rim.width, rim.height);
-  r.globalCompositeOperation = "source-over";
-  for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d]] as const) r.drawImage(mask, x, y);
-  r.globalCompositeOperation = "destination-out";
-  r.drawImage(mask, 0, 0);
-  r.globalCompositeOperation = "source-in";
-  r.fillStyle = EDGE;
-  r.fillRect(0, 0, rim.width, rim.height);
-  r.globalCompositeOperation = "source-over";
-  ctx.drawImage(rim, 0, 0);
+  edgeOf(ctx, mask, Math.max(1, Math.round(1.5 * dpr)), EDGE);
+}
+
+/** What he revealed in a scene with vision (composed on `mask`): a light
+ *  tint, as *Revelar*'s own swatch, and a white line over a dark one, seen
+ *  on any map. Nothing told him where it was (the review of 2026-12-22). */
+function given(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, dpr: number): void {
+  ctx.save();
+  ctx.globalAlpha = 0.14;
+  ctx.drawImage(mask, 0, 0);
+  ctx.restore();
+  edgeOf(ctx, mask, Math.max(2, Math.round(2.5 * dpr)), FOG);
+  edgeOf(ctx, mask, Math.max(1, Math.round(1.5 * dpr)), GIVEN);
 }
 
 function path(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number): void {
@@ -188,7 +227,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
   // His painted fog: the scenes in view, as the mode shows them.
   const mode = gm?.mode ?? "none";
   const alpha = mode === "painting" ? PAINT_ALPHA : PLAYERS_ALPHA;
-  const his: { box: Box; painted: Painted; preview: FogOp | null }[] = [];
+  const his: Extract<FogDrawn, { painted: Painted }>[] = [];
   for (const s of scenes) {
     if (!("painted" in s) || !inView(s.box)) continue;
     if (mode === "none" || (mode === "players" && gm?.vision.some((x) => sameBox(x, s.box)))) continue;
@@ -200,7 +239,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
     // grid's lines), then only copied while nothing of it changes.
     const W = ctx.canvas.width;
     const H = ctx.canvas.height;
-    const key = `${v.scrollX},${v.scrollY},${v.zoom}|${W}x${H}@${dpr}|` + his.map(({ box: b }) => `${b.x},${b.y},${b.width},${b.height}`).join(";");
+    const key = `${v.scrollX},${v.scrollY},${v.zoom}|${W}x${H}@${dpr}|` + his.map(({ box: b, given }) => `${b.x},${b.y},${b.width},${b.height}${given ? "g" : ""}`).join(";");
     const gen = lostGeneration();
     let k = kept.get(ctx.canvas);
     const same = k !== undefined && k.key === key && k.alpha === alpha && k.gen === gen && k.painted.length === his.length && his.every((s, i) => k!.painted[i] === s.painted);
@@ -239,18 +278,40 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
         }
         g.clearRect(0, 0, W, H);
         gmFog(g, off, dpr, alpha);
+        if (mode === "painting" && his.some((s) => s.given && s.painted.ops.some((o) => o[1] === "reveal"))) {
+          // What he revealed in the scenes with vision: the same strokes
+          // the other way round, on the canvas just used.
+          c.clearRect(0, 0, W, H);
+          for (const { box: b, painted, given: has } of his) {
+            if (!has) continue;
+            c.save();
+            c.beginPath();
+            c.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+            c.clip();
+            c.fillStyle = GIVEN;
+            c.strokeStyle = GIVEN;
+            c.lineCap = "round";
+            c.lineJoin = "round";
+            for (const o of painted.ops) {
+              c.globalCompositeOperation = o[1] === "cover" ? "destination-out" : "source-over";
+              path(c, o, (x) => sx(b.x + x), (y) => sy(b.y + y), z);
+            }
+            c.restore();
+          }
+          given(g, off, dpr);
+        }
         k = { painted: his.map((s) => s.painted), key, alpha, gen, image };
         kept.set(ctx.canvas, k);
       } else k = undefined;
     }
     if (k) ctx.drawImage(k.image, 0, 0);
-    for (const { box: b, preview } of his) {
+    for (const { box: b, preview, points, more } of his) {
       if (!preview) continue;
       ctx.save();
       ctx.beginPath();
       ctx.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
       ctx.clip();
-      previewShape(ctx, preview, (x) => sx(b.x + x), (y) => sy(b.y + y), z, dpr);
+      for (const o of [preview, ...(more ?? [])]) previewShape(ctx, o, (x) => sx(b.x + x), (y) => sy(b.y + y), z, dpr, points ?? 0);
       ctx.restore();
     }
   } else {

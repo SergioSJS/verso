@@ -99,6 +99,39 @@ fn a_window_move_shows_no_player_the_file_before_its_access_follows() {
     });
 }
 
+/// A window's rename of a note the players see: at its new name it is read
+/// at once, before the folder's log has it there. The windows are told of
+/// the new name by then, and a player writing in the note goes with it.
+#[test]
+fn a_note_a_player_sees_is_read_at_its_new_name_as_soon_as_it_is_there() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let (heard, go) = hold("window-moved", &m.id);
+        let Mesa { owner, ana, .. } = &mut m;
+        let mover = owner.call(
+            "rename_entry",
+            json!({ "from": "Praça/Fonte.md", "to": "Praça/Chafariz.md" }),
+        );
+        let player = async {
+            arrived(heard).await;
+            let listed = ana.call("list_notes", json!({})).await;
+            let read = ana
+                .call("read_note", json!({ "path": "Praça/Chafariz.md" }))
+                .await;
+            let _ = go.send(());
+            (listed, read)
+        };
+        let (moved, (listed, read)) = tokio::join!(mover, player);
+        assert!(moved.get("ok").is_some(), "{moved}");
+        assert!(read.get("ok").is_some(), "{read}");
+        assert!(
+            strings(&listed["ok"]).contains(&"Praça/Chafariz.md".to_owned()),
+            "{listed}"
+        );
+    });
+}
+
 /// A player's answer begun before a move and read after it: what it
 /// lists is judged by the access as it is once the move is done, not by
 /// the table as it was when the answer began.

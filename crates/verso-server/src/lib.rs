@@ -16,6 +16,7 @@ pub mod audio_relay;
 pub mod audit;
 pub mod auth;
 pub mod board_annotate;
+pub mod board_ground;
 pub mod board_moves;
 pub mod board_scene;
 pub mod board_sight;
@@ -39,6 +40,7 @@ pub mod db;
 pub mod device;
 pub mod dice;
 pub mod discovery;
+mod faces;
 pub mod fair;
 pub mod files;
 pub mod folder_bin;
@@ -90,6 +92,7 @@ pub mod table;
 pub mod table_doors;
 pub mod table_doors_seen;
 pub mod table_fog;
+pub(crate) mod table_fog_tell;
 pub mod table_fog_tiles;
 mod table_hear;
 pub mod table_image;
@@ -116,6 +119,7 @@ pub mod twins;
 pub mod ui_files;
 pub mod update;
 pub mod visit;
+mod window_moves;
 pub mod writers;
 pub mod wrong_host;
 mod yjs_bounds;
@@ -415,8 +419,17 @@ pub async fn run_on<L: listen::Incoming>(
             "plain HTTP works; offline, notifications and the like need HTTPS (VERSO_TLS_CERT_FILE, or a proxy in front with VERSO_PUBLIC_URL)",
         );
     }
-    let app = http::router(server);
+    let app = http::router(Arc::clone(&server));
+    // Told to stop: what the rooms hold goes to its files before the
+    // connections are waited for (Docker waits ten seconds and kills), and
+    // what came in meanwhile after.
+    let at_stop = Arc::clone(&server);
+    let stop = async move {
+        stop.await;
+        let _ = tokio::task::spawn_blocking(move || collab::write_every_room(&at_stop)).await;
+    };
     listen::serve(listener, app, stop).await;
+    let _ = tokio::task::spawn_blocking(move || collab::write_every_room(&server)).await;
     log::info("stopped");
     Ok(())
 }
@@ -520,15 +533,25 @@ mod tests_board_fog;
 #[cfg(test)]
 mod tests_board_fog_tiles;
 #[cfg(test)]
+mod tests_board_gone;
+#[cfg(test)]
 mod tests_board_hidden;
 #[cfg(test)]
+mod tests_board_joins;
+#[cfg(test)]
 mod tests_board_keys;
+#[cfg(test)]
+mod tests_board_landing;
 #[cfg(test)]
 mod tests_board_leaks;
 #[cfg(test)]
 mod tests_board_light;
 #[cfg(test)]
+mod tests_board_memory;
+#[cfg(test)]
 mod tests_board_moves;
+#[cfg(test)]
+mod tests_board_over;
 #[cfg(test)]
 mod tests_board_players;
 #[cfg(test)]
@@ -552,6 +575,8 @@ mod tests_board_scene_walls;
 #[cfg(test)]
 mod tests_board_shares;
 #[cfg(test)]
+mod tests_board_shown;
+#[cfg(test)]
 mod tests_board_small_tokens;
 #[cfg(test)]
 mod tests_board_solo;
@@ -563,6 +588,8 @@ mod tests_board_targets;
 mod tests_board_teleport;
 #[cfg(test)]
 mod tests_board_tokens;
+#[cfg(test)]
+mod tests_board_torch;
 #[cfg(test)]
 mod tests_board_two_players;
 #[cfg(test)]
@@ -582,6 +609,8 @@ mod tests_board_vision_turned;
 #[cfg(test)]
 mod tests_board_vision_who;
 #[cfg(test)]
+mod tests_board_walks;
+#[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]
 mod tests_bounds;
@@ -594,6 +623,8 @@ mod tests_campaign_blocks;
 #[cfg(test)]
 mod tests_campaign_grants;
 #[cfg(test)]
+mod tests_campaign_pins;
+#[cfg(test)]
 mod tests_campaign_search;
 #[cfg(test)]
 mod tests_co_master;
@@ -603,6 +634,8 @@ mod tests_console;
 mod tests_dice;
 #[cfg(test)]
 mod tests_display_names;
+#[cfg(test)]
+mod tests_faces;
 #[cfg(test)]
 mod tests_folder_bin;
 #[cfg(test)]
@@ -640,6 +673,8 @@ mod tests_night_sync;
 #[cfg(test)]
 mod tests_note_rename_device;
 #[cfg(test)]
+mod tests_note_written;
+#[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
 mod tests_owner_deletes;
@@ -666,6 +701,8 @@ mod tests_secret_review;
 #[cfg(test)]
 mod tests_settings_sync;
 #[cfg(test)]
+mod tests_share_bases;
+#[cfg(test)]
 mod tests_share_board_room;
 #[cfg(test)]
 mod tests_share_board_sync;
@@ -678,6 +715,8 @@ mod tests_shares;
 #[cfg(test)]
 mod tests_signin;
 #[cfg(test)]
+mod tests_stop;
+#[cfg(test)]
 mod tests_sync;
 #[cfg(test)]
 mod tests_table;
@@ -687,6 +726,8 @@ mod tests_table_ambience;
 mod tests_table_doors;
 #[cfg(test)]
 mod tests_table_doors_seen;
+#[cfg(test)]
+mod tests_table_fog_tell;
 #[cfg(test)]
 mod tests_table_images;
 #[cfg(test)]
@@ -719,6 +760,8 @@ mod tests_threats;
 mod tests_token_numbers;
 #[cfg(test)]
 mod tests_trash;
+#[cfg(test)]
+mod tests_window_moves;
 // A stand-in `cloudflared` is a shell script: Unix only (`#![cfg(unix)]`).
 #[cfg(test)]
 mod tests_tunnel;

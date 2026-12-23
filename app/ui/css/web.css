@@ -26,7 +26,7 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
 .web-field small { font-size: .78rem; color: var(--ink-3); }
 .web-field input, .web-field select {
   font: inherit; font-size: max(16px, .95rem); width: 100%; box-sizing: border-box; min-height: 42px; padding: .5rem .7rem;
-  color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 8px;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 8px;
 }
 .web-field input:focus, .web-field select:focus { outline: none; border-color: var(--brass-ink); box-shadow: 0 0 0 3px var(--brass-wash); }
 .web-field input[readonly] { background: var(--paper-2); color: var(--ink-2); }
@@ -47,6 +47,14 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
 .web-primary:focus-visible, .web-secondary:focus-visible, .web-link:focus-visible { outline: 2px solid var(--brass-ink); outline-offset: 2px; }
 .web-link { align-self: flex-end; font-size: .8rem; color: var(--seal); padding: .1rem 0; }
 .web-link:hover { text-decoration: underline; }
+/* An invitation's two ways in: the form, and the other way a link under it. */
+.web-ways { display: flex; flex-direction: column; gap: 1rem; }
+.web-ways > .web-way { align-self: center; font-size: .9rem; }
+a.web-primary { box-sizing: border-box; text-decoration: none; }
+@media (pointer: coarse) {
+  .web-auth :is(.web-field input, .web-field select, .web-primary, .web-secondary) { min-height: 44px; }
+  .web-auth .web-link { min-height: 44px; padding-inline: .5rem; }
+}
 .web-others { display: flex; flex-direction: column; gap: .55rem; }
 .web-others:not(:has(> :not([hidden]))) { display: none; }
 .web-or { display: flex; align-items: center; gap: .8rem; margin: 1.1rem 0 .9rem; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
@@ -66,7 +74,7 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
 /* ---------- The account and the administration, in the settings ---------- */
 .settings-body .setting-actions:has(input, select) { flex-wrap: wrap; }
 .setting input[type="email"], .setting input[type="password"], .setting input[type="url"] {
-  font: inherit; font-size: .88rem; padding: .3rem .55rem; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); border-radius: 6px; width: 14rem; max-width: 40vw;
+  font: inherit; font-size: .88rem; padding: .3rem .55rem; background: var(--paper); color: var(--ink); border: 1px solid var(--control-line); border-radius: 6px; width: 14rem; max-width: 40vw;
 }
 .setting input:focus, .setting select:focus { outline: none; border-color: var(--brass-ink); }
 .setting-text:has(> .setting-title:empty) .setting-title { display: none; }
@@ -113,7 +121,6 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
 .web-new-folder > summary { cursor: pointer; font-size: .88rem; color: var(--seal); padding: .3rem 0; }
 .web-new-folder .web-form { margin-top: .5rem; }
 .web-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
-.web-actions button { min-height: 32px; padding: .3rem .8rem; }
 
 /* ---------- What the bridge says for a moment ---------- */
 .web-notice { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000; max-width: calc(100vw - 32px);
@@ -183,7 +190,7 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
 .console-form-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .console-form-row input, .console-form-row select, .console-search, .console-table-tools select {
   font: inherit; font-size: .88rem; padding: .35rem .6rem; min-height: 32px; box-sizing: border-box;
-  color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 6px;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 6px;
 }
 .console-form-row input:focus, .console-form-row select:focus, .console-search:focus { outline: none; border-color: var(--brass-ink); box-shadow: 0 0 0 3px var(--brass-wash); }
 .console-form-row input[type="email"], .console-form-row input[type="text"] { min-width: 13rem; }

@@ -11,23 +11,24 @@
 // row is short the first entries stay and the rest go behind ⋯ in the same
 // order. The modes and their tools are the rail's (ADR 0124, railModel.ts).
 
-import { type IconName } from "../icons";
+import { type RowIcon } from "../icons";
 
 export type BarGroup = "toggles" | "session";
 export const GROUPS: readonly BarGroup[] = ["toggles", "session"];
 
 /** One icon of the bar. A switch has `pressed`. */
-export type BarEntry = {
+export type BarEntry = RowIcon & {
   id: string;
   group: BarGroup;
-  icon?: IconName;
-  d?: string;
   /** The name, said by the tooltip and to a screen reader; never changes with the state. */
   label: string;
   /** A line more in the tooltip: what it does. */
   desc?: string | undefined;
   run: () => void;
   pressed?: boolean | undefined;
+  /** Behind ⋯, where its words are read: what a press does now, in place
+   *  of the name and the pressed look. */
+  inMenu?: { label: string; d: string } | undefined;
   /** A state to see at once (the scene paused). */
   alert?: boolean;
   /** Shown, not usable now (nothing to undo): the bar keeps its order. */
@@ -36,7 +37,10 @@ export type BarEntry = {
 };
 
 /** An item that lives only behind ⋯ (rare actions), or in the where chip's list. */
-export type MenuItem = { id: string; icon?: IconName; d?: string; label: string; desc?: string | undefined; title?: string | undefined; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean; group?: BarGroup; checked?: boolean; sub?: readonly MenuItem[] };
+export type MenuItem = MenuLine | MenuWords;
+export type MenuLine = RowIcon & { id: string; label: string; desc?: string | undefined; title?: string | undefined; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; testId?: string; note?: never; sep?: never; group?: BarGroup; checked?: boolean; sub?: readonly MenuItem[]; /** Kept from the players: an eye struck through after the name, with these words. */ hidden?: string | undefined };
+/** Words with nothing to do (a heading, who is not here), or a line between two parts. */
+export type MenuWords = { id: string; label: string; testId?: string } & ({ note: true; sep?: never } | { sep: true; note?: never });
 
 /** The entries in the bar's order: by group, then as given. */
 export function ordered(entries: readonly BarEntry[]): BarEntry[] {
@@ -60,7 +64,7 @@ export function dividers(row: readonly BarEntry[]): Set<string> {
 }
 
 /** An entry put away behind ⋯, as a menu item. */
-export const asItem = (e: BarEntry): MenuItem => ({ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, desc: e.desc, run: e.run, pressed: e.pressed, disabled: e.disabled, testId: e.testId, group: e.group });
+export const asItem = (e: BarEntry): MenuItem => ({ ...(e.inMenu ? { d: e.inMenu.d } : e.icon ? { icon: e.icon } : { d: e.d }), id: e.id, label: e.inMenu?.label ?? e.label, desc: e.desc, run: e.run, pressed: e.inMenu ? undefined : e.pressed, disabled: e.disabled, testId: e.testId, group: e.group });
 
 /** The tools are one at a time: given which were on and which are on now,
  *  the ones to close — every other one, when one was just opened (the
@@ -74,4 +78,4 @@ export function toClose(was: Readonly<Record<string, boolean>>, now: Readonly<Re
 
 /** A tool given by a part of the board (the teleport points' editor): a
  *  mode of the rail opens it. */
-export type BarTool = { id: string; label: string; desc?: string; icon?: IconName; d?: string; on: boolean; toggle: () => void; testId?: string };
+export type BarTool = RowIcon & { id: string; label: string; desc?: string; on: boolean; toggle: () => void; testId?: string };

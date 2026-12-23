@@ -14,6 +14,7 @@ import { icon } from "../icons";
 import { editorKeepsInView, tooltipSpace } from "../screen/keyboard";
 import { CustomSearchPanel, searchStrings } from "../searchPanel";
 import { settings } from "../settings";
+import { asTyped } from "./asTyped";
 import { evenSelection } from "./evenSelection";
 import { mentionDismissal } from "./mentionDismiss";
 import { WIKILINK_BEFORE } from "./wikilinkBefore";
@@ -40,6 +41,7 @@ export const baseEditorExtensions: Extension = [
   syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
   bracketMatching(),
   closeBrackets(),
+  asTyped,
   mentionDismissal,
   autocompletion(),
   // The suggestions inside what the screen shows, and the cursor above

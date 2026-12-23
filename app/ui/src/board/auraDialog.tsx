@@ -12,13 +12,13 @@ import { type JSX, useEffect, useRef, useState } from "react";
 import { AURA_COLORS, AURAS_MOST, type Aura, NEW_AURA, SEENS, type AuraSeen, radiusOf } from "./auras";
 import { type AuraStrings } from "./auraStrings";
 import { distanceText } from "./ruler";
-import { type Grid } from "./scene";
+import { type Grid, numberText } from "./scene";
 import { roveTo } from "./railModel";
 import { VttButton } from "./vttUi";
 
 export function AuraDialog({ as, lang, name, auras, grid, onApply, onClose }: { as: AuraStrings; lang: string; name: string; auras: readonly Aura[]; grid: Grid | null; onApply: (list: Aura[]) => void; onClose: () => void }): JSX.Element {
   const [list, setList] = useState<Aura[]>(() => [...auras]);
-  const [texts, setTexts] = useState<string[]>(() => auras.map((a) => String(a.radius)));
+  const [texts, setTexts] = useState<string[]>(() => auras.map((a) => numberText(a.radius, lang)));
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("input, select, button")?.focus();

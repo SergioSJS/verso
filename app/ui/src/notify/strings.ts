@@ -99,12 +99,19 @@ const pt = {
   seeFolders: "Ver as pastas",
   update: "Nova versão disponível",
   updateWhy: (v: string) => `O Verso ${v} está pronto para baixar.`,
+  serverUpdated: "O servidor foi atualizado",
+  serverUpdatedWhy: "Recarregue esta janela quando puder, para usar a versão nova.",
+  reload: "Recarregar",
   quota: "Pasta quase cheia",
   seeSpace: "Ver o espaço",
   trash: "A lixeira vai esvaziar",
   trashWhy: (n: number) => (n === 1 ? "1 item sai da lixeira em até 3 dias." : `${n} itens saem da lixeira em até 3 dias.`),
   openTrash: "Abrir a lixeira",
-  joined: (name: string) => `${name} entrou na nota`,
+  joined: {
+    note: (name: string) => `${name} entrou na nota`,
+    board: (name: string) => `${name} entrou no board`,
+    file: (name: string) => `${name} entrou no arquivo`,
+  },
   joinedWhy: (name: string, note: string) => `${name} está em ${note} com você.`,
 };
 
@@ -196,12 +203,19 @@ const en: typeof pt = {
   seeFolders: "See the folders",
   update: "New version available",
   updateWhy: (v) => `Verso ${v} is ready to download.`,
+  serverUpdated: "The server was updated",
+  serverUpdatedWhy: "Reload this window when you can, to use the new version.",
+  reload: "Reload",
   quota: "Folder nearly full",
   seeSpace: "See the space",
   trash: "The trash is emptying",
   trashWhy: (n) => (n === 1 ? "1 item leaves the trash within 3 days." : `${n} items leave the trash within 3 days.`),
   openTrash: "Open the trash",
-  joined: (name) => `${name} joined the note`,
+  joined: {
+    note: (name) => `${name} joined the note`,
+    board: (name) => `${name} joined the board`,
+    file: (name) => `${name} joined the file`,
+  },
   joinedWhy: (name, note) => `${name} is in ${note} with you.`,
 };
 

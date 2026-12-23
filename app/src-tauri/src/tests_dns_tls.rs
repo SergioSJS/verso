@@ -343,9 +343,15 @@ fn a_request_whose_first_address_fails_the_handshake_is_sent_again_to_the_next()
         roots.push(other_pem.into_bytes());
     }
     // ::1 and 127.0.0.1 on one port; a machine without ::1 fails loudly.
-    let v6 = TcpListener::bind("[::1]:0").unwrap();
-    let port = v6.local_addr().unwrap().port();
-    let v4 = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    // The port free on ::1 may be another test's on 127.0.0.1: the next.
+    let (v6, v4, port) = (0..50)
+        .find_map(|_| {
+            let v6 = TcpListener::bind("[::1]:0").unwrap();
+            let port = v6.local_addr().unwrap().port();
+            let v4 = TcpListener::bind(("127.0.0.1", port)).ok()?;
+            Some((v6, v4, port))
+        })
+        .unwrap();
     dns::pretend_system(
         "retry.test",
         vec!["::1".parse().unwrap(), "127.0.0.1".parse().unwrap()],

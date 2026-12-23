@@ -782,10 +782,24 @@ struct ServerEvents {
 impl verso_service::Events for ServerEvents {
     fn progress(&self, clients: &[String], progress: &IndexProgress) {
         if let Some(s) = self.server.upgrade() {
-            s.push(
-                clients,
-                &serde_json::json!({ "event": "index-progress", "payload": progress }),
-            );
+            // The file being indexed, and how many there are, are the
+            // folder's: whoever reads through the log and the veil (a
+            // player of a table) hears that a walk is on, and no name of
+            // a note hidden from them (the play test of 2026-12-22).
+            let (readers, whole) = crate::readers::split(&s, clients);
+            if !whole.is_empty() {
+                s.push(
+                    &whole,
+                    &serde_json::json!({ "event": "index-progress", "payload": progress }),
+                );
+            }
+            if !readers.is_empty() {
+                s.push(
+                    &readers,
+                    &serde_json::json!({ "event": "index-progress", "payload": {
+                        "phase": progress.phase, "file": null } }),
+                );
+            }
         }
     }
 
@@ -803,6 +817,8 @@ impl verso_service::Events for ServerEvents {
                 rt.spawn_blocking(move || {
                     crate::collab::changed_outside(&server, &c.key, &c.changed, &c.removed);
                     // And the folder's log for sync (ADR 0079 item 4).
+                    // What the server wrote itself is in the log already,
+                    // under who wrote it.
                     let paths: Vec<String> = c.changed.iter().chain(&c.removed).cloned().collect();
                     crate::sync::reconcile_key(&server, &c.key, None, &paths);
                     if let Ok(payload) = serde_json::to_value(&c) {

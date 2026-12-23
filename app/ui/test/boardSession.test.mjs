@@ -41,6 +41,7 @@ await esbuild.build({
 });
 globalThis.window ??= globalThis;
 globalThis.addEventListener ??= () => {};
+globalThis.document ??= { documentElement: { lang: "pt-BR", style: {} }, getElementById: () => null };
 const b = await import("./.bundles/boardSession.test-bundle.mjs");
 
 const b64 = (u) => Buffer.from(u).toString("base64");
@@ -113,8 +114,10 @@ function pane(session, r, layOut = null, layOutTimes = Infinity) {
   let laidOut = 0;
   const p = {
     scene: [],
+    /** What the person has in the hand (a drag): kept as it is drawn. */
+    held: new Set(),
     apply(remote, _background, gone) {
-      const merged = b.mergeScene(p.scene, remote, new Set(), (e) => session.mine(e), gone);
+      const merged = b.mergeScene(p.scene, remote, p.held, (e) => session.mine(e), gone);
       let prev = "";
       for (const e of merged) {
         if (e.isDeleted) continue;
@@ -138,7 +141,7 @@ function pane(session, r, layOut = null, layOutTimes = Infinity) {
       session.scene(p.scene, "transparent", false);
       // Taken: the room's version, or a copy of it with its index repaired.
       const took = remote.filter((e) => now.get(e.id) === e || (now.get(e.id)?.version === e.version && now.get(e.id)?.versionNonce === e.versionNonce)).map((e) => e.id);
-      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
+      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted ?? true) took.push(id);
       return took;
     },
     people() {},
@@ -637,6 +640,41 @@ test("an element the room takes away whole goes from every board, and nothing is
   }
 });
 
+test("a token hidden while she holds it goes when she lets go, though nothing more is heard of it; shown again, it comes", async () => {
+  const r = room();
+  const s = r.join(0);
+  const p = pane(s, r);
+  try {
+    r.as(s, () => s.seed([]));
+    await r.deliver();
+    r.as(s, () => s.patch([el("orc", "a1", 7), el("lit", "a2", 8)]));
+    for (let i = 0; i < 4; i++) await r.deliver();
+    const map = r.doc.getMap("elements");
+    const told = (change) => {
+      const sv = Y.encodeStateVector(r.doc);
+      r.doc.transact(change);
+      s.applyRemote(b64(Y.encodeStateAsUpdate(r.doc, sv)));
+    };
+    const drawn = () => p.scene.some((e) => e.id === "orc" && !e.isDeleted);
+    const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+    const [key] = [...map.keys()].filter((k) => k.startsWith("orc\n"));
+    const was = map.get(key);
+    p.held = new Set(["orc"]);
+    told(() => map.delete(key));
+    await wait(400);
+    assert.ok(drawn(), "taken from her hand");
+    p.held = new Set();
+    await wait(400);
+    assert.ok(!drawn(), "she let go, and it is still drawn");
+    // Shown again, at the version she had it: drawn again.
+    told(() => map.set(key, was));
+    await wait(50);
+    assert.ok(drawn(), "shown again, and not drawn");
+  } finally {
+    s.leave();
+  }
+});
+
 /** A game master's board (no shadow) in a room that let his window go
  *  until he joins again: an update is refused with the room's words
  *  `refusal` while `out`, and taken once he is back in. */
@@ -693,6 +731,44 @@ test("an edit the room refused for its own reasons: the board is read anew, said
     s.push();
     await new Promise((r) => setTimeout(r, 60));
     assert.deepEqual(closed, ["rejected"]);
+  } finally {
+    s.leave();
+  }
+});
+
+// A token hidden from a player while she holds it leaves her board when she
+// lets go. Any other change of the room within those moments forgot it, and
+// it stayed drawn there, to be picked and copied (2026-12-22).
+test("an element the room took from her while she held it goes when she lets go, whatever else changes meanwhile", async () => {
+  const r = room();
+  const s = r.join(0);
+  const p = pane(s, r);
+  const told = (change) => {
+    const before = Y.encodeStateVector(r.doc);
+    r.doc.transact(() => change(r.doc.getMap("elements")));
+    s.applyRemote(Buffer.from(Y.encodeStateAsUpdate(r.doc, before)).toString("base64"));
+  };
+  const put = (e) => told((m) => m.set(b.entryKey(e.id, { version: e.version, nonce: e.versionNonce }), JSON.stringify(e)));
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  try {
+    const t = el("t", "a1", 3);
+    put(t);
+    put(el("o", "a2", 4));
+    await wait(30);
+    assert.deepEqual(p.scene.map((e) => e.id), ["t", "o"]);
+    p.held.add("t");
+    told((m) => [...m.keys()].filter((k) => k.startsWith("t\n")).forEach((k) => m.delete(k)));
+    await wait(30);
+    assert.equal(p.scene.find((e) => e.id === "t").isDeleted, false, "in her hand");
+    // Another thing moves, twice, within the 300 ms.
+    put({ ...el("o", "a2", 5), version: 2, x: 9 });
+    await wait(30);
+    put({ ...el("o", "a2", 6), version: 3, x: 19 });
+    await wait(30);
+    p.held.clear();
+    await wait(700);
+    assert.ok(p.scene.find((e) => e.id === "t")?.isDeleted ?? true, "gone once let go");
+    assert.equal(p.scene.find((e) => e.id === "o").x, 19);
   } finally {
     s.leave();
   }

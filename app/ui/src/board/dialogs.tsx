@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { exportToBlob, exportToSvg } from "@excalidraw/excalidraw";
-import { type JSX, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type JSX, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mapStrings } from "./mapStrings";
-import { type Crop } from "./model";
+import { type Crop, type El } from "./model";
+import { mapInPieces } from "./exportFace";
 import { dataUrlOf, PICTURE, pictureScene } from "./pictures";
 import { type BoardStrings } from "./strings";
 import { BoardHost } from "./types";
@@ -153,6 +154,10 @@ export function ExportDialog({ api, host, selected, secretIds, onClose }: { api:
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const hasSelection = selected.length > 0;
+  // Who only reads the folder has nowhere in it to save; a player's window
+  // holds of a scene's map only what her token sees, drawn apart.
+  const reads = host.readOnly?.() ?? false;
+  const noMap = useMemo(() => !!host.tokens && !host.tokens.master() && mapInPieces(api.getSceneElements() as unknown as El[], (f) => host.exists(f)), [api, host]);
 
   const render = useCallback(
     async (fmt: "png" | "svg", k: number): Promise<Blob> => {
@@ -308,11 +313,18 @@ export function ExportDialog({ api, host, selected, secretIds, onClose }: { api:
             </label>
           )}
         </div>
+        {noMap && (
+          <p className="board-export-note" data-testid="board-export-no-map">
+            {s.exportNoMap}
+          </p>
+        )}
         <div className="board-export-actions">
-          <button type="button" className="primary" disabled={busy} title={s.exportToFolderTitle} onClick={toFolder}>
-            {s.exportToFolder}
-          </button>
-          <button type="button" disabled={busy} onClick={toDownloads}>
+          {!reads && (
+            <button type="button" className="primary" disabled={busy} title={s.exportToFolderTitle} onClick={toFolder}>
+              {s.exportToFolder}
+            </button>
+          )}
+          <button type="button" className={reads ? "primary" : undefined} disabled={busy} onClick={toDownloads}>
             {s.exportToDownloads}
           </button>
           {format === "png" && (

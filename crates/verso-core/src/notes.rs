@@ -163,6 +163,7 @@ impl Workspace {
             .write(handle, text.as_bytes(), &expected)
             .map_err(CoreError::Write)?;
         let stamp = self.stamp_of_written(handle, report.stamp, text.as_bytes());
+        self.own_writes.insert(path.clone());
         self.index
             .upsert(&path, note_stamp(&stamp), text, &verso_dialect::parse(text))
             .map_err(CoreError::Index)?;
@@ -190,6 +191,7 @@ impl Workspace {
             .create(Path::new(&key), text.as_bytes())
             .map_err(CoreError::Write)?;
         let stamp = self.stamp_of_written(handle, report.stamp, text.as_bytes());
+        self.own_writes.insert(key.clone());
         self.index
             .upsert(&key, note_stamp(&stamp), text, &verso_dialect::parse(text))
             .map_err(CoreError::Index)?;
@@ -225,6 +227,7 @@ impl Workspace {
         self.remember_parents(&key);
         if is_canvas(&key) {
             let stamp = self.stamp_of_written(handle, report.stamp, bytes);
+            self.own_writes.insert(key.clone());
             self.index_canvas(&key, bytes, note_stamp(&stamp))?;
         }
         Ok(key)

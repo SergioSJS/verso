@@ -20,12 +20,13 @@ import { mapFollowStrings } from "./mapFollowStrings";
 import { type MoveStart, movePatches, moveStart } from "./mapMove";
 import { type El } from "./model";
 import { type BoardHost } from "./types";
+import { type MenuAct, MenuActs } from "./vttUi";
 
 type Box = { x: number; y: number; width: number; height: number };
 /** A scene as the layer needs it: its frame's box and its map's. */
 export type MoveScene = { id: string; name: string; box: Box; map: { id: string; box: Box } | null };
 /** An act of a map's menu. */
-export type MapItem = { id: string; label: string; title: string; run: () => void };
+export type MapItem = MenuAct & { title: string };
 
 const holds = (b: Box, p: { x: number; y: number }): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
 
@@ -41,7 +42,7 @@ type Deps = {
   runs: boolean;
   scenes: readonly MoveScene[];
   /** The map's lock switch of a scene (useMapFollow.ts), offered beside. */
-  lockOf: (id: string) => { label: string; title: string; run: () => void } | null;
+  lockOf: (id: string) => { locked: boolean; label: string; title: string; run: () => void } | null;
   container: RefObject<HTMLDivElement | null> | undefined;
 };
 
@@ -77,9 +78,9 @@ export function useMapMove({ api, host, runs, scenes, lockOf, container }: Deps)
     return s ? itemsFor(s) : [];
   };
   const itemsFor = (s: MoveScene): MapItem[] => {
-    const out: MapItem[] = [{ id: "map-move", label: ms.move, title: ms.moveTitle, run: () => start(s.id) }];
+    const out: MapItem[] = [{ id: "map-move", icon: "move", label: ms.move, title: ms.moveTitle, run: () => start(s.id) }];
     const lk = lockOf(s.id);
-    if (lk) out.push({ id: "map-lock", label: lk.label, title: lk.title, run: lk.run });
+    if (lk) out.push({ id: "map-lock", icon: lk.locked ? "unlock" : "lock", label: lk.label, title: lk.title, run: lk.run });
     return out;
   };
 
@@ -255,22 +256,14 @@ export function useMapMove({ api, host, runs, scenes, lockOf, container }: Deps)
             all[(i + step + all.length) % all.length]?.focus();
           }}
         >
-          {menu.items.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              role="menuitem"
-              className="vtt-menu-item"
-              title={it.title}
-              data-testid={`board-map-menu-${it.id}`}
-              onClick={() => {
-                setMenu(null);
-                it.run();
-              }}
-            >
-              <span>{it.label}</span>
-            </button>
-          ))}
+          <MenuActs
+            items={menu.items}
+            testId="board-map-menu"
+            onPick={(it) => {
+              setMenu(null);
+              it.run();
+            }}
+          />
         </div>
       )}
     </>

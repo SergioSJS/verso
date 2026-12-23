@@ -12,6 +12,7 @@
 // main.js), never into `dist/`, which the app packages; `npm run e2e` serves
 // it (`e2e/serve.mjs`) and drives it with Playwright (`e2e/*.spec.mjs`).
 
+import { looksAs } from "./lensOn";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { eventCall } from "./web/events";
@@ -220,6 +221,13 @@ if (onServer)
 // here when a test says it is up; `?table=owner` and `?table=player` start
 // with it up, for the game master and for a player.
 const campaign = new Campaign(core);
+// *See as player* (`play/lensPage.ts`): `?lens=acc-ana` marks the page as that
+// page does, so that the window only looks, as that player.
+const lens = params.get("lens");
+if (lens) {
+  document.documentElement.dataset["visitor"] = "lens";
+  looksAs(lens);
+}
 // Playing at a table (ADR 0110 phase 2): the dashboard, sessions, show, lens, pins.
 const play = new TablePlay(core, campaign, table);
 const initiative = new TableInitiativeHarness(core, campaign);
@@ -509,7 +517,7 @@ const harness = {
     role = as;
     core.handlers["capabilities"] = () => ({
       host: "server",
-      can: [...(as === "reader" ? [] : ["write"]), "account", "windows", "web_views", "updates", "devtools", "local_folders", "loose_files", "terminal", ...FOLDER_CAN],
+      can: [...(as === "reader" ? [] : ["write"]), "account", "windows", "web_views", "updates", "devtools", "local_folders", "loose_files", "terminal", "calendar_links", ...FOLDER_CAN],
       latency_ms: null,
     } as Capabilities);
     // This computer's shell starts in the home directory there (ADR 0115 Q4).
@@ -529,7 +537,11 @@ Object.assign(window as unknown as Record<string, unknown>, { __harness: harness
 // back — not when its script has loaded: keys typed before that land
 // wherever the start leaves the focus.
 void import("./main")
-  .then((m) => m.started)
+  .then((m) => {
+    // `?page=web`: the browser's Back answers as a server's page has it (web.ts).
+    if (params.get("page") === "web") m.installPageBack(() => location.href);
+    return m.started;
+  })
   .then(() => {
     harness.ready = true;
   });

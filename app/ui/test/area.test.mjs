@@ -209,7 +209,9 @@ describe("who changes it and who is told", () => {
     const out = follow.followMapCard({ els: [frame, map, area], scene: "s", frame: { x: 0, y: 0, width: 500, height: 500 }, record: scene, map: "m", from: { x: 0, y: 0, width: 500, height: 500 }, to: { x: 100, y: 0, width: 500, height: 500 } });
     const p = out.patches.get("ar");
     assert.ok(p, "the area moved with its scene");
-    assert.deepEqual(p.customData.verso.area.at, [200, 100]);
+    // Its origin is the scene's, whose corner went with the map (2026-12-22).
+    const at = p.customData.verso.area.at;
+    assert.deepEqual([out.frame.x + at[0], out.frame.y + at[1]], [200, 100]);
     assert.equal(p.customData.verso.area.size, 2);
   });
 });

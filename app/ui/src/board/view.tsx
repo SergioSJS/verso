@@ -49,10 +49,11 @@ import { useSceneCopy } from "./sceneCopyLayer";
 import { tvOf, useTable } from "./tableLayer";
 import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
+import { useFogUnhit } from "./fogUnhit";
 import { useRailState } from "./railState";
 import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
-import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
+import { blinkPin, PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
 import { useRevealed } from "./revealed";
 import { CropDialog, ExportDialog } from "./dialogs";
 import { DrawingPreview, DrawingView } from "./drawing";
@@ -65,12 +66,14 @@ import {
   backgroundOf,
   BOARD_VERSION,
   fromElements,
+  isLockedPin,
   isNode,
   isSecret,
   MARKER,
   newNode,
   nodeData,
   nodeName,
+  nodePart,
   outlineOf,
   parseCanvas,
   relationEnds,
@@ -177,7 +180,7 @@ function Board({
   const [annotations, setAnnotations] = useState(false);
   const [elements, setElements] = useState<readonly El[]>([]);
   // One who only sees the board draws in a scene whose switch is on (ADR 0121 T10c).
-  const annotating = readerAnnotating(host.room, readOnly && !newer && !down, elements);
+  const annotating = readerAnnotating(host.room, readOnly && !newer && !down && !host.looks, elements);
   const annotatingRef = useRef(annotating);
   annotatingRef.current = annotating;
   const [selected, setSelected] = useState<string[]>([]);
@@ -210,6 +213,9 @@ function Board({
   const plane = useRef<HTMLDivElement | null>(null);
   /** The view as it is now; the view the cards are placed for (`base`). */
   const liveRef = useRef<View>(settledRef.current);
+  /** Shown at some size: until then (a tab behind) its view is nobody's,
+   *  and is not remembered as where the board was looked at. */
+  const sized = useRef(false);
   const baseRef = useRef<View>(settledRef.current);
   const cullRef = useRef<((v: View) => void) | null>(null);
   const rememberTimer = useRef<number | undefined>(undefined);
@@ -500,7 +506,11 @@ function Board({
   // card, once per element; it also paints a link icon on every element
   // with a link. Once validated, the marker goes: the card stays drawn, and
   // no icon, no address in a copy. Not a change of the user's (the file
-  // never held it), so nothing is written for it.
+  // never held it), so nothing is written for it, and the card keeps its
+  // version: one more, with a nonce of this window's own, stood against
+  // the next move of that card in the room and won it half the time (the
+  // review of 2026-12-22: a creature the game master moved stayed on its
+  // old square in a player's window, about one move in five).
   const markerTimer = useRef<number | undefined>(undefined);
   const dropMarkers = useCallback((els: readonly ExcalidrawElement[]) => {
     if (!els.some((e) => e.type === "embeddable" && e.link === MARKER && !e.isDeleted)) return;
@@ -517,7 +527,7 @@ function Board({
       if (!now.some((e) => e.type === "embeddable" && e.link === MARKER)) return;
       own((b) =>
         b.updateScene({
-          elements: now.map((e) => (e.type === "embeddable" && e.link === MARKER ? newElementWith(e, { link: null }) : e)),
+          elements: now.map((e) => (e.type === "embeddable" && e.link === MARKER ? ({ ...e, link: null } as typeof e) : e)),
           captureUpdate: CaptureUpdateAction.NEVER,
         }),
       );
@@ -566,6 +576,7 @@ function Board({
   const guard = useTokenGuard({ api, host, runs: false, container });
   const guardRef = useRef(guard);
   guardRef.current = guard;
+  const unhit = useFogUnhit(api, container);
 
   // The layer lives inside Excalidraw's own root, beside its canvases, so
   // that its menus and toolbar stay above the cards.
@@ -587,6 +598,8 @@ function Board({
     [],
   );
 
+  const endsRef = useRef<ReturnType<typeof useScenes>["ends"] | null>(null);
+  const torchRef = useRef<(id: string, lit: boolean) => void>(() => undefined);
   const onChange = useCallback(
     (els: readonly ExcalidrawElement[], state: AppState) => {
       setArrowTool(state.activeTool.type === "arrow");
@@ -615,6 +628,8 @@ function Board({
       if (key !== workKey.current) {
         workKey.current = key;
         noteUser();
+        if (!edited.current || reading.current) endsRef.current?.looked(els as unknown as El[]);
+        else if (endsRef.current?.held(els as unknown as El[])) return;
         // What goes out, and the window's memory of what it has held (for
         // "new items hidden", and the numbers a person's change owes the
         // tokens it touched): taken at every change, room or not.
@@ -649,6 +664,7 @@ function Board({
       const was = liveRef.current;
       if (v.scrollX !== was.scrollX || v.scrollY !== was.scrollY || v.zoom !== was.zoom || v.width !== was.width || v.height !== was.height) {
         liveRef.current = v;
+        if (v.width > 0) sized.current = true;
         place();
         cullRef.current?.(v);
         pinsPlace.current?.(v);
@@ -666,10 +682,11 @@ function Board({
         window.clearTimeout(rememberTimer.current);
         rememberTimer.current = window.setTimeout(() => {
           const r = liveRef.current;
-          if (viewReady.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
+          if (viewReady.current && sized.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
         }, 400);
       }
       const entered = guardRef.current.onChange(state);
+      unhit.onChange(els, state);
       setActive((was) => (was === entered ? was : entered));
       const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
       // Tokens alone: their square boxes, Excalidraw's own box not drawn.
@@ -712,17 +729,18 @@ function Board({
     if (els.length === 0) return;
     a.updateScene({
       elements: [...a.getSceneElementsIncludingDeleted(), ...els],
-      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.mode !== "draw") } as never,
+      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.mode !== "draw" && scenes.any) } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+    scenes.offer(els.length === 1 ? els[0]!.id : null);
   };
 
   const addFile = async (): Promise<void> => {
-    const path = await host.pickFile();
+    const path = await host.pickFile("", { title: s.addFileAsk });
     if (path) drop.addPicked(path);
   };
   const stair = useRef({ busy: 0, next: 0 });
-  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask });
+  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask, locked: () => readOnly || asReader !== null });
   const { sceneAt, addPath, takeFiles, onFiles } = drop;
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const textCard = textCardActions({ api, host, locked: () => readOnly || asReader !== null, add, sceneAt, lastTap, touched });
@@ -737,9 +755,14 @@ function Board({
   const openNode = (e: El, aside: boolean): boolean => {
     const n = nodeData(e);
     if (!n) return false;
-    if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside);
+    // A pin of a note she is not served says so; it never opens an editor.
+    if (isLockedPin(n)) {
+      host.status(ms.lockedPinSaid);
+      blinkPin(container.current, e.id);
+    }
+    else if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside, undefined, nodePart(n));
     else if (n.type === "link" && typeof n.url === "string") host.openUrl(n.url);
-    else if (n.type === "text") void editText(e, n);
+    else if (n.type === "text" && !readOnly && asReader === null) void editText(e, n);
     else return false;
     return true;
   };
@@ -751,12 +774,15 @@ function Board({
     const a = api.current;
     if (!a) return;
     const was = typeof n.file === "string" ? n.file : "";
-    const chosen = await host.pickFile(was.split("/").pop() ?? was);
+    const chosen = await host.pickFile(was.split("/").pop() ?? was, { title: s.relinkAsk });
     if (!chosen || chosen === was) return;
     touched.current = true;
     const now = a.getSceneElementsIncludingDeleted();
+    // The heading or the page it showed was the other file's.
+    const next: CanvasNode = { ...n, file: chosen };
+    delete next.subpath;
     a.updateScene({
-      elements: now.map((x) => (x.id === e.id ? newElementWith(x, { customData: { ...(x.customData ?? {}), canvas: { ...n, file: chosen } } }) : x)),
+      elements: now.map((x) => (x.id === e.id ? newElementWith(x, { customData: { ...(x.customData ?? {}), canvas: next } }) : x)),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     host.status(s.relinked(chosen));
@@ -871,7 +897,9 @@ function Board({
   // pointer events only once activated.
   const onDoubleClick = (ev: MouseEvent): void => {
     const a = api.current;
-    if (!a) return;
+    // Two quick presses on an editor's layer (the fog, the walls…) are two of
+    // its points, not a card under it opened.
+    if (!a || (ev.target instanceof Element && ev.target.closest(".board-walls"))) return;
     const st = a.getAppState();
     const p = viewportCoordsToSceneCoords({ clientX: ev.clientX, clientY: ev.clientY }, st);
     const hit = [...(a.getSceneElements() as unknown as El[])]
@@ -902,7 +930,7 @@ function Board({
     if (data && kind === "file" && typeof data.file === "string" && !host.exists(data.file)) {
       ev.stopPropagation();
       ev.preventDefault();
-      void relink(hit, data);
+      if (!readOnly && asReader === null) void relink(hit, data);
       return;
     }
     if (kind === "file" && !(ev.metaKey || ev.ctrlKey)) return;
@@ -930,12 +958,14 @@ function Board({
     };
   }, []);
   useFollowPane({ api, watch, touched, restoredView, fitted, viewReady });
-  const pinAct = useRef({ writable: false, open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
+  const pinAct = useRef({ writable: false, tool: (): string => "selection", open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
   pinAct.current = {
     writable: !readOnly && asReader === null,
+    tool: () => api.current?.getAppState().activeTool.type ?? "selection",
     open: (id, aside) => {
       const e = byId(id) ?? revealed.find((r) => r.id === id);
-      if (e) openNode(e, aside);
+      // In Notes mode the board stays in sight, for what is done with the pin picked (Esconder, Revelar…).
+      if (e) openNode(e, aside || rail.mode === "notes");
       if (e && rail.mode === "notes") api.current?.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.NEVER });
     },
     move: mapAct.movePin,
@@ -948,10 +978,12 @@ function Board({
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: true });
+  endsRef.current = scenes.ends;
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
-  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, cards, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.mode === "tokens" ? rail.hud : undefined });
-  const copied = useSceneCopy({ api, container, lang: host.lang, touched, may: () => !readOnly && asReader === null && (host.tokens?.master() ?? true) });
-  const play = useTable({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, live: liveRef, phone, container, touched, sp: scenes.play, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }) });
+  // A token's buttons: Tokens mode's, and Desenho's for the selection of who edits the board; over the ruler or a template they hid them (2026-12-22).
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, cards, onFocus: focusElement, tick, watch, view: liveRef, phone, container, torch: torchRef, hud: rail.mode === "tokens" ? rail.hud : rail.mode === "draw" && !readOnly && asReader === null ? undefined : null });
+  const copied = useSceneCopy({ api, container, lang: host.lang, touched, may: () => !readOnly && asReader === null && (host.tokens?.master() ?? true), character: host.tokens?.playerEdits });
+  const play = useTable({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, live: liveRef, phone, container, touched, torch: torchRef, sp: scenes.play, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }), group: tok.group });
   const mapTools = (
     <>
     <MapTools
@@ -1110,20 +1142,24 @@ function Board({
     const note = n && isToken(n) ? tokenNote(n) : null;
     return !note || !host.tokens || host.tokens.master() || (host.tokens.movable?.(note) ?? false);
   };
+  // On a phone the card's tools stand over the map, and over a token near its
+  // top: in Tokens mode a token's own buttons act on it (its ⋯ has the rest),
+  // and Desenho keeps the card's (the play test of 2026-12-22).
+  const tokenInPlay = phone && rail.mode === "tokens" && Boolean(tok.picked);
   const topRight = (
     <TopRightTools
       s={s}
       insert={slot ? null : insertMenu}
       cropPicture={cropPicture}
       pageToggle={pageToggle}
-      maps={mapTools}
+      maps={tokenInPlay ? null : mapTools}
       selectedNode={selectedNode}
       selectedData={selectedData}
-      openable={openable}
+      openable={openable && !tokenInPlay}
       openNode={openNode}
       ends={ends}
       promote={promote}
-      relink={mayRelink(selectedData) ? relink : undefined}
+      relink={!tokenInPlay && mayRelink(selectedData) ? relink : undefined}
       query={query}
       setQuery={setQuery}
       searchBox={searchBox}

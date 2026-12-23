@@ -6,15 +6,31 @@
 // and 20, step T10), in both of the interface's languages (ADR 0035). A
 // refused move never says where the wall stands (Q14b).
 
+import { NO_ROOM } from "./tokenMove";
+
 const pt = {
   blocked: "Bloqueado: o token não pode ir até lá.",
+  /** Who runs the scene is told how to pass. */
+  blockedMaster: "Há uma parede no caminho. Para passar, segure Alt ao soltar ou ligue Mover livre.",
+  blockedMasterTouch: "Há uma parede no caminho. Para passar, ligue Mover livre.",
+  /** A teleport whose far end has no room for the token (landing.ts). */
+  full: "Não há espaço do outro lado: o token fica onde está.",
   paused: "O mestre pausou a cena: nada se move agora.",
   pausedThere: (scene: string) => `${scene} está pausada pelo mestre.`,
   pausedThereUnknown: "A cena",
   refused: "A mesa recusou o movimento do token.",
   notYours: "Esse token não é seu.",
+  under: (n: number, finger: boolean) => `Há mais ${n === 1 ? "um token" : `${n} tokens`} neste lugar: ${finger ? "com os botões dele abertos, um toque passa ao próximo" : "clique de novo para passar ao próximo"}.`,
+  noWay: "Não há caminho até lá pelo que o token vê agora.",
+  walkAsk: (far: string | null) => (far ? `Mover ${far}?` : "Mover até aqui?"),
+  walkYes: "Sim",
+  walkNo: "Não",
+  walkGoing: "Andando…",
+  walkStop: "Parar",
+  pad: (name: string) => `Setas para mover ${name || "o token"}`,
+  winds: { e: "Leste", se: "Sudeste", s: "Sul", sw: "Sudoeste", w: "Oeste", nw: "Noroeste", n: "Norte", ne: "Nordeste" },
   pausedBanner: "Cena pausada pelo mestre",
-  pausedBannerMaster: "Cena pausada: só você move",
+  pausedBannerMaster: "Cena pausada, só você move",
   pause: "Pausar a cena",
   pauseTitle: "Ninguém além de você move ou muda nada dentro da cena até você continuar. Dados, chat e as notas seguem livres.",
   resume: "Continuar a cena",
@@ -29,6 +45,10 @@ const pt = {
   undoPaused: "Não deu para desfazer: o mestre pausou a cena.",
   undoRefused: "A mesa recusou desfazer o movimento.",
   undoBusy: "Não deu para desfazer agora: há movimentos a caminho. Tente de novo.",
+  undoNone: "Nada a desfazer.",
+  redoNone: "Nada a refazer.",
+  undoMoved: "Outra pessoa mexeu no token depois: nada a desfazer.",
+  redoMoved: "Outra pessoa mexeu no token depois: nada a refazer.",
   undoneMove: (name: string) => `Desfeito: ${name} voltou.`,
   redoneMove: (name: string) => `Refeito: ${name} foi de novo.`,
   undo: "Desfazer",
@@ -49,13 +69,25 @@ const pt = {
 
 const en: typeof pt = {
   blocked: "Blocked: the token cannot go there.",
+  blockedMaster: "There is a wall in the way. To pass it, hold Alt on the drop or turn Free move on.",
+  blockedMasterTouch: "There is a wall in the way. To pass it, turn Free move on.",
+  full: "There is no room on the other side: the token stays where it is.",
   paused: "The game master paused the scene: nothing moves now.",
   pausedThere: (scene) => `${scene} is paused by the game master.`,
   pausedThereUnknown: "The scene",
   refused: "The table refused the token's move.",
   notYours: "That token is not yours.",
+  under: (n, finger) => `${n === 1 ? "One more token is" : `${n} more tokens are`} in this place: ${finger ? "with its buttons open, a tap goes to the next" : "click again for the next"}.`,
+  noWay: "There is no way there through what the token sees now.",
+  walkAsk: (far) => (far ? `Move ${far}?` : "Move here?"),
+  walkYes: "Yes",
+  walkNo: "No",
+  walkGoing: "Walking…",
+  walkStop: "Stop",
+  pad: (name) => `Arrows to move ${name || "the token"}`,
+  winds: { e: "East", se: "South-east", s: "South", sw: "South-west", w: "West", nw: "North-west", n: "North", ne: "North-east" },
   pausedBanner: "Scene paused by the game master",
-  pausedBannerMaster: "Scene paused: only you move",
+  pausedBannerMaster: "Scene paused, only you move",
   pause: "Pause the scene",
   pauseTitle: "Nobody but you moves or changes anything inside the scene until you go on. Dice, chat and notes stay open.",
   resume: "Go on with the scene",
@@ -70,6 +102,10 @@ const en: typeof pt = {
   undoPaused: "Could not undo: the game master paused the scene.",
   undoRefused: "The table refused to undo the move.",
   undoBusy: "Could not undo just now: moves are still on their way. Try again.",
+  undoNone: "Nothing to undo.",
+  redoNone: "Nothing to redo.",
+  undoMoved: "Someone else moved the token since: nothing to undo.",
+  redoMoved: "Someone else moved the token since: nothing to redo.",
   undoneMove: (name) => `Undone: ${name} went back.`,
   redoneMove: (name) => `Redone: ${name} went again.`,
   undo: "Undo",
@@ -97,6 +133,7 @@ export function moveStrings(lang: string, solo = false): MoveStrings {
 /** What the window says of a refused move: `why` is the room's answer. */
 export function refusedMoveLine(why: string, lang: string): string | null {
   const s = moveStrings(lang);
+  if (why.startsWith(NO_ROOM)) return s.full;
   if (why.startsWith("blocked")) return s.blocked;
   if (why.startsWith("paused")) return s.paused;
   // The window's own refusal of a drag of another's token (UX 1 of
@@ -111,5 +148,5 @@ export function isRefusedMoveLine(text: string): boolean {
   const there = (f: (scene: string) => string): boolean => text.endsWith(f("")) && text.length > f("").length;
   // "Not your token" too: it stayed after her own move went through (the
   // scenario test of 2026-11-22).
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || text === s.notYours || there(s.pausedThere) || there(s.solo.pausedThere));
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.blockedMaster || text === s.blockedMasterTouch || text === s.full || text === s.paused || text === s.refused || text === s.notYours || text === s.noWay || [s.undoBlocked, s.undoPaused, s.undoRefused, s.undoBusy, s.undoNone, s.redoNone, s.undoMoved, s.redoMoved].includes(text) || there(s.pausedThere) || there(s.solo.pausedThere));
 }

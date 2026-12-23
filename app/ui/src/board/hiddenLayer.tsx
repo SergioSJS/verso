@@ -11,10 +11,10 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { type JSX, type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { canHide, hiddenCount, hiddenData, isHidden, newBorn, pass, seenFromRoom, withHidden } from "./hidden";
+import { canHide, hiddenCount, hiddenData, isHidden, isScene, newBorn, pass, seenFromRoom, withHidden } from "./hidden";
 import { hiddenStrings } from "./hiddenStrings";
 import { drawnIsSecret } from "./maps";
-import { type El, isNode } from "./model";
+import { type El, isNode, nodeData, nodeName } from "./model";
 import { boardNumbering } from "./token";
 import { heardFromRoom, newNumberMemory, numberPass, withOwed } from "./tokenNumbers";
 import { type ViewNow } from "./sceneDraw";
@@ -32,13 +32,21 @@ type Els = readonly ExcalidrawElement[];
 const NEW_HIDDEN_ICON = `${ICO.eyeOff}M13.5 11.5v4M11.5 13.5h4`;
 const asEl = (e: ExcalidrawElement): El => e as unknown as El;
 
+/** Whether this window may hide from the players: at a table, only who runs
+ *  it. The server refuses a player's hiding whatever she may edit, and a
+ *  button it always refuses is no button; a board of no table is its
+ *  writer's. */
+export const mayHide = (host: BoardHost): boolean => host.secret !== undefined && (host.tokens?.master() ?? true);
+
 /** The game master's mode and what it does to the scene sent out; and the
  *  numbers his window stores on the tokens it writes (tokenNumbers.ts). */
 export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | null>; host: BoardHost; touched: RefObject<boolean>; initial: Els }) {
   const [memory] = useState(() => newBorn(initial as unknown as El[]));
   const [numbers] = useState(newNumberMemory);
   const numberTimer = useRef(0);
-  const [on, setOn] = useState(() => host.secret !== undefined && (host.newHidden?.() ?? false));
+  const [kept, setOn] = useState(() => host.newHidden?.() ?? false);
+  // The mode is remembered by the device; the seat is asked at each drawing.
+  const on = kept && mayHide(host);
   const onRef = useRef(on);
   onRef.current = on;
   const timer = useRef(0);
@@ -168,7 +176,7 @@ function boxOf(e: El): { x: number; y: number; w: number; h: number } {
 
 export function useHiddenUi({ api, host, writable, touched, born, selected, elements, watch, live, ready, phone, container }: Deps) {
   const s = useMemo(() => hiddenStrings(host.lang), [host.lang]);
-  const can = writable && host.secret !== undefined;
+  const can = writable && mayHide(host);
   const [asking, setAsking] = useState<number | null>(null);
   const marks = useRef<HTMLDivElement>(null);
 
@@ -185,7 +193,9 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
         elements: everything().map((e) => (ids.has(e.id) ? newElementWith(e, { customData: hiddenData(asEl(e), on) } as never) : e)),
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       });
-      host.status(on ? s.hiddenNow(ids.size) : s.shownNow(ids.size));
+      const only = targets.length === 1 ? asEl(targets[0]!) : null;
+      if (only && isScene(only)) host.status((on ? s.sceneHidden : s.sceneShown)(sceneName(only)));
+      else host.status((on ? s.hiddenNow : s.shownNow)(ids.size));
     },
     [api, born.memory, everything, host, s, touched],
   );
@@ -194,7 +204,7 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
    *  opens before this component has drawn again). */
   const targets = useCallback((): ExcalidrawElement[] => {
     const ids = api.current?.getAppState().selectedElementIds ?? {};
-    return everything().filter((e) => ids[e.id] === true && canHide(asEl(e)));
+    return everything().filter((e) => ids[e.id] === true && (canHide(asEl(e)) || isScene(asEl(e))));
   }, [api, everything]);
   const toggleSelection = (): void => {
     const t = targets();
@@ -280,9 +290,14 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
     return () => mo.disconnect();
   }, [container, api]);
 
-  // The mark on a hidden drawn element: the eye struck through and a dashed
-  // outline (not colour alone), and the words for a screen reader.
-  const lockedOnes = useMemo(() => (can ? elements.filter((e) => !e.isDeleted && !isNode(e) && canHide(e) && (isHidden(e) || drawnIsSecret(e) || born.memory.born.has(e.id))) : []), [can, elements, born.memory]);
+  const sceneName = (e: El): string => {
+    const n = nodeData(e);
+    return n ? nodeName(n, host.strings) : "";
+  };
+  // The mark on a hidden drawn element, and on a hidden scene's frame: the
+  // eye struck through and a dashed outline (not colour alone), and the
+  // words for a screen reader.
+  const lockedOnes = useMemo(() => (can ? elements.filter((e) => !e.isDeleted && ((isScene(e) && isHidden(e)) || (!isNode(e) && canHide(e) && (isHidden(e) || drawnIsSecret(e) || born.memory.born.has(e.id))))) : []), [can, elements, born.memory]);
   const place = useCallback(
     (v: ViewNow): void => {
       for (const m of Array.from(marks.current?.children ?? []) as HTMLElement[]) {
@@ -305,12 +320,12 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
     <>
       <div className="board-hidden-marks" ref={marks} data-testid="board-hidden-marks">
         {lockedOnes.map((e) => (
-          <div key={e.id} className="board-hidden-mark" data-id={e.id} title={s.markTitle}>
+          <div key={e.id} className={`board-hidden-mark${isScene(e) || e.type === "frame" ? " is-frame" : ""}`} data-id={e.id} title={s.markTitle}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
 <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
               <path d="M3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8" />
             </svg>
-            <span className="sr-only">{s.mark(e.type === "arrow" || e.type === "line" ? s.things.edge : s.things.drawn)}</span>
+            <span className="sr-only">{s.mark(isScene(e) ? s.things.scene(sceneName(e)) : e.type === "arrow" || e.type === "line" ? s.things.edge : s.things.drawn)}</span>
           </div>
         ))}
       </div>

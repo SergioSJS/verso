@@ -21,7 +21,9 @@ import { icon } from "../../icons";
 import { layout } from "../../layout/spaces";
 import { panel } from "../../main";
 import { resolveFileByName } from "../../resolve";
+import { LANG } from "../../strings";
 import { askUnheard } from "./ask";
+import { tryout } from "./tryout";
 import { iconButton, labeled, range, relabel, said } from "./controls";
 import { mine as sharing } from "./mine";
 import { liveShare } from "./share";
@@ -29,6 +31,8 @@ import { ShareCard, shareButton } from "./shareCard";
 import { ss } from "./shareWords";
 import { asScene, filterLists, folderLists, listLabel, noteLists, type List } from "./library";
 import { ambienceHere, heardHere, onAmbience } from "./ambience";
+import { sounding } from "./ambienceEnds";
+import { soundLabel } from "./builtin";
 import { soundElsewhere, soundHereNow } from "./here";
 import { askUnheardWith, control, currentScene, cycleLoop, hearTable, loopMode, nameOf, neighbour, onSound, ownSound, playTrack, playerState, setOwn, sound, soundOn, step, takePendingSay } from "./run";
 import { isAudio, trackName } from "./scene";
@@ -97,6 +101,7 @@ class MusicView {
   private readonly mute = iconButton("music-mute", st.mute, "volume");
   private readonly follow = h("input", "music-follow");
   private readonly notes = h("div", "music-notes");
+  private readonly scene = h("p", "music-scene");
   private readonly hear = labeled("music-hear", st.hear, "volume");
   // Another window of this device sounds the table (here.ts): said, with the way to take it over.
   private readonly elsewhere = h("p", "music-note music-elsewhere", st.soundElsewhere);
@@ -110,6 +115,8 @@ class MusicView {
   private readonly playlists = h("section", "music-section music-playlists");
   private readonly none = h("p", "music-empty");
   private seeking = false;
+  /** The volume asked for and not answered yet. */
+  private wanted: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private libraryKey = "";
   private open = new Map<string, boolean>();
@@ -142,7 +149,7 @@ class MusicView {
     const head = h("h3", "panel-sub music-head", st.nowPlaying);
     const headRow = h("div", "music-head-row");
     headRow.append(head, this.headShare);
-    this.now.append(headRow, this.empty, this.shared.el, this.title, this.from, this.why, this.timeRow, this.buttons, this.volumes, this.notes, this.live);
+    this.now.append(headRow, this.empty, this.shared.el, this.title, this.from, this.why, this.scene, this.timeRow, this.buttons, this.volumes, this.notes, this.live);
     this.filter.type = "search";
     this.filter.placeholder = st.filter;
     this.filter.setAttribute("aria-label", st.filter);
@@ -157,7 +164,7 @@ class MusicView {
     this.next.addEventListener("click", () => void step(1, askUnheard).then(said));
     this.loop.addEventListener("click", () => void cycleLoop().then(said));
     this.pick.addEventListener("click", () => {
-      void import("./ask").then(({ pickTrack }) => pickTrack(allFiles.filter(isAudio))).then((p) => (p ? playTrack(p, null, askUnheard).then(said) : undefined));
+      void import("./ask").then(({ pickTrack }) => pickTrack(allFiles.filter(isAudio), tryout())).then((p) => (p ? playTrack(p, null, askUnheard).then(said) : undefined));
     });
     this.bar.addEventListener("input", () => {
       this.seeking = true;
@@ -169,7 +176,15 @@ class MusicView {
       const m = sound().music();
       if (m?.durationMs) void control("seek", (Number(this.bar.value) / 1000) * m.durationMs).then(said);
     });
-    this.master.addEventListener("change", () => void control("master", Number(this.master.value)).then(said));
+    this.master.addEventListener("change", () => {
+      const to = Number(this.master.value);
+      this.wanted = to;
+      void control("master", to).then((e) => {
+        if (this.wanted === to) this.wanted = null;
+        said(e);
+        this.render();
+      });
+    });
     this.master.addEventListener("input", () => this.master.setAttribute("aria-valuetext", st.volumeText(Number(this.master.value))));
     // The person's own.
     this.mine.addEventListener("input", () => setOwn({ volume: Number(this.mine.value), muted: false }));
@@ -221,12 +236,20 @@ class MusicView {
     const live = liveShare();
     const hearsShare = !!live && !sharing();
     const idle = !playing && !live;
-    this.empty.hidden = !idle;
     this.empty.textContent = master ? st.nothingMaster : st.nothing;
     for (const el of [this.title, this.from, this.timeRow]) el.hidden = !playing;
     // A scene's sound heard here (ADR 0124 item 11): the person's own slider.
     const amb = ambienceHere();
     const ambient = (!!amb && amb.state !== "stopped" && !!amb.path) || heardHere().length > 0;
+    // Said by name: "Nada tocando" stood here while the scene's sound was
+    // heard, and a player could not tell what it was (2026-12-22). Only what
+    // is heard here: a file she does not see gives neither sound nor line.
+    const own = !!amb && !!amb.path && (amb.state === "paused" || sounding(amb, src.serverNow()));
+    const near = heardHere().length;
+    const heard = [own ? st.sceneSound(soundLabel(amb.path ?? "", LANG), amb.state === "paused") : "", near > 0 ? st.sceneSources(near) : ""].filter((l) => l !== "");
+    this.scene.textContent = heard.join(" · ");
+    this.scene.hidden = heard.length === 0;
+    this.empty.hidden = !idle || heard.length > 0;
     this.volumes.hidden = !playing && !hearsShare && !ambient;
     this.ambRow.hidden = !ambient;
     this.amb.value = String(ownSound().ambience);
@@ -249,8 +272,10 @@ class MusicView {
       const mode = loopMode();
       relabel(this.loop, mode === "track" ? st.loopTrack : mode === "scene" ? st.loopScene : st.loopOff, mode === "track" ? "repeatOne" : "repeat");
       this.loop.setAttribute("aria-pressed", mode === "off" ? "false" : "true");
-      this.master.value = String(m.master);
-      this.master.setAttribute("aria-valuetext", st.volumeText(m.master));
+      // Not put back at the answer to an earlier step while a later is on its way.
+      const level = this.wanted ?? m.master;
+      this.master.value = String(level);
+      this.master.setAttribute("aria-valuetext", st.volumeText(level));
       this.bar.disabled = !master || !m.durationMs;
     }
     if ((playing && m) || hearsShare || ambient) {
@@ -387,7 +412,8 @@ class MusicView {
     const key = `${currentFolder}\u0000${sound().controls()}\u0000${audio.join("\u0000")}`;
     if (!force && key === this.libraryKey) return;
     this.libraryKey = key;
-    this.none.hidden = audio.length > 0;
+    // Where to put files is for who can: a player is told nothing of it.
+    this.none.hidden = audio.length > 0 || !sound().controls();
     this.none.textContent = st.emptyFolder;
     this.filter.hidden = audio.length === 0;
     this.section(this.folders, st.folders, folderLists(audio), query);

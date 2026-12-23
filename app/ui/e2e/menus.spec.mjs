@@ -211,7 +211,7 @@ test("a submenu stays on the screen near the right edge", async ({ app, page }) 
 const rowsAtRest = (page) =>
   topRows(page).evaluateAll((bs) =>
     bs.map((b) => {
-      const label = b.querySelector(":scope > span:not(.icon):not(.menu-icon-room):not(.menu-check)");
+      const label = b.querySelector(":scope > span:not(.icon):not(.menu-check)");
       return {
         text: (label?.textContent ?? "").trim(),
         danger: b.classList.contains("menu-danger"),

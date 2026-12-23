@@ -204,6 +204,7 @@ impl Workspace {
             self.layer_written();
         } else if is_note(&key) {
             let text = String::from_utf8_lossy(bytes);
+            self.own_writes.insert(key.clone());
             self.index
                 .upsert(
                     &key,
@@ -213,6 +214,7 @@ impl Workspace {
                 )
                 .map_err(CoreError::Index)?;
         } else if is_canvas(&key) {
+            self.own_writes.insert(key.clone());
             self.index_canvas(&key, bytes, note_stamp(&stamp))?;
         }
         Ok(revision::encode(&stamp))
@@ -270,6 +272,7 @@ impl Workspace {
             self.index.remove(&key).map_err(CoreError::Index)?;
         } else if is_note(&key) || is_canvas(&key) {
             let (bytes, read) = self.root.read(handle).map_err(CoreError::Read)?;
+            self.own_writes.insert(key.clone());
             if is_note(&key) {
                 let text = String::from_utf8_lossy(&bytes);
                 self.index

@@ -249,6 +249,15 @@ export function levelFor(sizes: readonly { w: number }[], shown: number): number
   return best;
 }
 
+/** The paper of a map still being read: its card's place, so what
+ *  Excalidraw writes on a card of its own does not show through (it said
+ *  "Empty Web-Embed" there, in English, 2026-12-22). */
+export function drawWaiting(ctx: CanvasRenderingContext2D, box: Box, v: View, dpr: number, paper: string): void {
+  const k = v.zoom * dpr;
+  ctx.fillStyle = paper;
+  ctx.fillRect((box.x + v.scrollX) * k, (box.y + v.scrollY) * k, box.width * k, box.height * k);
+}
+
 /** Draw `pic` into `box` (board units) on `ctx` (the view's size at
  *  `dpr`): only the part in view, from the level its size on screen asks.
  *  The level drawn (0: the full picture), or -1 when none of it is in view. */

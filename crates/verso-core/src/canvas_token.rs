@@ -20,8 +20,15 @@
 //!   written inside the token (the maintainer's decision of 2026-11-24,
 //!   ADR 0121's revision of that day) — never a name of its own;
 //! - `state` one of [`STATES`], and only while `bar` is `true`;
+//! - `marks` a list of the states he marked on it, each one of [`MARKS`];
 //! - anything else, or a key of the wrong type, left out; a `token` that
 //!   is no object is left out whole.
+//!
+//! Whoever **owns** the token (moves it) is told one thing more: that it
+//! carries a light, and whether it is lit ([`TORCH`]) — never its radii,
+//! its cone nor its colour. She may light it and put it out (the
+//! maintainer, 2026-12-23): her copy's word is laid on the room's light by
+//! [`lay_back`], the server judging it as it judges a move.
 //!
 //! A token of a note the player sees is served as its card, its `verso.token`
 //! cut so. A token of a note they do not see is served **only as its public
@@ -37,7 +44,16 @@ use serde_json::{Map, Value, json};
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.token` a player is served.
-pub const PUBLIC_TOKEN_KEYS: [&str; 6] = ["size", "name", "image", "bar", "state", "label"];
+pub const PUBLIC_TOKEN_KEYS: [&str; 7] =
+    ["size", "name", "image", "bar", "state", "label", "marks"];
+
+/// The states the game master marks on a token (`marks`), whoever sees the
+/// token sees them: put by hand, never worked out from a number (ADR 0121
+/// item 4, built 2026-12-22). The window's list is the same
+/// (`tokenState.ts`); a list with any other word in it is left out whole.
+pub const MARKS: [&str; 9] = [
+    "dead", "prone", "asleep", "stunned", "bound", "afraid", "poisoned", "focus", "marked",
+];
 
 /// The keys of a node's `verso.token` the board writes that **no one but the
 /// game master is served** (ADR 0121 item 1, the T0 rule: every key the
@@ -65,6 +81,14 @@ pub const BOARD_TOKEN_KEYS: [&str; 1] = ["number"];
 /// owner's only to its owner, the game master's to no player).
 pub const JUDGED_TOKEN_KEYS: [&str; 1] = ["auras"];
 
+/// The key only a token's owner is served, worked out and never read from
+/// the file (one written there is served to nobody): whether the light her
+/// token carries is lit, one of [`TORCHES`]; absent when it carries none.
+pub const TORCH: &str = "torch";
+
+/// The words of [`TORCH`]: put out, and lit.
+pub const TORCHES: [&str; 2] = ["out", "lit"];
+
 /// The coarse states of a token's bar a player who does not see its note
 /// may be served (ADR 0121 Q12): unhurt, hurt, badly hurt, down.
 pub const STATES: [&str; 4] = ["unhurt", "hurt", "badly", "down"];
@@ -86,12 +110,18 @@ fn values<'a>(of: &'a Json, key: &'a str) -> impl Iterator<Item = &'a Json> {
         .map(|(_, v)| v)
 }
 
+/// Whether a token's `marks` are all words of [`MARKS`].
+fn marks_ok<'a>(mut said: impl ExactSizeIterator<Item = Option<&'a str>>) -> bool {
+    said.len() <= MARKS.len() && said.all(|m| m.is_some_and(|m| MARKS.contains(&m)))
+}
+
 /// Whether one value of a token's key is one a player may be served.
 fn json_ok(token: &Json, key: &str, v: &Json) -> bool {
     match key {
         "size" => matches!(v, Json::Number(_)),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
         "bar" | "label" => matches!(v, Json::Bool(_)),
+        "marks" => matches!(v, Json::Array(l) if marks_ok(l.iter().map(Json::as_str))),
         crate::token_aura::KEY => crate::token_aura::json_whole(v),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
@@ -160,6 +190,9 @@ fn value_ok(token: &Map<String, Value>, key: &str, v: &Value) -> bool {
         "size" => v.is_number(),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
         "bar" | "label" => v.is_boolean(),
+        "marks" => v
+            .as_array()
+            .is_some_and(|l| marks_ok(l.iter().map(Value::as_str))),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
                 && token.get("bar") == Some(&Value::Bool(true))
@@ -168,9 +201,44 @@ fn value_ok(token: &Map<String, Value>, key: &str, v: &Value) -> bool {
     }
 }
 
+/// The word of [`TORCH`] for a token (its `verso.token`): `None` when it
+/// carries no light, or one with no radius the window reads.
+fn torch_of(token: &Map<String, Value>) -> Option<&'static str> {
+    let light = token.get("light")?.as_object()?;
+    let radius = |k: &str| light.get(k).and_then(Value::as_f64).filter(|r| *r >= 0.0);
+    if radius("bright")?.max(radius("dim")?) <= 0.0 {
+        return None;
+    }
+    let out = light.get("off") == Some(&Value::Bool(true));
+    Some(TORCHES[usize::from(!out)])
+}
+
+/// Whether the light a token's node carries is lit; `None`: it carries none.
+#[must_use]
+pub fn torch_lit(node: &Value) -> Option<bool> {
+    torch_of(node.pointer("/verso/token")?.as_object()?).map(|w| w == TORCHES[1])
+}
+
+/// The light a token's node carries lit or put out, the rest of it kept; a
+/// token that carries none is left as it is.
+pub fn set_torch(node: &mut Value, lit: bool) {
+    let Some(light) = node
+        .pointer_mut("/verso/token/light")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    if lit {
+        light.remove("off");
+    } else {
+        light.insert("off".to_owned(), Value::Bool(true));
+    }
+}
+
 /// A token read by serde cut to what a player is served; `owner`: she
-/// owns it (its auras' `owner` are hers too).
+/// owns it (its auras' `owner` are hers too, and its [`TORCH`]).
 fn cut_token(token: &Map<String, Value>, owner: bool) -> Map<String, Value> {
+    let torch = if owner { torch_of(token) } else { None };
     token
         .iter()
         .filter_map(|(k, v)| {
@@ -179,6 +247,7 @@ fn cut_token(token: &Map<String, Value>, owner: bool) -> Map<String, Value> {
             }
             value_ok(token, k, v).then(|| (k.clone(), v.clone()))
         })
+        .chain(torch.map(|w| (TORCH.to_owned(), Value::from(w))))
         .collect()
 }
 
@@ -189,7 +258,7 @@ pub fn cut_value(node: &mut Value) {
 }
 
 /// [`cut_value`] for a viewer who may own the token (`owner`: a player who
-/// moves it): the auras its owner sees are served her.
+/// moves it): the auras its owner sees are served her, and [`TORCH`].
 pub fn cut_value_for(node: &mut Value, owner: bool) {
     let Some(verso) = node.get_mut("verso").and_then(Value::as_object_mut) else {
         return;
@@ -211,31 +280,49 @@ pub fn cut_value_for(node: &mut Value, owner: bool) {
 /// token as she was served it (as its owner, or as anyone), the room's
 /// stands whole — its sight, its own hit points, the auras she does not
 /// see. A player changes nothing of a token but its place (the judge's
-/// rule); a token of hers that differs is left as it is, for the judge to
-/// refuse. The number she was served (`BOARD_TOKEN_KEYS`) is the board's,
-/// not hers: whatever her copy says of it, the room's stands.
+/// rule) and whether the light it carries is lit (its owner's
+/// [`TORCH`], laid on the room's light); a token of hers that differs in
+/// anything else is left as it is, for the judge to refuse. The number she
+/// was served (`BOARD_TOKEN_KEYS`) is the board's, not hers: whatever her
+/// copy says of it, the room's stands.
 pub fn lay_back(was: &Value, now: &mut Value) {
-    let Some(whole) = was.pointer("/verso/token") else {
+    if was.pointer("/verso/token").is_none() {
+        return;
+    }
+    let Some(mut hers) = now.pointer("/verso/token").cloned() else {
         return;
     };
-    let served_as = |owner: bool| {
-        let mut cut = was.clone();
-        cut_value_for(&mut cut, owner);
-        cut.pointer("/verso/token").cloned()
-    };
-    let hers = now.pointer("/verso/token").cloned().map(|mut t| {
-        if let Some(o) = t.as_object_mut() {
-            for k in BOARD_TOKEN_KEYS {
-                o.remove(k);
-            }
+    if let Some(o) = hers.as_object_mut() {
+        for k in BOARD_TOKEN_KEYS {
+            o.remove(k);
         }
-        t
-    });
-    if hers.is_some()
-        && (hers == served_as(true) || hers == served_as(false))
-        && let Some(t) = now.pointer_mut("/verso/token")
+    }
+    let served = |of: &Value, owner: bool| {
+        let mut cut = of.clone();
+        cut_value_for(&mut cut, owner);
+        cut.pointer("/verso/token") == Some(&hers)
+    };
+    // The room's token with its light as her copy says it is.
+    let mut whole = was.clone();
+    let said = hers.get(TORCH).and_then(Value::as_str);
+    if let (Some(lit), Some(is)) = (
+        TORCHES.iter().position(|w| Some(*w) == said),
+        torch_lit(was),
+    ) && is != (lit == 1)
     {
-        *t = whole.clone();
+        set_torch(&mut whole, lit == 1);
+    }
+    if !served(&whole, true) {
+        if !served(was, false) {
+            return;
+        }
+        whole.clone_from(was);
+    }
+    if let (Some(t), Some(w)) = (
+        now.pointer_mut("/verso/token"),
+        whole.pointer("/verso/token"),
+    ) {
+        t.clone_from(w);
     }
 }
 
@@ -295,6 +382,32 @@ mod tests {
             nodes[0] = n;
         }
         c.write()
+    }
+
+    #[test]
+    fn the_marks_of_a_token_are_served_and_only_the_words_known() {
+        let served = |marks: &str| {
+            let token = format!(
+                r#"{{"id":"t","verso":{{"token":{{"size":1,"name":"Vulto","marks":{marks}}}}}}}"#
+            );
+            let mut v: Value = serde_json::from_str(&token).unwrap();
+            cut_value(&mut v);
+            let face = face_value(&v).unwrap();
+            assert_eq!(face.get("marks"), v.pointer("/verso/token/marks"));
+            v.pointer("/verso/token/marks").cloned()
+        };
+        assert_eq!(
+            served(r#"["dead","prone"]"#),
+            Some(json!(["dead", "prone"]))
+        );
+        for refused in [
+            r#"["dead","zqsegredo"]"#,
+            r#""dead""#,
+            "[1]",
+            r#"["dead","dead","dead","dead","dead","dead","dead","dead","dead","dead"]"#,
+        ] {
+            assert_eq!(served(refused), None, "{refused}");
+        }
     }
 
     #[test]
@@ -515,6 +628,72 @@ mod tests {
         hers["verso"]["token"]["size"] = json!(3);
         lay_back(&was, &mut hers);
         assert!(hers["verso"]["token"].get("vision").is_none());
+    }
+
+    /// Her own torch (the maintainer, 2026-12-23): she is told it is lit or
+    /// out, never what it reaches, and her word on it is the room's light.
+    #[test]
+    fn a_tokens_owner_is_told_its_torch_and_turns_it() {
+        let node = |light: &str| -> Value {
+            serde_json::from_str(&format!(
+                r##"{{"id":"t","type":"file","file":"Ana.md","x":0,"verso":{{"token":{{"size":1,"vision":{{"range":6}},"light":{light}}}}}}}"##
+            ))
+            .unwrap()
+        };
+        let lit = node(r##"{"bright":4,"dim":8,"color":"#d00d00"}"##);
+        let out = node(r##"{"bright":4,"dim":8,"color":"#d00d00","off":true}"##);
+        for (was, word) in [(&lit, "lit"), (&out, "out")] {
+            let mut hers = was.clone();
+            cut_value_for(&mut hers, true);
+            let t = hers["verso"]["token"].as_object().unwrap();
+            assert_eq!(t.get(TORCH), Some(&json!(word)));
+            assert!(!hers.to_string().contains("d00d00") && !t.contains_key("light"));
+            // Anybody else is told nothing of it, by either reading.
+            let mut theirs = was.clone();
+            cut_value_for(&mut theirs, false);
+            assert!(theirs["verso"]["token"].get(TORCH).is_none());
+            for now in ["lit", "out"] {
+                let mut turned = hers.clone();
+                turned["verso"]["token"][TORCH] = json!(now);
+                lay_back(was, &mut turned);
+                let want = if now == "lit" { &lit } else { &out };
+                assert_eq!(
+                    turned["verso"]["token"], want["verso"]["token"],
+                    "{word} to {now}"
+                );
+            }
+        }
+        // With anything else changed too, or no such word: the judge's.
+        for (key, value) in [("size", json!(3)), (TORCH, json!("aceso"))] {
+            let mut hers = lit.clone();
+            cut_value_for(&mut hers, true);
+            hers["verso"]["token"][TORCH] = json!("out");
+            hers["verso"]["token"][key] = value;
+            lay_back(&lit, &mut hers);
+            assert!(hers["verso"]["token"].get("light").is_none(), "{key}");
+        }
+        // A token that carries no light, or one that reaches nothing, has no
+        // torch, and none is made by saying so.
+        for none in [node(r#"{"bright":0,"dim":0}"#), node(r#""zq""#)] {
+            let mut hers = none.clone();
+            cut_value_for(&mut hers, true);
+            assert!(hers["verso"]["token"].get(TORCH).is_none());
+            hers["verso"]["token"][TORCH] = json!("lit");
+            lay_back(&none, &mut hers);
+            assert!(hers["verso"]["token"].get("vision").is_none());
+        }
+        // One written in the file is served to nobody.
+        let written = r#"{"nodes":[{"id":"t","type":"file","file":"Ana.md","verso":{"token":{"size":1,"torch":"lit"}}}]}"#;
+        let mut n = node0(written);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!needs_cut(&n));
+        let mut v: Value = serde_json::from_str(written).unwrap();
+        cut_value_for(&mut v["nodes"][0], true);
+        assert!(v["nodes"][0]["verso"]["token"].get(TORCH).is_none());
+        for l in [&PUBLIC_TOKEN_KEYS[..], &HELD_TOKEN_KEYS[..]] {
+            assert!(!l.contains(&TORCH));
+        }
     }
 
     #[test]

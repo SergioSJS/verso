@@ -39,6 +39,9 @@ step "npm advisories (ADR 0083 item 13)"
 node scripts/check-npm-audit.mjs
 step "source files under the size limit (ADR 0067)"
 node scripts/check-sizes.mjs
+step "menus and floating boxes keep one shape (ADR 0126)"
+node --test scripts/check-ui-shape.test.mjs
+node scripts/check-ui-shape.mjs
 
 step "demo vault built from its sources (ADR 0058)"
 node scripts/demo-vault.mjs check

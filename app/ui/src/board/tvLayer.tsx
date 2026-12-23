@@ -15,7 +15,9 @@
 // way back: there is no board to go back to, and nobody at the TV to press it.
 
 import { type JSX, type RefObject, useEffect, useRef, useState } from "react";
-import { type PlayScene } from "./play";
+import { type Cam, type PlayScene } from "./play";
+import { type Watch } from "./mapsView";
+import { resizedCam, sameCam } from "./playCam";
 import { type PlayStrings } from "./playStrings";
 import { type Box } from "./scene";
 import { type ViewNow } from "./sceneDraw";
@@ -34,11 +36,14 @@ type Props = {
   /** The scene the game master opened it for. */
   scene: string | null;
   live: RefObject<ViewNow>;
-  /** The board's camera on a rectangle, at once. */
-  land: (rect: Box) => void;
+  watch: Watch | undefined;
+  /** The camera that shows a rectangle whole in a view of this size. */
+  fit: (rect: Box, w: number, h: number) => Cam;
+  /** The board's camera set, at once. */
+  aim: (c: Cam) => void;
 };
 
-export function TvChrome({ ps, name, scenes, scene, live, land }: Props): JSX.Element {
+export function TvChrome({ ps, name, scenes, scene, live, watch, fit, aim }: Props): JSX.Element {
   const [full, setFull] = useState(() => document.fullscreenElement !== null);
   useEffect(() => {
     const sync = (): void => setFull(document.fullscreenElement !== null);
@@ -67,6 +72,7 @@ export function TvChrome({ ps, name, scenes, scene, live, land }: Props): JSX.El
   // The first sight: the scene it was opened for, else the first it is
   // served, fitted; again when the scene it shows goes and another comes.
   const shown = useRef<string | null>(null);
+  const landed = useRef<{ box: Box; cam: Cam } | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (shown.current && scenes.some((s) => s.id === shown.current)) return;
@@ -81,8 +87,29 @@ export function TvChrome({ ps, name, scenes, scene, live, land }: Props): JSX.El
       return () => window.clearTimeout(t);
     }
     shown.current = sc.id;
-    land(sc.box);
+    const cam = fit(sc.box, v.width, v.height);
+    landed.current = { box: sc.box, cam };
+    aim(cam);
   }, [scenes, scene, tries]);
+
+  // Full screen, or the window dragged larger: the scene landed on is fitted
+  // again; a view moved since keeps what is in its middle. The map stood in
+  // a corner of the screen, at the size of the window it opened in
+  // (2026-12-22).
+  useEffect(() => {
+    let was: ViewNow | null = null;
+    return watch?.((v) => {
+      const from = was;
+      was = v;
+      if (!from || v.width <= 0 || from.width <= 0 || (from.width === v.width && from.height === v.height)) return;
+      const cam = { zoom: from.zoom, scrollX: from.scrollX, scrollY: from.scrollY };
+      const l = landed.current;
+      if (l && sameCam(cam, l.cam)) {
+        l.cam = fit(l.box, v.width, v.height);
+        aim(l.cam);
+      } else aim(resizedCam(cam, { w: from.width, h: from.height }, { w: v.width, h: v.height }));
+    });
+  }, [watch]);
 
   return (
     <>

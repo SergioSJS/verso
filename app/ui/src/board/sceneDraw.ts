@@ -25,7 +25,13 @@ export type ViewNow = { scrollX: number; scrollY: number; zoom: number; width: n
  *  whatever the grid's look, one device pixel wide, as a two-tone dash —
  *  black and white alternating — that reads over any map, never dimming it
  *  and never hiding a line of it under a halo. */
-export type Drawn = { box: Box; grid: Grid; holes: readonly Box[]; light: number; align?: boolean };
+export type Drawn = { box: Box; grid: Grid; holes: readonly Hole[]; light: number; align?: boolean };
+
+/** Where a card of the scene lies above its map, so no line is drawn: its
+ *  box; of a token, `round`, the disc in it. A token's box is its cell, and
+ *  the lines of the cell went with it: a gap in the grid round every token
+ *  (the live review of 2026-12-22). */
+export type Hole = Box & { round?: boolean };
 
 /** The alignment ink's dash, in device pixels. */
 export const ALIGN_DASH = 4;
@@ -140,7 +146,26 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
     }
     if (!align && g.numbers && least * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, [box.width, box.height], cells, px, py, dpr);
     // Where a card of the scene lies above its map, no line.
-    for (const h of holes) ctx.clearRect(sx(h.x), sy(h.y), h.width * z * dpr, h.height * z * dpr);
+    const discs = new Path2D();
+    let round = false;
+    for (const h of holes) {
+      if (h.x >= x1 || h.y >= y1 || h.x + h.width <= x0 || h.y + h.height <= y0) continue;
+      if (!h.round) {
+        ctx.clearRect(sx(h.x), sy(h.y), h.width * z * dpr, h.height * z * dpr);
+        continue;
+      }
+      // Inside the cell's own lines, which meet the disc's four ends.
+      const [cx, cy] = [sx(h.x + h.width / 2), sy(h.y + h.height / 2)];
+      const [rx, ry] = [Math.max(0, (h.width * z * dpr) / 2 - w), Math.max(0, (h.height * z * dpr) / 2 - w)];
+      discs.moveTo(cx + rx, cy);
+      discs.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      round = true;
+    }
+    if (round) {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000";
+      ctx.fill(discs);
+    }
     ctx.restore();
   }
   return typeof performance !== "undefined" ? performance.now() - t0 : 0;

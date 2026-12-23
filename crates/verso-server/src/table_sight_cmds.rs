@@ -11,6 +11,14 @@
 //!   move from the room's place to it must pass `judge_move` (walls,
 //!   bounds, the pause); a refused place feeds nothing and the answer says
 //!   only `taken: false`, never why. `end` lets the room's place stand again.
+//! - `table_sight_route` (a player, `MoveToken` on the token's note; ADR
+//!   0121 item 5a): the way of her token to a place she tapped, worked out
+//!   here because a wall never reaches her (`verso_core::board_route`):
+//!   only through squares in **her token's** sight and in what she is served
+//!   now, so a way round tells of nothing she has not seen; no way is one
+//!   answer, never why. Nothing moves: the window asks her first, then
+//!   walks it a cell at a time, each judged as any move. At most 4 a second
+//!   per account.
 //! - `table_sight_view` (the game master or a co-game-master): one token's
 //!   sight, its scope's memory and ghosts, as its player is served them —
 //!   the game master's token view, nothing served to anyone; with no token,
@@ -30,10 +38,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use serde_json::Value;
-use verso_contract::{ContractError, FogCleared, SightDrag, SightGhost, SightGlow, TableSight};
+use verso_contract::{
+    ContractError, FogCleared, SightDrag, SightGhost, SightGlow, SightRoute, TableSight,
+};
 use verso_core::board_fog::{Bits, Raster};
 use verso_core::board_light::Glow;
-use verso_core::board_move::{Play, judge_move};
+use verso_core::board_move::{Play, Rect, Refused, judge_move};
 use verso_core::board_vision::{Ghost, SceneView, Scope, Through};
 
 use crate::access::{Action, Kind};
@@ -46,8 +56,9 @@ use crate::table_play::{At, failed, refused};
 use crate::table_sight::{Vision, forget_kept, live_pace, rect, seers_of, set_live};
 
 /// The commands.
-pub const COMMANDS: [&str; 4] = [
+pub const COMMANDS: [&str; 5] = [
     "table_sight_drag",
+    "table_sight_route",
     "table_sight_view",
     "table_sight_scope",
     "table_ghost_remove",
@@ -201,6 +212,12 @@ pub async fn command(
             }
             Ok(out)
         }
+        "table_sight_route" => {
+            let token: String = arg(&args, "token")?;
+            let x: f64 = arg(&args, "x")?;
+            let y: f64 = arg(&args, "y")?;
+            blocking(move || route(&s, &place, (&client, &given), &token, [x, y])).await
+        }
         "table_sight_view" => {
             place.run_only()?;
             let scene: String = arg(&args, "scene")?;
@@ -273,18 +290,7 @@ fn drag(
     let Some(entries) = crate::collab::board_entries_now(server, &place.key, &board) else {
         return no();
     };
-    let Some(el) = crate::board_sight::latest_of(&entries, token) else {
-        return no();
-    };
-    let Some(note) = crate::board_sight::file_of(&el).map(str::to_owned) else {
-        return no();
-    };
-    if !crate::board_sight::node(&el).is_some_and(verso_core::canvas_token::is_token_value)
-        || !crate::access::may_client_id(server, client, Action::MoveToken, &note, Kind::Note)
-    {
-        return no();
-    }
-    let Some(from) = crate::board_moves::rect(&el) else {
+    let Some((from, _)) = mover(server, client, &entries, token) else {
         return no();
     };
     let to = rect(at[0], at[1], from[2] - from[0], from[3] - from[1]);
@@ -299,27 +305,10 @@ fn drag(
         return no();
     }
     // The judge, as a drop is judged: walls, doors as kept, bounds, pause.
-    let doors: Option<BTreeMap<(String, String), bool>> = server
-        .db
-        .doors_of(&place.folder, &place.root, &board)
-        .ok()
-        .map(|rows| {
-            rows.into_iter()
-                .map(|d| ((d.scene, d.wall), d.open))
-                .collect()
-        });
-    let paused = crate::table_pause::paused(server, &place.folder, &place.root, &board);
-    let door = |s: &str, w: &str| match &doors {
-        Some(d) => d.get(&(s.to_owned(), w.to_owned())).copied(),
-        None => Some(false),
-    };
-    let pause = |s: &str| paused.as_ref().is_none_or(|p| p.contains(s));
     let scenes = crate::board_moves::scenes_of_room(&entries);
-    let play = Play {
-        door: &door,
-        paused: &pause,
-    };
-    if judge_move(&scenes, &from, &to, &play).is_err() {
+    if played(server, place, &board, |play| {
+        judge_move(&scenes, &from, &to, play).is_err()
+    }) {
         return no();
     }
     // A place of a drag already dropped (sent on the way): not fed.
@@ -328,6 +317,132 @@ fn drag(
     }
     crate::collab::sight_changed(server, &place.key, &board);
     to_value(SightDrag { taken: true })
+}
+
+/// The token `token` of the board's `entries` as the window `client` may
+/// move it: its box now and its size in cells; `None` when it is no token,
+/// has no note or place, or is not this window's to move.
+fn mover(server: &Server, client: &str, entries: &Entries, token: &str) -> Option<(Rect, f64)> {
+    let el = crate::board_sight::latest_of(entries, token)
+        .filter(|v| !crate::board_sight::is_deleted(v))?;
+    let note = crate::board_sight::file_of(&el)?;
+    let node = crate::board_sight::node(&el)?;
+    if !verso_core::canvas_token::is_token_value(node)
+        || !crate::access::may_client_id(server, client, Action::MoveToken, note, Kind::Note)
+    {
+        return None;
+    }
+    let cells = verso_core::board_teleport::token_cells(node);
+    Some((crate::board_moves::rect(&el)?, cells))
+}
+
+/// `judge` with the board as the table plays it now: its doors as kept (not
+/// read: every door shut), its scenes paused (not read: every one).
+fn played<T>(server: &Server, place: &At, board: &str, judge: impl FnOnce(&Play<'_>) -> T) -> T {
+    let doors: Option<BTreeMap<(String, String), bool>> = server
+        .db
+        .doors_of(&place.folder, &place.root, board)
+        .ok()
+        .map(|rows| {
+            rows.into_iter()
+                .map(|d| ((d.scene, d.wall), d.open))
+                .collect()
+        });
+    let paused = crate::table_pause::paused(server, &place.folder, &place.root, board);
+    let door = |s: &str, w: &str| match &doors {
+        Some(d) => d.get(&(s.to_owned(), w.to_owned())).copied(),
+        None => Some(false),
+    };
+    let pause = |s: &str| paused.as_ref().is_none_or(|p| p.contains(s));
+    judge(&Play {
+        door: &door,
+        paused: &pause,
+    })
+}
+
+/// The routes' pace: 4 a second per account.
+fn route_pace() -> &'static crate::pace::Pace {
+    static PACE: std::sync::OnceLock<crate::pace::Pace> = std::sync::OnceLock::new();
+    PACE.get_or_init(|| crate::pace::Pace::with(4.0, 4.0))
+}
+
+fn route(
+    server: &Server,
+    place: &At,
+    (client, given): (&str, &str),
+    token: &str,
+    to: [f64; 2],
+) -> Result<Value, ContractError> {
+    let none = |paused: bool| {
+        to_value(SightRoute {
+            found: false,
+            paused,
+            way: Vec::new(),
+        })
+    };
+    id_ok(token, "not a token of a scene")?;
+    let board = board_of(server, place, given)?;
+    if !to.iter().all(|v| v.is_finite()) || route_pace().take(&place.account).is_some() {
+        return none(false);
+    }
+    let entries = entries_now(server, place, &board)?;
+    let Some((from, cells)) = mover(server, client, &entries, token) else {
+        return none(false);
+    };
+    let scenes = crate::board_moves::scenes_of_room(&entries);
+    // Who runs the play sees the whole board; a player, what she is served
+    // now, and of a scene with vision only what this token itself sees.
+    let served = if place.runs {
+        None
+    } else {
+        let vision = Vision::of(server, &place.key, &board, &entries, Some(&place.veil));
+        let view = place.veil.view(&place.account);
+        let eyes = vision
+            .as_ref()
+            .map_or_else(verso_core::board_vision::Eyes::none, |v| {
+                v.eyes(server, &place.account, &view, false)
+            });
+        let own = vision.as_ref().and_then(|v| {
+            let sc = v
+                .scenes
+                .iter()
+                .find(|s| s.tokens.iter().any(|t| t.id == token))?;
+            let seen = v.token_view(server, &sc.id, token, &place.veil)?;
+            Some((sc.raster, seen.insight))
+        });
+        let els = crate::table_sight::latest(&entries);
+        let fogs = verso_core::board_fog::Fogs::of_seen(
+            els.iter().map(|(id, v, _)| (id.as_str(), &**v)),
+            &eyes,
+        );
+        Some((fogs, own))
+    };
+    let sees = |p: [f64; 2]| {
+        served.as_ref().is_none_or(|(fogs, own)| {
+            fogs.shows_cursor(p)
+                && own.as_ref().is_none_or(|(ra, insight)| {
+                    verso_core::board_vision::square_at(ra, p)
+                        .is_some_and(|(c, r)| insight.get(c, r))
+                })
+        })
+    };
+    let ask = verso_core::board_route::Ask {
+        from,
+        cells,
+        to,
+        sees: &sees,
+    };
+    match played(server, place, &board, |play| {
+        verso_core::board_route::route(&scenes, &ask, play)
+    }) {
+        Ok(way) => to_value(SightRoute {
+            found: true,
+            paused: false,
+            way,
+        }),
+        Err(Refused::Paused) => none(true),
+        Err(Refused::Blocked) => none(false),
+    }
 }
 
 fn view(
@@ -473,7 +588,11 @@ fn scope(
                 .flat_map(|s| s.tokens.iter())
                 .map(|t| {
                     let kept = matches!(t.through, Through::Chosen(_) | Through::Master);
-                    (t.id.clone(), seers_of(&players, &place.veil, t), kept)
+                    (
+                        t.id.clone(),
+                        seers_of(&players, &place.veil, t, &board),
+                        kept,
+                    )
                 })
                 .collect(),
             None => Vec::new(),

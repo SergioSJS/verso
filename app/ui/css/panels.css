@@ -273,37 +273,44 @@ body.popout .ribbon, body.popout .side, body.popout #side-divider, body.popout .
 /* The page under its head; white, as a page expects when it sets nothing. */
 .frame-view { flex: 1; min-height: 0; border: 0; width: 100%; margin-top: .5rem; background: white; }
 .graph-body { flex: 1; min-height: 0; display: flex; }
-.graph-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: .6rem clamp(1rem, 3vw, 2.4rem) .4rem; }
-.graph-head { flex: none; display: flex; align-items: baseline; gap: 1rem; padding-bottom: .6rem; }
+.graph-stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.graph-head { flex: none; display: flex; align-items: baseline; gap: .3rem 1rem; padding: .5rem 1.1rem .3rem; }
 .graph-head .note-title { flex: 1; cursor: default; }
 .graph-count { font-size: .8rem; color: var(--ink-3); white-space: nowrap; }
-.graph { flex: 1; min-height: 0; width: 100%; background: var(--paper-2); border-radius: 10px; border: 1px solid var(--hair); cursor: grab; touch-action: none; }
+/* The graph has the whole of its pane: no frame of its own (2026-12-22). */
+.graph { flex: 1; min-height: 0; width: 100%; background: var(--paper); cursor: grab; touch-action: none; animation: graph-in .18s ease-out; }
+@keyframes graph-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .graph { animation: none; } }
 .graph:active { cursor: grabbing; }
-.graph-hint { margin: .4rem 0 0; font-size: .74rem; color: var(--ink-3); }
-.graph .edge { stroke: var(--ink-3); stroke-opacity: .35; stroke-width: 1; transition: stroke-opacity .15s; }
-.graph .edge.lit { stroke: var(--seal); stroke-opacity: .9; stroke-width: 1.5; }
-.graph .edge.dim { stroke-opacity: .08; }
-.graph .node circle { stroke: var(--paper); stroke-width: 1.5; cursor: pointer; }
-.graph .node.dim { opacity: .18; }
-.graph .node text { font-family: var(--ui); font-size: 10px; fill: var(--ink-2); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--paper-2); stroke-width: 3px; }
-.graph .node text.quiet { opacity: 0; }
-.graph .node:hover text.quiet { opacity: 1; }
+.graph-busy { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); margin: 0; padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font-size: .82rem; pointer-events: none; }
+.graph-busy[hidden] { display: none; }
+.graph-foot { flex: none; display: flex; align-items: center; gap: .8rem; padding: .25rem .8rem .35rem 1.1rem; }
+.graph-hint { flex: 1; min-width: 0; margin: 0; font-size: .74rem; color: var(--ink-3); }
+/* Every link in one shape (src/leaves/graph.ts put()); a line keeps its
+   width at every zoom, a note grows with the root of the zoom (--dot) and a
+   name keeps its size on the screen (--flat). */
+.graph .edges { fill: none; stroke: var(--ink-3); stroke-opacity: .32; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.graph .edges.lit { stroke: var(--seal); stroke-opacity: .85; stroke-width: 1.5; }
+.graph:not(.lighting) .edges.lit { stroke-opacity: .5; }
+.graph.lighting .edges:not(.lit) { stroke-opacity: .1; }
+.graph .node { cursor: pointer; }
+.graph .node circle, .graph .node rect { stroke: var(--paper); stroke-width: 1.5; transform: scale(var(--dot, 1)); }
+.graph .node .reach { fill: transparent; transform: scale(var(--flat, 1)) scale(calc(var(--r) * var(--grown, 1) + 6)); }
+.graph .node.dim { opacity: .2; }
+.graph .node text { display: none; font-family: var(--ui); font-size: 11px; fill: var(--ink-2); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; transform: scale(var(--flat, 1)) translateY(calc(-1px * (var(--r) * var(--grown, 1) + 6))); }
+.graph .node.under text { transform: scale(var(--flat, 1)) translateY(calc(1px * (var(--r) * var(--grown, 1) + 14))); }
+.graph .node.named text, .graph .node:hover text { display: block; }
+.graph .node:hover text, .graph .node.current.named text { fill: var(--ink); }
 .graph .node.center text { fill: var(--ink); font-weight: 600; }
-/* A phone's graph seen from afar: the names of the centred and the tapped
-   note only (src/leaves/graph.ts `far`); a tap names a note, zooming in names all. */
-@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .graph.far .node:not(.center):not(.current) text { opacity: 0; }
-  .graph.far .node.current text { opacity: 1; fill: var(--ink); font-weight: 600; }
-}
 .graph .node.missing circle { fill: transparent; stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 3 2; }
 .graph .node.missing text { font-style: italic; fill: var(--ink-2); }
-.graph .node:hover circle, .graph .node:focus-visible circle { stroke: var(--seal); }
+.graph .node:hover :is(circle, rect), .graph .node:focus-visible :is(circle, rect) { stroke: var(--seal); }
 /* The graph is the one focus stop; the note the arrows are on is ringed. */
 .graph:focus { outline: none; }
-.graph:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.graph:focus .node.current circle { stroke: var(--seal); stroke-width: 3; }
-.graph:focus .node.current text.quiet { opacity: 1; }
+.graph.by-keys:focus { outline: 2px solid var(--seal); outline-offset: -2px; }
+.graph:focus .node.current :is(circle, rect) { stroke: var(--seal); stroke-width: 3; }
 .graph:focus .node.current text { font-weight: 600; fill: var(--ink); }
+.graph-body.controls-shut:not(.controls-open) .graph-controls { display: none; }
 .graph-controls { flex: none; width: 15rem; padding: .8rem .9rem 1rem; border-left: 1px solid var(--hair); overflow: auto; display: flex; flex-direction: column; gap: .55rem; font-size: .82rem; color: var(--ink-2); }
 .graph-controls .graph-filter { font: inherit; padding: .35rem .6rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); }
 .graph-filter-wrap { position: relative; display: flex; }
@@ -320,9 +327,12 @@ body.popout .ribbon, body.popout .side, body.popout #side-divider, body.popout .
 .graph-check { display: flex; align-items: center; gap: .45rem; }
 .graph-check input { accent-color: var(--seal); }
 .graph-zoom { display: flex; gap: .2rem; }
-.graph-legend { display: flex; flex-direction: column; gap: .2rem; margin-top: .4rem; font-size: .76rem; }
-.graph-legend-item { display: inline-flex; align-items: center; gap: .4rem; }
-.graph-legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.graph-legend { display: flex; flex-direction: column; gap: .1rem; margin-top: .4rem; font-size: .78rem; }
+.graph-legend-item { display: flex; align-items: center; gap: .45rem; padding: .18rem .35rem; margin: 0 -.35rem; border-radius: 5px; text-align: left; color: inherit; }
+button.graph-legend-item:hover { background: var(--paper-2); color: var(--ink); }
+button.graph-legend-item[aria-pressed="true"] { background: var(--seal-wash); color: var(--ink); font-weight: 600; }
+.graph-legend-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.graph-legend-dot.square { border-radius: 2.5px; background: var(--ink-3); }
 .graph-legend-dot.missing { background: transparent; border: 1.5px dashed var(--ink-2); box-sizing: border-box; }
 .favicon { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex: none; }
 .favicon img { width: 14px; height: 14px; border-radius: 3px; }
@@ -613,6 +623,13 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .settings-nav-item[aria-current="true"] .icon { color: var(--seal); }
 .settings-nav-item:hover { background: var(--paper-3); color: var(--ink); }
 .settings-nav-item[aria-current="true"] { background: var(--seal-wash); color: var(--seal); }
+/* The way to support Verso, under the sections whatever is scrolled. */
+.settings-foot { flex: none; padding: .8rem .8rem 0; border-top: 1px solid var(--hair); }
+.settings-support { display: flex; align-items: center; justify-content: center; gap: .55rem; width: 100%; padding: .5rem .7rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); font-size: .9rem; font-weight: 600; color: var(--seal); }
+.settings-support .icon { width: 16px; height: 16px; }
+.settings-support:hover { background: var(--seal-wash); }
+.support-said { display: block; font-size: .8rem; color: var(--seal); overflow-wrap: anywhere; }
+.support-said:empty { display: none; }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: 1.2rem 3.2rem 2rem 2rem; }
 .settings-back { display: none; }
 .settings-title { font-family: var(--display); font-weight: 600; font-size: 1.3rem; margin: 0 0 .6rem; }
@@ -709,9 +726,9 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .copy-places legend { padding: 0; margin-bottom: .35rem; font-size: .93rem; font-weight: 600; }
 .copy-place { display: flex; align-items: flex-start; gap: .6rem; min-height: 44px; padding: .5rem .7rem; border: 1px solid var(--hair); border-radius: 8px; cursor: pointer; }
 .copy-place:has(input:checked) { border-color: var(--seal); background: var(--paper-3); box-shadow: inset 0 0 0 1px var(--seal); }
-/* Cancelar, "Abrir só no servidor" and the access button: the settings' own outline button (.btn). */
-.copy-box .confirm-actions button.ghost, .copy-box button.copy-allow { display: inline-flex; align-items: center; justify-content: center; padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; font: 500 .84rem var(--ui); }
-.copy-box .confirm-actions button.ghost:hover:not(:disabled), .copy-box button.copy-allow:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-3); }
+/* The access button: the settings' own outline button (.btn). */
+.copy-box button.copy-allow { display: inline-flex; align-items: center; justify-content: center; padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; font: 500 .84rem var(--ui); }
+.copy-box button.copy-allow:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-3); }
 /* The scrim hides the Settings text behind the box, as the other modals' do. */
 .copy-shade { background: color-mix(in oklch, var(--paper) 72%, transparent); backdrop-filter: blur(6px); }
 .copy-place input { margin: .2rem 0 0; width: 1.1rem; height: 1.1rem; flex: none; }
@@ -719,7 +736,6 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .copy-place-name { font-weight: 600; }
 .copy-box .copy-access { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .copy-box .confirm-actions { flex-wrap: wrap; margin-bottom: .5rem; }
-.copy-box .confirm-actions button { min-height: 44px; }
 .copy-bar { width: 100%; height: .6rem; margin: 0 0 1rem; }
 
 /* ---------- A property the panel shows but does not rewrite (props.ts): Source mode edits it ---------- */
@@ -931,7 +947,10 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
     gap: .1rem;
   }
   .settings-box.phone-page .settings-side { flex: none; padding-bottom: .6rem; }
-  .settings-box.phone-page .settings-nav { display: none; }
+  .settings-box.phone-page .settings-nav, .settings-box.phone-page .settings-foot { display: none; }
+  .settings-foot { padding: .6rem 0 .3rem; }
+  .settings-support { min-height: 48px; font-size: 1rem; }
+  .settings-support .icon { width: 18px; height: 18px; }
   .settings-box.phone-list .settings-body { display: none; }
   .settings-box.phone-list .settings-side { flex: 1; min-height: 0; border-bottom: 0; }
   .settings-back { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; margin: -.4rem 0 .2rem -.5rem; padding: 0 .6rem; border-radius: 8px; color: var(--seal); font-size: 1rem; }
@@ -1002,10 +1021,28 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .trash-tools .trash-search { flex: 1 1 14rem; min-width: 0; }
 .trash-ask { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; padding: .8rem 1rem; border-radius: 8px; background: var(--seal-wash); }
 .trash-ask p { margin: 0; flex: 1 1 100%; color: var(--ink); }
-.trash-table td.trash-name { font-weight: 500; white-space: normal; overflow-wrap: anywhere; min-width: 8rem; }
-.trash-table td.num { text-align: right; }
+/* An item is two lines: what it is under the columns' heads, and what can be done with it below. The settings
+   are about 680 px wide, and with the actions as a sixth column two of the three lay outside, past a scroll
+   nothing told of. The columns are fractions of the same width in every row, so they stand under the heads. */
+.trash-list { container-type: inline-size; }
+.trash-table, .trash-table > :is(thead, tbody) { display: block; }
+.trash-table tr { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 2fr) minmax(0, 1.4fr); }
+.trash-table tbody tr + tr { border-top: 1px solid var(--hair); }
+.trash-table thead tr { border-bottom: 1px solid var(--hair); background: var(--paper-2); }
+.trash-table tr > :is(th, td) { border-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
+.trash-table tr > th:last-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.trash-table tr > td.trash-name { font-weight: 500; }
+.trash-table tr > td.trash-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .3rem; padding: 0 .1rem .35rem; }
+@container (max-width: 34rem) {
+  .trash-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .trash-table tr { display: block; padding: .5rem .65rem .1rem; }
+  .trash-table tr > td { display: inline; padding: 0; color: var(--ink-2); }
+  .trash-table tr > td.trash-name { display: block; color: var(--ink); font-size: .88rem; }
+  .trash-table tr > td.num::before { content: " · "; }
+  .trash-table tr > td.trash-when::before { content: " · " attr(data-label) " "; text-transform: lowercase; }
+  .trash-table tr > td.trash-actions { margin-inline: -.55rem; padding: .1rem 0; }
+}
 .trash-kind { color: var(--ink-3); font-weight: 400; }
-.trash-actions { display: flex; gap: .3rem; }
 .trash-summary { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; }
 .trash-said { margin: .5rem 0 0; font-size: .88rem; color: var(--ink-2); }
 .trash-said:empty { display: none; }

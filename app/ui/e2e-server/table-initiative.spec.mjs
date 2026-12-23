@@ -153,10 +153,13 @@ test("a player's initiative list holds only the shown entries, by their public f
     // The game master's tick comes to him live; a hidden entry's does not change his list.
     await edit({ kind: "check", id: id("t-none"), acted: true });
     await edit({ kind: "check", id: id("t-open"), acted: true });
-    await expect(list.getByRole("checkbox", { name: "Sentinela: já agiu" })).toBeChecked({ timeout: 30_000 });
-    // Clear: both unchecked.
+    // For a player it is a mark, not a box to tick (2026-12-22).
+    const sentinel = list.locator(".table-initiative-row", { hasText: "Sentinela" });
+    await expect(sentinel).toContainText("já agiu", { timeout: 30_000 });
+    await expect(list.getByRole("checkbox")).toHaveCount(0);
+    // Clear: neither has the mark.
     await edit({ kind: "clear" });
-    await expect(list.getByRole("checkbox", { name: "Sentinela: ainda não agiu" })).not.toBeChecked({ timeout: 30_000 });
+    await expect(sentinel).not.toContainText("já agiu", { timeout: 30_000 });
   } finally {
     for (const c of opened) await c.close().catch(() => {});
   }

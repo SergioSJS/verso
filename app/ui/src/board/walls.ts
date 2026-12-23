@@ -224,6 +224,11 @@ export function unlockDoor(ws: Walls, id: string): Walls {
   return { ...ws, list: ws.list.map((w) => (w.id === id && w.door ? { ...w, door: { ...w.door, locked: false } } : w)) };
 }
 
+/** A door locked, shut first when it stood open (a lock holds a shut door). */
+export function lockDoor(ws: Walls, id: string): Walls {
+  return { ...ws, list: ws.list.map((w) => (w.id === id && w.door ? { ...w, door: { ...w.door, open: false, locked: true } } : w)) };
+}
+
 /** Moves a wall (both ends) or one of its ends (0 or 1) to the point(s). */
 export function moveWall(ws: Walls, id: string, to: { line: Line }): Walls {
   return edit(ws, id, { line: to.line.map(r2) as Line });
@@ -274,6 +279,47 @@ export function kindOf(list: readonly Wall[]): Blocks | "mixed" | null {
 }
 
 export const add = (ws: Walls, w: Wall): Walls => ({ ...ws, list: [...ws.list, w] });
+
+/** How far off a wall's line a door's ends may lie and still be on it, in
+ *  the scene's units: a click by hand, with nothing to snap to. */
+const ON_WALL = 4;
+
+/** `ws` with the door `d` put in the walls it lies along: each gives way
+ *  under it, cut to what is left on either side (2026-12-22: a door set on
+ *  an imported map's wall opened and let nobody through, the wall still
+ *  whole beneath it). A door it covers whole is taken out, as set again. */
+export function addDoor(ws: Walls, d: Wall): { walls: Walls; cut: boolean } {
+  const taken = new Set([...ws.list.map((w) => w.id), d.id]);
+  const list: Wall[] = [];
+  let cut = false;
+  for (const w of ws.list) {
+    const [x1, y1, x2, y2] = w.line;
+    const len = length(w.line);
+    const [ux, uy] = len === 0 ? [0, 0] : [(x2 - x1) / len, (y2 - y1) / len];
+    const along = (x: number, y: number): number => (x - x1) * ux + (y - y1) * uy;
+    const off = (x: number, y: number): number => Math.abs((x - x1) * uy - (y - y1) * ux);
+    const [a, b] = [along(d.line[0], d.line[1]), along(d.line[2], d.line[3])];
+    const [lo, hi] = [Math.max(0, Math.min(a, b)), Math.min(len, Math.max(a, b))];
+    // Along it, not across it nor only touching its end.
+    const on = len > 0 && off(d.line[0], d.line[1]) <= ON_WALL && off(d.line[2], d.line[3]) <= ON_WALL && hi - lo > ON_WALL;
+    if (!on || (w.door && (lo > ON_WALL || hi < len - ON_WALL))) {
+      list.push(w);
+      continue;
+    }
+    cut = true;
+    if (w.door) continue;
+    const at = (t: number): Pt => [r2(x1 + ux * t), r2(y1 + uy * t)];
+    const rest: Line[] = [];
+    if (lo > ON_WALL) rest.push([x1, y1, ...at(lo)]);
+    if (hi < len - ON_WALL) rest.push([...at(hi), x2, y2]);
+    rest.forEach((line, i) => {
+      const id = i === 0 ? w.id : wallId(taken);
+      taken.add(id);
+      list.push({ ...w, id, line });
+    });
+  }
+  return { walls: { ...ws, list: [...list, d] }, cut };
+}
 
 /** What a wall is, for a status line and a screen reader: its kind and
  *  state, and how long it is (`long`, in words: "2 cells") — never its

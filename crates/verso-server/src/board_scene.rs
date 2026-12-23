@@ -38,10 +38,9 @@ fn num(v: &Value, k: &str) -> Option<f64> {
 /// and points, grown to the circle round it when it is turned. `None` when
 /// it has no place.
 fn box_of(v: &Value) -> Option<Box4> {
-    let x = num(v, "x")?;
-    let y = num(v, "y")?;
-    let w = num(v, "width").unwrap_or(0.0);
-    let h = num(v, "height").unwrap_or(0.0);
+    // A file's entry says its place in its node alone (`place_of`): a scene
+    // of a room only players opened had no box, and was none.
+    let [x, y, w, h] = verso_core::board_fog::place_of(v)?;
     let mut b = [x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)];
     for p in v
         .get("points")
@@ -78,11 +77,15 @@ fn node_of(v: &Value) -> Option<&Value> {
     v.pointer("/customData/canvas").filter(|n| n.is_object())
 }
 
-/// The scenes of a room: each scene node's id and box, as its frame is now.
+/// The scenes of a room: each scene node's id and box, as its frame is now,
+/// every entry of one read; one whose last entry says it was taken off the
+/// board is none (a player could draw nothing where it had been until the
+/// room was made again).
 #[must_use]
 pub fn scenes_of_room(room: &Entries) -> Vec<(String, Box4)> {
     let mut out = Vec::new();
-    for json in room.values() {
+    let mut last: BTreeMap<String, ((i64, i64), bool)> = BTreeMap::new();
+    for (key, json) in room {
         // A scene's node says `"scene"`: the rest is never parsed (ADR 0121
         // T10c, measured: the board's every entry read was 2 ms at 4,000
         // walls and 800 other elements).
@@ -96,8 +99,14 @@ pub fn scenes_of_room(room: &Entries) -> Vec<(String, Box4)> {
             && let (Some(id), Some(b)) = (v.get("id").and_then(Value::as_str), box_of(&v))
         {
             out.push((id.to_owned(), b));
+            if let Some((_, version, nonce)) = crate::board_sight::key_of(key) {
+                let now = ((version, -nonce), crate::board_sight::is_deleted(&v));
+                let top = last.entry(id.to_owned()).or_insert(now);
+                *top = (*top).max(now);
+            }
         }
     }
+    out.retain(|(id, _)| !last.get(id).is_some_and(|(_, deleted)| *deleted));
     out
 }
 
@@ -242,7 +251,8 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Whether an element is, in substance, the same in both, `noise` aside.
+/// Whether an element is, in substance, the same in both, `noise` and a
+/// card's marker aside (`board_sight::unmarked`).
 pub(crate) fn alike_but(a: &Value, b: &Value, noise: &[&str]) -> bool {
     let strip = |v: &Value| {
         let mut v = v.clone();
@@ -250,6 +260,7 @@ pub(crate) fn alike_but(a: &Value, b: &Value, noise: &[&str]) -> bool {
             for k in noise {
                 m.remove(*k);
             }
+            crate::board_sight::unmarked(m);
         }
         v
     };
@@ -261,9 +272,9 @@ fn alike(a: &Value, b: &Value) -> bool {
 }
 
 /// A list of a board's elements by their ids.
-type ById = BTreeMap<String, Value>;
+pub(crate) type ById = BTreeMap<String, Value>;
 
-fn by_id(list: Option<&Value>) -> ById {
+pub(crate) fn by_id(list: Option<&Value>) -> ById {
     list.and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -278,7 +289,7 @@ fn by_id(list: Option<&Value>) -> ById {
 /// window put it).
 #[must_use]
 pub fn changes_inside(disk: &Value, out: &Value) -> bool {
-    changes_inside_but(disk, out, &BTreeSet::new(), &BTreeSet::new())
+    changes_inside_but(disk, out, &BTreeSet::new(), &BTreeSet::new(), &|_| false)
 }
 
 /// [`changes_inside`], the tokens whose move was judged and taken
@@ -291,8 +302,14 @@ pub fn changes_inside_but(
     out: &Value,
     moved: &BTreeSet<String>,
     taken: &BTreeSet<String>,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> bool {
-    let scenes = scenes_of_canvas(disk);
+    // A scene kept from her, by its own mark or by the hidden group it
+    // stands in (`unseen`), is none she may be told of: what she sets down
+    // over it is hers, outside it (`canvas_over`). What is in it is the
+    // disk's whatever her window wrote (`board_sight::lay_over_with`).
+    let mut scenes = scenes_of_canvas(disk);
+    scenes.retain(|(id, _)| !unseen(id));
     if scenes.is_empty() {
         return false;
     }

@@ -32,11 +32,11 @@ const pt = {
   /** The line under the bar: what to do now (`tap`: a touch screen). */
   hint: (k: Hint, tap: boolean): string => {
     const v = tap ? "Toque" : "Clique";
-    if (k === "draw") return `${v} para pôr o primeiro ponto. Esc termina a linha.`;
+    if (k === "draw") return `${v} para pôr o primeiro ponto, ou arraste de um canto a outro. Esc termina a linha.`;
     if (k === "drawMore") return `${v} no próximo ponto para continuar a linha. Esc termina a linha.`;
-    if (k === "half") return `${v} para pôr o primeiro ponto da meia parede: bloqueia o movimento, não a visão. Esc termina a linha.`;
+    if (k === "half") return `${v} para pôr o primeiro ponto da meia parede, ou arraste de um canto a outro: bloqueia o movimento, não a visão. Esc termina a linha.`;
     if (k === "halfMore") return `${v} no próximo ponto para continuar a meia parede. Esc termina a linha.`;
-    if (k === "door") return `${v} na primeira ponta da porta.`;
+    if (k === "door") return `${v} na primeira ponta da porta, ou arraste de uma ponta à outra.`;
     if (k === "doorMore") return `${v} na outra ponta da porta. Esc desiste.`;
     if (k === "select") return tap ? "Toque numa parede ou porta para escolher; arraste no vazio para escolher várias." : "Clique numa parede ou porta para escolher; arraste no vazio para escolher várias, Shift e clique soma ou tira uma.";
     if (k === "picked") return tap ? "Arraste uma ponta ou o meio para mover." : "Arraste uma ponta ou o meio para mover; Alt e setas movem pelo teclado, Delete apaga.";
@@ -50,7 +50,9 @@ const pt = {
   done: "Concluir",
   selected: "Escolhida",
   kind: "Bloqueia",
-  blocks: { "sight+light": "Visão e luz", sight: "Só visão", light: "Só luz", move: "Só movimento (meia parede)" } satisfies Record<Blocks, string>,
+  /** Every wall stops a move (ADR 0121): the words say it (they said "Só
+   *  luz" of one that stops a token too, 2026-12-22). */
+  blocks: { "sight+light": "Tudo", sight: "Movimento e visão", light: "Movimento e luz", move: "Só movimento (meia parede)" } satisfies Record<Blocks, string>,
   /** Several picked (Selecionar's box, Shift and a click). */
   pickedMany: (n: number) => `${n} escolhidas`,
   mixed: "Misto",
@@ -67,6 +69,15 @@ const pt = {
   shut: "Fechada",
   openAction: "Abrir a porta",
   shutAction: "Fechar a porta",
+  lockAction: "Trancar",
+  shutAndLock: "Fechar e trancar",
+  unlockAction: "Destrancar",
+  lockTitle: "Um jogador não abre uma porta trancada",
+  doorLocked: "Porta trancada.",
+  revealAction: "Revelar aos jogadores",
+  revealTitle: "Deixa de ser secreta: quem a tem à vista passa a ver a porta",
+  doorRevealed: "A porta não é mais secreta.",
+  doorMenu: "Porta",
   locked: "Trancada",
   secret: "Secreta",
   secretTitle: "Uma porta secreta nunca chega a um jogador, nem desenhada",
@@ -83,6 +94,7 @@ const pt = {
   addedWall: "Parede acrescentada.",
   addedHalf: "Meia parede acrescentada.",
   addedDoor: "Porta posta.",
+  addedDoorIn: "Porta posta no lugar da parede.",
   removed: "Apagada.",
   moved: "Movida.",
   doorOpened: "Porta aberta.",
@@ -98,7 +110,7 @@ const pt = {
   startNow: "Começar assim",
   startNowTitle: "Grava no arquivo o estado atual desta porta como o seu estado inicial",
   resetDoors: "Portas como no arquivo",
-  resetDoorsTitle: "Todas as portas deste quadro voltam ao estado inicial que o arquivo tem",
+  resetDoorsTitle: "Todas as portas deste board voltam ao estado inicial que o arquivo tem",
   startedAs: "O estado atual da porta passou a ser o inicial.",
   doorsReset: "As portas voltaram ao estado inicial do arquivo.",
   cursor: (p: string) => `Mira em ${p}`,
@@ -134,11 +146,11 @@ const en: typeof pt = {
   modeToggleShort: "Open and shut",
   hint: (k, tap) => {
     const v = tap ? "Tap" : "Click";
-    if (k === "draw") return `${v} to place the first point. Esc ends the line.`;
+    if (k === "draw") return `${v} to place the first point, or drag from corner to corner. Esc ends the line.`;
     if (k === "drawMore") return `${v} the next point to continue the line. Esc ends the line.`;
-    if (k === "half") return `${v} to place the half wall's first point: it blocks movement, not sight. Esc ends the line.`;
+    if (k === "half") return `${v} to place the half wall's first point, or drag from corner to corner: it blocks movement, not sight. Esc ends the line.`;
     if (k === "halfMore") return `${v} the next point to continue the half wall. Esc ends the line.`;
-    if (k === "door") return `${v} the door's first end.`;
+    if (k === "door") return `${v} the door's first end, or drag from end to end.`;
     if (k === "doorMore") return `${v} the door's other end. Esc gives it up.`;
     if (k === "select") return tap ? "Tap a wall or a door to pick it; drag over empty ground to pick several." : "Click a wall or a door to pick it; drag over empty ground to pick several, Shift and a click adds or takes one.";
     if (k === "picked") return tap ? "Drag an end or the middle to move it." : "Drag an end or the middle to move it; Alt and the arrows move it by keyboard, Delete removes it.";
@@ -152,7 +164,7 @@ const en: typeof pt = {
   done: "Done",
   selected: "Picked",
   kind: "Blocks",
-  blocks: { "sight+light": "Sight and light", sight: "Sight only", light: "Light only", move: "Movement only (half wall)" },
+  blocks: { "sight+light": "Everything", sight: "Movement and sight", light: "Movement and light", move: "Movement only (half wall)" },
   pickedMany: (n) => `${n} selected`,
   mixed: "Mixed",
   manyKindTitle: (walls) => (walls === 1 ? "Changes the picked wall" : `Changes the ${walls} picked walls`),
@@ -168,6 +180,15 @@ const en: typeof pt = {
   shut: "Shut",
   openAction: "Open the door",
   shutAction: "Shut the door",
+  lockAction: "Lock",
+  shutAndLock: "Shut and lock",
+  unlockAction: "Unlock",
+  lockTitle: "A player does not open a locked door",
+  doorLocked: "Door locked.",
+  revealAction: "Show to the players",
+  revealTitle: "No longer secret: who has it in sight sees the door",
+  doorRevealed: "The door is no longer secret.",
+  doorMenu: "Door",
   locked: "Locked",
   secret: "Secret",
   secretTitle: "A secret door never reaches a player, not even drawn",
@@ -184,6 +205,7 @@ const en: typeof pt = {
   addedWall: "Wall added.",
   addedHalf: "Half wall added.",
   addedDoor: "Door placed.",
+  addedDoorIn: "Door placed, in the wall's place.",
   removed: "Deleted.",
   moved: "Moved.",
   doorOpened: "Door opened.",

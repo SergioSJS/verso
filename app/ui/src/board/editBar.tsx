@@ -10,12 +10,12 @@
 // offers only what applies now (a button that would do nothing is not
 // shown). On a narrow board (a phone) the same bar, in the same order, is a
 // sheet at the foot. What belongs to a picked piece is the editor's own
-// balloon beside it (`wallsLayer.tsx`), never this bar.
+// menu beside it (`pickedMenu.tsx`), never this bar.
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardIcon } from "./tools";
-import { Ico } from "./vttUi";
-import { type IconName } from "../icons";
+import { Ico, MenuRow, lookOf } from "./vttUi";
+import { type IconName, type RowIcon } from "../icons";
 import { Railed } from "./railState";
 import { SubBtn, SubGroup, SubPop, SubRail } from "./subRail";
 
@@ -37,17 +37,17 @@ export const EDIT_ICO = {
   cells: "M2.5 2.5h11v11h-11zM2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11",
 };
 
-export type SegItem<T extends string> = {
+export type SegItem<T extends string> = SegLook & {
   id: T;
   /** The visible word, and the button's name. */
   label: string;
   /** What it does, as a tip. */
   title: string;
-  icon?: string;
-  /** A small square of colour before the word (decorative; the word says it). */
-  swatch?: "dark" | "light";
   testId: string;
 };
+/** What stands before the word: a drawing, or a small square of colour
+ *  (decorative; the word says it). One of the two, always (ADR 0126). */
+type SegLook = { icon: string; swatch?: never } | { swatch: "dark" | "light"; icon?: never };
 
 /** One choice of a few, lit: a radio group (one tab stop; arrows move and
  *  choose), in the clothes of the window's own segmented control (`.modes`). */
@@ -111,7 +111,7 @@ export function Segmented<T extends string>({ label, items, value, onPick, class
   );
 }
 
-export type MoreItem = { label: string; title?: string; run: () => void; testId: string } | { note: string; testId?: string };
+export type MoreItem = (RowIcon & { label: string; title?: string; run: () => void; testId: string }) | { note: string; testId?: string };
 
 /** "⋯": the rare actions, in a menu. Nothing to offer, no button. */
 export function MoreMenu({ label, items, testId }: { label: string; items: readonly MoreItem[]; testId: string }): JSX.Element | null {
@@ -136,20 +136,17 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
         {(close) =>
           items.map((it, i) =>
             "run" in it ? (
-              <button
+              <MenuRow
                 key={it.testId}
-                type="button"
-                role="menuitem"
-                className="board-sub-menuitem"
+                {...lookOf(it)}
+                label={it.label}
                 title={it.title}
-                data-testid={it.testId}
+                testId={it.testId}
                 onClick={() => {
                   close();
                   it.run();
                 }}
-              >
-                {it.label}
-              </button>
+              />
             ) : (
               <p key={`note-${i}`} className="board-edit-note" data-testid={it.testId}>
                 {it.note}
@@ -183,23 +180,21 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <div className="board-edit-menu" role="menu" aria-label={label}>
+        <div className="vtt-menu board-edit-menu" role="menu" aria-label={label}>
           {items.map((it, i) =>
             "run" in it ? (
-              <button
+              <MenuRow
                 key={it.testId}
-                type="button"
-                role="menuitem"
+                {...lookOf(it)}
+                label={it.label}
                 title={it.title}
-                data-testid={it.testId}
+                testId={it.testId}
                 onClick={() => {
                   setOpen(false);
                   trigger.current?.focus();
                   it.run();
                 }}
-              >
-                {it.label}
-              </button>
+              />
             ) : (
               <p key={`note-${i}`} className="board-edit-note" data-testid={it.testId}>
                 {it.note}
@@ -421,27 +416,25 @@ export function EditChoice({ label, value, options, onPick, testId, d }: { label
     <SubPop id={testId} label={label} title={now} testId={testId} popTestId={`${testId}-menu`} d={d} menu>
       {(close) =>
         options.map((o) => (
-          <button
+          <MenuRow
             key={o.id}
-            type="button"
+            d={d}
+            label={o.name}
             role="menuitemradio"
-            aria-checked={o.id === value}
-            className="board-sub-menuitem"
-            data-testid={`${testId}-${o.id}`}
+            checked={o.id === value}
+            testId={`${testId}-${o.id}`}
             onClick={() => {
               close();
               onPick(o.id);
             }}
-          >
-            {o.name}
-          </button>
+          />
         ))
       }
     </SubPop>
   );
 }
 
-/** Where an editor's balloon (a picked wall's, a teleport point's) may
+/** Where an editor's menu (a picked wall's, a teleport point's) may
  *  stand inside its layer `r`: never over the bar, the sub-rail and its
  *  rail, nor the foot's line on a phone. */
 export function balloonRoom(r: HTMLElement): { lo: number; hi: number; left: number; right: number } {
@@ -451,8 +444,12 @@ export function balloonRoom(r: HTMLElement): { lo: number; hi: number; left: num
   const sub = r.querySelector<HTMLElement>(".board-sub");
   if (sub) {
     const s = sub.getBoundingClientRect();
-    // A phone's row at the foot: above it. A column beside the rail: left of it.
-    return sub.dataset["flat"] ? { lo: 8, hi: s.top - rr.top - 8, left: 8, right: W - 8 } : { lo: 8, hi: H - 8, left: 8, right: s.left - rr.left - 8 };
+    // A phone's row at the foot: above it, and above the line of what to do
+    // now, which lies over the map there. A column beside the rail: left of it.
+    if (!sub.dataset["flat"]) return { lo: 8, hi: H - 8, left: 8, right: s.left - rr.left - 8 };
+    const line = r.querySelector(".board-edit-foot")?.getBoundingClientRect();
+    const top = line && line.height > 0 ? Math.min(s.top, line.top) : s.top;
+    return { lo: 8, hi: top - rr.top - 8, left: 8, right: W - 8 };
   }
   const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
   // The bar at the top (a desktop) or at the foot (a sheet, on a phone).

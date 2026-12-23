@@ -20,6 +20,7 @@ import { icon } from "../icons";
 import { resolveNoteByName } from "../resolve";
 import { isTableRoot } from "../campaign";
 import { is } from "./initiativeStrings";
+import { type NotAdded, whyNotAdded } from "./notAdded";
 import { pick } from "./pick";
 
 /** The table the panel is at, `null` when none is. */
@@ -45,6 +46,8 @@ export class Initiative {
   private readonly said = h("div", "sr-only table-initiative-said");
   private readonly tools = h("div", "table-initiative-tools");
   private readonly empty = h("p", "table-initiative-empty");
+  private readonly clear = button("ghost table-initiative-clear", is.clear);
+  private readonly keys = h("p", "table-initiative-keys", is.keys);
   private answer: TableInitiative | null = null;
   private root: string | null = null;
   private ask = 0;
@@ -93,12 +96,16 @@ export class Initiative {
     this.paint();
   }
 
+  /** Why the last change was not made. */
+  private why: NotAdded = "refused";
+
   private async edit(change: InitiativeChange, say?: string, focus?: number): Promise<boolean> {
     const root = this.root;
     if (root === null) return false;
     const r = await commands.tableInitiativeEdit(root, change);
     if (r.status !== "ok") {
       if (r.error.kind !== "refused") fail(r.error);
+      this.why = whyNotAdded(r.error);
       return false;
     }
     this.answer = r.data;
@@ -123,7 +130,13 @@ export class Initiative {
     this.empty.textContent = master ? is.emptyMaster : is.empty;
     this.empty.hidden = a.entries.length > 0;
     const rows = a.entries.map((e, i) => this.row(e, i, a.entries, master));
+    // Another's change redraws the rows under the keys: the control they were on
+    // is found again in its entry.
+    const held = this.list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const heldIn = held?.closest<HTMLElement>("[data-entry]")?.dataset["entry"];
+    const heldAs = held ? [...held.classList].find((c) => c.startsWith("table-initiative-")) : undefined;
     this.list.replaceChildren(...rows);
+    if (heldIn && heldAs && this.focusId === null) this.list.querySelector<HTMLElement>(`[data-entry="${heldIn}"] .${heldAs}`)?.focus();
     this.paintTools(master, a.entries.length > 0);
     if (this.focusId !== null) {
       this.list.querySelector<HTMLElement>(`[data-entry="${this.focusId}"] .table-initiative-check`)?.focus();
@@ -134,30 +147,31 @@ export class Initiative {
   private row(e: InitiativeEntry, i: number, all: InitiativeEntry[], master: boolean): HTMLLIElement {
     const li = h("li", `table-initiative-row${e.acted ? " is-acted" : ""}`);
     li.dataset["entry"] = String(e.id);
+    const text = h("span", "table-initiative-text", e.name);
+    if (!master) {
+      // A player reads the check, which is the game master's to change: a
+      // mark, not a box that looks ready for a tap (2026-12-22).
+      const mark = h("span", "table-initiative-mark");
+      mark.setAttribute("aria-hidden", "true");
+      if (e.acted) mark.append(icon("check"));
+      const name = h("span", "table-initiative-name is-read");
+      name.append(mark, text);
+      li.append(name, h("span", "sr-only", e.acted ? is.actedWord : is.notActedWord));
+      return li;
+    }
     const check = h("input", "table-initiative-check");
     check.type = "checkbox";
     check.checked = e.acted;
+    check.setAttribute("aria-label", is.acted(e.name));
+    check.addEventListener("change", () => void this.edit({ kind: "check", id: e.id, acted: check.checked }, undefined, e.id));
+    li.addEventListener("keydown", (ev) => {
+      if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") || ev.target instanceof HTMLInputElement && ev.target.type === "text") return;
+      ev.preventDefault();
+      void this.move(e, i, all.length, ev.key === "ArrowUp" ? -1 : 1);
+    });
     const label = h("label", "table-initiative-name");
-    label.append(check, h("span", "table-initiative-text", e.name));
-    if (master) {
-      check.setAttribute("aria-label", is.acted(e.name));
-      check.addEventListener("change", () => void this.edit({ kind: "check", id: e.id, acted: check.checked }, undefined, e.id));
-      li.addEventListener("keydown", (ev) => {
-        if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") || ev.target instanceof HTMLInputElement && ev.target.type === "text") return;
-        ev.preventDefault();
-        void this.move(e, i, all.length, ev.key === "ArrowUp" ? -1 : 1);
-      });
-    } else {
-      // A player reads the check; it is the game master's to change.
-      check.setAttribute("aria-label", `${e.name}: ${e.acted ? is.actedWord : is.notActedWord}`);
-      check.setAttribute("aria-readonly", "true");
-      check.addEventListener("click", (ev) => ev.preventDefault());
-    }
+    label.append(check, text);
     li.append(label);
-    if (!master) {
-      li.append(h("span", "sr-only", e.acted ? is.actedWord : is.notActedWord));
-      return li;
-    }
     const note = h("span", "table-initiative-meta", e.seen_as ? is.seenAs(e.seen_as) : is.notSeen);
     const shown = button("ghost iconic table-initiative-show", e.shown ? is.hideTitle : is.showTitle, e.shown ? "eye" : "eyeOff");
     shown.setAttribute("aria-pressed", String(e.shown));
@@ -181,13 +195,18 @@ export class Initiative {
     await this.edit({ kind: "move", id: e.id, to }, is.moved(e.name, to + 1, n), e.id);
   }
 
+  /** Built once: what is being typed, and the focus, live through every change of
+   *  the list. With nobody on it there is nothing to clear and nothing to move. */
   private paintTools(master: boolean, any: boolean): void {
-    this.tools.replaceChildren();
     this.tools.hidden = !master;
     if (!master) return;
-    const clear = button("ghost table-initiative-clear", is.clear);
+    if (this.tools.childElementCount === 0) this.buildTools();
+    for (const el of [this.clear, this.keys]) el.hidden = !any;
+  }
+
+  private buildTools(): void {
+    const { clear } = this;
     clear.title = is.clearTitle;
-    clear.disabled = !any;
     clear.addEventListener("click", () => void this.edit({ kind: "clear" }, is.cleared));
     const field = h("input", "table-initiative-add-field");
     field.type = "text";
@@ -200,8 +219,11 @@ export class Initiative {
         this.speak(is.noNote);
         return;
       }
+      const name = field.value.trim();
       const ok = await this.edit({ kind: "add", note: path, board: null, token: null });
-      this.speak(ok ? is.added(field.value.trim()) : is.notAdded);
+      this.speak(ok ? is.added(name) : is.notAdded[this.why]);
+      // Ready for the next name, unless another is being typed already.
+      if (ok && field.value.trim() === name) field.value = "";
     };
     add.addEventListener("click", () => void run());
     field.addEventListener("keydown", (ev) => {
@@ -210,6 +232,6 @@ export class Initiative {
         void run();
       }
     });
-    this.tools.append(field, add, clear, h("p", "table-initiative-keys", is.keys));
+    this.tools.append(field, add, clear, this.keys);
   }
 }

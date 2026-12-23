@@ -603,6 +603,11 @@ export function scaleGrid(g: Grid, from: Box, to: Box): Grid {
   return { ...g, size: x, sizeY: Math.abs(y - x) <= 0.001 ? x : y, angle: Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, round(angle))) + 0, origin };
 }
 
+/** A number as a field or a line writes it, its decimals after the
+ *  language's own mark ("3,5" in Portuguese), and never grouped: what a
+ *  field shows is read back from it. */
+export const numberText = (n: number, lang: string): string => String(n).replace(".", lang.toLowerCase().startsWith("pt") ? "," : ".");
+
 /** The distance a cell stands for, as the scene says it: "5 ft", "1,5 m". */
 export function perCell(g: Grid, lang: string): string {
   const n = new Intl.NumberFormat(lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en", { maximumFractionDigits: 2 }).format(g.distance);
@@ -665,7 +670,10 @@ export function aligned(scene: Scene, group: Box, map: { id: string; box: Box } 
  *  scene with no grid or no anchor has nothing to drift from. */
 export type Drift = "ok" | "resized" | "moved" | "gone" | "picture";
 export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string | null): Drift {
+  // A player is served no anchor: that the grid no longer lies on its map
+  // is told her as a key of its own (`verso_core::scene_anchor::ADRIFT`).
   const a = scene.anchor;
+  if (scene.grid && !a && scene.rest["adrift"] === true) return "moved";
   if (!scene.grid || !a) return "ok";
   const near = (x: number, y: number): boolean => Math.abs(x - y) <= 0.5;
   if (!near(a.size[0], group.width) || !near(a.size[1], group.height)) return "resized";

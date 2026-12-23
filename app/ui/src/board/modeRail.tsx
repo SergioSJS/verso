@@ -19,27 +19,27 @@
 
 import { SUN } from "./lightDraw";
 import { type JSX, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type IconName } from "../icons";
+import { type IconName, type RowIcon } from "../icons";
 import { useBarTip } from "./barTip";
 import { FOOT_DIVIDER, MODE_KEYS, type ModeId, type RailMode, phoneBar, roveTo } from "./railModel";
 import { type RailStrings } from "./railStrings";
 import { RAIL_COUNT, SubBtn, SubRail, subRailEntry } from "./subRail";
 import { ICO } from "./tools";
-import { Ico } from "./vttUi";
+import { Ico, MenuRow, RowIco } from "./vttUi";
 
 /** A token: a circle with a head (tokenLayer.tsx's own). */
 const TOKEN_ICON = "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M8 4.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M4.5 12.5c.8-1.8 2-2.5 3.5-2.5s2.7.7 3.5 2.5";
 
-const LOOK: Record<ModeId, { name?: IconName; d?: string }> = {
+const LOOK: Record<ModeId, RowIcon> = {
   tokens: { d: TOKEN_ICON },
-  draw: { name: "edit" },
+  draw: { icon: "edit" },
   measure: { d: ICO.ruler },
   walls: { d: ICO.walls },
   fog: { d: ICO.fog },
-  notes: { name: "note" },
+  notes: { icon: "note" },
   teleport: { d: ICO.teleport },
   light: { d: SUN },
-  sound: { name: "music" },
+  sound: { icon: "music" },
 };
 
 export type RailFoot = { label: string; title: string; run: () => void; testId: string; d: string };
@@ -48,7 +48,8 @@ type Props = {
   rs: RailStrings;
   modes: readonly RailMode[];
   mode: ModeId;
-  choose: (m: ModeId) => void;
+  /** `clicked`: by a mouse, not by a key on its button. */
+  choose: (m: ModeId, clicked?: boolean) => void;
   /** Desenho: the letters are Excalidraw's, the tooltips say Alt + the letter. */
   foot?: RailFoot | undefined;
   phone: boolean;
@@ -106,9 +107,9 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
     return () => document.removeEventListener("pointerdown", away, true);
   }, [menu]);
   const alt = mode === "draw";
-  const pick = (m: RailMode): void => {
+  const pick = (m: RailMode, clicked = false): void => {
     if (m.off !== null) return;
-    choose(m.id);
+    choose(m.id, clicked);
   };
   const onKey = (e: ReactKey<HTMLButtonElement>, i: number): void => {
     // Into the mode's sub-rail: → or ← beside it (↑ to a phone's row above).
@@ -146,7 +147,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
         tabIndex={i === focus ? 0 : -1}
         data-mode={m.id}
         data-testid={`board-rail-${m.id}`}
-        onClick={() => pick(m)}
+        onClick={(e) => pick(m, e.detail > 0 && !phone)}
         onKeyDown={(e) => onKey(e, i)}
         {...tipOf}
         onFocus={(e) => {
@@ -154,7 +155,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
           tipOf.onFocus(e);
         }}
       >
-        <Ico {...LOOK[m.id]} />
+        <RowIco {...LOOK[m.id]} />
       </button>
     );
   };
@@ -181,18 +182,12 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
           {menu && (
             <div className="vtt-menu board-rail-menu" role="menu" aria-label={rs.more} data-testid="board-rail-menu">
               {rest.map((m) => (
-                <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === mode} aria-disabled={m.off !== null ? true : undefined} className="vtt-menu-item" data-testid={`board-rail-${m.id}`} onClick={() => (setMenu(false), pick(m))}>
-                  <Ico {...LOOK[m.id]} />
-                  <span>{rs.mode[m.id]}</span>
-                </button>
+                <MenuRow key={m.id} {...LOOK[m.id]} label={rs.mode[m.id]} role="menuitemradio" checked={m.id === mode} disabled={m.off !== null} testId={`board-rail-${m.id}`} onClick={() => (setMenu(false), pick(m))} />
               ))}
               {footOut && (
                 <>
                   <hr className="vtt-menu-sep" />
-                  <button type="button" role="menuitem" className="vtt-menu-item" title={footOut.title} data-testid={footOut.testId} onClick={() => (setMenu(false), footOut.run())}>
-                    <Ico d={footOut.d} />
-                    <span>{footOut.label}</span>
-                  </button>
+                  <MenuRow d={footOut.d} label={footOut.label} title={footOut.title} testId={footOut.testId} onClick={() => (setMenu(false), footOut.run())} />
                 </>
               )}
             </div>
@@ -212,7 +207,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   );
 }
 
-export type SubTool = { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; icon?: IconName; d?: string; testId: string; /** One of a choice (a radio's part), never a switch: its name said, never "off". */ choice?: boolean };
+export type SubTool = RowIcon & { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; testId: string; /** One of a choice (a radio's part), never a switch: its name said, never "off". */ choice?: boolean };
 
 /** The sub-rail of a mode with no editor of its own (`subRail.tsx`): its
  *  tools as icons beside the rail; none, no sub-rail. Its hint line, and a

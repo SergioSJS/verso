@@ -29,21 +29,24 @@ import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, us
 import { createPortal } from "react-dom";
 import { type PlayStrings } from "./playStrings";
 import { ICO } from "./tools";
-import { type IconName } from "../icons";
-import { Ico } from "./vttUi";
+import { type RowIcon } from "../icons";
+import { Ico, MenuRow, RowIco, lookOf } from "./vttUi";
 import { type WhereLine } from "./useWhere";
 import { WhereLineView, whereItems, whereWords } from "./whereLine";
 import { type WhereForm, firstForm, narrowerForm } from "./whereModel";
-import { type BarEntry, type BarTool, type MenuItem, asItem, dividers, split } from "./barModel";
+import { type BarEntry, type BarTool, type MenuItem, type MenuLine, asItem, dividers, split } from "./barModel";
 import { useBarTip } from "./barTip";
 
 type Act = { label: string; title?: string | undefined; run: () => void };
-type Toggle = Act & { on: boolean };
+type Toggle = Act & { on: boolean; inMenu?: { label: string; d: string } | undefined };
 
 export type PlayBarProps = {
   ps: PlayStrings;
   title: string;
   scenes: readonly { id: string; name: string }[];
+  /** The scenes hidden from the players, marked beside their names. */
+  hiddenScenes?: ReadonlySet<string> | undefined;
+  hiddenWord?: string | undefined;
   scene: string;
   onScene: (id: string) => void;
   /** The bar's own name for the tests and its extra classes. */
@@ -85,6 +88,10 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const [width, setWidth] = useState(0);
   // How many icons stay on the row; the rest go behind ⋯.
   const [shown, setShown] = useState(Infinity);
+  // In the tab's header row: the bar on a line of its own, where the row
+  // does not hold it even with its icons behind ⋯ (css/tablebar.css).
+  const [ownLine, setOwnLine] = useState(false);
+  const [, setSqueezed] = useState(0);
   const [menu, setMenu] = useState(false);
   const [whereOpen, setWhereOpen] = useState(false);
   const [scenesOpen, setScenesOpen] = useState(false);
@@ -108,15 +115,24 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       was = w;
       setWidth(w);
       setShown(Infinity);
+      setOwnLine(false);
       setForm(firstForm(w > 0 && w < BAR_FORMS.icons));
     };
     read();
     const watch = new ResizeObserver(read);
     watch.observe(el);
+    // Someone came to the board: their mark takes room in the same row.
+    const place = bar.current;
+    const squeeze = new ResizeObserver(() => {
+      if (place && place.scrollWidth > place.clientWidth + 1) setSqueezed((n) => n + 1);
+    });
+    if (place && place.parentElement !== el) squeeze.observe(place);
     // The row cleared of the window's top row again: read once more.
     addEventListener("verso:frame-avoided", read);
     return () => {
       watch.disconnect();
+      squeeze.disconnect();
+      el.removeAttribute("data-bar-line");
       removeEventListener("verso:frame-avoided", read);
     };
   }, []);
@@ -127,13 +143,17 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const words = where ? whereWords(where) : "";
   useLayoutEffect(() => {
     setForm(firstForm(narrow));
+    setOwnLine(false);
   }, [words, narrow]);
+  useLayoutEffect(() => {
+    bar.current?.closest(".leaf-head")?.toggleAttribute("data-bar-line", ownLine);
+  }, [ownLine]);
 
   const on = ps.stateOn;
   const off = ps.stateOff;
   const entries: BarEntry[] = [];
-  const sw = (id: string, t: Toggle | undefined, look: { icon?: IconName; d?: string }, testId: string, alert = false): void => {
-    if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, alert, testId });
+  const sw = (id: string, t: Toggle | undefined, look: RowIcon, testId: string, alert = false): void => {
+    if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, inMenu: t.inMenu, alert, testId });
   };
   // Modo névoa, the walls shown, Pausar (ADR 0124 item 5).
   sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
@@ -155,7 +175,12 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       setForm(narrowerForm(form, true));
       return;
     }
-    if (el.scrollWidth > el.clientWidth + 1 && row.length > 2) setShown(row.length - 1);
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    if (row.length > 2) setShown(row.length - 1);
+    else if (!ownLine && el.closest(".leaf-head")) {
+      setOwnLine(true);
+      setShown(Infinity);
+    }
   });
 
   // Behind ⋯: what did not fit, then the rare actions.
@@ -166,14 +191,15 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     else own.push({ id: "cover", icon: "eyeOff", label: ps.fogCoverAll, run: p.fogAll.cover, testId: `${pre}-fog-cover-all` });
     own.push({ id: "reveal", icon: "eye", label: ps.fogRevealAll, desc: ps.fogRevealAllTitle, run: p.fogAll.reveal, testId: `${pre}-fog-reveal-all` });
   }
-  const sep = (id: string): MenuItem => ({ id, label: "", run: () => undefined, sep: true });
+  const sep = (id: string): MenuItem => ({ id, label: "", sep: true });
   const items: MenuItem[] = [...rest.map(asItem)];
   if (own.length > 0) items.push(...(items.length > 0 ? [sep("own-sep")] : []), ...own);
 
   // The scenes' menu: each a choice, the one shown checked.
   const sceneId = "board-scene-bar-scene";
   const sceneName = p.scenes.find((s) => s.id === p.scene)?.name ?? p.title;
-  const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, label: s.name, run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
+  const kept = (id: string): string | undefined => (p.hiddenScenes?.has(id) ? p.hiddenWord : undefined);
+  const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, d: ICO.map, label: s.name, hidden: kept(s.id), run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
   const sceneActs = p.sceneActs ?? [];
   if (sceneActs.length > 0) sceneItems.push(sep("scene-acts-sep"), ...sceneActs);
 
@@ -191,7 +217,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       data-group={e.group}
       {...bind(e.id, e.label, e.desc, stateOf(e))}
     >
-      <Ico {...(e.icon ? { name: e.icon } : {})} {...(e.d ? { d: e.d } : {})} />
+      <RowIco {...lookOf(e)} />
     </button>
   );
 
@@ -206,13 +232,14 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
           sheet={p.sheet === true}
           testId={sceneId}
           tip={bind("scene", ps.scene, sceneName)}
-          label={`${ps.scene}: ${sceneName}`}
+          label={`${ps.scene}: ${sceneName}${kept(p.scene) ? `, ${kept(p.scene)}` : ""}`}
           menuLabel={ps.scene}
           className="board-play-scenes"
           divider={false}
           value={p.scene}
           trigger={
             <>
+              {kept(p.scene) && <Ico name="eyeOff" />}
               <span className="board-play-scene-name">{sceneName}</span>
               <Ico name="chevronDown" />
             </>
@@ -274,7 +301,7 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
   const button = useRef<HTMLButtonElement>(null);
   // A submenu ("Clima ›", UX 4 of 2026-11-21): its items in the menu's
   // place, a way back first.
-  const [subOf, setSubOf] = useState<MenuItem | null>(null);
+  const [subOf, setSubOf] = useState<MenuLine | null>(null);
   useEffect(() => {
     if (!open) setSubOf(null);
   }, [open]);
@@ -292,7 +319,7 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
     if (was === undefined || !box.current) return;
     (box.current.querySelector<HTMLElement>(`[data-testid="${CSS.escape(was)}"]`) ?? box.current.querySelector<HTMLElement>(ITEMS))?.focus();
   }, [subOf]);
-  const shown: readonly MenuItem[] = subOf ? [{ id: "sub-back", label: `‹ ${subOf.label.replace(/\s*›$/, "")}`, run: () => setSubOf(null), testId: `${testId}-sub-back` }, ...(subOf.sub ?? [])] : items;
+  const shown: readonly MenuItem[] = subOf ? [{ id: "sub-back", icon: "chevronLeft", label: subOf.label.replace(/\s*›$/, ""), run: () => setSubOf(null), testId: `${testId}-sub-back` }, ...(subOf.sub ?? [])] : items;
   useEffect(() => {
     if (!open) return;
     // A menu of choices opens on the one chosen, as a select does.
@@ -337,18 +364,18 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
               {it.label}
             </p>
           ) : (
-            <button
+            <MenuRow
               key={it.id}
-              type="button"
-              role={it.checked === undefined ? "menuitem" : "menuitemradio"}
-              aria-haspopup={it.sub ? "menu" : undefined}
-              className="vtt-menu-item"
-              aria-checked={it.checked}
-              aria-pressed={it.pressed}
-              aria-disabled={it.disabled ? true : undefined}
+              {...lookOf(it)}
+              label={it.label}
               title={it.title}
-              data-testid={it.testId}
-              data-group={it.group}
+              role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+              checked={it.checked}
+              pressed={it.pressed}
+              disabled={it.disabled}
+              opens={it.sub !== undefined}
+              group={it.group}
+              testId={it.testId}
               onClick={() => {
                 // A disabled icon behind ⋯ stays reachable by the arrows, and does nothing.
                 if (it.disabled) return;
@@ -360,9 +387,13 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
                 it.run();
               }}
             >
-              {(it.icon || it.d) && <Ico {...(it.icon ? { name: it.icon } : {})} {...(it.d ? { d: it.d } : {})} />}
-              <span>{it.label}</span>
-            </button>
+              {it.hidden && (
+                <span className="vtt-menu-hidden" title={it.hidden}>
+                  <Ico name="eyeOff" />
+                  <span className="sr-only">, {it.hidden}</span>
+                </span>
+              )}
+            </MenuRow>
           ),
         )}
       </div>

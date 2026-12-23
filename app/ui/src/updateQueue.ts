@@ -20,6 +20,7 @@ export type Sent = "ok" | "unavailable" | "refused";
 export class UpdateQueue {
   private waiting: Uint8Array[] = [];
   private busy = false;
+  private readonly resting: (() => void)[] = [];
 
   constructor(
     /** One update to the room: its answer. */
@@ -28,7 +29,8 @@ export class UpdateQueue {
     private readonly refused: () => void,
     /** Whether the session still sends. */
     private readonly alive: () => boolean = () => true,
-    /** Everything sent has been answered: nothing waits, nothing is in flight. */
+    /** Everything sent was taken: nothing waits, nothing is in flight. Not
+     *  with the link down, when an update leaves the queue untaken. */
     private readonly idle: () => void = () => {},
   ) {}
 
@@ -38,14 +40,22 @@ export class UpdateQueue {
     if (!this.busy) void this.drain();
   }
 
+  /** Once every update given so far was answered: taken, refused, or the
+   *  link down. What asks the server about a change just made waits for it:
+   *  asked before, the server answers of the document without it. */
+  rest(): Promise<void> {
+    return this.busy ? new Promise((done) => this.resting.push(done)) : Promise.resolve();
+  }
+
   private async drain(): Promise<void> {
     this.busy = true;
+    let last: Sent = "ok";
     try {
       while (this.waiting.length > 0 && this.alive()) {
         const batch = this.waiting.length === 1 ? this.waiting[0]! : Y.mergeUpdates(this.waiting);
         this.waiting = [];
-        const r = await this.send(batch).catch((): Sent => "unavailable");
-        if (r === "refused") {
+        last = await this.send(batch).catch((): Sent => "unavailable");
+        if (last === "refused") {
           this.waiting = [];
           this.refused();
           return;
@@ -53,7 +63,8 @@ export class UpdateQueue {
       }
     } finally {
       this.busy = false;
+      for (const done of this.resting.splice(0)) done();
     }
-    if (this.waiting.length === 0 && this.alive()) this.idle();
+    if (last === "ok" && this.waiting.length === 0 && this.alive()) this.idle();
   }
 }

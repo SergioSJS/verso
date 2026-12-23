@@ -24,11 +24,12 @@
 //! point under the box nearest its centre, never on an arrival), and only
 //! where the far end is found — one point of that id on that board, inside
 //! one of its scenes. Its box there: the token's size in cells of that
-//! scene's cell, centred on the far point and snapped as that scene snaps
-//! (`board_teleport::box_in`).
+//! scene's cell, by the far point, where there is room for it
+//! (`board_landing`, one rule with this board's points).
 
+use crate::board_landing::{Ground, place};
 use crate::board_move::{Rect, Scene};
-use crate::board_teleport::{box_in, picked, scene_holding};
+use crate::board_teleport::{scene_holding, stepped};
 
 /// The longest board path a point may name, in bytes.
 pub const PATH_MOST: usize = 1024;
@@ -68,7 +69,7 @@ pub fn far_after<S: AsRef<Scene>>(scenes: &[S], from: &Rect, to: &Rect) -> Optio
     if from.iter().zip(to).all(|(a, b)| (a - b).abs() < 1e-6) {
         return None;
     }
-    let p = picked(scenes, to)?;
+    let p = stepped(scenes, Some(from), to)?;
     Some(Far {
         point: p.id.clone(),
         board: p.board.clone()?,
@@ -78,15 +79,17 @@ pub fn far_after<S: AsRef<Scene>>(scenes: &[S], from: &Rect, to: &Rect) -> Optio
 }
 
 /// Where a token of `cells` cells lands on the other board, whose scenes
-/// are `scenes`, at its point `to`: the scene holding the point (the
-/// smallest) and the token's box there. `None` when that board holds no
-/// such point, two of them (a guess), or holds it in no scene.
+/// are `scenes`, at its point `to`, as `ground` stands there: the scene
+/// holding the point (the smallest) and the token's box there, `None` when
+/// there is no room for it. `None` at all when that board holds no such
+/// point, two of them (a guess), or holds it in no scene.
 #[must_use]
 pub fn landing_there<S: AsRef<Scene>>(
     scenes: &[S],
     to: &str,
     cells: f64,
-) -> Option<(String, Rect)> {
+    ground: &Ground<'_>,
+) -> Option<(String, Option<Rect>)> {
     let mut found = scenes
         .iter()
         .flat_map(|s| s.as_ref().points.iter())
@@ -96,7 +99,10 @@ pub fn landing_there<S: AsRef<Scene>>(
         return None;
     }
     let scene = scene_holding(scenes, end.at)?;
-    Some((scene.id.clone(), box_in(&scene.cell, end.at, cells)))
+    Some((
+        scene.id.clone(),
+        place(scenes, scene, end.at, cells, ground),
+    ))
 }
 
 #[cfg(test)]

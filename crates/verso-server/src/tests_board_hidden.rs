@@ -128,31 +128,29 @@ fn showing_a_hidden_element_sends_it_and_hiding_it_again_takes_it_back() {
         hear(&mut m.bia, 300, HIDDEN).await;
         assert!(ana.element("zqseen").is_none());
 
-        // Shown: a shadow whose picture of the board changes class is closed
-        // and joins again (the window does it), and the rejoined room holds
-        // the element, for the one who edits and the one who only sees.
+        // Shown: it comes in the room each of them is in, never closed for it
+        // (the review of 2026-12-22), and a window that joins later has it.
         sent(&mut m, &put(&gm, "zqseen", 2, 6, &shown("ac"))).await;
         let heard = hear(&mut m.ana, 600, &[]).await;
-        let reached = heard.iter().any(|e| e["event"] == "collab-closed") || {
-            ana.take(&heard);
-            ana.element("zqseen").is_some()
-        };
-        assert!(reached, "Ana was told: {heard:?}");
+        assert!(
+            heard.iter().all(|e| e["event"] != "collab-closed"),
+            "{heard:?}"
+        );
+        ana.take(&heard);
+        assert!(ana.element("zqseen").is_some(), "Ana was told: {heard:?}");
         assert!(joined_has(&mut m.ana, &[]).await, "shown, Ana has it");
         let heard = hear(&mut m.bia, 300, &[]).await;
-        assert!(
-            heard
-                .iter()
-                .any(|e| e["event"] == "collab-closed" || e["event"] == "collab-update")
-        );
+        assert!(heard.iter().any(|e| e["event"] == "collab-update"));
         let (again, _) = exchange(&mut m.bia, "collab_join", json!({ "path": PATH }), &[]).await;
         assert!(again.to_string().contains("update"), "{again}");
 
-        // Hidden again: it goes from what they are given, at once.
+        // Hidden again: it goes from what they are given, at once. (A window
+        // of hers that joins later reads that an element of the id she had
+        // was taken away, and nothing else of it.)
         sent(&mut m, &put(&gm, "zqseen", 3, 7, &born_secret("ac"))).await;
-        hear(&mut m.ana, 600, &[]).await;
+        hear(&mut m.ana, 600, &["zqhiddentext"]).await;
         assert!(
-            !joined_has(&mut m.ana, HIDDEN).await,
+            !joined_has(&mut m.ana, &["zqhiddentext"]).await,
             "hidden again, Ana lost it"
         );
         let (read, _) = exchange(&mut m.ana, "read_text", json!({ "path": PATH }), HIDDEN).await;

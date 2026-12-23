@@ -7,6 +7,7 @@
 //! change, and calls; a call reaches only the named player, only when she
 //! sees the board, and carries no name (a visibility leak is BLOCKING).
 
+use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::access::{Level, NodeSet};
@@ -164,6 +165,59 @@ fn where_everyone_is_reaches_only_who_runs_the_play_and_goes_with_the_window() {
     });
 }
 
+/// A window whose connection answers nothing (`rpc.rs`, a ping missed) is
+/// not said to be there, and is again once heard; its place is kept.
+#[test]
+fn a_window_that_answers_nothing_is_not_listed_until_it_is_heard_again() {
+    block_on(async {
+        let mut m = staged().await;
+        let server = m.r.server.clone();
+        for win in [&mut m.ana, &mut m.bia] {
+            let r = win
+                .call("table_join", json!({ "color": null, "styles": null }))
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "s" }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let _ = (m.owner.hear(500).await, m.bia.hear(300).await);
+        let ana = verso_service::lock(&server.clients)
+            .iter()
+            .find(|(_, c)| c.account == m.ana_id)
+            .map(|(id, _)| id.clone())
+            .unwrap();
+        let named = |v: &Value| -> Vec<String> {
+            let list = v.as_array().cloned().unwrap_or_default();
+            let mut all: Vec<String> = list
+                .iter()
+                .filter_map(|p| p["name"].as_str().map(str::to_owned))
+                .collect();
+            all.sort();
+            all
+        };
+        crate::table::silent(&server, &ana, true);
+        // Said once, however many pings go unanswered.
+        crate::table::silent(&server, &ana, true);
+        let heard = m.owner.hear(500).await;
+        assert_eq!(named(&last_where(&heard)["people"]), ["Bia"]);
+        let heard = m.bia.hear(300).await;
+        let told = events(&heard, "table-roster");
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(!named(&told[0]["payload"]["members"]).contains(&"Ana".to_owned()));
+        crate::table::silent(&server, &ana, false);
+        let w = last_where(&m.owner.hear(500).await);
+        let back = w["people"].as_array().unwrap();
+        let hers = back.iter().find(|p| p["name"] == "Ana").expect("Ana again");
+        assert_eq!(hers["scene"], "s", "her place kept: {w}");
+        let heard = m.bia.hear(300).await;
+        let told = events(&heard, "table-roster");
+        assert!(named(&told[0]["payload"]["members"]).contains(&"Ana".to_owned()));
+    });
+}
+
 #[test]
 fn a_call_reaches_only_the_named_player_who_sees_the_board_and_carries_no_name() {
     block_on(async {
@@ -285,5 +339,82 @@ fn a_call_to_a_scene_she_is_not_served_tells_her_nothing() {
         let r = m.owner.call("table_summon", summon(Some(&ana))).await;
         assert_eq!(r["ok"]["reached"], 1, "{r}");
         assert_eq!(r["ok"]["scene_hidden"], json!([]), "{r}");
+    });
+}
+
+/// Where the table plays, as `who`'s dashboard says it.
+async fn now_of(who: &mut crate::tests_campaign::Win) -> Value {
+    let r = who.call("table_dashboard", json!({})).await;
+    assert!(r.get("ok").is_some(), "{r}");
+    r["ok"]["now"].clone()
+}
+
+/// A window with no tab lands where the table is playing (the VTT review of
+/// 2026-12-22): the last board its play was run on that she sees — never one
+/// hidden from her, nor the id of a scene she is not served.
+#[test]
+fn where_the_table_plays_is_told_only_as_the_asker_sees_it() {
+    block_on(async {
+        let mut m = staged().await;
+        secret_scene(&mut m).await;
+        // Nobody ran the play yet; a player's own place is not the table's.
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "s" }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert_eq!(now_of(&mut m.ana).await, Value::Null);
+        // The game master on the board's scene: Ana is told both, Bia, from
+        // whom the board is hidden, nothing.
+        let on = |scene: &str| json!({ "board": BOARD, "scene": scene });
+        let r = m.owner.call("table_here", on("s")).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert_eq!(now_of(&mut m.ana).await, on("s"));
+        assert_eq!(now_of(&mut m.bia).await, Value::Null);
+        // On a secret scene of it: the board alone, not a word of the scene.
+        let r = m.owner.call("table_here", on("zqcripta")).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let r = m.ana.call("table_dashboard", json!({})).await;
+        assert_eq!(
+            r["ok"]["now"],
+            json!({ "board": BOARD, "scene": null }),
+            "{r}"
+        );
+        assert!(!r.to_string().contains("zqcripta"), "{r}");
+        // On a board hidden from everyone: she lands on the one before it,
+        // and nothing says there is another.
+        let read = m.owner.call("read_text", json!({ "path": BOARD })).await;
+        let r = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Zqplano.canvas", "base64": base64::engine::general_purpose::STANDARD.encode(read["ok"]["text"].as_str().unwrap()) }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let r = m
+            .owner
+            .call(
+                "table_here",
+                json!({ "board": "Zqplano.canvas", "scene": "s" }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert_eq!(now_of(&mut m.owner).await["board"], "Zqplano.canvas");
+        let r = m.ana.call("table_dashboard", json!({})).await;
+        assert_eq!(r["ok"]["now"]["board"], BOARD, "{r}");
+        assert!(!r.to_string().contains("Zqplano"), "{r}");
+        // The board closed: the table still plays where it was.
+        let r = m.owner.call("table_here", json!({})).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert_eq!(now_of(&mut m.ana).await["board"], BOARD);
+        // Hidden from her now: she is told nothing.
+        let hidden = NodeSet {
+            whole: Level::None,
+            rows: [].into_iter().collect(),
+        };
+        m.r.server.db.access_put(&m.id, BOARD, hidden).unwrap();
+        crate::campaign::forget(&m.r.server, &m.id);
+        assert_eq!(now_of(&mut m.ana).await, Value::Null);
     });
 }

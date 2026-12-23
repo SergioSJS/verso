@@ -602,6 +602,7 @@ impl Workspace {
             }
         }
         self.follow(&mv, &mut warnings);
+        self.fog_tiles_follow(&moved);
         let rewrites = self.plan(examined, &mv, &mut warnings);
         for s in &mut skipped {
             if let Some(now) = mv.note_after(&s.path) {

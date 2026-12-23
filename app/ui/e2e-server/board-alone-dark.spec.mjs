@@ -35,16 +35,19 @@ const BOARD = JSON.stringify({
   edges: [],
 });
 
-/** Her light canvas's alpha at a board point (the darkness over her board,
- *  lifted where she is served a glow). */
-const alphaAt = (page, x, y) =>
+/** How bright her light canvas is at a board point (0 to 255): the dark
+ *  over her board, and the glow of her torch where she is served one. Not
+ *  its alpha: the glow is laid with one of its own since the darkness is
+ *  lifted by the veil's picture (2026-12-22). */
+const lightAt = (page, x, y) =>
   page.evaluate(([bx, by]) => {
     const s = window.__VERSO_TEST__.board.getAppState();
     const c = document.querySelector('[data-testid="board-scene-light"]');
-    if (!c || c.width === 0) return -1;
+    if (!c || c.width === 0) return 0;
     const dpr = c.width / c.getBoundingClientRect().width;
     const z = s.zoom.value;
-    return c.getContext("2d").getImageData(Math.round((bx + s.scrollX) * z * dpr), Math.round((by + s.scrollY) * z * dpr), 1, 1).data[3];
+    const [r, g, b] = c.getContext("2d").getImageData(Math.round((bx + s.scrollX) * z * dpr), Math.round((by + s.scrollY) * z * dpr), 1, 1).data;
+    return (r + g + b) / 3;
   }, [x, y]);
 
 const ids = (page) => page.evaluate(() => (window.__VERSO_TEST__?.board?.getSceneElements() ?? []).filter((e) => !e.isDeleted).map((e) => e.id));
@@ -70,12 +73,12 @@ async function seesHerLight(page, at) {
   await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.6 }, scrollX: 20, scrollY: 20 } }));
   await expect.poll(() => page.getByTestId("board-scene-light").getAttribute("data-lit"), { timeout: 15_000 }).toBe("1");
   // Her torch lifts the dark around her token; the far corner stays dark.
-  await expect.poll(async () => (await alphaAt(page, 595, 595)) - (await alphaAt(page, at + 35, 245)), { timeout: 15_000 }).toBeGreaterThan(60);
+  await expect.poll(async () => (await lightAt(page, at + 35, 245)) - (await lightAt(page, 595, 595)), { timeout: 15_000 }).toBeGreaterThan(100);
 }
 
 test("a player alone on a dark board sees her torch, moves, and the game master later gets the whole board", async ({ browser, page: gm }, info) => {
   test.setTimeout(240_000);
-  const tag = `escuro-${info.project.name}`;
+  const tag = `escuro-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   const opened = [];
   try {
     await gm.context().addInitScript(() => {

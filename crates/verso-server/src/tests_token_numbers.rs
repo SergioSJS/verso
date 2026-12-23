@@ -260,8 +260,9 @@ fn the_initiative_list_reads_the_same_number_for_everyone() {
             ["Aberta 1", "Aberta 3", "Goblin 1", "Goblin 3"],
             "{ana}"
         );
-        // What the game master is told a player reads: the same numbers
-        // (the hidden token's face is a name only he is told here).
+        // What the game master is told a player reads: the same numbers, and
+        // nothing of the two he hides (2026-12-22: shown or not, a hidden
+        // token's line is in no player's list).
         let gm = m.owner.call("table_initiative", json!({})).await;
         let seen: Vec<Value> = gm["ok"]["entries"]
             .as_array()
@@ -273,10 +274,10 @@ fn the_initiative_list_reads_the_same_number_for_everyone() {
             seen,
             [
                 json!("Aberta 1"),
-                json!("zqhiddenface 2"),
+                Value::Null,
                 json!("Aberta 3"),
                 json!("Goblin 1"),
-                json!("Goblin 2"),
+                Value::Null,
                 json!("Goblin 3")
             ],
             "{gm}"

@@ -100,8 +100,19 @@ describe("The token's HUD, placed", () => {
     // No side has the menu's room: it opens under its button, inside the pane.
     const mx = ring.right.x + ring.menu.left;
     assert.ok(mx >= HUD_INSET && mx + HUD_MENU.width <= 390 - HUD_INSET, `menu at ${mx}`);
-    assert.equal(ring.menu.top, 44 + 6);
+    assert.equal(ring.menu.top, 44 + 8);
     assert.equal(ring.menu.up, false);
+  });
+
+  // The review of 2026-12-22: a finger's round buttons stood 6 px apart.
+  test("a finger's buttons stand 8 px apart, a pointer's 6", () => {
+    const apart = (btn) => {
+      const at = placeHud(tok(150, 300, 60), 390, 844, { btn, left: 2, right: 0, pill: null });
+      // The column is centred on the token: its height is two buttons and the gap.
+      return 2 * (300 + 30 - at.left.y) - 2 * btn;
+    };
+    assert.equal(apart(44), 8);
+    assert.equal(apart(32), 6);
   });
 
   test("bars at the pane's foot: the ⋯ menu ends above them, its height held to the room it has", () => {

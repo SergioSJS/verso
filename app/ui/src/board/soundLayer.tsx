@@ -18,26 +18,28 @@
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EditBar, balloonRoom } from "./editBar";
+import { EditBar } from "./editBar";
+import { ICO } from "./tools";
 import { type BoardSound, addSound, moveSound, removeSound, setSound, setSoundSource, soundNear, soundOf } from "./sounds";
 import { SOUND_RADIUS, SPEAKER, type SoundLook } from "./soundDraw";
 import { type SoundStrings } from "./soundStrings";
 import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
-import { type Pt, fromGridSpace } from "./scene";
+import { type Pt, fromGridSpace, numberText } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { SubPop } from "./subRail";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
 import { shiftHeld } from "./shiftHeld";
-import { Ico } from "./vttUi";
+import { PickedButton, PickedCheck, PickedField, PickedMenu, PickedNote, PickedSep, placePicked } from "./pickedMenu";
 import { sayTool, toolClosed } from "./doneLine";
 import { numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
 import { allFiles } from "../folder";
 import { askUnheard, pickSound } from "../table/sound/ask";
-import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience, soundingAt, whenAmbienceStarts } from "../table/sound/ambience";
+import { ambienceAt, changeAmbience, loopAmbience, onAmbience, playAmbience, runsAmbience, soundingAt, whenAmbienceStarts } from "../table/sound/ambience";
 import { isAudio } from "../table/sound/scene";
-import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builtin";
+import { tryout } from "../table/sound/tryout";
+import { builtinOf, isBuiltin, soundLabel } from "../table/sound/builtin";
 import { LANG } from "../strings";
 import { onSound, ownSound, setOwn } from "../table/sound/run";
 
@@ -46,6 +48,7 @@ const NO_GRID_CELL = 50;
 
 type Props = {
   ss: SoundStrings;
+  lang: string;
   api: RefObject<ExcalidrawImperativeAPI | null>;
   board: () => string | null;
   scenes: readonly TpSource[];
@@ -67,9 +70,9 @@ const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia
 /** The last file a source was put with, for the next. */
 let lastSrc: string | null = null;
 
-export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
+export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
-  const balloon = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const [picked, setPickedState] = useState<string | null>(null);
   const [cursor, setCursorState] = useState<{ scene: string; x: number; y: number } | null>(null);
   const [said, setSaid] = useState("");
@@ -123,13 +126,13 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
   };
   const unitOf = (scene: string): string => scenesRef.current.find((s) => s.id === scene)?.scene.grid?.unit ?? "";
   const label = (src: string): string => soundLabel(src, LANG);
-  const describe = (l: BoardSound): string => ss.describe(label(l.src), `${l.radius} ${unitOf(l.scene)}`.trim());
+  const describe = (l: BoardSound): string => ss.describe(label(l.src), `${numberText(l.radius, lang)} ${unitOf(l.scene)}`.trim());
 
   /** The sound a new source plays: the last chosen, else asked (a source
    *  loops: Verso's ambiences and the folder's files, no effect). */
   const fileFor = async (): Promise<string | null> => {
     if (lastSrc && (allFiles.includes(lastSrc) || isBuiltin(lastSrc))) return lastSrc;
-    const p = await pickSound(allFiles.filter(isAudio), true);
+    const p = await pickSound(allFiles.filter(isAudio), true, tryout());
     if (p) lastSrc = p;
     return p;
   };
@@ -274,22 +277,8 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     }
   };
 
-  /** The balloon beside its source, inside the board, never over the bar. */
-  const place = (): void => {
-    const b = balloon.current;
-    const r = root.current;
-    const a = api.current;
-    if (!b || !r || !a || !sel) return;
-    const st = a.getAppState();
-    const z = st.zoom.value;
-    const sx = (sel.x + st.scrollX) * z;
-    const sy = (sel.y + st.scrollY) * z;
-    const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
-    const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    let y = sy + iconPx(SOUND_RADIUS, z) + 12;
-    if (y + b.offsetHeight > hi) y = sy - iconPx(SOUND_RADIUS, z) - 12 - b.offsetHeight;
-    b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
-  };
+  /** The menu beside its source (and the token on it), never over the bar. */
+  const place = (): void => placePicked(menu.current, root.current, api.current, sel ? { x: sel.x, y: sel.y, w: 0, h: 0 } : null, iconPx(SOUND_RADIUS, api.current?.getAppState().zoom.value ?? 1));
   useLayoutEffect(place);
   useEffect(() => watch(() => place()), [watch, sel]);
 
@@ -310,7 +299,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     edit((all) => setSound(all, id, to));
   };
   const choose = async (): Promise<void> => {
-    const p = await pickSound(allFiles.filter(isAudio));
+    const p = await pickSound(allFiles.filter(isAudio), false, tryout());
     if (!p) return;
     // One of Verso's own: an ambience loops, an effect plays once.
     const own = builtinOf(p);
@@ -346,7 +335,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
   };
   const loop = (on: boolean): void => {
     setRec({ loop: on });
-    if (where && playing && rec && isTrack(rec.src)) void changeAmbience(where, "loop", null, on);
+    if (where && playing && rec) void loopAmbience(where, rec.src, on).then((e) => e && say(e));
   };
   const unit = sel ? unitOf(sel.scene) : "";
 
@@ -380,95 +369,57 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
         <SubPop id="board-sound-scene" label={ss.scene} title={rec ? `${ss.sceneTitle} · ${label(rec.src)}` : ss.sceneTitle} testId="board-sound-scene" popTestId="board-sound-scene-pop" pressed={playing} icon="music">
           {() => (
             <div className="board-sound-pop" data-playing={playing ? "1" : "0"}>
-              <span className="board-edit-balloon-name">{target ? `${ss.scene} · ${target.name}` : ss.scene}</span>
-              <button type="button" className="board-edit-btn" title={ss.pickTitle} onClick={() => void choose()} data-testid="board-sound-file">
-                <Ico name="music" />
-                {rec ? label(rec.src) : ss.pick}
-              </button>
+              <div className="board-picked-head">
+                <span className="board-picked-name">{ss.scene}</span>
+                {target ? <span className="board-picked-line">{target.name}</span> : null}
+              </div>
+              <PickedButton icon="music" label={rec ? label(rec.src) : ss.pick} title={ss.pickTitle} onClick={() => void choose()} testId="board-sound-file" />
               {rec && (
                 <>
-                  <button type="button" className="board-edit-btn" aria-pressed={playing} title={playing ? ss.stopTitle : ss.playTitle} disabled={!runs || !where} onClick={toggle} data-testid="board-sound-play">
-                    <Ico name={playing ? "stop" : "play"} />
-                    {playing ? ss.stop : ss.play}
-                  </button>
-                  <label className="board-edit-size board-sub-size">
-                    <span>{ss.volume}</span>
+                  <PickedButton icon={playing ? "stop" : "play"} label={playing ? ss.stop : ss.play} title={playing ? ss.stopTitle : ss.playTitle} disabled={!runs || !where} onClick={toggle} testId="board-sound-play" />
+                  <PickedField icon="volume" label={ss.volume}>
                     <CommitInput type="range" min={0} max={100} step={1} value={rec.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => volume(Number(v))} data-testid="board-sound-volume" />
-                  </label>
-                  <label className="board-edit-check">
-                    <input type="checkbox" checked={rec.loop} onChange={(e) => loop(e.target.checked)} data-testid="board-sound-loop" />
-                    {ss.loop}
-                  </label>
-                  <label className="board-edit-check" title={ss.callTitle}>
-                    <input type="checkbox" checked={rec.call} onChange={(e) => setRec({ call: e.target.checked })} data-testid="board-sound-call" />
-                    {ss.call}
-                  </label>
-                  <button type="button" className="board-edit-btn is-danger" title={ss.clearTitle} onClick={() => (where && playing ? void changeAmbience(where, "stop").then(() => setRec(null)) : setRec(null))} data-testid="board-sound-clear">
-                    <Ico name="trash" />
-                    {ss.clear}
-                  </button>
+                  </PickedField>
+                  <PickedCheck icon="repeat" label={ss.loop} checked={rec.loop} onChange={loop} testId="board-sound-loop" />
+                  <PickedCheck d={ICO.call} label={ss.call} title={ss.callTitle} checked={rec.call} onChange={(on) => setRec({ call: on })} testId="board-sound-call" />
+                  <PickedButton icon="trash" danger label={ss.clear} title={ss.clearTitle} onClick={() => (where && playing ? void changeAmbience(where, "stop").then(() => setRec(null)) : setRec(null))} testId="board-sound-clear" />
                 </>
               )}
-              {!runs && <p className="board-sound-note">{ss.onlyMaster}</p>}
-              {playing && now && now.unheard.length > 0 && <p className="board-sound-note" data-testid="board-sound-unheard">{ss.notHearing(now.unheard.join(", "))}</p>}
-              {playing && now && now.cannot.length > 0 && <p className="board-sound-note">{ss.cannot(now.cannot.join(", "))}</p>}
-              <label className="board-edit-size board-sub-size" title={ss.mineTitle}>
-                <span>{ss.mine}</span>
+              <PickedSep />
+              {!runs && <PickedNote>{ss.onlyMaster}</PickedNote>}
+              {playing && now && now.unheard.length > 0 && <PickedNote testId="board-sound-unheard">{ss.notHearing(now.unheard.join(", "))}</PickedNote>}
+              {playing && now && now.cannot.length > 0 && <PickedNote>{ss.cannot(now.cannot.join(", "))}</PickedNote>}
+              <PickedField icon="user" label={ss.mine} title={ss.mineTitle}>
                 <CommitInput type="range" min={0} max={100} step={1} value={mine} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onLive={(v) => setOwn({ ambience: Number(v) })} onCommit={(v) => setOwn({ ambience: Number(v) })} data-testid="board-sound-mine" />
-              </label>
+              </PickedField>
             </div>
           )}
         </SubPop>
       </EditBar>
       {sel && (
-        <div
-          ref={balloon}
-          className="board-edit-balloon board-sound-balloon"
-          role="group"
-          aria-label={`${ss.source}: ${describe(sel)}`}
-          data-testid="board-sound-picked"
-          data-picked={sel.id}
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setPicked(null);
-              root.current?.focus({ preventScroll: true });
-            }
-          }}
-        >
-          <span className="board-edit-balloon-name">{ss.source}</span>
-          <button
-            type="button"
-            className="board-edit-btn"
+        <PickedMenu refEl={menu} name={ss.source} label={`${ss.source}: ${describe(sel)}`} testId="board-sound-picked" picked={sel.id} onLetGo={() => (setPicked(null), root.current?.focus({ preventScroll: true }))}>
+          <PickedButton
+            icon="music"
+            label={label(sel.src)}
             title={ss.pickTitle}
             onClick={() =>
-              void pickSound(allFiles.filter(isAudio), true).then((p) => {
+              void pickSound(allFiles.filter(isAudio), true, tryout()).then((p) => {
                 if (!p) return;
                 lastSrc = p;
                 edit((all) => setSoundSource(all, sel.id, { src: p }));
               })
             }
-            data-testid="board-sound-source-file"
-          >
-            <Ico name="music" />
-            {label(sel.src)}
-          </button>
-          <label className="board-edit-check">
-            {ss.radius} {unit && ss.radiusUnit(unit)}
+            testId="board-sound-source-file"
+          />
+          <PickedField d={ICO.ruler} label={ss.radius} unit={unit}>
             <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.radius} parse={volumeOf} onCommit={(n) => edit((all) => setSoundSource(all, sel.id, { radius: Number(n) }))} data-testid="board-sound-radius" />
-          </label>
-          <label className="board-edit-check">
-            {ss.volume}
+          </PickedField>
+          <PickedField icon="volume" label={ss.volume}>
             <CommitInput key={sel.id} type="range" min={0} max={100} step={1} value={sel.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => edit((all) => setSoundSource(all, sel.id, { volume: Number(v) }))} data-testid="board-sound-source-volume" />
-          </label>
-          <button type="button" className="board-edit-btn is-danger" title={ss.removeTitle} onClick={remove} data-testid="board-sound-remove">
-            <Ico name="trash" />
-            {ss.remove}
-          </button>
-        </div>
+          </PickedField>
+          <PickedSep />
+          <PickedButton icon="trash" danger label={ss.remove} title={ss.removeTitle} onClick={remove} testId="board-sound-remove" />
+        </PickedMenu>
       )}
     </div>
   );

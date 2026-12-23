@@ -329,6 +329,8 @@ pub(crate) fn moving(
         .entry(folder.clone())
         .or_default()
         .extend(pairs.iter().cloned());
+    // The players' veil made again with them (`Veil::moved_here`).
+    crate::campaign::forget(server, &folder);
     let kept = Moving {
         server: Arc::clone(server),
         folder,

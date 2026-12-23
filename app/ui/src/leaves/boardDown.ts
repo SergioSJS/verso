@@ -48,7 +48,7 @@ export function editKey(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "
 }
 
 /** A field that types, or a note card's own editor (its note keeps what is
- *  typed in a copy if its room comes back another, board.ts `cardEditor`). */
+ *  typed in a copy if its room comes back another, cardEditor.ts). */
 function typedIn(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.closest(".board-card-slot.is-active, .cm-editor")) return true;
@@ -69,10 +69,12 @@ export class DownBanner {
     this.el.hidden = !on;
     this.el.textContent = on ? t.boardDown : "";
   }
-  /** An edit tried meanwhile: the banner says it was not made, and pulses. */
-  pulse(): void {
+  /** An edit tried meanwhile: the banner says it was not made, and pulses.
+   *  A save asked for only pulses it: what was changed before the drop is
+   *  in the board still, and goes to the room when it is back. */
+  pulse(tried = true): void {
     if (this.el.hidden) return;
-    this.el.textContent = `${t.boardDownTried} ${t.boardDown}`;
+    if (tried) this.el.textContent = t.boardDownTried;
     this.el.classList.remove("pulse");
     // Read again, so that the class added anew runs its animation again.
     void this.el.offsetWidth;

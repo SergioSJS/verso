@@ -38,7 +38,7 @@ mod sign_in;
 mod wire;
 #[cfg(test)]
 pub(crate) use wire::TEST_ROOT;
-pub(crate) use wire::{answer, error_of, http, http_within, server_url};
+pub(crate) use wire::{answer, builder_within, error_of, http, http_within, server_url};
 
 /// The commands a window on a server's folder sends to the server; every
 /// other one is this app's (its windows, its menus, its updates).
@@ -131,6 +131,7 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_ghost_remove"
                 | "table_sight_view"
                 | "table_sight_drag"
+                | "table_sight_route"
         )
 }
 

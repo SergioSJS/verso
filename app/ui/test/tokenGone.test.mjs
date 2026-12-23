@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts", "src/board/wallsStrings.ts", "src/board/tokenFace.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/sceneGone.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts", "src/board/wallsStrings.ts", "src/board/tokenFace.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -18,6 +18,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const tk = await import("./.bundles/tokenGone/token.mjs");
+const { scenesGone } = await import("./.bundles/tokenGone/sceneGone.mjs");
 const { dropAskStrings } = await import("./.bundles/tokenGone/dropAskStrings.mjs");
 const done = await import("./.bundles/tokenGone/doneLine.mjs");
 const { fogStrings } = await import("./.bundles/tokenGone/fogStrings.mjs");
@@ -40,6 +41,29 @@ describe("Tokens taken off the board", () => {
     assert.deepEqual(tk.goneTokens(before, [el("b", true)]).ids, []);
     assert.deepEqual(tk.goneTokens(before, []).ids, []);
     assert.deepEqual(tk.goneTokens(new Map(), [el("a", true)]).ids, []);
+  });
+});
+
+// A scene cut said "6 tokens saíram do board", and its Desfazer put back the
+// six with no map, wall or fog (the play test of 2026-12-22).
+describe("Scenes taken off the board", () => {
+  const scene = (deleted, verso = { scene: { version: 1 } }) => ({ id: "s", type: "frame", name: "Cripta", x: 0, y: 0, width: 500, height: 500, isDeleted: deleted, customData: { canvas: { id: "s", type: "group", x: 0, y: 0, width: 500, height: 500, label: "Cripta", verso } } });
+  const fog = (deleted) => ({ id: "f", type: "rectangle", x: 0, y: 0, width: 1, height: 1, isDeleted: deleted, customData: { verso: { fog: { of: "s", n: 1, op: ["all", "cover"] } } } });
+  test("a scene that went is named, with every element that went with it", () => {
+    const before = [scene(false), el("a"), el("old", true), fog(false), el("b")];
+    const now = [scene(true), el("a", true), el("old", true), fog(true), el("b")];
+    assert.deepEqual(scenesGone(before, now, "pt-BR"), { ids: ["s", "a", "f"], names: ["Cripta"] });
+  });
+  test("tokens alone, a plain frame, a scene long gone: none", () => {
+    assert.equal(scenesGone([scene(false), el("a")], [scene(false), el("a", true)], "pt-BR"), null);
+    assert.equal(scenesGone([scene(false, {})], [scene(true, {})], "pt-BR"), null);
+    assert.equal(scenesGone([scene(true), el("a")], [scene(true), el("a", true)], "pt-BR"), null);
+  });
+  test("said by the scene's name", () => {
+    const pt = dropAskStrings("pt-BR");
+    assert.equal(pt.sceneGone(["Cripta"]), "A cena “Cripta” saiu do board");
+    assert.equal(pt.undone([pt.scenes(["Cripta"])]), "Desfeito: a cena “Cripta”");
+    assert.equal(done.isDoneLine("Desfeito: a cena “Cripta”"), true);
   });
 });
 

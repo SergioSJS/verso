@@ -64,7 +64,7 @@ Each pane remembers where it has been: **‹** and **›** in the window's top-l
 - **Tags** — the vault's tags;
 - **Bookmarks** — the notes marked with the star;
 - **Focuses** — the named roots of the file tree;
-- **Calendar** — the daily notes (see [[12 - Daily Notes, Calendar and Templates]]).
+- **Calendar** — the notes with a date, the events and the daily notes (see [[12 - Daily Notes, Calendar and Templates]]).
 
 At a table, the panel also has **Table** and **Music**. A tab is hidden or moved with a right click — see [[10 - Tabs, Panes, Workspaces and Windows]].
 

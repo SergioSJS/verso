@@ -175,6 +175,20 @@ describe("a live drag's pace", () => {
     assert.equal(p.dragging, false);
   });
 
+  test("a token held still is told again before its place lapses at the server, and never after its end", async () => {
+    const sent = [];
+    const p = new v.Pace((x, y, end) => sent.push([x, y, end]), 10, () => Date.now(), 40);
+    p.feed(1, 1);
+    await new Promise((r) => setTimeout(r, 110));
+    assert.ok(sent.length >= 2, "told again");
+    assert.ok(sent.every(([x, y, end]) => x === 1 && y === 1 && !end));
+    p.end();
+    const n = sent.length;
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(sent.length, n, "nothing after the end");
+    assert.equal(sent.at(-1)[2], true);
+  });
+
   test("an end drops what waits", async () => {
     let now = 0;
     const sent = [];
@@ -196,6 +210,8 @@ test("the words, in both languages, the same keys", () => {
   for (const k of ["scopes", "scopeHints", "scopeGains"]) assert.deepEqual(keys(pt[k]), keys(en[k]), k);
   assert.deepEqual(keys(pt.scopes), [...v.SCOPES].sort());
   assert.equal(en.inSight("Crypt", ["Ana", "Bo", "Cy"], ["Orc"]), "Crypt: in sight Ana, Bo and Cy. Last seen: Orc.");
+  assert.equal(en.inSight("Crypt", [en.noName, "Ana", en.noName, en.noName], [en.noName]), "Crypt: in sight Ana and 3 tokens with no name. Last seen: a token with no name.");
+  assert.equal(pt.inSight("Cripta", [pt.noName, pt.noName, "Bia"], []), "Cripta: à vista Bia e 2 tokens sem nome.");
   assert.equal(pt.inSight("Cripta", [], []), "Cripta: nada à vista.");
   assert.match(en.resetAsk("Crypt"), /Devices keep what they already received/);
   assert.match(pt.forgetAsk("Cripta"), /Os aparelhos ficam com o que já receberam/);

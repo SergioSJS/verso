@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/sceneCopy.ts", "src/board/fog.ts", "src/board/scene.ts", "src/board/teleports.ts", "src/board/freshIds.ts", "src/watabou/draw.ts", "src/uvtt/board.ts"],
+  entryPoints: ["src/board/sceneCopy.ts", "src/board/sceneCopyStrings.ts", "src/board/fog.ts", "src/board/scene.ts", "src/board/teleports.ts", "src/board/freshIds.ts", "src/watabou/draw.ts", "src/uvtt/board.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -23,6 +23,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const sc = await import("./.bundles/sceneCopy/board/sceneCopy.mjs");
+const words = await import("./.bundles/sceneCopy/board/sceneCopyStrings.mjs");
 const tp = await import("./.bundles/sceneCopy/board/teleports.mjs");
 const fi = await import("./.bundles/sceneCopy/board/freshIds.mjs");
 const uv = await import("./.bundles/sceneCopy/uvtt/board.mjs");
@@ -115,6 +116,65 @@ describe("a scene duplicated on its board (⌘D)", () => {
     assert.deepEqual(s.walls, sceneIn(byId(prev, "wb-scene")).walls);
   });
 
+  // The play test of 2026-12-22: two scenes named "Catacumba" could not be
+  // told apart in the scene's menu.
+  test("the copy has a name of its own, and is said duplicated by it", () => {
+    const c = byId(r.elements, "wb-scene-copy");
+    assert.equal(c.name, "Cripta 2");
+    assert.equal(c.customData.canvas.label, "Cripta 2");
+    assert.deepEqual([r.said.scenes, r.said.duplicated, r.said.hidden], [["Cripta 2"], true, undefined]);
+    assert.equal(sc.freeName("Cripta", new Set(["Cripta", "Cripta 2"])), "Cripta 3");
+    assert.equal(sc.freeName("Cripta 2", new Set(["Cripta", "Cripta 2"])), "Cripta 3");
+    assert.equal(sc.freeName("Torre", new Set(["Cripta"])), "Torre");
+    assert.equal(sc.freeName("", new Set([""])), "");
+    const pt = words.sceneCopyStrings("pt-BR");
+    assert.equal(pt.duplicated(["Cripta 2"], ["walls"], false), "Cena duplicada: “Cripta 2”, com paredes.");
+    assert.equal(pt.duplicated(["Cripta 2"], [], true), "Cena duplicada: “Cripta 2”. Está escondida dos jogadores.");
+  });
+
+  test("from the scene's menu at a table it is made hidden, the original as it was", () => {
+    const h = sc.fixDuplicates({ ...duplicate(prev, ["wb-scene", "wb-map"], 10, 10), newId, random: seq(), hide: true });
+    assert.equal(byId(h.elements, "wb-scene-copy").customData.canvas.verso.secret, true);
+    assert.equal(byId(h.elements, "wb-scene").customData.canvas.verso.secret, undefined);
+    assert.equal(h.said.hidden, true);
+  });
+
+  // The play test of 2026-12-22: "Bia" read "Bia 1" on every screen, and her
+  // second token kept hit points apart from her sheet's.
+  test("a player's character stays where it stands; a creature is copied with the scene", () => {
+    const token = (id, file, frameId, name) => card(id, 10, frameId, file, { token: { size: 1, ...(name ? { name } : {}) } });
+    const all = [...prev, token("t-bia", "Personagens/Bia.md", "wb-scene", "Bia"), token("t-gob", "Criaturas/Goblin.md", "wb-scene")];
+    const ids = ["wb-scene", "wb-map", "t-bia", "t-gob"];
+    const character = (note) => note.startsWith("Personagens/");
+    const c = sc.fixDuplicates({ ...duplicate(all, ids, 10, 10), newId, random: seq(), character });
+    assert.equal(byId(c.elements, "t-bia-copy"), undefined);
+    assert.ok(byId(c.elements, "t-gob-copy"));
+    assert.ok(byId(c.elements, "t-bia"));
+    assert.deepEqual(c.said.stayed, ["Bia"]);
+    // Cut, or another board's: it is not on this one, and comes.
+    const cut = all.map((e) => (ids.includes(e.id) ? { ...e, isDeleted: true } : e));
+    const p = sc.fixDuplicates({ ...duplicate(cut, ids, 900, 0, all), newId, random: seq(), character });
+    assert.ok(byId(p.elements, "t-bia-copy"));
+    assert.deepEqual(p.said.stayed, []);
+    // A window that cannot tell copies it all, as before.
+    assert.ok(byId(sc.fixDuplicates({ ...duplicate(all, ids, 10, 10), newId, random: seq() }).elements, "t-bia-copy"));
+    assert.equal(words.sceneCopyStrings("pt-BR").stayed(["Ana", "Bia"]), "Ana e Bia ficaram na cena de antes: o personagem de um jogador está no board uma vez só.");
+    assert.equal(words.sceneCopyStrings("en").stayed(["Bia"]), "Bia stayed in the scene before: a player's character stands on the board once.");
+  });
+
+  test("what is said to have come with it is what came (2026-12-22: walls and teleports of a scene with none)", () => {
+    assert.deepEqual(r.said.brought, ["fog", "teleports"]);
+    const bare = [frame("nua", 0, { version: 1, grid: GRID, walls: { version: 1, segments: [] }, teleports: [] })];
+    const b = sc.fixDuplicates({ ...duplicate(bare, ["nua"], 10, 10), newId, random: seq() });
+    assert.deepEqual(b.said.brought, []);
+    const walled = [frame("murada", 0, { version: 1, grid: GRID, walls: { version: 1, segments: [{ id: "w1", line: [0, 0, 10, 0] }] } })];
+    assert.deepEqual(sc.fixDuplicates({ ...duplicate(walled, ["murada"], 10, 10), newId, random: seq() }).said.brought, ["walls"]);
+    const pt = words.sceneCopyStrings("pt-BR");
+    assert.equal(pt.copied(["Cripta"], []), "Cena colada: “Cripta”.");
+    assert.equal(pt.copied(["Cripta"], ["teleports", "fog"]), "Cena colada: “Cripta”, com névoa e teleportes.");
+    assert.equal(words.sceneCopyStrings("en").copied(["Crypt", ""], ["fog", "walls", "teleports"]), "Scenes pasted: “Crypt”, “Untitled”, with fog, walls and teleports.");
+  });
+
   test("every copied node names itself", () => {
     assert.equal(byId(r.elements, "wb-scene-copy").customData.canvas.id, "wb-scene-copy");
     assert.equal(byId(r.elements, "wb-map-copy").customData.canvas.id, "wb-map-copy");
@@ -167,7 +227,7 @@ describe("a scene duplicated on its board (⌘D)", () => {
   });
 
   test("the scenes copied are named", () => {
-    assert.deepEqual(r.said.scenes, ["Cripta"]);
+    assert.deepEqual(r.said.scenes, ["Cripta 2"]);
     assert.deepEqual(r.said.covered, []);
   });
 });

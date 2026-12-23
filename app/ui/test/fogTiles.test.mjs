@@ -367,3 +367,36 @@ describe("a player whose scene's map has not reached her", () => {
     assert.match(pt.waiting, /não chegou para você/);
   });
 });
+
+describe("what a tile on its way leaves bare (the review of 2026-12-22)", () => {
+  // 8 × 4 squares of 10 units from (100, 0); a tile over the left 6 × 3.
+  const sq = (covered) => ({ x: 100, y: 0, step: 10, cols: 8, rows: 4, covered: Uint8Array.from([...covered.join("")], (c) => (c === "#" ? 1 : 0)) });
+  const box = { x: 100, y: 0, w: 60, h: 30 };
+  const was = sq(["########", "##....##", "########", "########"]);
+  test("the squares covered when it was cut and open now, as runs along the rows", () => {
+    const now = sq(["##....##", "#......#", "########", "########"]);
+    assert.deepEqual(t.bareRuns(was, now, box), [
+      { x: 120, y: 0, w: 40, h: 10 },
+      { x: 110, y: 10, w: 10, h: 10 },
+    ]);
+  });
+  test("nothing where the same is open, or where less is", () => {
+    assert.deepEqual(t.bareRuns(was, was, box), []);
+    assert.deepEqual(t.bareRuns(was, sq(["########", "########", "########", "########"]), box), []);
+  });
+  test("the box whole when nothing was drawn there; nothing under a tile cut with no fog", () => {
+    assert.deepEqual(t.bareRuns(null, was, box), [box]);
+    assert.deepEqual(t.bareRuns({ ...was, covered: null }, was, box), []);
+  });
+
+  // The review of 2026-12-22: the coarse tile stretched beneath a drawn
+  // scene's transparent ones showed as smudges along every line.
+  test("the coarse tile is left out where the zoom's own lies over it", () => {
+    const box = { x: 100, y: 0, w: 400, h: 200 };
+    assert.equal(t.lessHoles(box, []), undefined);
+    assert.equal(t.lessHoles(box, [{ x: 500, y: 0, w: 100, h: 100 }]), undefined, "beside it");
+    assert.equal(t.lessHoles(box, [{ x: 200, y: 50, w: 100, h: 50 }]), "polygon(evenodd,0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,25% 25%,50% 25%,50% 50%,25% 50%,25% 25%,0% 0%)");
+    // One that passes its edge ends at the edge.
+    assert.ok(t.lessHoles(box, [{ x: 0, y: 0, w: 200, h: 100 }]).includes(",0% 0%,25% 0%,25% 50%,0% 50%,0% 0%,0% 0%)"));
+  });
+});

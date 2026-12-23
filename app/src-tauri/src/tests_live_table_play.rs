@@ -89,6 +89,7 @@ fn args_of(cmd: &str) -> Value {
         "table_sight_drag" => {
             with(json!({ "token": "t-ana", "x": 100.0, "y": 100.0, "end": true }))
         }
+        "table_sight_route" => with(json!({ "token": "t-ana", "x": 100.0, "y": 100.0 })),
         _ => base,
     }
 }
@@ -117,6 +118,7 @@ fn every_play_command_of_a_table_is_forwarded_and_allowed() {
         "table_fog_forget",
         "table_sight_view",
         "table_sight_scope",
+        "table_sight_route",
         "table_ghost_remove",
         "table_initiative",
     ] {

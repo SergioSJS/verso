@@ -27,8 +27,6 @@ import { isParty, withParty } from "./solo";
 import { type VisionStrings } from "./visionStrings";
 import { VttButton } from "./vttUi";
 
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
-
 /** The select's value for "no bar". */
 const NONE = "\u0000none";
 
@@ -71,8 +69,8 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
       return withBarChoice(w, { ...(main !== undefined ? { main } : {}), ...(c.second ? { second: c.second } : {}) });
     });
   const pick = async (): Promise<void> => {
-    const got = await host.pickFile();
-    if (got && IMAGE.test(got)) setT((w) => ({ ...w, image: got }));
+    const got = await host.pickFile("", { pictures: true, title: ts.pickPictureAsk, ...(note ? { near: note } : {}) });
+    if (got) setT((w) => ({ ...w, image: got }));
   };
   const none = choice.main === null;
   const apply = (): void => {
@@ -192,10 +190,10 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           </label>
           <small>{ts.barHint}</small>
         </fieldset>
-        <TokenLightFields ls={lightStrings(host.lang)} token={t} onChange={setT} unit={vision.unit} />
+        <TokenLightFields ls={lightStrings(host.lang)} lang={host.lang} token={t} onChange={setT} unit={vision.unit} />
         </div>
         <div className="board-token-col">
-        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
+        <TokenVisionFields vs={vision.vs} lang={host.lang} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
         {host.solo?.there() === true && (
           <label className="board-scene-check" title={vision.vs.partyHint}>
             <input type="checkbox" checked={isParty(t)} onChange={(e) => setT((w) => withParty(w, e.target.checked))} data-testid="board-token-party" /> {vision.vs.party}

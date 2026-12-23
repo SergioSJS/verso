@@ -2,16 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The player window (ADR 0121 item 13, step T7b'): the page of *See as
-//! player* opened for a screen (`/v/<token>/ws?play=1`) follows the boards'
-//! rooms, and what it is served is exactly what the chosen player is — a
-//! visibility leak is BLOCKING, since this window is shown on a TV the
-//! players look at. Canaries: a hidden note's token (its note's name, colour,
-//! bar), a token with no face, a hidden card, a secret pin, a scene's fog,
-//! walls, map and alignment never reach the window, on its join, on what the
-//! game master changes after, and through any command. The window writes
-//! nothing, rolls nothing, saves nothing and is no one at the board; a plain
-//! lens (no `play`) joins no room at all.
+//! *See as player* and the player window (ADR 0110 item 13; ADR 0121 item
+//! 13, step T7b'): the page at `/v/<token>` follows the boards' rooms, and
+//! what it is served is exactly what the chosen player is — a visibility
+//! leak is BLOCKING, since this window is shown on a TV the players look at.
+//! Canaries: a hidden note's token (its note's name, colour, bar), a token
+//! with no face, a hidden card, a secret pin, a scene's fog, walls, map and
+//! alignment never reach the window, on its join, on what the game master
+//! changes after, and through any command. The window writes nothing, rolls
+//! nothing, saves nothing, turns no door and is no one at the board; it
+//! joins no note's room.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -119,10 +119,9 @@ async fn master_draws(m: &mut Mesa) -> yrs::Doc {
     copy.doc
 }
 
-/// A lens's page socket as the player window opens it (`play`), its hello read.
-async fn lens(r: &Running, link: &str, play: bool) -> Socket {
-    let query = if play { "?play=1" } else { "" };
-    let mut req = format!("ws://localhost:{}{link}/ws{query}", r.addr.port())
+/// A lens's page socket, its hello read.
+async fn lens(r: &Running, link: &str) -> Socket {
+    let mut req = format!("ws://localhost:{}{link}/ws", r.addr.port())
         .into_client_request()
         .unwrap();
     req.headers_mut()
@@ -134,13 +133,13 @@ async fn lens(r: &Running, link: &str, play: bool) -> Socket {
 }
 
 /// The game master's lens for Ana, opened onto the folder.
-async fn window(m: &mut Mesa, play: bool) -> Win {
+async fn window(m: &mut Mesa) -> Win {
     let made = m
         .owner
         .call("table_lens", json!({ "account": m.ana_id }))
         .await;
     let link = made["ok"]["link"].as_str().unwrap().to_owned();
-    let mut win = Win::from_socket(lens(&m.r, &link, play).await);
+    let mut win = Win::from_socket(lens(&m.r, &link).await);
     let opened = win.call("open_server_folder", json!({ "id": "x" })).await;
     assert!(opened.get("ok").is_some(), "{opened}");
     win
@@ -169,7 +168,7 @@ fn the_player_window_is_served_the_board_exactly_as_the_player_is() {
         let gm = master_draws(&mut m).await;
         let (hers, ana, _) = join(&mut m.ana, LEAKS).await;
         assert!(hers.get("ok").is_some(), "{hers}");
-        let mut win = window(&mut m, true).await;
+        let mut win = window(&mut m).await;
         let caps = win.call("capabilities", json!({})).await;
         assert!(
             caps["ok"]["can"]
@@ -238,7 +237,7 @@ fn the_player_window_writes_rolls_saves_and_is_no_one_at_the_board() {
         let ana_id = m.ana_id.clone();
         access(&m, &[(&ana_id, Level::Edit)]);
         let _gm = master_draws(&mut m).await;
-        let mut win = window(&mut m, true).await;
+        let mut win = window(&mut m).await;
         let (joined, copy, _) = join(&mut win, LEAKS).await;
         assert!(joined.get("ok").is_some(), "{joined}");
         let before = crate::tests_board_players::disk(&mut m).await.to_string();
@@ -279,25 +278,81 @@ fn the_player_window_writes_rolls_saves_and_is_no_one_at_the_board() {
     });
 }
 
+/// The play test of 2026-12-22: the page read the board from its file alone,
+/// where a scene with vision is all covered, and told the game master that
+/// the player saw nothing.
 #[test]
-fn a_plain_lens_joins_no_room() {
+fn a_lens_shows_what_its_player_sees_in_a_scene_with_vision_and_no_more() {
+    use crate::tests_board_vision::{NEVER, SHUT, door, served_fog, staged};
+    block_on(async {
+        let (mut m, _gm) = staged(json!({})).await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        let mut win = window(&mut m).await;
+        let (joined, copy, _) = join(&mut win, SHUT).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        // Her token, her sight and what she explored; nothing past the wall.
+        assert_eq!(ids(&copy.doc), ids(&ana.doc));
+        assert!(copy.element("t-ana").is_some(), "her token");
+        assert_eq!(served_fog(&copy), served_fog(&ana), "her sight");
+        assert!(served_fog(&copy)["sight"].is_string());
+        // The door's icon, where she sees it; it turns nothing.
+        let ask = json!({ "table": null, "board": PATH });
+        let hers = m.ana.call("table_doors_seen", ask.clone()).await;
+        let (its, _) = exchange(&mut win, "table_doors_seen", ask, SHUT).await;
+        assert_eq!(its["ok"], hers["ok"], "{its}");
+        let turn = json!({ "table": null, "board": PATH, "scene": "s", "wall": "d1" });
+        let (turned, _) = exchange(&mut win, "table_door_turn", turn, SHUT).await;
+        assert!(refused(&turned), "{turned}");
+        // It follows live: the door opened shows the orc, to both alike.
+        let r = door(&mut m, true).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        ana.take(&hear(&mut m.ana, 900, NEVER).await);
+        copy.take(&hear(&mut win, 900, NEVER).await);
+        assert!(copy.element("t-orc").is_some(), "the orc in sight");
+        assert_eq!(ids(&copy.doc), ids(&ana.doc));
+        // Her token is not its to move, though it is hers.
+        let mut moved = copy.element("t-ana").unwrap();
+        moved["x"] = json!(120);
+        let update = put(&copy.doc, "t-ana", 9, 9, &moved);
+        let (sent, _) = send(&mut win, &update, NEVER).await;
+        assert!(sent.get("err").is_some(), "{sent}");
+        let heard = hear(&mut m.ana, 300, NEVER).await;
+        assert!(
+            heard.iter().all(|e| e["event"] != "collab-update"),
+            "nothing moved: {heard:?}"
+        );
+    });
+}
+
+/// Whose eyes the page is told, and by which account her sheets are found;
+/// one who sees no board of the table is served none.
+#[test]
+fn a_lens_joins_no_board_its_player_does_not_see() {
     block_on(async {
         let mut m = mesa().await;
         let ana_id = m.ana_id.clone();
-        access(&m, &[(&ana_id, Level::Edit)]);
         let _gm = master_draws(&mut m).await;
-        let mut win = window(&mut m, false).await;
-        let caps = win.call("capabilities", json!({})).await;
-        assert!(
-            !caps["ok"]["can"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|c| c == "collab"),
-            "{caps}"
-        );
+        let hide = crate::access::NodeSet {
+            whole: Level::None,
+            ..Default::default()
+        };
+        m.r.server.db.access_put(&m.id, PATH, hide).unwrap();
+        crate::campaign::forget(&m.r.server, &m.id);
+        let made = m
+            .owner
+            .call("table_lens", json!({ "account": ana_id }))
+            .await;
+        let link = made["ok"]["link"].as_str().unwrap().to_owned();
+        let state: Value = reqwest::get(m.r.url(&format!("{link}/state")))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(state["account"], json!(ana_id), "{state}");
+        let mut win = window(&mut m).await;
         let (joined, _) = exchange(&mut win, "collab_join", json!({ "path": PATH }), LEAKS).await;
-        assert!(refused(&joined), "{joined}");
+        assert!(joined.get("ok").is_none(), "{joined}");
     });
 }
 
@@ -308,7 +363,7 @@ fn the_player_window_hears_no_canary_over_every_command() {
         let ana_id = m.ana_id.clone();
         access(&m, &[(&ana_id, Level::Edit)]);
         let _gm = master_draws(&mut m).await;
-        let mut win = window(&mut m, true).await;
+        let mut win = window(&mut m).await;
         let (joined, _, _) = join(&mut win, LEAKS).await;
         assert!(joined.get("ok").is_some(), "{joined}");
         let mut args = crate::tests_secret::reaching(&m.id);
@@ -395,7 +450,7 @@ fn the_player_window_is_served_the_map_as_the_player_and_may_not_cut_it() {
         let (mut m, _gm) = crate::tests_board_fog::staged().await;
         prepared(&mut m).await;
         let (_, _ana, _) = join(&mut m.ana, &[]).await;
-        let mut win = window(&mut m, true).await;
+        let mut win = window(&mut m).await;
         let asked = json!(
             every()
                 .into_iter()

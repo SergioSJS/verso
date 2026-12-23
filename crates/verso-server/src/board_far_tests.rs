@@ -6,9 +6,9 @@
 //! point of the hall (`Quadro.canvas`) that leads to the Torre
 //! (`Torre.canvas`) takes her token off the hall and onto the Torre's file,
 //! at its size in the Torre's cells, and her window is told where; a paused
-//! far scene refuses a shown point naming it; a hidden point to a board she
-//! is not served is a plain move, a shown one the plain "blocked" — and
-//! nothing of that board ever reaches her (the leak canaries). Then the
+//! far scene refuses a shown point naming it; a point to a board she is not
+//! served, hidden or shown, is a plain move — and nothing of that board
+//! ever reaches her (the leak canaries). Then the
 //! crashes: a token on both boards loses the copy it left, one on neither is
 //! given to the far board again from its row, a busy far room changes
 //! nothing — never a token lost.
@@ -16,7 +16,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use verso_core::board_move::{BLOCKED, PAUSED_THERE};
+use verso_core::board_move::PAUSED_THERE;
 
 use super::*;
 use crate::access::{Level, NodeSet};
@@ -78,8 +78,13 @@ async fn make(win: &mut Win, path: &str, text: &str) {
 /// 210, and a Topo the game master may pause) served to the players, the
 /// Segredo served to none.
 async fn table() -> (Mesa, yrs::Doc) {
+    table_of(|_| ()).await
+}
+
+/// The same, the Torre's cards as `change` leaves them.
+async fn table_of(change: impl Fn(&mut Vec<Value>)) -> (Mesa, yrs::Doc) {
     let (mut m, gm) = staged_with(hall()).await;
-    let torre = board_text(vec![
+    let mut torre = vec![
         group(
             "torre",
             "Torre",
@@ -94,8 +99,9 @@ async fn table() -> (Mesa, yrs::Doc) {
             700,
             &json!([{ "id": "tp-p1", "at": [105, 105] }]),
         ),
-    ]);
-    make(&mut m.owner, TORRE, &torre).await;
+    ];
+    change(&mut torre);
+    make(&mut m.owner, TORRE, &board_text(torre)).await;
     let segredo = board_text(vec![group(
         "zqs",
         "Zq Cofre",
@@ -187,6 +193,74 @@ fn her_token_leaves_the_hall_for_the_torre_at_its_cells_there_and_her_window_fol
     });
 }
 
+/// Somebody of the party stands on the far point: she lands beside. One the
+/// game master hides there is landed on, and she is told nothing of it.
+#[test]
+fn on_the_far_board_she_lands_beside_who_she_sees_and_over_who_is_hidden() {
+    crate::tests::block_on(async {
+        for hidden in [false, true] {
+            let (mut m, gm) = table_of(|cards| {
+                let mut t = json!({ "id": "zqtp-orc", "type": "file", "file": "Livre.md",
+                    "x": 210, "y": 210, "width": 210, "height": 210,
+                    "verso": { "token": { "size": 1, "name": "x" } } });
+                if hidden {
+                    t["verso"]["secret"] = json!(true);
+                }
+                cards.push(t);
+            })
+            .await;
+            let (_, c, _) = join(&mut m.ana, LEAKS).await;
+            let (got, events) = send(&mut m.ana, &moved(&c, "t-ana", (70, 70), 2), LEAKS).await;
+            assert!(got.get("ok").is_some(), "{got}");
+            let mut events = events;
+            events.extend(crate::tests_board_players::hear(&mut m.ana, 300, LEAKS).await);
+            assert_eq!(gm_token(&mut m, &gm).await["isDeleted"], true);
+            let torre = read(&mut m.owner, TORRE).await;
+            let t = card(&torre, "t-ana").expect("the token on the Torre");
+            assert_eq!(
+                (t["x"] == json!(210) && t["y"] == json!(210)),
+                hidden,
+                "{t}"
+            );
+            assert_eq!(
+                told(&events).expect("told")["rect"][0].as_f64(),
+                t["x"].as_f64()
+            );
+        }
+    });
+}
+
+/// No room for her token at the far point, on another board: the shown
+/// point says so, and the token stays where it was, on one board alone.
+#[test]
+fn with_no_room_on_the_far_board_the_token_stays_and_is_told_why() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = table_of(|cards| {
+            // A scene smaller than a cell of hers.
+            cards[0]["width"] = json!(330);
+            cards[0]["height"] = json!(100);
+            cards[0]["verso"]["scene"]["teleports"] = json!([{ "id": "tp-t1", "at": [165, 50] }]);
+        })
+        .await;
+        let (got, events, _) = go(&mut m.ana, (70, 70), 2).await;
+        assert_eq!(
+            got["err"]["message"].as_str(),
+            Some(verso_core::board_move::NO_ROOM),
+            "{got}"
+        );
+        assert!(told(&events).is_none());
+        let t = gm_token(&mut m, &gm).await;
+        assert_eq!((t["x"].clone(), t["y"].clone()), (json!(70), json!(140)));
+        assert!(card(&read(&mut m.owner, TORRE).await, "t-ana").is_none());
+        // The hidden one: an ordinary square.
+        let (got, events, _) = go(&mut m.ana, (210, 70), 3).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert!(told(&events).is_none());
+        let t = gm_token(&mut m, &gm).await;
+        assert_eq!((t["x"].clone(), t["y"].clone()), (json!(210), json!(70)));
+    });
+}
+
 #[test]
 fn a_hidden_point_to_another_board_teleports_too() {
     crate::tests::block_on(async {
@@ -225,8 +299,8 @@ fn a_paused_far_scene_refuses_a_shown_point_by_its_name_and_the_token_stays() {
 }
 
 /// The leak canary of the far board (BLOCKING): a point to a board she is
-/// not served — hidden, a plain move onto its square; shown, the plain
-/// "blocked" — and not a byte of that board in any answer or event.
+/// not served, hidden or shown, is a plain move onto its square — and not a
+/// byte of that board in any answer or event (`go` looks for it).
 #[test]
 fn a_board_she_is_not_served_is_never_reached_nor_named() {
     crate::tests::block_on(async {
@@ -238,8 +312,11 @@ fn a_board_she_is_not_served_is_never_reached_nor_named() {
         assert_eq!((t["x"].clone(), t["y"].clone()), (json!(70), json!(490)));
         assert_ne!(t["isDeleted"], true);
         let (got, events, _) = go(&mut m.ana, (350, 490), 4).await;
-        assert_eq!(got["err"]["message"].as_str(), Some(BLOCKED), "{got}");
+        assert!(got.get("ok").is_some(), "{got}");
         assert!(told(&events).is_none());
+        let t = gm_token(&mut m, &gm).await;
+        assert_eq!((t["x"].clone(), t["y"].clone()), (json!(350), json!(490)));
+        assert_ne!(t["isDeleted"], true);
         let segredo = read(&mut m.owner, SEGREDO).await;
         assert!(card(&segredo, "t-ana").is_none(), "{segredo}");
     });
@@ -486,3 +563,6 @@ fn a_failed_delivery_leaves_no_row_a_copied_card_is_never_replaced_and_an_old_ro
         assert_eq!(due(&m), 0);
     });
 }
+
+#[path = "board_far_alone_tests.rs"]
+mod alone;

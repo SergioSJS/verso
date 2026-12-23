@@ -57,7 +57,7 @@ fn board() -> Vec<Value> {
 
 /// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`.
 /// No window of the game master's opens the board.
-async fn alone() -> Mesa {
+pub(crate) async fn alone() -> Mesa {
     let m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);

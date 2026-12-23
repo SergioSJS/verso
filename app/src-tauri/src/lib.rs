@@ -43,9 +43,12 @@ use verso_service::{OpError, Service, lock, no_folder, ops, refused};
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "macos")]
+mod as_typed;
 mod audio_share;
 mod background;
 mod boards;
+mod calendar_links;
 mod campaign;
 mod cli;
 mod cloud;
@@ -553,56 +556,6 @@ fn set_embed_origins(state: State<'_, App>, origins: Vec<String>) -> Result<(), 
     Ok(())
 }
 
-/// A line from the window into the app's log: what `fail()` shows for a
-/// moment there, and what the browser would otherwise swallow — a
-/// script error, a rejected promise. The source is the window's, the
-/// text is the window's; nothing else is added and nothing is sent
-/// anywhere (`log.rs`).
-#[tauri::command]
-#[specta::specta]
-fn log_write(level: String, message: String) -> Result<(), ContractError> {
-    let level = match level.as_str() {
-        "PANIC" | "ERROR" | "WARN" | "INFO" => level,
-        _ => "ERROR".to_owned(),
-    };
-    log::write(&level, "window", &message);
-    Ok(())
-}
-
-/// The end of the log and where it lives: what a bug report carries, so
-/// the user can read it before it goes anywhere.
-#[tauri::command]
-#[specta::specta]
-fn log_read() -> Result<String, ContractError> {
-    // The report may be pasted somewhere public: the home directory is
-    // the user's name, more often than not. It is `~` wherever it appears,
-    // the log's own lines included; with no home known, the log is named
-    // by its file alone, never by an absolute path (ADR 0026 rule 4).
-    let home = std::env::var("HOME").unwrap_or_default();
-    let hidden = |text: &str| {
-        if home.len() > 1 {
-            text.replace(&home, "~")
-        } else {
-            text.to_owned()
-        }
-    };
-    let where_ = log::path().map_or_else(String::new, |p| {
-        let shown = hidden(&p.display().to_string());
-        if shown.starts_with('~') {
-            shown
-        } else {
-            p.file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-        }
-    });
-    let tail = hidden(&log::tail(16 * 1024));
-    Ok(if where_.is_empty() {
-        tail
-    } else {
-        format!("{where_}\n\n{tail}")
-    })
-}
-
 /// The folder note name setting (ADR 0060 D12): empty, a folder's note
 /// is named after it. Applied to the open folder at once.
 #[tauri::command]
@@ -742,6 +695,7 @@ macro_rules! commands_for {
                 popout_target::<$runtime>,
                 return_to_main::<$runtime>,
                 open_url::<$runtime>,
+                open_support_page,
                 fetch_file::<$runtime>,
                 placeholder_plan::<$runtime>,
                 open_devtools::<$runtime>,
@@ -783,8 +737,12 @@ macro_rules! commands_for {
                 read_folder_data::<$runtime>,
                 write_folder_data::<$runtime>,
                 remove_folder_data::<$runtime>,
-                log_write,
-                log_read,
+                log::log_write,
+                log::log_read,
+                calendar_links::calendar_links,
+                calendar_links::calendar_link_add::<$runtime>,
+                calendar_links::calendar_link_read::<$runtime>,
+                calendar_links::calendar_link_change::<$runtime>,
                 set_menu_language::<$runtime>,
                 set_menu_commands::<$runtime>,
                 mobile::set_bars_dark::<$runtime>,
@@ -881,8 +839,10 @@ macro_rules! commands_for {
                 table_play::table_ghost_remove,
                 table_play::table_sight_view,
                 table_play::table_sight_drag,
+                table_play::table_sight_route,
                 solo::board_solo_sight::<$runtime>,
                 solo::board_solo_clear::<$runtime>,
+                solo::board_solo_route::<$runtime>,
                 server_sign_in::<$runtime>,
                 server_sign_in_page,
                 server_accounts,
@@ -1239,6 +1199,8 @@ pub fn run(initial_folder: Option<PathBuf>) -> Result<(), Box<dyn std::error::Er
             android::setup(app);
             #[cfg(target_os = "ios")]
             ios::setup(app);
+            #[cfg(target_os = "macos")]
+            as_typed::settle();
             // Serving to a phone is off at every start unless the person
             // asked it to keep on (ADR 0096 item 1).
             local_server::auto_start(app.handle());

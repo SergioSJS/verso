@@ -282,6 +282,9 @@ export function pageOrigin(url: string): string | null {
 export const isMap = (node: CanvasNode): boolean => flag(node, "map");
 /** A file card that is a pin on a map: drawn at one size at any zoom. */
 export const isPin = (node: CanvasNode): boolean => flag(node, "pin");
+/** A pin of a note this window is not served: the server gives it as a pin
+ *  that names no file (`board_sight::locked_node`, `nodeOfPin`). */
+export const isLockedPin = (node: CanvasNode): boolean => isPin(node) && node.type !== "file";
 /** A pin's key on an imported map (ADR 0120): the room's number the pin
  *  stands on, drawn as its mark; null for any other pin. */
 export function pinKey(node: CanvasNode): string | null {
@@ -1007,6 +1010,24 @@ export function nodeName(n: CanvasNode, strings: { textCard: string; linkCard: s
   if (n.type === "group") return typeof n.label === "string" && n.label !== "" ? n.label : strings.untitledGroup;
   return n.id;
 }
+
+/** The part of its file a card or a pin shows (JSON Canvas `subpath`): a
+ *  heading, a block's `^id` or a PDF's `page=3`, with no `#`; "" for all of
+ *  it. */
+export function nodePart(n: CanvasNode): string {
+  return n.type === "file" && typeof n.subpath === "string" ? (n.subpath.split("#").filter((p) => p.trim() !== "").pop() ?? "").trim() : "";
+}
+
+/** Its name with the heading it shows beside it. */
+export function partName(n: CanvasNode, name: string): string {
+  const part = nodePart(n);
+  return part === "" || part.startsWith("^") || part.includes("=") ? name : `${name} › ${part}`;
+}
+
+/** Whether this window names the part a card or a pin shows: a player's does
+ *  not, as the heading may stand in a block that is secret to her (her
+ *  version of the note has none of that name, and is shown whole). */
+export const namesPart = (host: { tokens?: { master: () => boolean } }): boolean => !host.tokens || host.tokens.master();
 
 export type OutlineItem = { id: string; label: string; node?: CanvasNode };
 export type Outline = {

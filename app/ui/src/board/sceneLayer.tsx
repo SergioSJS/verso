@@ -32,16 +32,17 @@ import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { drawMap, mapBytes, mapFor, mapGaveUp } from "./sceneMaps";
+import { drawMap, drawWaiting, mapBytes, mapFor, mapGaveUp } from "./sceneMaps";
 import { useTableMemory } from "./useTableMemory";
 import { type PlayerDoorsPlay, usePlayerDoors } from "./playerDoors";
 import { wallStrings } from "./wallsStrings";
 import { type TokenFace, type TokenFaces, type TokenInk, drawToken, tokenInk } from "./tokenDraw";
 import { discsOf } from "./auras";
 import { rgba } from "./auraLayer";
-import { tokenOf } from "./token";
-import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
-import { type AlignPreview, useGridAlign } from "./useGridAlign";
+import { isToken, tokenOf } from "./token";
+import { followMapCard } from "./sceneFollow";
+import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, anchorNow, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type AlignLive, type AlignPreview, useGridAlign } from "./useGridAlign";
 import { type MapLock, useMapFollow } from "./useMapFollow";
 import { mapLocked, withMapLock } from "./mapLock";
 import { mapFollowStrings } from "./mapFollowStrings";
@@ -49,13 +50,17 @@ import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
 import { type MapItem, useMapMove } from "./mapMoveLayer";
 import { importVerb } from "./importPlace";
-import { mapAt } from "./maps";
+import { flagged, mapAt } from "./maps";
+import { isHidden } from "./hidden";
+import { sceneEnds } from "./sceneEnds";
+import { bareUnder, leaving } from "./sceneLeaves";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
 import { type Areas_, MeasureChoice, useAreas } from "./areaLayer";
 import { SceneDialog } from "./sceneDialog";
-import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
+import { type Drawn, drawGrids, type Hole, type ViewNow } from "./sceneDraw";
+import { SceneOffer } from "./sceneOffer";
 import { lightOf } from "./mapLight";
 import { pictureBlob } from "./pictureBlob";
 import { pictureSample } from "./pictureCopy";
@@ -68,7 +73,9 @@ import { type Walls_, type WallsPlay, useWalls } from "./useWalls";
 import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
+import { givePartySight, sightSaid } from "./visionQuick";
 import { visionStrings } from "./visionStrings";
+import { toneKey, toneOf } from "./tileTone";
 import { FogMapTiles, type TileCanvas, type TileDraw, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
 import { rectOf, sceneNear } from "./play";
 import { fogStrings } from "./fogStrings";
@@ -78,7 +85,7 @@ import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
-import { waitFit } from "./waitFit";
+import { waitDown, waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
 import { type Lights_, useLights } from "./useLights";
 import { useLightGlow } from "./useLightGlow";
@@ -103,7 +110,7 @@ type Live = {
   /** The card the grid is aligned on (or would be): the anchor's, else the
    *  largest map or picture in the scene. */
   map: { id: string; box: Box; file: string; canvas: boolean } | null;
-  holes: Box[];
+  holes: Hole[];
   drift: Drift;
 };
 
@@ -150,7 +157,7 @@ function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string
         const n = nodeData(e);
         return e.id !== map?.id && n && !isMap(n) && !isPin(n);
       })
-      .map(boxOf);
+      .map((e) => ({ ...boxOf(e), round: isToken(nodeData(e)) }));
     const hash = named && map ? hashes.get(map.file) : undefined;
     out.push({ id: f.id, name: nodeName(node, host.strings), box, scene, map, holes, drift: driftOf(scene, box, named ? (map?.box ?? null) : null, hash) });
   }
@@ -200,15 +207,18 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; any: boolean; offer: (id: string | null) => void; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void }; ends: ReturnType<typeof sceneEnds> } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
+  /** The settings being applied, written once this is done. */
+  const applying = useRef<Promise<void>>(Promise.resolve());
   const hashesRef = useRef(hashes);
   hashesRef.current = hashes;
   const [scenes, setScenes] = useState<Live[]>([]);
   // Each map's mean brightness, for its grid's automatic ink (gridInk.ts).
   const lightsRef = useRef(new Map<string, number | null>());
+  const fogMapsRef = useRef<ReturnType<typeof useFogMaps>>(new Map());
   const scenesRef = useRef<Live[]>([]);
   const [open, setOpen] = useState<{ id: string; grid?: Grid } | null>(null);
   // The grid aligner's preview, drawn in place of the scene's grid (useGridAlign.tsx).
@@ -305,6 +315,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const pic = mapFor(src, m.box, v, () => paint(), held);
             if (!pic) {
               if (mapGaveUp(src)) unread.push(s.id);
+              drawWaiting(mctx, m.box, v, dpr, getComputedStyle(mc).getPropertyValue("--paper-3") || "#eee");
               continue;
             }
             const lv = drawMap(mctx, pic, m.box, v, dpr);
@@ -361,12 +372,21 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           let n = 0;
           const art = memory.current?.tokens.current;
           art?.begin();
-          for (const [id, face] of faces.current) {
-            const e = elsById.current.get(id);
-            if (!e || e.isDeleted || !art) continue;
+          // In the board's order, as a press takes them, the ones selected
+          // over the others: of two in one cell, the one taken is seen.
+          const over: string[] = [];
+          const draw = (id: string, face: TokenFace, e: El): void => {
+            if (!art || !inkRef.current) return;
             drawToken(tctx, face, e, v, dpr, inkRef.current.ink, (p) => host.fileSrc(p), () => paint(), art);
             n++;
+          };
+          for (const [id, e] of elsById.current) {
+            const face = faces.current.get(id);
+            if (!face || e.isDeleted) continue;
+            if (face.selected) over.push(id);
+            else draw(id, face, e);
           }
+          for (const id of over) draw(id, faces.current.get(id)!, elsById.current.get(id)!);
           tc.dataset["tokens"] = String(n);
         }
       }
@@ -376,7 +396,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       // its drift (nothing written yet: only this window draws it).
       const pv = alignPreview.current();
       const drawn: Drawn[] = scenesRef.current.flatMap((s): Drawn[] => {
-        const light = s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground;
+        // A player's map comes in pieces; a drawn scene stands on the page's ground.
+        const m = fogMapsRef.current.get(s.id);
+        const pieces = m && m.drawn !== true ? (toneOf(toneKey(host.path(), s.id, m.picture)) ?? DARK_MAP) : null;
+        const light = s.map ? (lightsRef.current.get(s.map.file) ?? pieces ?? DARK_MAP) : (pieces ?? ground);
         if (pv && pv.id === s.id) return pv.grid ? [{ box: s.box, grid: pv.grid, holes: s.holes, light, align: pv.align }] : [];
         return s.scene.grid && s.drift === "ok" ? [{ box: s.box, grid: s.scene.grid, holes: s.holes, light }] : [];
       });
@@ -422,14 +445,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         const fit = waitFit(bx, Math.round(s.box.width * v.zoom), v.width, railedNow.on && !phoneNow.current ? 60 : 8);
         b.style.setProperty("--wait-x", `${fit.x}px`);
         b.style.setProperty("--wait-w", `${fit.w}px`);
-        // The scene's top edge out of the view: its warnings come down with it.
-        if (by < 0) {
-          b.dataset["inside"] = "";
-          b.style.setProperty("--down", `${-by}px`);
-        } else {
-          delete b.dataset["inside"];
-          b.style.removeProperty("--down");
-        }
+        // The scene's top edge out of the view: its words come down with it,
+        // under the board's ☰ when they would lie on it (2026-12-23).
+        b.style.setProperty("--wait-y", `${waitDown(by, bx + fit.x, phoneNow.current)}px`);
       }
     });
   }, [live, host]);
@@ -654,6 +672,33 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The scene's node written back on its frame.
   const write = (id: string, scene: Scene | null, capture?: Capture): void => writeMany(new Map([[id, scene]]), capture);
 
+  /** *Seguir o mapa*: the grid lies on the map again, and all that stands
+   *  on it follows; the aligner's button and the scene settings' alike. */
+  const followNow = (s: AlignLive): void => {
+    const m = s.map;
+    void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => {
+      const a = api.current;
+      // The map moved outside the board's own drag: all that stands on
+      // it follows, as a drag's does (sceneFollow.ts), from where the
+      // anchor says it lay.
+      const was = s.scene.anchor?.box;
+      const out =
+        a && m && was
+          ? followMapCard({ els: a.getSceneElements() as unknown as El[], scene: s.id, frame: s.box, record: s.scene, map: m.id, from: { x: s.box.x + was[0], y: s.box.y + was[1], width: was[2], height: was[3] }, to: m.box, lang: host.lang })
+          : null;
+      if (!a || !m || !out) return write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h));
+      const frame = out.patches.get(s.id);
+      const canvas = (frame?.["customData"] as { canvas?: CanvasNode } | undefined)?.canvas;
+      if (frame && canvas) frame["customData"] = { ...(frame["customData"] as object), canvas: withScene(canvas, { ...out.scene, anchor: anchorNow(out.frame, m, h) }) };
+      a.updateScene({
+        elements: a.getSceneElementsIncludingDeleted().map((e) => {
+          const p = out.patches.get(e.id);
+          return p && !e.isDeleted ? newElementWith(e, p as never) : e;
+        }),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+    });
+  };
   // The grid aligner (decisions of 2026-11-19): its strip, its preview
   // drawn by `paint`, one write at *Pronto*.
   const align = useGridAlign({
@@ -667,10 +712,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     hashOf,
     save: (s, grid) => void anchored(s as Live, { ...s.scene, grid }).then((sc) => write(s.id, sc)),
     more: (id) => setOpen({ id }),
-    follow: (s) => {
-      const m = s.map;
-      void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h)));
-    },
+    follow: followNow,
     keep: (s) => void anchored(s as Live, s.scene).then((sc) => write(s.id, sc)),
   });
   alignPreview.current = align.preview;
@@ -689,6 +731,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
   const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene), extra: fogExtra });
+  const fogNow = useRef(fog.play);
+  fogNow.current = fog.play;
+  const servedNow = (): boolean => host.secret?.served() === true || host.sight?.there() === true;
+  // A scene with fog asks before it is deleted.
+  const ends = useMemo(() => sceneEnds({ api: () => api.current, lang: host.lang, served: servedNow, painted: (id) => fogNow.current?.painted(id) ?? null }), [api, host]);
   // Token vision (ADR 0121 item 10, T12): what a player was served of sight,
   // the game master's token view, the players' sight, his acts.
   // Any table tool open (walls, fog, the ruler, the scene's settings, the
@@ -722,6 +769,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   );
   const fogMaster = host.tokens?.master() === true;
   const fogMaps = useFogMaps(host, fogScenes, fogMaster, looking);
+  fogMapsRef.current = fogMaps;
   // Her own drawing on a fogged map is drawn again over its tiles, as over
   // a card (the tiles lie above Excalidraw's canvas): the boxes told to the
   // overlays, which are asked again when a map comes or goes.
@@ -787,7 +835,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </>
     );
   };
-  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [fogStrings(host.lang).missing(sc.name)] : [])).join(" ");
+  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [sc.squares ? fogStrings(host.lang).missing(sc.name) : fogStrings(host.lang).missingOpen(sc.name)] : [])).join(" ");
   fogDraw.current = fog.draw;
 
   // The scene chip's "Clima ›" (UX 4 of the real-app test of 2026-11-21):
@@ -818,6 +866,15 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // One step of the history, with the group a picture was wrapped in
     // (the audit of 2026-11-19: three presses took a scene back). An
     // earlier reference map becomes a scene with no grid drawn ("Sem grade").
+    // A frame drawn with no name is given one ("Cena 2"): the title over it
+    // read Excalidraw's "Frame", and the scene's chip "Grupo sem nome".
+    if (s0.type === "frame" && !s0.name) {
+      const names = new Set(livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).map((x) => x.name));
+      let n = names.size + 1;
+      while (names.has(ss.numbered(n))) n += 1;
+      const name = ss.numbered(n);
+      api.current?.updateScene({ elements: api.current.getSceneElementsIncludingDeleted().map((e) => (e.id === frameId ? newElementWith(e, { name } as never) : e)), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+    }
     const first: Scene = { grid: plain ? gridless(host.lang) : defaultGrid(host.lang), map: null, anchor: null, rest: {} };
     write(frameId, first, CaptureUpdateAction.EVENTUALLY);
     const s = liveOf(frameId);
@@ -954,7 +1011,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   tpDraw.current = tp;
   const lt = useLights({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   ltDraw.current = lt.draw;
-  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.tokens?.movable, live });
+  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.looks?.hers ?? host.tokens?.movable, live, veil: (id) => fog.veilOf(id) ?? vision.veilOf(id) });
   lightPaint.current = glow.paint;
   const so = useSounds({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   soDraw.current = so.draw;
@@ -1005,12 +1062,31 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // One button, its name shown: "Fazer uma cena", or "Transformar em cena"
   // on a map an earlier version marked (the polish round of 2026-11-19).
   const entry = entryOf(sel, data, scenes);
+  // Beside a picture just put on the board, plain to see (sceneOffer.tsx).
+  const [offered, setOffered] = useState<string | null>(null);
+  const offeredEl = offered && writable ? ((api.current?.getSceneElements() ?? []) as unknown as El[]).find((e) => e.id === offered) : undefined;
+  const offeredNode = offeredEl ? nodeData(offeredEl) : null;
+  const offer =
+    offeredEl && offeredNode && entryOf(offeredEl, offeredNode, scenes) === "picture" ? (
+      <SceneOffer
+        label={ss.makeScene}
+        title={ss.makeSceneTitle}
+        box={boxOf(offeredEl)}
+        live={live}
+        watch={watch}
+        onMake={() => {
+          setOffered(null);
+          runEntry("picture", offeredEl, offeredNode);
+        }}
+        onGone={() => setOffered(null)}
+      />
+    ) : null;
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
   // The areas (ADR 0121 item 3): anyone who sees the board places them; the
   // server judges whose each is.
-  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, reads: !writable && host.room?.reader === true, paint });
+  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || (host.room?.reader === true && !host.looks), reads: !writable && host.room?.reader === true, paint });
   areaDraw.current = areas.draw;
   const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
 
@@ -1020,8 +1096,16 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const weathers = useMemo(() => scenes.map((s) => ({ id: s.id, box: s.box, weather: weatherOf(s.scene.rest) })), [scenes]);
   const as = ambienceStrings(host.lang);
   const weatherSaid = (name: string, w: ReturnType<typeof weatherOf>): string => (w ? as.weatherOf(name, as.kinds[w.kind], as.strengths[w.strength]) : "");
+  // A player's board with nothing on it (its one scene hidden from them) was
+  // a white sheet with no word (2026-12-22). Said without what is missing.
+  const bare = ready && !writable && host.room?.reader === true && (api.current?.getSceneElements().length ?? 1) === 0;
   const layer = ready ? (
     <Railed.Provider value={railedAs}>
+      {bare && (
+        <p className="board-nothing" role="status" data-testid="board-nothing">
+          {ss.nothingSeen}
+        </p>
+      )}
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
         {othersSaid}
       </div>
@@ -1037,31 +1121,33 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
             {weathers.find((w) => w.id === s.id)?.weather && <span className="sr-only" data-testid="board-scene-weather-said">{weatherSaid(s.name, weathers.find((w) => w.id === s.id)?.weather ?? null)}</span>}
-            {mem.unread.has(s.id) && (
-              <div className="board-fog-wait" role="status" data-testid="board-map-unread">
-                {ss.mapUnread}
-              </div>
-            )}
-            {fogMaps.get(s.id)?.state === "missing" && (
-              <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
-                {fogStrings(host.lang).waiting}
-              </div>
-            )}
-            {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
-              <div className="board-fog-wait" role="status" data-testid="board-fog-map-pending">
-                {fogStrings(host.lang).loading}
-              </div>
-            )}
-            {s.drift !== "ok" &&
-              (writable ? (
-                <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => align.open(s.id, "drift")} data-testid="board-scene-needs">
-                  {ss.needsAlign}
-                </button>
-              ) : (
-                <span className="board-scene-needs" role="status" data-testid="board-scene-needs">
-                  {ss.needsAlignReader}
-                </span>
-              ))}
+            <div className="board-scene-said">
+              {mem.unread.has(s.id) && (
+                <div className="board-fog-wait" role="status" data-testid="board-map-unread">
+                  {ss.mapUnread}
+                </div>
+              )}
+              {fogMaps.get(s.id)?.state === "missing" && (
+                <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
+                  {fogScenes.find((f) => f.id === s.id)?.squares ? fogStrings(host.lang).waiting : fogStrings(host.lang).waitingOpen}
+                </div>
+              )}
+              {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
+                <div className="board-fog-wait" role="status" data-testid="board-fog-map-pending">
+                  {fogStrings(host.lang).loading}
+                </div>
+              )}
+              {s.drift !== "ok" &&
+                (runs ? (
+                  <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => align.open(s.id, "drift")} data-testid="board-scene-needs">
+                    {ss.needsAlign}
+                  </button>
+                ) : (
+                  <span className="board-scene-needs" role="status" data-testid="board-scene-needs">
+                    {ss.needsAlignReader}
+                  </span>
+                ))}
+            </div>
           </div>
         ))}
       </div>
@@ -1076,6 +1162,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {lt.layer}
       {so.layer}
       {align.layer}
+      {offer}
     </Railed.Provider>
   ) : null;
 
@@ -1086,6 +1173,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // Token vision is the game master's (T12): at a table his alone, never a
   // co-game-master's; in a folder of this computer, its owner's.
   const sees = runs && (host.sight?.there() ? host.sight.master() : true);
+  /** The scene is hidden whole from the players (its chip's menu). */
+  const hiddenNow = (id: string): boolean => {
+    const f = elsById.current.get(id);
+    return f !== undefined && isHidden(f);
+  };
   const annotationsOf = (s: Live): string[] => annotationsIn((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, s.box);
   const clear = (s: Live): void => {
     const a = api.current;
@@ -1121,7 +1213,18 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
+            ? {
+                vs: visionStrings(host.lang),
+                now: visionOf(shown.scene.rest),
+                table: host.sight?.there() === true,
+                bare: !hiddenNow(shown.id) && bareUnder(fog.play?.painted(shown.id) ?? null),
+                noTable: host.noTable?.there()
+                  ? {
+                      // Once what was applied with it is in the room.
+                      make: host.noTable.make() && (() => void applying.current.then(() => host.room?.settled?.()).then(() => host.noTable?.make()?.())),
+                    }
+                  : undefined,
+              }
             : undefined
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
@@ -1133,10 +1236,14 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow) => {
+        unmake={leaving(shown.scene.rest, fog.play?.painted(shown.id) ?? null, servedNow(), hiddenNow(shown.id))}
+        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow, cover) => {
           setOpen(null);
+          // Covered first, then vision goes: at no moment is it all shown.
+          if (cover && !fog.cover(shown)) return host.status(fogStrings(host.lang).full);
+          const scene0 = (cover ? liveOf(shown.id)?.scene : undefined) ?? shown.scene;
           const was = visionOf(shown.scene.rest);
-          void (async () => {
+          applying.current = (async () => {
             // A new scope merges the players' memories on the server first
             // (T12); refused, the scope stays as it was.
             let to = sight;
@@ -1146,7 +1253,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
                 to = { ...to, scope: was.scope };
               }
             }
-            const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
+            const annotated = runs ? withAnnotate(scene0, annotate) : scene0;
             const seen = sees ? withVision(annotated, to) : annotated;
             const locked = lockNow === null ? seen : withMapLock(seen, lockNow);
             const skied = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
@@ -1155,23 +1262,36 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const s = await anchored(shown, { ...scene, grid });
             // The map card's own lock in the same step (useMapFollow.ts).
             if (lockNow !== null && lockNow !== mapLocked(shown.scene)) follow.lock?.set(shown.id, lockNow, CaptureUpdateAction.EVENTUALLY);
+            // Vision going on here is the quick switch's act: the party sees.
+            const a = api.current;
+            const given = sees && to && !was && a ? givePartySight(a, shown.box, grid, host.tokens?.playerEdits) : null;
             write(shown.id, withDrawn(s, shown.map !== null));
-            host.status(ss.sceneSaved);
+            if (given) sayHeld(host.status, host.noTable?.there() ? visionStrings(host.lang).noTableDone : sightSaid(visionStrings(host.lang), given, host.lang));
+            else host.status(ss.sceneSaved);
           })();
         }}
         onFollow={() => {
           setOpen(null);
-          const m = shown.map;
-          void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(shown.id, followMap(shown.scene, shown.box, m ? { id: m.id, box: m.box } : null, h)));
+          followNow(shown);
         }}
         onKeep={() => {
           setOpen(null);
           void anchored(shown, shown.scene).then((s) => write(shown.id, s));
         }}
-        onUnmake={() => {
+        onUnmake={(hide) => {
           setOpen(null);
-          write(shown.id, null);
-          host.status(ss.sceneUnmade(shown.name));
+          const a = api.current;
+          if (!a) return;
+          a.updateScene({
+            elements: a.getSceneElementsIncludingDeleted().map((e) => {
+              const node = e.id === shown.id ? nodeData(e as unknown as El) : null;
+              if (!node) return e;
+              const plain = withScene(node, null);
+              return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: hide ? flagged(plain, { secret: true }) : plain } } as never);
+            }),
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+          sayHeld(host.status, (hide ? ss.sceneUnmadeHidden : ss.sceneUnmade)(shown.name));
         }}
       />
     ) : null;
@@ -1181,6 +1301,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   return {
     tools,
     convert,
+    ends,
     layer,
     dialog,
     verbs: {
@@ -1195,6 +1316,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
+    any: scenes.length > 0,
+    offer: setOffered,
     ground: <canvas className="board-scene-map" ref={mapCanvas} aria-hidden="true" data-testid="board-scene-map" />,
     canvasMaps,
     tokenFaces,

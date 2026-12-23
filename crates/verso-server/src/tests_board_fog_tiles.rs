@@ -71,7 +71,7 @@ pub(crate) fn every_of(size: (u32, u32)) -> Vec<(u32, u32, u32)> {
 }
 
 /// A picture file of the folder.
-async fn picture(m: &mut Mesa, path: &str, paint: fn(u32, u32) -> [u8; 3]) {
+pub(crate) async fn picture(m: &mut Mesa, path: &str, paint: fn(u32, u32) -> [u8; 3]) {
     let png = cut(0, 0, 0, paint).unwrap_or_default();
     let made = m
         .owner
@@ -238,6 +238,85 @@ fn a_player_is_served_only_tiles_and_no_pixel_under_the_fog() {
             .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
             .await;
         assert_eq!(pixels(&shut).0, 0, "covered again, a red pixel served");
+    });
+}
+
+/// A board renamed, then its folder: the map cut for its players goes with
+/// it. It was cut again from nothing, and the players saw the scene covered
+/// until the game master's device was done (the play test of 2026-12-22).
+#[test]
+fn a_board_renamed_keeps_the_map_cut_for_its_players() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let made = m
+            .owner
+            .call("create_folder", json!({ "path": "Cenas" }))
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let mut at = PATH.to_owned();
+        for (from, to, now) in [
+            (PATH, "Cenas/Cripta.canvas", "Cenas/Cripta.canvas"),
+            ("Cenas", "Lugares", "Lugares/Cripta.canvas"),
+        ] {
+            let moved = m
+                .owner
+                .call("rename_entry", json!({ "from": from, "to": to }))
+                .await;
+            assert!(moved.get("ok").is_some(), "{moved}");
+            let asks = |board: &str| json!({ "table": null, "board": board, "scene": "s" });
+            let map = m.ana.call("table_fog_map", asks(now)).await;
+            assert_eq!(map["ok"]["state"], "ready", "{now}: {map}");
+            let state = m.owner.call("table_fog_tiles", asks(now)).await;
+            assert_eq!(state["ok"]["ready"], true, "{now}: {state}");
+            let old = m.ana.call("table_fog_map", asks(&at)).await;
+            assert!(old.get("ok").is_none(), "{at}: {old}");
+            now.clone_into(&mut at);
+        }
+    });
+}
+
+/// A scene copied lies on the same picture: the map cut for the first is the
+/// copy's too, at once, and never of a picture changed since. It was cut
+/// again whole, the players' copy covered meanwhile (the play test of
+/// 2026-12-22).
+#[test]
+fn a_scene_on_the_same_picture_takes_the_map_already_cut() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let read = m.owner.call("read_text", json!({ "path": PATH })).await;
+        let text = read["ok"]["text"].as_str().unwrap_or_default().to_owned();
+        let copy = "Copia.canvas";
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": copy, "base64": STANDARD.encode(text) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let of_copy = json!({ "table": null, "board": copy, "scene": "s" });
+        let before = m.owner.call("table_fog_tiles", of_copy.clone()).await;
+        assert_eq!(before["ok"]["ready"], false, "{before}");
+        assert_eq!(before["ok"]["needed"], true, "{before}");
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let after = m.owner.call("table_fog_tiles", of_copy.clone()).await;
+        assert_eq!(after["ok"]["ready"], true, "{after}");
+        assert_eq!(after["ok"]["have"], done["ok"]["have"], "{after}");
+        // Another picture in its place: neither has its tiles.
+        let gone = m
+            .owner
+            .call("delete_entry", json!({ "path": "zqmapa.png" }))
+            .await;
+        assert!(gone.get("ok").is_some(), "{gone}");
+        picture(&mut m, "zqmapa.png", |_, _| [9, 9, 9]).await;
+        let changed = m.owner.call("table_fog_tiles", of_copy).await;
+        assert_eq!(changed["ok"]["ready"], false, "{changed}");
+        assert_eq!(changed["ok"]["have"], 0, "{changed}");
     });
 }
 

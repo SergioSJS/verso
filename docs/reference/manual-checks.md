@@ -1238,7 +1238,7 @@ in a note long enough to scroll.
   on two Macs (or a Mac and the Windows VM), the same board open on both
   while online: the same as above, and each computer's local file follows
   the room's saves; pull the network on one, draw, the tab says *local —
-  sem conexão* and the local file has the drawing; back online, *O quadro
+  sem conexão* and the local file has the drawing; back online, *O board
   está ao vivo de novo* and the other computer gets what was drawn, no
   copy.
 - [ ] **A `.txt` and a base in two places**: a text file typed in from the
@@ -2182,7 +2182,7 @@ Built and tested in Docker (the harness in chromium at the desktop and at 390 ×
 
 1. **The installed Mac app, solo** (A, unticked): a step onto a point to another board opens that board's tab on the token; the board it left is saved without the token (its file in Obsidian).
 2. **A table across devices, the server deployed first** (A, unticked): a player's phone steps onto a point to another board; her phone and her TV (the player window) open that board on her token; the game master's desktop sees the token leave.
-3. **The picker on a phone** (A, unticked): *Outro quadro…* opens whole on the maintainer's phone; the three lists take a tap.
+3. **The picker on a phone** (A, unticked): *Outro board…* opens whole on the maintainer's phone; the three lists take a tap.
 4. **VoiceOver** (A, unticked): the picker's three lists are read with their labels; *Agora leva a Torre, só ida.* is said.
 
 
@@ -2326,3 +2326,9 @@ Built with unit tests, the server's tests and the harness's end-to-end specs (ru
 12. **The same top row on Windows and Linux** (the app's own frame): the files button and the arrows after the left edge, the right panel's button left of minimize, maximize and close, never under them; dragging by the row's empty parts, a double click maximizing, snapping to an edge and Win+arrows (Super+arrows on GNOME and KDE) work as before.
 13. **The top row on an iPad** (coarse pointer): its buttons, the arrows in their pill too, are 44 px and a finger reaches each.
 14. **A cropped map with no fog reaching a player only as its crop** (the Mac app as GM of a server table, a phone as the player): a scene whose map is a large picture (12,000 × 9,000) cropped to a quarter: the GM's computer prepares the crop's tiles (the limit is the whole picture's: it decodes it whole), and the player's phone shows only the quarter, its file neither among her files nor opened by its address; a turned cropped map shows nothing and says so in the fog's bar.
+15. **Back in a real phone's browser** (Chrome on Android, Safari on an iPhone, the edge swipe included), as a player at a table: with a sheet over the map, Back closes and returns inside Verso and never lands on the used invitation. The harness only calls `history.back()`.
+16. **A connection that dies without closing** (airplane mode, or a firewall rule, on one player's device): the board says it has no connection within seconds, the others' list drops the person in about a minute, and the device comes back by itself.
+17. **Quotes and hyphens as typed, on a Mac** (System Settings › Keyboard › Input Sources › *Use smart quotes and dashes* on; the Mac app, then Safari on a server): in a note, select a word, type `"` and go on writing: `"word"` stays straight; `---` stays three hyphens; the same in the table's chat (the app). In the app, right click over the text › *Substitutions* › *Smart Quotes* turns the change on, and it is still on after the app starts again.
+18. **The calendar on a real phone** (the Android app, then Safari on an iPhone; lesson 12, ADR 0127): the form's day and hour open the system's own pickers; an empty one says *dia* or *hora* inside the box, and nothing of the system's is written over it; holding an event and dragging it to another day works, and a quick swipe still scrolls.
+19. **The calendar with VoiceOver** (the Mac app): the grid says the month and how its keys work, each day says its date and how many events it has, and the list under the picked day reads each event with its hour.
+20. **A private calendar of Google's and of Outlook's** (the Mac app, then Windows, Linux with a keyring and the Android app; lesson 12, ADR 0127 item 8): paste the secret address, see the events at their local hours, close the app and open it: they are read again with nothing asked. *Parar de ler…*: the address is gone from the system's keychain (*Acesso às Chaves* on the Mac, *Credential Manager* on Windows). On a Linux with no keyring, the box says the address could not be kept.

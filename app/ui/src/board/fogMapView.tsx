@@ -16,13 +16,15 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, PictureTooLarge, TILE, bareRuns, cutPicture, cutPlan, keepTooLarge, refusedWords, serverBytesMost, serverSideMost, tooLargeOf, freshScene, heldTile, isPainted, keepTile, laterTile, lessHoles, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
+import { FOG } from "./fogDraw";
 import { type BoardHost } from "./types";
 import type { ViewNow } from "./sceneDraw";
 import { openStep } from "./openTimes";
 import { isPoster, isVideoFile } from "./videoMap";
+import { hearTile, toneKey } from "./tileTone";
 import { posterBytes } from "./videoPoster";
 
 /** A scene as the tiles need it: its id, name, and what makes its map
@@ -72,10 +74,14 @@ export function fogMapPending(m: FogMap | undefined, s: FogScene): boolean {
  *  seen, again when its fog comes or goes, again when she looks at another
  *  scene (`looking`: picked on the chip, landed on), every few seconds
  *  while its tiles are missing (the game master's window is making them)
- *  or it was answered behind (`fogMapBehind`), and every little while when
- *  the server refused or could not be reached. */
+ *  or it was answered behind (`fogMapBehind`), every little while when
+ *  the server refused or could not be reached, and when the server says the
+ *  board's maps changed (`fogTiles.heard`): a window that had a map never
+ *  asked for the picture that took its place, and kept the old one for as
+ *  long as it was open (2026-12-22). */
 export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master: boolean, looking: string | null = null): ReadonlyMap<string, FogMap> {
   const [maps, setMaps] = useState<ReadonlyMap<string, FogMap>>(new Map());
+  const held = useRef(new Map<string, FogMap>());
   const ft = host.fogTiles;
   const key = `${looking ?? ""}#` + scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}:${s.place ?? ""}:${s.cardless ? "c" : ""}`).join("|");
   useEffect(() => {
@@ -85,7 +91,26 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
     }
     let gone = false;
     let timer: number | undefined;
+    let busy = false;
+    let again = false;
     const ask = async (): Promise<void> => {
+      window.clearTimeout(timer);
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        await asked();
+      } finally {
+        busy = false;
+      }
+      if (again && !gone) {
+        again = false;
+        void ask();
+      }
+    };
+    const asked = async (): Promise<void> => {
       // The table is known once the folder's state has come: asked again.
       if (!ft.there()) {
         timer = window.setTimeout(() => void ask(), 1000);
@@ -93,37 +118,50 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       }
       const next = new Map<string, FogMap>();
       let missing = false;
+      let soon = false;
       let failed = false;
       // Every scene asked at once: one round trip for the board, not one
       // after another per scene; each scene's tiles asked for as soon as
       // its own answer comes (measured 2026-11-18: a player's first tiles
       // came 0.3 s after the board's grid, behind two answers in a row).
-      const took = (id: string, m: FogMap): void => {
+      const took = (id: string, now: FogMap): void => {
+        // An answer that says nothing new is the one held: nothing of it is
+        // worked out, or drawn, again.
+        const was = held.current.get(id);
+        const m = was && was !== UNKNOWN && now !== UNKNOWN && JSON.stringify(was) === JSON.stringify(now) ? was : now;
         next.set(id, m);
-        if (!gone) setMaps((was) => new Map(was).set(id, m));
+        held.current.set(id, m);
+        if (!gone && m !== was) setMaps((all) => new Map(all).set(id, m));
       };
       await Promise.all(
         scenes.map(async (s) => {
           try {
             const m = await ft.map(s.id);
             took(s.id, m);
-            missing ||= m.state === "missing" || fogMapBehind(m, s);
+            const lacks = m.state === "missing" || fogMapBehind(m, s);
+            missing ||= lacks;
+            soon ||= lacks && (s.squares !== null || m.state !== "missing");
           } catch {
-            // Refused or unreachable: no tiles, the scene drawn as served, and
-            // said as not loaded, never as having no map.
-            took(s.id, UNKNOWN);
+            // Refused or unreachable: the map she had, else no tiles, the
+            // scene drawn as served, and said as not loaded, never as having
+            // no map.
+            took(s.id, held.current.get(s.id) ?? UNKNOWN);
             failed = true;
           }
         }),
       );
       if (gone) return;
-      setMaps(next);
-      if (missing) timer = window.setTimeout(() => void ask(), 5000);
+      setMaps((was) => (was.size === next.size && [...next].every(([id, m]) => was.get(id) === m) ? was : next));
+      // One missing with no fog may just not have been shown yet: heard when
+      // it is (`heard`), and asked now and then.
+      if (missing) timer = window.setTimeout(() => void ask(), soon ? 5000 : 15000);
       else if (failed) timer = window.setTimeout(() => void ask(), 15000);
     };
     void ask();
+    const unheard = ft.heard?.(() => void ask());
     return () => {
       gone = true;
+      unheard?.();
       window.clearTimeout(timer);
     };
     // The scenes' ids, whether each has fog, where each lies, whether its
@@ -155,6 +193,9 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
   const [tick, setTick] = useState(0);
   const asking = useRef(new Set<string>());
   const lastTile = useRef(new Map<string, { base: string; url: string }>());
+  /** Each place's tile as last painted on the table's canvas, and the
+   *  squares it was cut for. */
+  const painted = useRef(new Map<string, { base: string; url: string; squares: Squares | null }>());
   /** This scene's drawing on the table's canvas, as of the last render. */
   const drawRef = useRef<TileDraw | null>(null);
   useEffect(() => {
@@ -318,24 +359,75 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
   };
   // On the table's canvas (not a drawing in the dark theme, whose filter
   // the canvas cannot take everywhere): the tiles drawn where the camera of
-  // the frame puts them, the coarse level beneath, the view's over it.
+  // the frame puts them, the coarse level beneath, the view's over it. A
+  // tile asked for or still being read is drawn as it last was, and what
+  // that one leaves bare — squares seen only now — is the fog's dark until
+  // it comes, never the board's paper (2026-12-22). A drawn scene's paper is
+  // its floor: nothing is painted under it.
   const onCanvas = canvas !== undefined && !themed;
+  const bare = new Map<string, ReturnType<typeof bareRuns>>();
   drawRef.current = onCanvas
     ? (ctx, v, dpr) => {
         const k = v.zoom * dpr;
+        // Edges on the device's pixels: two tiles side by side share one.
+        const px = (b: TileOnBoard["box"]): [number, number, number, number] => {
+          const x0 = Math.round((b.x + v.scrollX) * k);
+          const y0 = Math.round((b.y + v.scrollY) * k);
+          return [x0, y0, Math.round((b.x + b.w + v.scrollX) * k) - x0, Math.round((b.y + b.h + v.scrollY) * k) - y0];
+        };
+        const now: { t: TileOnBoard; url: string | undefined; img: HTMLImageElement | null; r: [number, number, number, number] }[] = [];
         for (const { t, key } of wanted) {
-          const url = urlOf(t, key);
-          if (!url) continue;
-          const img = tileImg(url, () => canvas.paint());
-          if (!img) continue;
-          // Edges on the device's pixels: two tiles side by side share one.
-          const x0 = Math.round((t.box.x + v.scrollX) * k);
-          const y0 = Math.round((t.box.y + v.scrollY) * k);
-          const x1 = Math.round((t.box.x + t.box.w + v.scrollX) * k);
-          const y1 = Math.round((t.box.y + t.box.h + v.scrollY) * k);
-          if (x1 <= 0 || y1 <= 0 || x0 >= v.width * dpr || y0 >= v.height * dpr) continue;
-          ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+          const r = px(t.box);
+          if (r[0] + r[2] <= 0 || r[1] + r[3] <= 0 || r[0] >= v.width * dpr || r[1] >= v.height * dpr) continue;
+          const url = heldTile(key);
+          now.push({ t, url, r, img: url ? tileImg(url, () => canvas.paint()) : null });
         }
+        // The coarse level only where the zoom's own tile is not here: a
+        // tile is transparent where nothing is drawn, and the coarse one
+        // stretched beneath showed through it, a smudge along every line
+        // (2026-12-22). With all of the view's here it is not drawn at all.
+        const over = level < top ? now.filter((n) => n.t.level !== top) : [];
+        const done = over.filter((n) => n.url === "" || n.img !== null);
+        const seen = [-v.scrollX, -v.scrollY, -v.scrollX + v.width / v.zoom, -v.scrollY + v.height / v.zoom] as const;
+        const none = over.length > 0 && done.length === over.length && spanHolds(map, level, view, seen, 1);
+        const holed = !none && done.length > 0;
+        if (holed) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, v.width * dpr, v.height * dpr);
+          for (const n of done) ctx.rect(...n.r);
+          ctx.clip("evenodd");
+        }
+        let under = holed;
+        for (const { t, url, r, img: held } of now) {
+          // The coarse level comes first: past it, nothing is left out.
+          if (under && t.level !== top) {
+            ctx.restore();
+            under = false;
+          }
+          const at = `${t.level}/${t.x}/${t.y}`;
+          // Not served: wholly under her fog.
+          if (url === "") continue;
+          let img = held;
+          if (url && img) painted.current.set(at, { base, url, squares: scene.squares });
+          if (none && t.level === top) continue;
+          if (!img) {
+            const last = painted.current.get(at);
+            const was = last?.base === base ? last : undefined;
+            img = was ? tileImg(was.url, () => canvas.paint()) : null;
+            if (t.level === top && map.drawn !== true) {
+              const id = was && img ? at : `${at} whole`;
+              let runs = bare.get(id);
+              if (!runs) bare.set(id, (runs = bareRuns(was && img ? was.squares : null, scene.squares, t.box)));
+              ctx.fillStyle = FOG;
+              for (const b of runs) ctx.fillRect(...px(b));
+            }
+          }
+          if (img) ctx.drawImage(img, ...r);
+          // The grid's automatic colour follows what the map is (tileTone.ts).
+          if (url && img && map.drawn !== true && hearTile(toneKey(host.path(), scene.id, map.picture), url, img)) queueMicrotask(() => canvas.paint());
+        }
+        if (under) ctx.restore();
       }
     : null;
   if (onCanvas) {
@@ -352,6 +444,12 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
       </div>
     );
   }
+  // As on the canvas: the coarse level only where the zoom's own is not here.
+  const here = (key: string): boolean => {
+    const url = heldTile(key);
+    return url === "" || (url !== undefined && tileImg(url, () => mounted.current && setTick((n) => n + 1)) !== null);
+  };
+  const over = level < top ? wanted.filter((w) => w.t.level !== top && here(w.key)).map((w) => w.t.box) : [];
   return (
     <div className={themed ? "board-fog-map is-drawn-dark" : "board-fog-map"} role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined}>
       {loadingNow && (
@@ -371,7 +469,7 @@ export function FogMapTiles({ host, map, scene, view: laid, scale, label, loadin
             alt=""
             draggable={false}
             decoding="async"
-            style={{ left: pct(t.box.x - map.x, map.w), top: pct(t.box.y - map.y, map.h), width: pct(t.box.w, map.w), height: pct(t.box.h, map.h) }}
+            style={{ left: pct(t.box.x - map.x, map.w), top: pct(t.box.y - map.y, map.h), width: pct(t.box.w, map.w), height: pct(t.box.h, map.h), ...(t.level === top && over.length > 0 ? { clipPath: lessHoles(t.box, over) } : {}) }}
           />
         );
       })}
@@ -402,6 +500,13 @@ export type UploadScene = {
   cropped?: boolean | undefined;
 };
 
+/** How long a change of this window waits for its room's answer before the
+ *  server is asked about it anyway. */
+const SETTLE_MOST = 10_000;
+/** How long a map that could not be cut is left alone while nothing of it
+ *  changes. */
+const FAILED_AGAIN = 60_000;
+
 /** The game master's device makes the tiles the players need (ADR 0121
  *  item 9, Q6 (b2)). Whether a scene's players need them is the server's
  *  answer alone (`table_fog_tiles`' `needed`: some square covered to a
@@ -415,10 +520,14 @@ export type UploadScene = {
 export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm: boolean, fs: FogStrings): { said: string; short: string } {
   const [told, setTold] = useState({ said: "", short: "" });
   const ft = host.fogTiles;
+  // A player lacks a map of this board (the server says so): looked at again
+  // whatever this window thinks changed.
+  const [lacked, setLacked] = useState(0);
+  useEffect(() => (ft && gm ? ft.heard?.(() => setLacked((n) => n + 1)) : undefined), [ft, gm]);
   const key = scenes.map((s) => `${s.id}:${s.picture ?? (s.drawing ? "drawn" : "")}:${s.why}`).join("|");
   const now = useRef({ host, scenes, fs });
   now.current = { host, scenes, fs };
-  const run = useRef({ busy: false, again: false, gone: false, told: new Map<string, string>() });
+  const run = useRef({ busy: false, again: false, gone: false, told: new Map<string, string>(), failed: new Map<string, { what: string; at: number }>() });
   useEffect(() => {
     const r = run.current;
     r.gone = false;
@@ -444,6 +553,11 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
       // The table is known once the folder's state has come.
       for (let i = 0; i < 30 && !ft.there() && !r.gone; i++) await new Promise((res) => window.setTimeout(res, 1000));
       if (!ft.there()) return;
+      // The change that brought us here is this window's own, a moment ago:
+      // in the room first, or the server answers of the board before it —
+      // that nobody needs a tile — and nothing here changes again to ask
+      // (2026-12-22: vision turned on, and the players' scene stayed covered).
+      await Promise.race([now.current.host.room?.settled?.(), new Promise((res) => window.setTimeout(res, SETTLE_MOST))]);
       for (const s of now.current.scenes.filter((x) => x.picture || x.drawing)) {
         if (r.gone) return;
         const words = now.current.fs;
@@ -468,6 +582,10 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           }
           if (r.told.delete(s.id)) say("", "");
           if (plan !== "cut") continue;
+          // It failed a moment ago, and the players ask every few seconds:
+          // not cut again, nor said again, for each of them.
+          const fell = r.failed.get(s.id);
+          if (fell && fell.what === `${st.hash} ${s.why}` && Date.now() - fell.at < FAILED_AGAIN) continue;
           // A picture refused for its size: said again, never downloaded
           // and decoded again after each stroke (review 2026-12-06).
           const big = tooLargeOf(st.hash);
@@ -527,6 +645,21 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           else status(said);
         } catch (e) {
           if (r.gone) return;
+          // The board itself went from its name — renamed or deleted, here
+          // or in another window: nothing to prepare, and nothing went wrong.
+          if (!ft.there()) {
+            r.again = true;
+            return;
+          }
+          // Or the scene went — a copy taken back by ⌘Z, cut, deleted: the
+          // same, and its line goes. Kept as a failure, the scene put back
+          // by ⇧⌘Z stayed covered for a minute (the play test of 2026-12-22).
+          if (!now.current.scenes.some((x) => x.id === s.id)) {
+            say("", "");
+            continue;
+          }
+          // Or the scene's picture is not there: the other scenes' are.
+          if ((e as { kind?: unknown } | null)?.kind === "not_found") continue;
           // The drawing changed while it was cut: its newer signature asks
           // again, so nothing went wrong to say.
           if (s.drawing && /drawing changed/.test(String((e as { message?: unknown } | null)?.message ?? e))) continue;
@@ -548,6 +681,10 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
             now.current.host.status(said);
             continue;
           }
+          const what = `${hash} ${s.why}`;
+          const before = r.failed.get(s.id);
+          r.failed.set(s.id, { what, at: Date.now() });
+          if (before?.what === what && Date.now() - before.at < FAILED_AGAIN) continue;
           // The server's own words stay in the log, never on the screen.
           console.warn("fog tiles", e);
           const said = words.prepareFailed(s.name, words.prepareWhy);
@@ -566,6 +703,6 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
     });
     // The scenes' pictures and what may make their players need tiles say
     // when to ask again.
-  }, [ft, gm, key]);
+  }, [ft, gm, key, lacked]);
   return told;
 }

@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 pub mod compat;
+mod folder_changed;
+pub use folder_changed::FolderChanged;
 mod folder_bin;
 pub use folder_bin::{DeletedServerFolder, FOLDER_DELETED, FolderDeletion};
 mod proof;
@@ -53,6 +55,8 @@ pub use campaign::{
     CampaignAccess, CampaignAudience, CampaignChanged, CampaignGrant, CampaignInvite, CampaignNote,
     CampaignPerson, CampaignPlayer, CampaignStatus, CampaignTable, TableHost,
 };
+mod calendar;
+pub use calendar::{CalendarAnswer, CalendarLink, CalendarProblem};
 mod capabilities;
 pub use capabilities::{Can, Capabilities, Host};
 mod audio_share;
@@ -78,7 +82,7 @@ pub use table_pause::{TablePauseChanged, TablePauses};
 mod table_where;
 pub use table_where::{TablePlace, TableSummon, TableSummoned, TableWhere, TableWhereChanged};
 mod table_sight;
-pub use table_sight::{FogCleared, SightDrag, SightGhost, SightGlow, TableSight};
+pub use table_sight::{FogCleared, SightDrag, SightGhost, SightGlow, SightRoute, TableSight};
 mod board_solo;
 pub use board_solo::{SoloClear, SoloSight};
 mod table_fog_tiles;
@@ -91,8 +95,8 @@ pub use table_initiative::{
 };
 mod table_play;
 pub use table_play::{
-    TableDashboard, TableLens, TableNews, TableNewsTold, TablePin, TablePinAudience, TablePins,
-    TablePinsChanged, TableRecap, TableSession, TableSheet, TableShowResult, TableShown,
+    TableDashboard, TableLens, TableNews, TableNewsTold, TableNow, TablePin, TablePinAudience,
+    TablePins, TablePinsChanged, TableRecap, TableSession, TableSheet, TableShowResult, TableShown,
 };
 mod lists;
 pub use lists::{BlockKind, FolderBlock, FolderBlocks, Tag, WebNote};
@@ -143,37 +147,6 @@ pub struct FolderInfo {
     /// once per folder, in the user's language (ADR 0035).
     #[serde(default)]
     pub late_outside_changes: Option<String>,
-}
-
-/// What changed in the open folder, as the watcher saw it and the index
-/// then found it: the payload of the `folder-changed` event the host sends
-/// the app's windows after every batch of changes (provisional:
-/// `docs/reference/watcher-decision.md`). Notes are named by their path
-/// relative to the folder (rule 4). The lists are what this batch's index
-/// run found; another run may have found a change first, so a window
-/// checks every note it shows against the disk whatever they say — read
-/// again when nothing was typed in it, saved at once otherwise, which meets
-/// the difference (invariant 11), marked when it is gone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub struct FolderChanged {
-    /// The folder's key: a window showing another folder has nothing to do.
-    pub key: String,
-    /// Notes this run found new or different on disk.
-    pub changed: Vec<String>,
-    /// Notes this run found gone from disk.
-    pub removed: Vec<String>,
-    /// Entries renamed or moved, when the side knows it moved them: a
-    /// device's rename on a server (ADR 0079). A window's tab of `from`
-    /// follows it to `to`, as after a rename made in the window. The
-    /// watcher never knows a rename, and leaves this empty: the old path
-    /// is among `removed`, the new one among `changed`, as here too.
-    #[serde(default)]
-    pub moved: Vec<Moved>,
-    /// Whether which entries there are, or of which kind, changed: a tree
-    /// or a folder view is drawn again only then.
-    pub listing: bool,
-    /// The index run's counts and problems, as `reindex` answers them.
-    pub index: IndexSummary,
 }
 
 /// What one `index` run did (ADR 0043: placeholders are present, never
