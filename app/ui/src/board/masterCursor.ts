@@ -33,15 +33,19 @@ export function withCursorShown(scene: Scene, on: boolean): Scene {
 const pt = {
   label: "Mostrar meu cursor aos jogadores",
   hint: "Desligado (o padrão), o servidor nunca envia o seu cursor aos jogadores nesta cena; eles continuam vendo o cursor uns dos outros, e você vê o de todos. Para apontar algo de propósito, segure o clique ou aperte K: um ping que todos veem. Ligado, eles veem o seu cursor só onde enxergam.",
+  /** The same on a touch screen: no key, no click. */
+  hintTouch: "Desligado (o padrão), o servidor nunca envia o seu cursor aos jogadores nesta cena; eles continuam vendo o cursor uns dos outros, e você vê o de todos. Para apontar algo de propósito, segure o dedo parado no mapa: um ping que todos veem. Ligado, eles veem o seu cursor só onde enxergam.",
 };
 
 const en: typeof pt = {
   label: "Show my cursor to players",
   hint: "Off (the default), the server never sends your cursor to the players in this scene; they still see each other's, and you see everyone's. To point at something on purpose, hold the click or press K: a ping everyone sees. On, they see your cursor only where they can see.",
+  hintTouch: "Off (the default), the server never sends your cursor to the players in this scene; they still see each other's, and you see everyone's. To point at something on purpose, hold a finger still on the map: a ping everyone sees. On, they see your cursor only where they can see.",
 };
 
 export type CursorStrings = typeof pt;
 
-export function cursorStrings(lang: string): CursorStrings {
-  return lang.toLowerCase().startsWith("pt") ? pt : en;
+export function cursorStrings(lang: string, touch = false): CursorStrings {
+  const s = lang.toLowerCase().startsWith("pt") ? pt : en;
+  return touch ? { ...s, hint: s.hintTouch } : s;
 }

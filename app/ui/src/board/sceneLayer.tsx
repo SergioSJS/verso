@@ -29,6 +29,7 @@ import { WeatherCanvas } from "./weatherLayer";
 import { type Weather, weatherOf, withWeather } from "./weather";
 import { darknessOf, huesOf, withDarkness, withHues } from "./lightLook";
 import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
+import { finger } from "./finger";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
@@ -1230,7 +1231,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
         light={runs ? { ls: lightStrings(host.lang), now: { darkness: darknessOf(shown.scene.rest), hues: huesOf(shown.scene.rest) } } : undefined}
-        cursor={runs ? { ...cursorStrings(host.lang), on: cursorShown(shown.scene.rest) } : undefined}
+        cursor={runs ? { ...cursorStrings(host.lang, finger()), on: cursorShown(shown.scene.rest) } : undefined}
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
         onClose={() => setOpen(null)}
         onAlign={() => {
