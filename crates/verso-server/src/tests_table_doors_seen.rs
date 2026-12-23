@@ -406,3 +406,48 @@ fn the_doors_of_a_scene_in_a_hidden_group_are_nobodys() {
         }
     });
 }
+
+/// In the dark, her torch out, a player is told of the door her token
+/// touches and may open it (the maintainer, 2026-12-23): not from a cell
+/// away, and never of a secret one.
+#[test]
+fn in_the_dark_a_player_finds_the_door_her_token_touches() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged_dark().await;
+        let (_, ana, _) = join(&mut m.ana, &[]).await;
+        let at = async |m: &mut crate::tests_campaign::Mesa, x: i64, v: i64| {
+            let mut e = ana.element("t-ana").expect("her token");
+            e["customData"]["canvas"]["verso"]["token"]["torch"] = json!("out");
+            e["x"] = json!(x);
+            let u = put(&ana.doc, "t-ana", v, 40 + v, &e);
+            let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, v).as_slice()]).unwrap();
+            let (r, _) = send(&mut m.ana, &u, &[]).await;
+            assert!(r.get("ok").is_some(), "{r}");
+            let heard = hear(&mut m.ana, 400, &[]).await;
+            ana.take(&heard);
+            seen(&mut m.ana).await
+        };
+        assert_eq!(at(&mut m, 320, 7).await, json!([]), "a cell away");
+        let doors = at(&mut m, 360, 8).await;
+        assert_eq!(doors.as_array().map(Vec::len), Some(1), "{doors}");
+        assert_eq!(doors[0]["wall"], "d1");
+        let turn = json!({ "board": PATH, "scene": "s", "wall": "d1" });
+        let r = m.ana.call("table_door_turn", turn).await;
+        assert_eq!(r["ok"]["doors"][0]["open"], true, "{r}");
+        // Secret, and shut again: her hand finds a wall.
+        let shut =
+            json!({ "kind": "set", "scene": "s", "wall": "d1", "open": false, "locked": false });
+        let r = m
+            .owner
+            .call("table_doors_edit", json!({ "board": PATH, "change": shut }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert_eq!(seen(&mut m.ana).await[0]["wall"], "d1");
+        let mut sc = board().remove(0);
+        sc["verso"]["scene"]["walls"]["segments"][2]["door"] = json!({ "secret": true });
+        let u = put(&gm, "s", 2, 9, &element(&sc, "a0"));
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&gm, 1).as_slice()]).unwrap();
+        assert!(send(&mut m.owner, &u, &[]).await.0.get("ok").is_some());
+        assert_eq!(seen(&mut m.ana).await, json!([]));
+    });
+}

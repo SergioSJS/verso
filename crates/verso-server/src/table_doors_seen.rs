@@ -8,7 +8,9 @@
 //! of a door — where its icon goes (its wall's middle), open or shut,
 //! locked or not — only while she sees it: in a scene with vision, when the
 //! floor before it, on either side, is in her sight now
-//! (`verso_core::board_vision::faces`); in a scene without vision,
+//! (`verso_core::board_vision::faces`), or, in the dark too, when a token
+//! she sees through touches the door (`touches`, decided 2026-12-23): she
+//! finds it with her hand, and may open it; in a scene without vision,
 //! when the scene has no painted fog (fails closed: a fogged scene without
 //! vision tells her of none). A secret door is never told, and no wall ever
 //! is (`board_sight`'s allowlist stands).
@@ -28,7 +30,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use verso_contract::{ContractError, DoorSeen, DoorsChange, TableDoorsChanged, TableDoorsSeen};
 use verso_core::board_fog::Raster;
-use verso_core::board_vision::faces;
+use verso_core::board_vision::{faces, touches};
 use verso_service::lock;
 
 use crate::auth::Who;
@@ -104,7 +106,7 @@ pub(crate) fn doors_in(scene: &Value, (x, y): (f64, f64)) -> impl Iterator<Item 
 }
 
 /// Whether a player whose sight of the scene `played` is `view` sees the
-/// door on `line`. With no vision in the scene all of it is hers, but under
+/// door on `line`, or touches it with a token of hers. With no vision in the scene all of it is hers, but under
 /// its painted fog (fails closed).
 pub(crate) fn before_her(
     played: &verso_core::board_move::Scene,
@@ -113,7 +115,10 @@ pub(crate) fn before_her(
     open: &dyn Fn(&str, bool) -> bool,
 ) -> bool {
     match (view, Raster::of(&played.rect)) {
-        (Some(v), Some(ra)) => faces(played, line, (&ra, &v.insight), open),
+        (Some(v), Some(ra)) => {
+            faces(played, line, (&ra, &v.insight), open)
+                || v.bodies.iter().any(|b| touches(played, line, b, open))
+        }
         _ => !fogged,
     }
 }

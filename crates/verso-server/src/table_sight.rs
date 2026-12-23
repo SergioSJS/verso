@@ -687,6 +687,7 @@ impl Vision {
             let mut explored = Bits::new(ra.cols, ra.rows, false);
             let mut ghosts: BTreeMap<String, Ghost> = BTreeMap::new();
             let mut seen: HashSet<String> = HashSet::new();
+            let mut bodies = Vec::new();
             for (unit, tokens) in Self::units_of(sc, account, view, &self.board) {
                 // The party's own are its other players' to have seen last.
                 let mine = |t: &TokenAt| match unit.split_once(':') {
@@ -697,6 +698,7 @@ impl Vision {
                 let u = self.unit(server, sc, (&unit, &tokens), &mine, write);
                 insight.or(&u.insight);
                 explored.or(&u.explored);
+                bodies.extend(tokens.iter().map(|t| t.rect));
                 seen.extend(u.seen.iter().cloned());
                 for g in &u.ghosts {
                     ghosts.entry(g.id.clone()).or_insert_with(|| g.clone());
@@ -706,8 +708,9 @@ impl Vision {
                 .into_values()
                 .filter(|g| !seen.contains(&g.id) && !self.hers(&g.id, view))
                 .collect();
-            let made =
-                SceneView::new(insight, Some(&explored), ghosts).with_glow(self.lit(sc).as_deref());
+            let made = SceneView::new(insight, Some(&explored), ghosts)
+                .with_glow(self.lit(sc).as_deref())
+                .with_bodies(bodies);
             let at = (
                 self.key.clone(),
                 self.board.clone(),

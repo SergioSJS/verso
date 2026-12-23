@@ -705,3 +705,54 @@ fn a_door_is_seen_from_its_own_sides_and_never_through_a_wall_at_any_cell() {
         assert_eq!(seen([15.5, 2.5], &[]), ["far"], "cells of {cell}");
     }
 }
+
+/// A door is found by hand in the dark (the maintainer, 2026-12-23): by a
+/// token beside it, whatever its size, never by a corner, from a cell away
+/// nor through a wall.
+#[test]
+fn a_token_touches_the_door_beside_it_alone() {
+    for cell in [16.0, 40.0, 70.0] {
+        let c = |n: f64| n * cell;
+        let played = Scene::of(
+            "s",
+            (0.0, 0.0, c(20.0), c(12.0)),
+            Some(
+                &json!({ "grid": { "type": "square", "size": cell }, "walls": { "segments": [
+                { "id": "w1", "line": [c(10.0), 0, c(10.0), c(5.0)] },
+                { "id": "door", "line": [c(10.0), c(5.0), c(10.0), c(6.0)], "door": {} },
+                { "id": "w2", "line": [c(10.0), c(6.0), c(10.0), c(12.0)] },
+                // A second wall a hair past the first, its own door shut.
+                { "id": "w3", "line": [c(3.0), c(2.0), c(3.0), c(3.0)] },
+                { "id": "past", "line": [c(3.15), c(2.0), c(3.15), c(3.0)], "door": {} },
+                { "id": "wide", "line": [c(14.0), c(8.0), c(17.0), c(8.0)], "door": {} } ] } }),
+            ),
+        );
+        let shut = |_: &str, _: bool| false;
+        let felt = |x: f64, y: f64, size: f64| -> Vec<&str> {
+            let body = [c(x), c(y), c(x + size), c(y + size)];
+            played
+                .walls
+                .iter()
+                .filter(|w| w.door.is_some() && touches(&played, &w.line, &body, &shut))
+                .map(|w| w.id.as_str())
+                .collect()
+        };
+        assert_eq!(felt(9.0, 5.0, 1.0), ["door"], "beside it, cells of {cell}");
+        assert_eq!(felt(10.0, 5.0, 1.0), ["door"], "on its other side");
+        assert_eq!(felt(9.5, 5.25, 0.5), ["door"], "a small token");
+        for y in [3.0, 4.0, 5.0] {
+            assert_eq!(felt(7.0, y, 3.0), ["door"], "a big one, from {y}");
+        }
+        for (x, y) in [(9.0, 4.0), (9.0, 6.0), (10.0, 4.0), (8.0, 5.0), (11.0, 5.0)] {
+            assert!(
+                felt(x, y, 1.0).is_empty(),
+                "by a corner or a cell away: {x},{y}"
+            );
+        }
+        assert!(felt(2.0, 2.0, 1.0).is_empty(), "behind another wall");
+        assert_eq!(felt(3.15, 2.0, 1.0), ["past"], "on its own side");
+        for x in [14.0, 15.0, 16.0] {
+            assert_eq!(felt(x, 7.0, 1.0), ["wide"], "along a wide door, at {x}");
+        }
+    }
+}
