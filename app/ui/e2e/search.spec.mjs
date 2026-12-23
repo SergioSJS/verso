@@ -34,3 +34,22 @@ test("the × clears the search and brings the tree back, with no Esc", async ({ 
   await expect(page.locator("#notes")).not.toHaveClass(/list/);
   await expect(page.locator('#notes summary[data-folder="Personagens"]')).toBeVisible();
 });
+
+// A quick hand types the words and Enter before the search has run: it
+// opened the first file of the tree (seen on a real phone, 2026-12-23).
+test("Enter at once after the words opens the first note found for them, and nothing with no words", async ({ app, page }) => {
+  await app.open();
+  await app.writeOutside("Zimbro.md", "# Zimbro\n\numa planta\n");
+  await app.folderChanged(["Zimbro.md"], true);
+  const search = page.locator("#search");
+  const title = page.locator(".pane .leaf:not([hidden]) .note-title:visible");
+  await search.focus();
+  await search.press("Enter");
+  await search.evaluate((el) => {
+    el.value = "Zimbro";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await expect(title).toHaveText("Zimbro");
+  expect(await page.evaluate(() => document.querySelectorAll(".pane .tab").length)).toBe(1);
+});

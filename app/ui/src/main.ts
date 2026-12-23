@@ -571,8 +571,17 @@ ui.searchClear.addEventListener("click", () => {
   ui.search.focus();
   void searchNotes("");
 });
+// Enter opens the first note found: found for the words as they are now, which
+// a quick hand typed after the last search ran (it opened the first file of
+// the tree). With no words there is nothing found to open.
 ui.search.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") ui.notes.querySelector<HTMLButtonElement>("li[data-path] button")?.click();
+  if (e.key !== "Enter" || e.isComposing) return;
+  window.clearTimeout(pending);
+  const words = ui.search.value;
+  if (words.trim() === "") return;
+  void searchNotes(words).then(() => {
+    if (ui.search.value === words) ui.notes.querySelector<HTMLButtonElement>("li[data-path] button")?.click();
+  });
 });
 
 document.addEventListener("keydown", (e) => { if (hotkeyRecorder) hotkeyRecorder(e); }, true);

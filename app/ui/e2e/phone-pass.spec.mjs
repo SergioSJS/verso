@@ -237,3 +237,77 @@ test("a base's column headers and the folder page's views are 44px on a touch sc
   await expect(th).toBeVisible();
   expect((await th.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
 });
+
+// On a real phone, 2026-12-23: the note found was half under a keyboard whose
+// field was in the drawer, out of sight.
+test("a note opened from the drawer's search leaves no keyboard behind @layout", async ({ app, page }, info) => {
+  test.skip(!info.project.use.hasTouch, "a touch screen's keyboard");
+  await app.open();
+  if (page.viewportSize().width > 760) return;
+  await page.locator(".bar-files:visible").first().click();
+  const search = page.locator("#search");
+  await search.click();
+  await search.fill("Barão");
+  await expect(page.locator("#notes li[data-path]").first()).toBeVisible();
+  await expect(search).toBeFocused();
+  await search.press("Enter");
+  await expect(page.locator("body")).not.toHaveClass(/side-open/);
+  await expect(search).not.toBeFocused();
+  // Out again, the words are where they were.
+  await page.locator(".bar-files:visible").first().click();
+  await expect(search).toHaveValue("Barão");
+});
+
+// On a real phone, 2026-12-23: the Save button of a note that saves itself
+// came over the text for a second at each pause of the hand.
+test("a note written on a phone saves itself with nothing over the text; one it cannot write shows Salvar @layout", async ({ app, page }) => {
+  await app.open();
+  if (page.viewportSize().width > 760) return;
+  await app.writeOutside("Linha.md", "# Linha\n\nprimeira\n");
+  await app.folderChanged(["Linha.md"], true);
+  await app.quickOpen("Linha");
+  const mode = page.locator(".pane.focused .phone-mode");
+  if (!(await page.locator(".leaf:not([hidden]) .cm-content").isVisible())) await mode.click();
+  await page.locator(".leaf:not([hidden]) .cm-line", { hasText: "primeira" }).click();
+  await page.keyboard.press("End");
+  const save = page.locator(".leaf:not([hidden]) .note-head .save");
+  await page.keyboard.type(" vez");
+  const seen = await page.evaluate(async () => {
+    const b = document.querySelector(".leaf:not([hidden]) .note-head .save");
+    let shown = 0;
+    for (const end = performance.now() + 2600; performance.now() < end; ) {
+      await new Promise((go) => requestAnimationFrame(go));
+      if (b.checkVisibility()) shown += 1;
+    }
+    return shown;
+  });
+  expect(seen).toBe(0);
+  expect(await app.file("Linha.md")).toContain("primeira vez");
+  // Another hand wrote it meanwhile: nothing is written over that, and the button is there.
+  await app.writeOutside("Linha.md", "# Linha\n\noutra mão\n");
+  await page.keyboard.type("!");
+  await expect(save).toBeVisible();
+});
+
+test("the format bar over a note, under a finger, is one row of 44px marks that scrolls @layout", async ({ app, page }) => {
+  await app.open();
+  if (!(await touch(page))) return;
+  await app.quickOpen("01 - Guia");
+  const bar = page.locator(".leaf:not([hidden]) > .toolbar");
+  if (!(await bar.isVisible())) await page.locator(".pane.focused :is(.phone-mode, .modes button:nth-of-type(2)):visible").first().click();
+  await expect(bar).toBeVisible();
+  const m = await bar.evaluate((b) => {
+    const r = b.getBoundingClientRect();
+    const tools = [...b.querySelectorAll(".tool")].filter((x) => x.checkVisibility()).map((x) => x.getBoundingClientRect());
+    return { high: r.height, right: r.right, wide: innerWidth, small: tools.filter((t) => t.width < 43.5 || t.height < 43.5).length, rows: new Set(tools.map((t) => Math.round(t.y))).size, n: tools.length };
+  });
+  expect(m.n).toBeGreaterThan(10);
+  expect(m.small).toBe(0);
+  expect(m.rows).toBe(1);
+  expect(m.high).toBeLessThan(56);
+  expect(m.right).toBeLessThanOrEqual(m.wide);
+  const image = bar.locator("[data-insert-image]");
+  await image.scrollIntoViewIfNeeded();
+  await image.click();
+  await expect(page.locator(".menu:visible")).toBeVisible();
+});

@@ -30,7 +30,7 @@ In **Edit**, each paragraph, list item or heading is a block you can drag by the
 
 ## The Formatting Bar
 
-In Edit and Source modes, above the note:
+In Edit and Source modes, above the note (on a phone, a single row: slide it sideways for the rest):
 
 | Button | Does | Shortcut |
 | :--- | :--- | :--- |
@@ -65,7 +65,7 @@ Try it on this empty line, in Edit mode:
 
 ## Saving
 
-Verso saves by itself a moment after you stop writing — the delay is set under **Settings › General › Autosave (seconds after typing stops)**. `⌘S` saves right away. While something is waiting to be saved, a **•** and the **Save** button appear beside the title.
+Verso saves by itself a moment after you stop writing — the delay is set under **Settings › General › Autosave (seconds after typing stops)**. `⌘S` saves right away. While something is waiting to be saved, a **•** and the **Save** button appear beside the title. On a phone the button appears only when the note takes long to be saved.
 
 ---
 

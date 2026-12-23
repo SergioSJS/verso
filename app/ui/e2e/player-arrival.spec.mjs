@@ -129,3 +129,45 @@ test("a board that waited in a tab behind lands on her token when she comes to i
   })).toBe(true);
   await shoot(page, info, "arrival-behind");
 });
+
+// On a real phone, 2026-12-23: the first opening after an install was slower
+// than the landing's wait, and she was left on the whole map.
+for (const moved of [false, true]) {
+  test(moved ? "whose the tokens are known late, and she looked elsewhere meanwhile: she stays @layout" : "whose the tokens are known late: she is taken to hers then @layout", async ({ app, page }) => {
+    await table(app, { now: { board: "Mundo/Cena.canvas", scene: null } });
+    const own = (how) => page.evaluate((h) => window.__harness.campaign.sets.set("Mundo/Heroina.md", { whole: "see", rows: new Map([["acc-ana", h]]) }), how);
+    await own("see");
+    await enter(app);
+    await expect(page.getByTestId("board-rail")).toBeVisible();
+    await app.boardReady();
+    await app.settledView();
+    const view = () => page.evaluate(() => {
+      const s = window.__VERSO_TEST__.board.getAppState();
+      return [s.scrollX, s.scrollY, s.zoom.value].map((n) => Math.round(n * 100) / 100).join(" ");
+    });
+    await page.waitForTimeout(2500);
+    if (moved) await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      a.updateScene({ appState: { scrollX: a.getAppState().scrollX + 200 } });
+    });
+    await page.waitForTimeout(2500);
+    const before = await view();
+    await own("edit");
+    await page.evaluate(() => window.__harness.emit("access-changed", { paths: ["Mundo/Heroina.md"] }));
+    await expect(page.getByTestId("board-rail-mine")).toBeVisible();
+    if (moved) {
+      await page.waitForTimeout(600);
+      expect(await view()).toBe(before);
+    } else {
+      await expect.poll(view).not.toBe(before);
+      await expect.poll(() => page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const s = a.getAppState();
+        const t = a.getSceneElements().find((e) => JSON.stringify([e.id, e.customData ?? {}]).includes('"t1"'));
+        const x = (t.x + s.scrollX) * s.zoom.value;
+        const y = (t.y + s.scrollY) * s.zoom.value;
+        return x > 0 && y > 0 && x < s.width && y < s.height && t.width * s.zoom.value >= 24;
+      })).toBe(true);
+    }
+  });
+}

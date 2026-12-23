@@ -55,9 +55,10 @@
   .leaf-head:not(:has(> :not(.crumbs, [hidden]))) { display: none; }
   /* A note's title is the bar's alone (2026-11-20, item 6): its row, with
      the title's tools (in the sheet's "Esta nota" now), shows only for the
-     Save button of an unsaved note, or the name being renamed. */
-  .note-head:not(:has(.save:not(.idle), .title-input)) { display: none; }
-  .note-head > :not(.title-row), .note-head .title-row > :not(.save, .title-input) { display: none; }
+     Save button of a note the autosave has not written in its time (`late`,
+     src/leaves/note.ts), or the name being renamed. */
+  .note-head:not(:has(.save.late, .title-input)) { display: none; }
+  .note-head > :not(.title-row), .note-head .title-row > :not(.save.late, .title-input) { display: none; }
   .note-sheet { padding-top: calc(.2rem + var(--head-gave, 0px)); }
   .note-head .title-input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
 

@@ -249,6 +249,15 @@ body.popout .ribbon, body.popout .side, body.popout #side-divider, body.popout .
 .tool-table { display: none; align-items: center; gap: .1rem; }
 .toolbar.table-active .tool-table { display: inline-flex; }
 .tool-table .tool[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); }
+/* Under a finger: one row that scrolls sideways, each mark a target of 44 px,
+   as the keyboard's bar is (ADR 0076, 2026-10-16). */
+@media (pointer: coarse) {
+  .toolbar { flex-wrap: nowrap; gap: 0; padding: 0 .2rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .tool { flex: none; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+  .tool .icon { width: 18px; height: 18px; }
+  .tool-sep, .tool-table { flex: none; }
+}
 .editor { margin-top: .4rem; }
 
 /* Sidebar divider */

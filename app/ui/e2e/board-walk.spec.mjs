@@ -184,7 +184,14 @@ test.describe("a token walked by a finger", () => {
     await expect.poll(async () => (await page.locator(".excalidraw").first().boundingBox()).width).toBeGreaterThan(width);
     await expect.poll(off).toBeLessThan(40);
     await shoot(page, info, "turned");
+    // Android gives a turn in steps: still lying down, but small, and then the
+    // screen upright. After a rest, as a person would.
+    await page.waitForTimeout(1300);
+    const wide = async () => (await page.locator(".excalidraw").first().boundingBox()).width;
+    await page.setViewportSize({ width: Math.round(height / 2), height: 260 });
+    await expect.poll(wide).toBeLessThan(height / 2 + 1);
     await page.setViewportSize({ width, height });
+    await expect.poll(async () => (await page.locator(".excalidraw").first().boundingBox()).height).toBeGreaterThan(height / 2);
     await expect.poll(off).toBeLessThan(40);
   });
 

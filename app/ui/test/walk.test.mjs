@@ -16,7 +16,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const { padSteps, cellsOfWay } = await import("./.bundles/walk/walk.mjs");
-const { turnedBy } = await import("./.bundles/walk/turned.mjs");
+const { Turning, turnedBy } = await import("./.bundles/walk/turned.mjs");
 const { moveStrings, isRefusedMoveLine } = await import("./.bundles/walk/moveStrings.mjs");
 
 const grid = (type, more = {}) => ({ type, size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 1, width: 1, ...more });
@@ -74,7 +74,21 @@ describe("the board of a phone turned", () => {
   test("a panel opened, a bar gone, or a board out of sight: not turned", () => {
     assert.equal(turnedBy({ w: 1500, h: 900 }, { w: 1100, h: 900 }), null);
     assert.equal(turnedBy({ w: 421, h: 786 }, { w: 421, h: 740 }), null);
+    // Wider than tall now, yet only one side changed.
+    assert.equal(turnedBy({ w: 421, h: 786 }, { w: 421, h: 300 }), null);
+    assert.equal(turnedBy({ w: 1000, h: 900 }, { w: 700, h: 900 }), null);
     assert.equal(turnedBy({ w: 0, h: 0 }, { w: 421, h: 786 }), null);
     assert.equal(turnedBy({ w: 421, h: 786 }, { w: 0, h: 0 }), null);
+  });
+  // The sizes the board of a real phone went through, 2026-12-23.
+  test("a turn in steps ends where one in a single step does", () => {
+    const t = new Turning({ w: 421, h: 806 });
+    const sum = (sizes) => sizes.map((s) => t.to(s)).reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }));
+    assert.deepEqual(sum([{ w: 385, h: 813 }, { w: 901, h: 297 }]), { x: 240, y: -254.5 });
+    t.rest({ w: 901, h: 297 });
+    assert.deepEqual(sum([{ w: 450, h: 72 }, { w: 203, h: 319 }, { w: 421, h: 806 }]), { x: -240, y: 254.5 });
+    // Turned back before it came to rest: as if it had not been turned.
+    t.rest({ w: 421, h: 806 });
+    assert.deepEqual(sum([{ w: 901, h: 297 }, { w: 421, h: 806 }]), { x: 0, y: 0 });
   });
 });

@@ -92,6 +92,9 @@ import { diagramLang, openBlockDiagram } from "../datagraph/block";
 import { dgw } from "../datagraph/words";
 import { focusOnOpen } from "../screen/openFocus";
 
+/** How long after the autosave's time a note not written is late (s). */
+const SAVE_LATE_S = 2;
+
 /* A note: reading, Live Preview, source; saving through the atomic write. */
 export type Mode = "preview" | "live" | "source";
 export class NoteLeaf extends Leaf {
@@ -184,6 +187,7 @@ export class NoteLeaf extends Leaf {
   webStill = 0;
   webResize: ResizeObserver | null = null;
   private saveTimer: number | undefined;
+  private lateTimer: number | undefined;
   /** Writes run one at a time, each over the revision the last one left. */
   private saving: Promise<void> = Promise.resolve();
   readonly star = h("button", "star");
@@ -465,6 +469,14 @@ export class NoteLeaf extends Leaf {
     this.saveTimer = window.setTimeout(() => {
       if (this.dirty && !this.conflict.up && !this.goneBanner.up) void this.save();
     }, Math.max(0.3, settings.autosave) * 1000);
+    window.clearTimeout(this.lateTimer);
+    this.lateTimer = window.setTimeout(() => this.paintLate(this.dirty), (Math.max(0.3, settings.autosave) + SAVE_LATE_S) * 1000);
+  }
+  /** The autosave should have written by now, and did not. A phone draws the
+   *  Save button only then: over the text for a second at each pause of the
+   *  hand, it said nothing (on a real phone, 2026-12-23). */
+  private paintLate(late: boolean): void {
+    if (this.saveButton.classList.contains("late") !== late) keepTextPlace(this, () => this.saveButton.classList.toggle("late", late));
   }
   /** Save now if there is anything to save; true when clean afterwards. */
   override async flush(): Promise<boolean> {
@@ -493,6 +505,7 @@ export class NoteLeaf extends Leaf {
     const paint = (): void => void [this.dirtyMark, this.saveButton].forEach((el) => el.classList.toggle("idle", !d));
     if (toggled) keepTextPlace(this, paint);
     else paint();
+    if (!d) this.paintLate(false);
   }
   setMode(mode: Mode): void {
     if (mode !== this.mode && this.cards.size > 0) {
