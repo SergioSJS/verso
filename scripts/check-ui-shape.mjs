@@ -12,6 +12,9 @@
 // 3. a field is not drawn with the page's hairline: a rule of app/ui/css for
 //    an input, a select or a textarea with `border: … var(--hair)` fails. The
 //    line of a control is `--control-line`, 3:1 on every paper (base.css).
+// 4. the answers of a dialog have one shape: only ANSWERS says how a button of
+//    one of ROWS looks; another file's rule that gives it a font, a padding, a
+//    height, a line or a radius fails.
 //
 // Node and git only. Tests: scripts/check-ui-shape.test.mjs.
 
@@ -38,6 +41,12 @@ export const STRIPS = {
   ".board-map-guard-chip": "the map guard's notice, and its button",
 };
 
+/** The style sheet that dresses a dialog's answers, and the rows it dresses. */
+export const ANSWERS = "app/ui/css/answers.css";
+export const ROWS = ["confirm-actions", "conflict-actions", "web-actions", "look-offer", "embed-gate-actions", "board-card-gate-actions", "board-export-actions", "board-token-dialog-actions"];
+const ANSWER = new RegExp(`\\.(?:${ROWS.join("|")})(?![\\w-]).*[\\s>](?:button|\\.(?:save|ghost|primary|btn|vtt-btn))(?![\\w-])[^\\s>+~]*$`);
+const SHAPE = /(?:^|[;\s])(?:font(?:-size|-weight)?|padding(?:-block|-inline)?|(?:min-)?height|border(?:-radius|-width)?|line-height|letter-spacing):/;
+
 const RAW = [/<(?:button|div|a|li|label)\b[^<]*?\brole=(?:"menuitem\w*"|\{[^}]*"menuitem)/gs, /setAttribute\(\s*"role",[^)]*"menuitem/g];
 
 /** What is wrong in a source file of the window. */
@@ -55,6 +64,11 @@ export function styleProblems({ path, text }) {
   const bare = text.replace(/\/\*[\s\S]*?\*\//g, "");
   const out = [];
   for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (path !== ANSWERS && SHAPE.test(body)) {
+      for (const s of selectors.split(",").map((x) => x.trim())) {
+        if (ANSWER.test(s)) out.push(`${path}: ${s} dresses a dialog's answers: their one shape is ${ANSWERS}`);
+      }
+    }
     if (/border(-color)?:[^;]*var\(--hair\)/.test(body)) {
       for (const s of selectors.split(",").map((x) => x.trim())) {
         if (/(^|[\s>+~])(input|select|textarea)(?![\w-])[^\s>+~]*$/.test(s)) out.push(`${path}: ${s} is a field drawn with the page's hairline: its line is var(--control-line)`);

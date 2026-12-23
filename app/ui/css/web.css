@@ -121,7 +121,6 @@ a.web-primary { box-sizing: border-box; text-decoration: none; }
 .web-new-folder > summary { cursor: pointer; font-size: .88rem; color: var(--seal); padding: .3rem 0; }
 .web-new-folder .web-form { margin-top: .5rem; }
 .web-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
-.web-actions button { min-height: 32px; padding: .3rem .8rem; }
 
 /* ---------- What the bridge says for a moment ---------- */
 .web-notice { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000; max-width: calc(100vw - 32px);

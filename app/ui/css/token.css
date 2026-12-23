@@ -101,17 +101,17 @@
 .board-maker-file { position: relative; display: inline-block; }
 .board-maker-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 /* "Escolher da pasta…" and "Do computador…" are one style: the file chooser's word is a span under an invisible input, dressed as the board dialogs' buttons. */
-.board-maker-file span, .board-token-maker .board-export-actions button:not(.board-maker-swatch) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 2.25rem; padding: .3rem .7rem; border-radius: 5px; font: inherit; font-size: .88rem; line-height: 1.25; }
-.board-maker-file span { border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); }
-.board-maker-file:hover span { color: var(--ink); background: var(--paper-3); }
-.board-maker-file:focus-within span { outline: 3px solid var(--seal); }
+.board-maker-file span { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 2.25rem; padding: .35rem .85rem; font: 500 .84rem/1.25 var(--ui); color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; }
+[data-radius] .board-maker-file span { border-radius: var(--radius-m); }
+.board-maker-file:hover span { background: var(--paper-3); border-color: var(--ink-3); }
+.board-maker-file:focus-within span { outline: 2px solid var(--brass-ink); outline-offset: -2px; }
 .board-maker-swatch { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 2px solid var(--ink-3); padding: 0; cursor: pointer; }
 .board-maker-swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
 .board-token-maker input[type="color"] { width: 2.6rem; height: 2.2rem; padding: 0; }
 /* The maker's own foot: Cancelar and Criar stay in view on a phone, as the token dialog's (.is-foot). */
 .board-token-maker .board-token-dialog-actions.is-foot { justify-content: flex-end; }
 @media (pointer: coarse) {
-  .board-maker-file span, .board-token-maker .board-export-actions button:not(.board-maker-swatch) { min-height: 44px; min-width: 44px; }
+  .board-maker-file span { min-height: 44px; min-width: 44px; }
   .board-maker-swatch, .board-token-maker input[type="color"] { width: 44px; height: 44px; }
   .board-maker-zoom button { min-width: 44px; min-height: 44px; }
 }

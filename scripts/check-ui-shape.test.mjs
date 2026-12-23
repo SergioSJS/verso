@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HAND, STRIPS, sourceProblems, styleProblems } from "./check-ui-shape.mjs";
+import { ANSWERS, HAND, STRIPS, sourceProblems, styleProblems } from "./check-ui-shape.mjs";
 
 const file = (path, text) => ({ path, text });
 const elsewhere = "app/ui/src/board/newTool.tsx";
@@ -69,5 +69,23 @@ test("a field drawn with the page's hairline fails; a control's line, a row and 
     ".x input + label { border: 1px solid var(--hair); }",
   ]) {
     assert.deepEqual(styleProblems(file("a.css", css)), [], css);
+  }
+});
+
+test("a dialog that dresses its own answers fails; the one shape, a row's place and another box's buttons pass", () => {
+  for (const css of [
+    ".confirm-actions button { padding: .3rem .7rem; }",
+    ".copy-box .confirm-actions button.ghost { font: 500 .84rem var(--ui); }",
+    ".x .board-export-actions > .primary { min-height: 44px; }",
+  ]) {
+    assert.match(styleProblems(file("app/ui/css/panels.css", css))[0], /dresses a dialog's answers/, css);
+    assert.deepEqual(styleProblems(file(ANSWERS, css)), [], css);
+  }
+  for (const css of [
+    ".confirm-actions { display: flex; gap: .5rem; padding: .7rem 0; }",
+    ".confirm-actions button { color: var(--ink); }",
+    ".board-export-row button { padding: .3rem .7rem; }",
+  ]) {
+    assert.deepEqual(styleProblems(file("app/ui/css/panels.css", css)), [], css);
   }
 });

@@ -31,13 +31,11 @@
 .wb-import-check input { width: 1.25rem; height: 1.25rem; margin: 0; }
 .wb-import-check label { min-height: 44px; display: flex; align-items: center; }
 .wb-import-check p { grid-column: 1 / -1; margin: 0; }
-/* The import dialogs' buttons are the app's: an outline in the hair colour (the file chooser, Cancelar), the seal for the one that does it, 44 px for a finger. */
+/* The import dialogs' other buttons, as their answers (answers.css): an outline in the hair colour, 44 px for a finger. */
 .wb-import-box button:not(.save) { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: .35rem .85rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: .85rem; }
 .wb-import-box button:not(.save):hover:not(:disabled) { background: var(--paper-3); }
 .wb-import-box button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.wb-import-box button.save { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: .35rem .85rem; font-size: .85rem; }
-.wb-import-box button.save:disabled { opacity: .5; cursor: default; }
-@media (pointer: coarse) { .wb-import-box button:not(.save), .wb-import-box button.save { min-height: 44px; } }
+@media (pointer: coarse) { .wb-import-box button:not(.save) { min-height: 44px; } }
 /* The Universal VTT import's "Cada quadrado vale" (2026-11-26): the usual
    worths as chips one tap picks (real radios: the arrows move between
    them, a screen reader names the group), "Outro" opening a value and a

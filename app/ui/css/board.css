@@ -309,13 +309,10 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-export-note { margin: 0; color: var(--ink-2); font-size: .85rem; }
 .board-export-row { display: inline-flex; align-items: center; gap: .3rem; }
 .board-export-row > span { margin-right: .2rem; color: var(--ink-2); }
-.board-export-row button, .board-export-actions button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
+.board-export-row button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
 .board-export-row button[aria-checked="true"] { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
 .board-export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.board-export-actions button:hover:not(:disabled), .board-export-row button:hover { color: var(--ink); background: var(--paper-3); }
-.board-export-actions button.primary { color: var(--paper); background: var(--seal); border-color: var(--seal); }
-.board-export-actions button.primary:hover:not(:disabled) { color: var(--paper); background: var(--seal); filter: brightness(1.08); }
-.board-export-actions button:disabled { opacity: .5; }
+.board-export-row button:hover { color: var(--ink); background: var(--paper-3); }
 .board-export-gap { flex: 1; }
 /* The teleport's far picker: each list a field of its own, the word above, the list taking the width of the box (a long board or scene name is cut with an ellipsis, never run off the edge) and keeping its height when it is off. */
 .board-tp-far { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: .6rem; }

@@ -147,7 +147,6 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-select { height: 28px; max-width: 10rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--control-line); background: var(--paper); color: var(--ink); font: inherit; }
 @media (pointer: coarse) {
   .board-edit-btn, .board-edit-chip, .board-edit-select { min-height: 44px; min-width: 44px; }
-  .board-scene-dialog .board-export-actions button { min-height: 44px; }
 }
 /* A narrow board: a sheet at the foot, the same order; the modes as icons
    (their names are the buttons' names and tips), the count on the line. */
