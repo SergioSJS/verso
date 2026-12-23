@@ -1027,7 +1027,7 @@ fn put(
     kept.map_err(|e| refused(&e))?;
     let now = state(server, place, (board, scene), found)?;
     if up.last && now.ready {
-        crate::table_fog_tell::changed(server, place, board);
+        crate::table_fog_tell::changed(server, place, (board, scene, sc.card.as_deref()));
     }
     Ok(now)
 }

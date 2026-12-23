@@ -859,7 +859,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             fog::room_own(&mut sight, &entries, seeded);
             if let Some(sh) = r.readers.players.by.get(&s.at) {
                 let by = (vision.as_ref(), &*eyes, v.as_deref());
-                doors::tell(server, sh, &doors, by, &r.path);
+                doors::tell(server, (sh, &sight), &doors, by, &r.path);
             }
             let hides = |f: &str| locks.text(f).is_some();
             let mut faces = Told::new();

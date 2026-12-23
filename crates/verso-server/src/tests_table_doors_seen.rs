@@ -8,6 +8,8 @@
 //! wall; Ana, whose torch falls short of it, is told of none; she opens it and shuts it; locked by the game master, her turn is
 //! refused with words; made secret, it is never told to her.
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::collab_board::tests::put;
@@ -347,5 +349,60 @@ fn players_alone_on_the_board_have_its_doors_and_the_rest_of_the_scene() {
         let way = json!({ "board": PATH, "token": "t-bia", "x": 200, "y": 280 });
         let r = m.bia.call("table_sight_route", way).await;
         assert_eq!(r["ok"]["paused"], true, "{r}");
+    });
+}
+
+/// A scene with no mark of its own, inside a group the game master hid, is
+/// none of theirs, and neither are its doors: not told, not turned, not
+/// heard of when he changes one (the review of 2026-12-22).
+#[test]
+fn the_doors_of_a_scene_in_a_hidden_group_are_nobodys() {
+    crate::tests::block_on(async {
+        let scene = |door: Value| {
+            json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 400,
+                "verso": { "scene": { "version": 1, "drawn": true, "grid": { "type": "square", "size": 40 },
+                    "walls": { "version": 1, "segments": [ { "id": "d1", "line": [400, 180, 400, 220], "door": door } ] } } } })
+        };
+        for hidden in [false, true] {
+            let mut around = json!({ "id": "ato", "type": "group", "label": "Ato 2", "x": -100, "y": -100, "width": 1000, "height": 700 });
+            if hidden {
+                around["verso"] = json!({ "secret": true });
+            }
+            let text = json!({ "nodes": [around, scene(json!({}))], "edges": [], "verso": { "version": 1, "drawing": [] } }).to_string();
+            let mut m = crate::tests_campaign::mesa().await;
+            crate::tests_board_players::access(&m, &[]);
+            let made = m
+                .owner
+                .call(
+                    "create_file",
+                    json!({ "path": PATH, "base64": STANDARD.encode(&text) }),
+                )
+                .await;
+            assert!(made.get("ok").is_some(), "{made}");
+            let gm = crate::tests_board_crop::seeded_room(&mut m, &text).await;
+            let (_, bia, _) = join(&mut m.bia, &["\"segments\""]).await;
+            assert_eq!(bia.element("s").is_none(), hidden);
+            let hers = seen(&mut m.bia).await;
+            assert_eq!(
+                hers.as_array().map(Vec::len),
+                Some(usize::from(!hidden)),
+                "{hers}"
+            );
+            let turned = turn(&mut m.bia, "d1").await;
+            assert_eq!(turned.get("ok").is_none(), hidden, "{turned}");
+            hear(&mut m.bia, 400, &[]).await;
+            let u = put(
+                &gm,
+                "s",
+                2,
+                9,
+                &element(&scene(json!({ "locked": true })), "a1"),
+            );
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            let heard = hear(&mut m.bia, 500, &[]).await;
+            let told = events(&heard, "table-doors-seen");
+            assert_eq!(told.is_empty(), hidden, "{told:?}");
+        }
     });
 }

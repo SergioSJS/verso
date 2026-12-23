@@ -22,7 +22,7 @@
 //!   are told the doors changed ([`tell_players`]: `table-doors-seen`, no
 //!   state in it), and the players' sight follows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -139,13 +139,24 @@ pub(crate) fn seen(
     } else {
         Some(crate::table_sight_cmds::eyes_of_place(server, place, board))
     };
+    // A scene hidden from the players is none of hers, by its own mark or by
+    // the hidden group it stands in: one she is served, as everywhere else.
+    let hers = if all {
+        BTreeSet::new()
+    } else {
+        crate::table_scene_seen::served_kept(
+            server,
+            (&place.key, &place.folder),
+            &place.account,
+            board,
+        )
+    };
     let mut out = Vec::new();
     for (id, el, json) in &els {
         let Some(scene) = scene_of(el) else {
             continue;
         };
-        // A scene hidden from the players is none of hers.
-        if !all && verso_core::board_sight::secret_as_the_file_reads_it(json) {
+        if !all && !hers.contains(id) {
             continue;
         }
         // The scene's place, its file's while only players are in the room

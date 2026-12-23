@@ -124,11 +124,15 @@ fn event() -> Value {
 
 /// His window, told, cuts the picture: what `useFogUpload` does.
 async fn cut(m: &mut Mesa) -> Value {
-    let state = made(m, "table_fog_tiles", args("s", json!({}))).await;
+    cut_of(m, "s").await
+}
+
+async fn cut_of(m: &mut Mesa, scene: &str) -> Value {
+    let state = made(m, "table_fog_tiles", args(scene, json!({}))).await;
     assert_eq!(state["ok"]["needed"], true, "{state}");
     assert_eq!(state["ok"]["ready"], false, "{state}");
     let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
-    let up = args("s", json!({ "upload": upload(&hash, SIZE, None, green) }));
+    let up = args(scene, json!({ "upload": upload(&hash, SIZE, None, green) }));
     let done = made(m, "table_fog_tiles_put", up).await;
     assert_eq!(done["ok"]["ready"], true, "{done}");
     state
@@ -379,6 +383,51 @@ fn a_secret_map_card_is_no_map_to_her_and_nobody_is_asked_for_it() {
         assert!(told(&hear(&mut m.owner, 300, &[]).await).is_empty());
         let state = made(&mut m, "table_fog_tiles", args("s", json!({}))).await;
         assert_eq!(state["ok"]["needed"], false, "{state}");
+    });
+}
+
+/// A scene the game master prepares, hidden, on a board they look at: its
+/// map is cut in his window as any other's, and nobody is told that a map
+/// was made (the review of 2026-12-22: an event after which nothing had
+/// changed said that something hidden had). Nor of a scene hidden by the
+/// group it stands in.
+#[test]
+fn the_tiles_of_a_hidden_scene_are_told_to_nobody() {
+    crate::tests::block_on(async {
+        for by_group in [false, true] {
+            let mut v: Value = serde_json::from_str(&sighted(map_card(PICTURE, false))).unwrap();
+            let sees = json!({ "vision": { "range": 2 } });
+            let (mut two, mut card) = (scene(&sees), map_card(OTHER, false));
+            for n in [&mut two, &mut card] {
+                n["x"] = json!(2000);
+            }
+            two["id"] = json!("s2");
+            two["verso"]["scene"]["map"] = json!("m2");
+            card["id"] = json!("m2");
+            let mut more = vec![two, card];
+            if by_group {
+                more.push(
+                    json!({ "id": "ato", "type": "group", "label": "Ato 2", "x": 1900, "y": -100,
+                    "width": 1000, "height": 800, "verso": { "secret": true } }),
+                );
+            } else {
+                more[0]["verso"]["secret"] = json!(true);
+            }
+            if let Some(nodes) = v["nodes"].as_array_mut() {
+                nodes.extend(more);
+            }
+            let (mut m, _) = staged(&v.to_string(), true).await;
+            let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+            assert!(ana.element("s2").is_none(), "hidden: {by_group}");
+            hear(&mut m.ana, 300, CANARIES).await;
+            cut_of(&mut m, "s2").await;
+            let heard = told(&hear(&mut m.ana, 400, CANARIES).await);
+            assert!(heard.is_empty(), "by the group: {by_group}: {heard:?}");
+            // The scene she has is told, as ever.
+            cut(&mut m).await;
+            let heard = told(&hear(&mut m.ana, 400, CANARIES).await);
+            assert_eq!(heard, [event()], "by the group: {by_group}");
+        }
     });
 }
 

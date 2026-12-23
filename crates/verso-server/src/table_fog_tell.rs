@@ -12,9 +12,11 @@
 //! - [`wanted`]: a player asked for a scene's map and its tiles are not
 //!   there: the game master's windows are told to look again, at most every
 //!   few seconds a board.
-//! - [`changed`]: the tiles are all there: the players' windows that see the
-//!   board are told to ask how its maps stand. A window kept the old picture
-//!   for as long as it was open.
+//! - [`changed`]: a scene's tiles are all there: the windows of the players
+//!   served that scene and its map are told to ask how the board's maps
+//!   stand. A window kept the old picture for as long as it was open. Of a
+//!   scene hidden from her she hears nothing: an event after which nothing
+//!   had changed said that something hidden had (the review of 2026-12-22).
 //! - [`turned`]: a map's card was hidden from a player, or shown, or is of
 //!   another picture whose tiles are there ([`others`]): her windows ask
 //!   again. A map hidden while she looked at it stayed on her
@@ -71,9 +73,13 @@ pub(crate) fn wanted(server: &Server, place: &At, board: &str) {
     );
 }
 
-/// The tiles of a scene of `board` are there: the players' windows that see
-/// the board ask again.
-pub(crate) fn changed(server: &Server, place: &At, board: &str) {
+/// The tiles of the scene `scene` of `board`, whose map card is `card` (none:
+/// a drawn scene), are there: the windows of the players served it ask again.
+pub(crate) fn changed(
+    server: &Server,
+    place: &At,
+    (board, scene, card): (&str, &str, Option<&str>),
+) {
     let mut sees: HashMap<String, bool> = HashMap::new();
     for w in windows(server, place, "") {
         if w.runs {
@@ -83,9 +89,16 @@ pub(crate) fn changed(server: &Server, place: &At, board: &str) {
         let Some(named) = hers.rel(board) else {
             continue;
         };
-        let told = *sees
-            .entry(hers.account.clone())
-            .or_insert_with(|| hers.sees(server, board));
+        let told = *sees.entry(hers.account.clone()).or_insert_with(|| {
+            hers.sees(server, board)
+                && crate::table_scene_seen::kept(
+                    server,
+                    (&place.key, &place.folder),
+                    &hers.account,
+                    board,
+                )
+                .shows(scene, card)
+        });
         if told {
             server.push(
                 &[id],

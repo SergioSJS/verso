@@ -101,10 +101,11 @@ fn others<'a>(was: &'a [Door], now: &'a [Door]) -> impl Iterator<Item = &'a Door
 }
 
 /// The windows of the shadow `sh` are told to ask for its doors again, when
-/// one she faces is another in `now` than when it last followed the room.
+/// one she faces is another in `now` than when it last followed the room;
+/// never one of a scene that is not hers in `sight`, what she sees now.
 pub(super) fn tell(
     server: &Server,
-    sh: &Shadow,
+    (sh, sight): (&Shadow, &crate::board_sight::Sight),
     now: &Doors,
     (vision, eyes, veil): (Option<&Vision>, &Eyes, Option<&Veil>),
     board: &str,
@@ -114,6 +115,9 @@ pub(super) fn tell(
     }
     let ids: BTreeSet<&String> = sh.doors.keys().chain(now.keys()).collect();
     let faced = ids.into_iter().any(|id| {
+        if sight.unseen(id) {
+            return false;
+        }
         let (was, is) = (sh.doors.get(id), now.get(id));
         // A scene whose last door was taken away has none to list now.
         let Some(s) = is.or(was) else {

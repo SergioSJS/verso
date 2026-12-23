@@ -16,8 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
-use serde_json::Value;
-
+use crate::board_sight::Entries;
 use crate::state::Server;
 use crate::table_fog_tiles::Source;
 
@@ -137,14 +136,15 @@ fn read(server: &Server, key: &str, account: &str, board: &str) -> Served {
                     }
                 }
             };
-            let scenes = scene_ids(&entries);
+            let latest = latest_all(&entries);
+            let scenes = scene_ids(&entries, &latest);
             if scenes.is_empty() {
                 return Ok(Served::default());
             }
             let locks = crate::collab::players::Locks::new(ws, &view);
             let own = |n: &str| view.moves_token(n);
             let sight = crate::board_sight::classes_of_own(&entries, &|f| locks.text(f), &own);
-            let maps = maps_shown(&map_cards(&entries, &scenes), &sight);
+            let maps = maps_shown(&map_cards(&latest, &scenes), &sight);
             let scenes: BTreeSet<String> =
                 scenes.into_iter().filter(|s| !sight.unseen(s)).collect();
             Ok(Served { scenes, maps })
@@ -153,19 +153,46 @@ fn read(server: &Server, key: &str, account: &str, board: &str) -> Served {
 }
 
 /// The scenes of `entries` with a map card on the board, each with it: what
-/// [`maps_shown`] judges for each player.
-pub(crate) fn maps_of(entries: &crate::board_sight::Entries) -> Maps {
-    map_cards(entries, &scene_ids(entries))
+/// [`maps_shown`] judges for each player. Made at every change of a room,
+/// with its lock held (a token's step): a big scene, its walls in it, is
+/// parsed once per text (`scene_cache`), never once a step.
+pub(crate) fn maps_of(entries: &Entries) -> Maps {
+    let latest = latest_all(entries);
+    map_cards(&latest, &scene_ids(entries, &latest))
 }
 
-fn map_cards(entries: &crate::board_sight::Entries, scenes: &BTreeSet<String>) -> Maps {
+/// The entry of each element that stands (`latest_of`, for all at once).
+type Latest<'a> = HashMap<&'a str, &'a str>;
+
+fn latest_all(entries: &Entries) -> Latest<'_> {
+    let mut ranks = HashMap::new();
+    let mut out = Latest::new();
+    for (k, json) in entries {
+        let Some((id, version, nonce)) = crate::board_sight::key_of(k) else {
+            continue;
+        };
+        let rank = (version, std::cmp::Reverse(nonce));
+        if ranks.get(id).is_none_or(|r| rank >= *r) {
+            ranks.insert(id, rank);
+            out.insert(id, json);
+        }
+    }
+    out
+}
+
+fn map_cards(latest: &Latest<'_>, scenes: &BTreeSet<String>) -> Maps {
+    let alive = |id: &str| {
+        let v = verso_core::scene_cache::parsed(latest.get(id)?)?;
+        (!deleted(&v)).then_some(v)
+    };
     scenes
         .iter()
         .filter_map(|s| {
-            let (card, scene) = map_card(entries, s)?;
-            let v = crate::board_sight::latest_of(entries, &card)?;
-            let source = crate::table_fog_tiles::source_of(&scene, &v);
-            (!deleted(&v)).then(|| (s.clone(), (card, source)))
+            let node = alive(s)?;
+            let scene = crate::table_fog_tiles::scene_value(&node)?;
+            let card = scene.get("map")?.as_str()?;
+            let source = crate::table_fog_tiles::source_of(scene, &*alive(card)?);
+            Some((s.clone(), (card.to_owned(), source)))
         })
         .collect()
 }
@@ -193,18 +220,6 @@ pub(crate) fn maps_shown(maps: &Maps, sight: &crate::board_sight::Sight) -> Maps
 /// Whether an element of a room is a tombstone.
 pub(crate) use verso_core::board_sight::is_deleted as deleted;
 
-/// The map card the scene `scene` names, as the latest of its entries says,
-/// and the scene.
-fn map_card(entries: &crate::board_sight::Entries, scene: &str) -> Option<(String, Value)> {
-    let v = crate::board_sight::latest_of(entries, scene)?;
-    if deleted(&v) {
-        return None;
-    }
-    let s = crate::table_fog_tiles::scene_value(&v)?;
-    let card = s.get("map")?.as_str()?.to_owned();
-    Some((card, s.clone()))
-}
-
 /// Whether the player `account` is served the scene `scene` of `board`.
 pub(crate) fn is_served(
     server: &Server,
@@ -218,17 +233,19 @@ pub(crate) fn is_served(
 
 /// The ids of the scenes among `entries`: any version of one says it is, but
 /// for one taken off the board.
-fn scene_ids(entries: &crate::board_sight::Entries) -> BTreeSet<String> {
+fn scene_ids(entries: &Entries, latest: &Latest<'_>) -> BTreeSet<String> {
+    let parsed = verso_core::scene_cache::parsed;
+    let off = |id: &str| latest.get(id).and_then(|e| parsed(e));
     entries
         .iter()
         .filter(|(_, json)| json.contains("\"scene\""))
         .filter_map(|(k, json)| {
             let (id, _, _) = crate::board_sight::key_of(k)?;
-            let v: Value = serde_json::from_str(json).ok()?;
-            crate::table_fog_tiles::scene_value(&v).map(|_| id.to_owned())
+            crate::table_fog_tiles::scene_value(&*parsed(json)?).map(|_| id)
         })
-        .collect::<BTreeSet<String>>()
+        .collect::<BTreeSet<&str>>()
         .into_iter()
-        .filter(|id| !crate::board_sight::latest_of(entries, id).is_some_and(|v| deleted(&v)))
+        .filter(|id| !off(id).is_some_and(|v| deleted(&v)))
+        .map(str::to_owned)
         .collect()
 }
