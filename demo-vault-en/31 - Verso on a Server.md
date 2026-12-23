@@ -84,6 +84,8 @@ In **Settings › Servers**, pick the server under **Found on this network** (th
 
 That is also where **this device's name** lives — by default, the system's name. Give it a name of your own (two computers with the same system name stop being confused with each other): it goes into the name of conflict copies, the server's session list and each folder's latest changes.
 
+**Two people on one device**: the copy of a folder belongs to the account that brought it. If you sign out and someone else signs in to the same server, **Open here** makes a copy of theirs beside yours, with only what they may see, and yours syncs again when you sign in. The files of your copy stay on the device, though: before lending it to a player, take the folder off it.
+
 ---
 
 **With no server at all**: the desktop app is a server too, in **Settings › Turn into a server**. **On my network**, it serves the folders you mark straight to your phone, with no account and no password — the phone is paired by a QR and you allow it on the computer; see [[29 - Verso on Phone and Tablet#Pair the Phone with Your Computer|Pair the phone with your computer]]. **By an internet link**, it takes in people from outside with invitations, accounts, the Table and read links, like a UniVerso, while the computer stays on; the Verso of someone you invited connects through **Settings › Servers** with the link's address. See [[30 - A Table over the Internet]].

@@ -461,3 +461,20 @@ log said `renamedFrom`. Built:
   `crates/verso-core/src/sync/tests_moved.rs` (with a seeded property of
   the plan carried out over random pictures) and `sync/remote/tests.rs`,
   and the server's `a_window_move_names_each_files_own_old_path_in_the_log`.
+
+*As built (2026-12-23).* **A copy is the account's that made it**, in the
+app as [ADR 0092](0092-the-phone-offline.md) already had it in a browser
+(*"a person signed in under another account is never handed another
+account's content"*). Found on an iPad where the game master had signed out
+and a player signed in to the same server: *Open here* gave her his copy —
+the whole board, the hidden tokens and notes — until she answered a question
+about 13 files to delete. The folder's saved state keeps the account's
+e-mail (`State::account`, written when it is bound, and at the first
+connection for one bound before); with another account signed in there the
+copy is not offered as that account's (`server_copy.rs copy_of`), its sync
+does not connect (`SyncStatus.problem` `other_account`), and *Open here*
+makes a copy of the account's own beside it. The first account signed in
+again finds its copy as it was. Who has the folder open and turns its sync
+off and on again takes it over: what the account does not receive is asked
+about, never sent up. A computer at home names no account and is not told
+apart. The files stay on the device as before: Verso does not lock them.

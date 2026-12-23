@@ -104,6 +104,31 @@ test("signed out of the server by who uses this device: the folder says it stopp
   await expect(toasts(page).first()).toContainText("A sincronização voltou");
 });
 
+test("another account signed in where the first made its copy: the folder says whose it is, and Servers never as hers", async ({ app, page }) => {
+  // On a real iPad (2026-12-23): a player signed in after the game master,
+  // and his copy, hidden notes and all, opened as hers.
+  await app.open();
+  await page.evaluate((s) => {
+    const h = window.__harness.core.handlers;
+    h.server_accounts = () => [{ url: s.server, email: "bia@casa.lan", name: "Bia" }];
+    h.server_folders = () => ({ folders: [{ id: s.folder, name: "Campanha", role: "reader", owner: "Mestre", share: false, missing: false }], may_create: false });
+  }, SYNC);
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "other_account", message: "another account made this copy" });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("A pasta não sincroniza mais");
+  await expect(toast).toContainText(/A cópia de .+ neste (computador|celular) é de outra conta de notas\.casa: nada dela cruza com a sua\./);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  if (!phone(page)) await expect(page.locator("#sync-state")).not.toContainText("Erro");
+  await toast.getByRole("button", { name: "Ir para Servidores" }).click();
+  const theirs = page.locator("section.srv");
+  await expect(theirs).toContainText("Campanha");
+  await expect(theirs).not.toContainText("sincronizada com");
+  await page.locator(".settings-nav-item", { hasText: "Sincronizar" }).first().click();
+  await expect(page.locator(".sync-problem")).toContainText("Esta cópia é de outra conta deste servidor");
+});
+
 test("a sync that comes back and stops to ask before deleting says that it waits, never that it is back", async ({ app, page }) => {
   // On a real phone (2026-12-23): another account signed in, 11 files it is
   // not given would go, and the notice said "A sincronização voltou".

@@ -332,7 +332,7 @@ export type Refresh = () => Promise<void>;
 export type ProblemText = (st: SyncStatus) => string | null;
 
 /** The problems only signing in again mends, in Settings › Servers. */
-const SIGNED_OUT = new Set(["signed_out", "not_signed_in"]);
+const SIGNED_OUT = new Set(["signed_out", "not_signed_in", "other_account"]);
 
 /** A sentence shown on its own starts with a capital. */
 function capitalized(text: string): string {

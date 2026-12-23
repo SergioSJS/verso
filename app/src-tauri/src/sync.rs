@@ -574,6 +574,7 @@ pub(crate) fn problem_of(e: &ContractError, cloud: bool) -> &'static str {
         // Offline, because the server did not answer: the window names it.
         ErrorKind::Unreachable => "unreachable",
         ErrorKind::Refused if e.message.starts_with("not signed in") => "not_signed_in",
+        ErrorKind::Refused if e.message == OTHER_ACCOUNT => "other_account",
         // A computer at home showed another key (paired/mod.rs).
         ErrorKind::Refused if e.message.starts_with(crate::paired::CHANGED) => "identity_changed",
         // The game master closed the table, or moved it (ADR 0117 R9): sync waits.
@@ -898,6 +899,25 @@ impl Link {
     }
 }
 
+/// What a copy says that another account of its server made: nothing of it
+/// crosses as the one signed in now.
+const OTHER_ACCOUNT: &str =
+    "another account made this copy: sign in as it, or make a copy of your own";
+
+/// The folder's account kept from its first connection: one bound before
+/// the account was recorded is taken for the one signed in.
+fn keep_account(config: Option<&Path>, key: &str, email: &str) {
+    let Some(mut state) = synced(config, key).filter(|st| st.account.is_none()) else {
+        return;
+    };
+    state.account = engine::State::account_of(email);
+    if state.account.is_some()
+        && let Err(e) = engine::save(config, key, &state)
+    {
+        log::write("WARN", "sync", &format!("the folder's account: {e}"));
+    }
+}
+
 /// Connect for `s`: the device's session, the folder opened, its role.
 pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
     let login = servers::find(ctx.config.as_deref(), &s.url)
@@ -905,6 +925,9 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .ok_or_else(|| {
             refused("not signed in to the server: sign in again in Settings › Servers")
         })?;
+    if synced(ctx.config.as_deref(), &s.key).is_some_and(|st| st.of_another(&login.email)) {
+        return Err(refused(OTHER_ACCOUNT));
+    }
     let (url, token, folder) = (login.url.clone(), login.token.clone(), s.folder.clone());
     let config = ctx.config.clone();
     let listed = tauri::async_runtime::spawn_blocking(move || {
@@ -950,6 +973,7 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .call("open_server_folder", json!({ "id": s.folder }))
         .await
         .map_err(|e| said(&e))?;
+    keep_account(ctx.config.as_deref(), &s.key, &login.email);
     s.linked();
     // The rooms of the folder's live notes go over this link (ADR 0082
     // item 2).

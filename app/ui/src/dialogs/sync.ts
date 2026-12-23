@@ -102,6 +102,9 @@ const pt = {
   homeAway: "Longe do computador de casa: a cópia funciona sem ele",
   problems: {
     not_signed_in: "este computador não está conectado ao servidor: conecte em Ajustes › Servidores",
+    // Another account signed in here since (never its copy: ADR 0092's rule
+    // in a browser, the app's too).
+    other_account: "esta cópia é de outra conta deste servidor, e nada dela cruza com a sua. Entre com aquela conta para ela voltar a sincronizar, ou use Abrir aqui, em Ajustes › Servidores, para trazer a sua",
     signed_out: "o servidor encerrou a sessão deste computador: conecte de novo em Ajustes › Servidores",
     // A computer at home that showed another key (ADR 0117, "The Verso
     // app paired"): replaced there, or another device at its address.
@@ -217,6 +220,7 @@ const en: typeof pt = {
   homeAway: "Away from the computer at home: the copy works without it",
   problems: {
     not_signed_in: "this computer is not signed in to the server: connect in Settings › Servers",
+    other_account: "this copy is another account's of this server, and nothing of it crosses with yours. Sign in as that account for it to sync again, or use Open here, in Settings › Servers, to bring your own",
     signed_out: "the server ended this computer's session: connect again in Settings › Servers",
     identity_changed: "the computer at home's identity changed (it was replaced there, or another device answers at its address): nothing was sent. Pair again in Settings › Servers",
     table_closed: "the table is closed by the game master: sync resumes by itself when it opens",
@@ -339,7 +343,7 @@ export function stateText(st: SyncStatus, short = false): string {
     // the versions each side runs are said in the section and the notice.
     const said = short && st.problem && s.problems[st.problem] ? s.problems[st.problem] : problemText(st);
     // Signed out of here: a state the person chose, not an error.
-    if (said) text = st.problem === "not_signed_in" ? `${said.charAt(0).toUpperCase()}${said.slice(1)}` : `${s.states["error"]}: ${said}`;
+    if (said) text = st.problem === "not_signed_in" || st.problem === "other_account" ? `${said.charAt(0).toUpperCase()}${said.slice(1)}` : `${s.states["error"]}: ${said}`;
   }
   // Offline because the server, not the network, did not answer.
   if (st.state === "offline" && st.problem === "unreachable") text = isPairedUrl(st.server) ? s.homeAway : reachStrings().unreachableShort(addressOf(st.server));

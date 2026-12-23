@@ -74,15 +74,17 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
     });
   }
   const key = `sync:${next.key}`;
-  if (next.on && next.state === "error" && next.problem === "not_signed_in") {
-    // The person signed out here: nothing failed, and the files stay.
+  const other = next.problem === "other_account";
+  if (next.on && next.state === "error" && (next.problem === "not_signed_in" || other)) {
+    // The person signed out here, or in as another: nothing failed, and the
+    // files stay.
     notify({
       kind: "sync",
       key,
-      state: "error:not_signed_in",
+      state: `error:${next.problem}`,
       level: "warning",
       title: s.syncLeft,
-      sentence: s.syncLeftWhy(name, addressOf(next.server)),
+      sentence: (other ? s.syncOther : s.syncLeftWhy)(name, addressOf(next.server)),
       actions: can("local_folders") ? [{ label: s.toServers, act: "settings", arg: "servers" }] : [],
     });
   } else if (next.on && (next.state === "error" || next.state === "offline")) {

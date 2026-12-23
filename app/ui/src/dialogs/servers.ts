@@ -689,7 +689,8 @@ function folderRow(a: ServerAccount, f: ServerFolder, changed: () => void): HTML
   const text = h("div", "srv-folder-text");
   text.append(name, role);
   const sync = currentSync();
-  const synced = sync?.on && sync.server === a.url && sync.folder === f.id;
+  // Another account's copy of it is not this one's.
+  const synced = sync?.on && sync.server === a.url && sync.folder === f.id && sync.problem !== "other_account";
   if (synced) text.append(h("span", "srv-note", s.syncedWithThis(folderName)));
   const actions = h("div", "srv-folder-actions");
   const open = h("button", "btn", s.openHere);

@@ -84,6 +84,8 @@ Em **Ajustes › Servidores**, escolha o servidor em **Encontrados nesta rede** 
 
 Ali também fica o **nome deste aparelho** — por padrão, o nome do sistema. Dê um nome seu (dois computadores com o mesmo nome de sistema deixam de se confundir): ele vai no nome das cópias de conflito, na lista de sessões do servidor e nas últimas mudanças de cada pasta.
 
+**Duas pessoas no mesmo aparelho**: a cópia de uma pasta é da conta que a trouxe. Se você sai e outra pessoa entra no mesmo servidor, **Abrir aqui** faz uma cópia dela, ao lado da sua, só com o que ela pode ver, e a sua volta a sincronizar quando você entra de novo. Os arquivos da sua cópia continuam no aparelho, porém: antes de emprestá-lo a um jogador, tire a pasta dele.
+
 ---
 
 **Sem servidor nenhum**: o app do computador também é um servidor, em **Ajustes › Transformar em servidor**. **Na minha rede**, ele serve as pastas que você marcar direto ao seu celular, sem conta e sem senha — o celular é pareado por um QR e você permite no computador; veja [[29 - Verso no Celular e no Tablet#Parear o Celular com o Seu Computador|Parear o celular com o seu computador]]. **Por um link na internet**, ele recebe gente de fora com convites, contas, a Mesa e os links de leitura, como um UniVerso, enquanto o computador fica ligado; o Verso de quem você convidou conecta por **Ajustes › Servidores** com o endereço do link. Veja [[30 - Mesa pela Internet]].

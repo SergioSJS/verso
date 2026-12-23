@@ -65,6 +65,13 @@ pub type Files = BTreeMap<String, FileState>;
 pub struct State {
     pub server: String,
     pub folder: String,
+    /// The account of the server this folder syncs as (its e-mail, in
+    /// lower case): another account signed in here later does not take the
+    /// copy, with what only the first may see, for its own ([`State::of_another`]).
+    /// `None` until it first connects, and for a server that names none (a
+    /// computer at home).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     pub cursor: i64,
     /// Path → the hash both sides last agreed on.
     pub base: BTreeMap<String, String>,
@@ -120,6 +127,25 @@ pub struct State {
     /// Turning sync on again writes a state without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable: Option<Unreadable>,
+}
+
+impl State {
+    /// The account an e-mail names, as [`State::account`] keeps it.
+    #[must_use]
+    pub fn account_of(email: &str) -> Option<String> {
+        let email = email.trim().to_lowercase();
+        (!email.is_empty()).then_some(email)
+    }
+
+    /// Whether this folder syncs as another account than the one `email`
+    /// names: what a browser's offline copy already told apart (ADR 0092).
+    #[must_use]
+    pub fn of_another(&self, email: &str) -> bool {
+        match (&self.account, Self::account_of(email)) {
+            (Some(mine), Some(theirs)) => *mine != theirs,
+            _ => false,
+        }
+    }
 }
 
 /// A saved state found unreadable, and where it was kept.
