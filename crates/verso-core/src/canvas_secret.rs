@@ -669,6 +669,7 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                         || id_of(e).is_some_and(|id| hidden.fogged.contains(id)))
                 });
                 for edge in items.iter_mut() {
+                    crate::canvas_over::unstamp_in_file(edge);
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Edge, edge);
                 }
             }
@@ -687,6 +688,7 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                             keep
                         });
                         for element in drawing.iter_mut() {
+                            crate::canvas_over::unstamp_drawn_in_file(element);
                             crate::canvas_keys::cut(crate::canvas_keys::Kind::Drawn, element);
                         }
                     }

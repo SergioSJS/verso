@@ -94,6 +94,43 @@ fn she_lights_and_puts_out_her_own_torch_and_what_she_sees_follows() {
     });
 }
 
+/// The game master puts her torch out while she walks: the step she had made
+/// already said "lit", and lit it again (the review of 2026-12-23).
+#[test]
+fn a_step_made_before_she_heard_of_it_does_not_light_it_again() {
+    crate::tests::block_on(async {
+        let hers = json!({ "bright": 60, "dim": 120 });
+        let (mut m, _) = staged_with(json!({}), &[("light", hers.clone())]).await;
+        let (_, ana, _) = join(&mut m.ana, LIGHT).await;
+        assert_eq!(torch(&ana, "t-ana"), json!("lit"));
+        let (_, gm, _) = join(&mut m.owner, &[]).await;
+        let mut his = gm.element("t-ana").expect("her token");
+        let v = his["version"].as_i64().unwrap() + 1;
+        his["customData"]["canvas"]["verso"]["token"]["light"]["off"] = json!(true);
+        let u = put(&gm.doc, "t-ana", v, 90, &his);
+        assert!(send(&mut m.owner, &u, &[]).await.0.get("ok").is_some());
+        // Her step, made of what she had: not told of it yet.
+        let mut e = ana.element("t-ana").expect("her token");
+        let (x, y) = (e["x"].as_i64().unwrap(), e["y"].as_i64().unwrap());
+        e["x"] = json!(x + 40);
+        let u = put(&ana.doc, "t-ana", v + 1, 91, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, 4).as_slice()]).unwrap();
+        let (r, heard) = send(&mut m.ana, &u, LIGHT).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        ana.take(&heard);
+        ana.take(&hear(&mut m.ana, 900, LIGHT).await);
+        let mut out = hers.clone();
+        out["off"] = json!(true);
+        assert_eq!(light_in_the_room(&mut m).await, out);
+        assert_eq!(torch(&ana, "t-ana"), json!("out"), "and she is told");
+        let now = ana.element("t-ana").unwrap();
+        assert_eq!(
+            (now["x"].as_i64(), now["y"].as_i64()),
+            (Some(x + 40), Some(y))
+        );
+    });
+}
+
 #[test]
 fn who_does_not_own_the_token_is_told_nothing_of_its_torch_nor_turns_it() {
     crate::tests::block_on(async {

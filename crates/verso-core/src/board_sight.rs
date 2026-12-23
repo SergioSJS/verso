@@ -553,7 +553,8 @@ fn spread(
                 continue;
             }
             let frame = v.get("frameId").and_then(Value::as_str);
-            let free = frame.filter(|_| over.contains(id) && is_node(v));
+            let arrow = v.get("type").and_then(Value::as_str) == Some("arrow");
+            let free = frame.filter(|_| over.contains(id) && !arrow);
             let touches = refs(v)
                 .iter()
                 .any(|r| gone.contains(*r) && Some(*r) != free);
@@ -1021,6 +1022,7 @@ pub fn shape_canvas_seen(
                         .is_some_and(|id| sight.owns.contains(id));
                     let adrift = crate::canvas_scene::is_scene_value(&n)
                         && crate::scene_anchor::adrift(&n, map_of_scene(&n).and_then(live));
+                    crate::canvas_over::unstamp_item(&mut n);
                     crate::canvas_scene::cut_value(&mut n);
                     crate::canvas_token::cut_value_for(&mut n, mine);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
@@ -1052,12 +1054,14 @@ pub fn shape_canvas_seen(
     if let Some(Value::Array(items)) = out.get_mut("edges") {
         items.retain(|v| class(v) == Class::Open);
         for e in items.iter_mut() {
+            crate::canvas_over::unstamp_item(e);
             cut_value(Kind::Edge, e);
         }
     }
     if let Some(Value::Array(items)) = out.pointer_mut("/verso/drawing") {
         items.retain(|v| class(v) == Class::Open);
         for d in items.iter_mut() {
+            crate::canvas_over::unstamp(d);
             cut_value(Kind::Drawn, d);
         }
     }

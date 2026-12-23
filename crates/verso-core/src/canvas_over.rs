@@ -195,7 +195,38 @@ pub fn unstamp(v: &mut Value) {
     }
 }
 
-/// [`unstamp`] of a node of a board's file.
+/// [`unstamp`] of a node or an edge of a board's file, as serde reads it.
+pub fn unstamp_item(item: &mut Value) {
+    let Some(holder) = item.as_object_mut() else {
+        return;
+    };
+    let Some(verso) = holder.get_mut("verso").and_then(Value::as_object_mut) else {
+        return;
+    };
+    if verso.remove(OVER).is_some() && verso.is_empty() {
+        holder.remove("verso");
+    }
+}
+
+/// [`unstamp`] of a drawn element of a board's file.
+pub fn unstamp_drawn_in_file(element: &mut Json) {
+    let Json::Object(fields) = element else {
+        return;
+    };
+    let mut emptied = false;
+    for (k, custom) in fields.iter_mut() {
+        if k == "customData" {
+            let held = matches!(custom, Json::Object(e) if !e.is_empty());
+            unstamp_in_file(custom);
+            emptied |= held && matches!(custom, Json::Object(e) if e.is_empty());
+        }
+    }
+    if emptied {
+        fields.retain(|(k, v)| k != "customData" || !matches!(v, Json::Object(e) if e.is_empty()));
+    }
+}
+
+/// [`unstamp`] of a node or an edge of a board's file.
 pub fn unstamp_in_file(node: &mut Json) {
     let Json::Object(fields) = node else { return };
     let mut emptied = false;

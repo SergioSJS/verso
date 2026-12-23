@@ -74,6 +74,20 @@ describe("two that typed while the server restarted", () => {
   test("two texts at one place both stay, the room's first", () => {
     assert.equal(over("a\n", "a\nmeu|", "a\ndele\n"), "a\ndele\nmeu|");
   });
+  test("two that begin alike — items, tasks, headings, rows — keep each its own beginning", () => {
+    assert.equal(over("a\n", "a\n- corda|\n", "a\n- tocha\n"), "a\n- tocha\n- corda|\n");
+    assert.equal(over("a\n", "a\n- corda|", "a\n- tocha"), "a\n- tocha\n- corda|");
+    assert.equal(over("a\n\nb\n", "a\n- [ ] corda|\nb\n", "a\n- [ ] tocha\nb\n"), "a\n- [ ] tocha\n- [ ] corda|\nb\n");
+    assert.equal(over("a\n", "a\n## Ana\noi|\n", "a\n## Bia\nola\n"), "a\n## Bia\nola\n## Ana\noi|\n");
+    const table = "| a | b |\n", now = `${table}| 3 | 4 |\n`;
+    assert.equal(put(now, joined(table, `${table}| 1 | 2 |\n`, now).edits), `${table}| 3 | 4 |\n| 1 | 2 |\n`);
+  });
+  test("a letter of two units is never cut in half", () => {
+    assert.deepEqual(edited("oi 😀!", "oi 😁!"), { from: 3, to: 5, insert: "😁" });
+    assert.deepEqual(edited("😀", "😀😀"), { from: 2, to: 2, insert: "😀" });
+    // 𝄞 and 😞 end alike.
+    assert.deepEqual(edited("𝄞", "😞"), { from: 0, to: 2, insert: "😞" });
+  });
   test("both changed the same words: the person's to settle", () => {
     assert.equal(joined("o rei morreu\n", "o rei fugiu\n", "o rei dormiu\n"), null);
     assert.equal(joined("a\nb\nc\n", "a\nc\n", "a\nb!\nc\n"), null);

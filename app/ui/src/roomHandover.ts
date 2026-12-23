@@ -14,6 +14,7 @@ import { matches } from "./matches";
 /** One edit: `from`..`to` of the base text replaced by `insert`. */
 export type Edit = { from: number; to: number; insert: string };
 
+const HIGH = /[\ud800-\udbff]/, LOW = /[\udc00-\udfff]/;
 /** The one edit that turns `base` into `typed` (common start and end kept),
  *  or null when they are the same. */
 export function edited(base: string, typed: string): Edit | null {
@@ -23,6 +24,10 @@ export function edited(base: string, typed: string): Edit | null {
   while (from < max && base[from] === typed[from]) from++;
   let end = 0;
   while (end < max - from && base[base.length - 1 - end] === typed[typed.length - 1 - end]) end++;
+  // Never through the middle of a letter of two units (an emoji): the room
+  // keeps no half of one.
+  if (from > 0 && HIGH.test(base[from - 1]!)) from--;
+  if (end > 0 && LOW.test(base[base.length - end]!)) end--;
   return { from, to: base.length - end, insert: typed.slice(from, typed.length - end) };
 }
 
@@ -114,12 +119,15 @@ export function joined(base: string, typed: string, now: string): Joined | null 
     while (had < e.insert.length && e.insert[had] === t.insert[had]) had++;
     const all = had === e.insert.length || had === t.insert.length;
     if (!all && !point) return null;
-    // Two texts, not one that went on: apart from the start of a word.
-    if (!all) while (had > 0 && !(/\S/.test(e.insert[had] ?? "") && /\s/.test(e.insert[had - 1] ?? ""))) had--;
-    if (!all) while (had > 0 && /\s/.test(e.insert[had - 1] ?? "")) had--;
-    const rest = e.insert.slice(had), at = start + (rest ? t.insert.length : 0);
+    // Two texts, not one that went on: both whole. What they start alike
+    // with is each one's own — two items of a list, two rows of a table —
+    // and the second was left without it (the review of 2026-12-23).
+    if (!all) had = 0;
+    // Each on a line of its own, where each was written on an empty one.
+    const line = !all && (base[e.from - 1] ?? "\n") === "\n" && (base[e.from] ?? "\n") === "\n" && !t.insert.endsWith("\n") && !e.insert.startsWith("\n") ? "\n" : "";
+    const rest = line + e.insert.slice(had), at = start + (rest ? t.insert.length : 0);
     if (rest) edits.push({ from: at, to: at, insert: rest });
-    parts.push({ had, hadAt: start, restAt: at, before: put, after: (put += rest.length) });
+    parts.push({ had, hadAt: start, restAt: at + line.length, before: put, after: (put += rest.length) });
     moved += grows(t);
     k++;
   }

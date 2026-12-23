@@ -427,6 +427,9 @@ fn in_the_dark_a_player_finds_the_door_her_token_touches() {
             ana.take(&heard);
             seen(&mut m.ana).await
         };
+        // Put out where she stands (a step says nothing of it), then on.
+        let x = ana.element("t-ana").unwrap()["x"].as_i64().unwrap();
+        at(&mut m, x, 6).await;
         assert_eq!(at(&mut m, 320, 7).await, json!([]), "a cell away");
         let doors = at(&mut m, 360, 8).await;
         assert_eq!(doors.as_array().map(Vec::len), Some(1), "{doors}");

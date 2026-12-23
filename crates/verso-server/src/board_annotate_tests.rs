@@ -460,7 +460,8 @@ fn the_file_takes_inside_a_scene_only_what_the_room_took_as_the_room_has_it() {
         &disk,
         &theirs,
         &BTreeSet::new(),
-        &taken
+        &taken,
+        &|_| false
     ));
     // A change the room never took (the game master's stroke moved): not
     // taken, and refused by the scene's rule.
@@ -471,7 +472,8 @@ fn the_file_takes_inside_a_scene_only_what_the_room_took_as_the_room_has_it() {
         &disk,
         &theirs,
         &BTreeSet::new(),
-        &taken
+        &taken,
+        &|_| false
     ));
     // A stroke the room holds deleted: it leaves the file.
     let mut gone = stroke("ana", 100, 5, Some(ANA));
@@ -610,7 +612,13 @@ fn measured_annotation_at_four_thousand_walls() {
     let puts = [(key(&d), d.to_string())];
     let t = std::time::Instant::now();
     for _ in 0..runs {
-        assert!(crate::board_moves::reader_edit(&puts, &[], &["edit:1"], &r));
+        assert!(crate::board_moves::reader_edit(
+            &puts,
+            &[],
+            &["edit:1"],
+            &r,
+            &|_| false
+        ));
     }
     let reader = t.elapsed() / runs;
     let account = "0f8c2a3e-6b1d-4e7a-9c55-2d1e8b7f4a10";

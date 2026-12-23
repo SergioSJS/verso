@@ -63,6 +63,8 @@ export function parseRecur(text: string): Recur | null {
     else return null;
     if (read === null) return null;
   }
+  // It ends by one or by the other.
+  if (r.count !== null && r.until !== null) return null;
   // Which one of the week or of the day: no such thing.
   if (!unit || ((unit === "day" || unit === "week") && r.days.some((d) => d.nth !== 0))) return null;
   return { ...r, unit };

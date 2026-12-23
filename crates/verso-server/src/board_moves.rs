@@ -464,12 +464,16 @@ pub fn fact_of_a_move(k: &str) -> bool {
 /// `board_annotate::reader_annotates`); no fact but its count of edits and
 /// an undo's (`board_undo::FACT`), no removal but of the entries its puts
 /// outrank. Each is then judged as any player's (`board_sight::check_with`).
+/// A scene kept from her (`unseen`) is none: a put over it is refused as one
+/// over the empty board is — the answer would draw the scene's outline, and
+/// the annotation judge, never asked of it, would let anything by.
 #[must_use]
 pub fn reader_edit(
     puts: &[(String, String)],
     dels: &[String],
     facts: &[&str],
     room: &Entries,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> bool {
     let ops: Vec<crate::board_sight::Op> = puts
         .iter()
@@ -486,7 +490,11 @@ pub fn reader_edit(
     let mut scenes = None;
     puts.iter().all(|(k, json)| {
         token_move(room, k, json).is_some() || {
-            let s = scenes.get_or_insert_with(|| crate::board_scene::scenes_of_room(room));
+            let s = scenes.get_or_insert_with(|| {
+                let mut all = crate::board_scene::scenes_of_room(room);
+                all.retain(|(id, _)| !unseen(id));
+                all
+            });
             crate::board_annotate::reader_annotates(room, k, json, s)
         }
     })

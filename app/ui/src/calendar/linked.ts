@@ -76,13 +76,16 @@ function itemsOf(link: CalendarLink, text: string): CalItem[] {
 }
 function take(id: string, a: CalendarAnswer | null): void {
   const was = held.get(id);
+  let items = was?.items ?? [], problem: CalendarProblem | null = a ? a.problem : "unreachable";
+  try {
+    if (a?.text && a.link) items = itemsOf(a.link, a.text);
+  } catch (e) {
+    // Whatever is written there, it is asked again and the rest goes on.
+    console.warn("a calendar was not read", e);
+    problem = "not_a_calendar";
+  }
   // What was read stays while it cannot be read again, and is said to be old.
-  held.set(id, {
-    items: a?.text && a.link ? itemsOf(a.link, a.text) : (was?.items ?? []),
-    at: Date.now(),
-    problem: a ? a.problem : "unreachable",
-    reading: false,
-  });
+  held.set(id, { items, at: Date.now(), problem, reading: false });
 }
 async function readOne(id: string): Promise<void> {
   const was = held.get(id);

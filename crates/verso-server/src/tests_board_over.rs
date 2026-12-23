@@ -26,6 +26,7 @@ const HIDDEN: &[&str] = &[
     "zqplano",
     "zqcripta",
     "zqtesouro",
+    "zqsala",
     "\"over\"",
     "\"secret\"",
 ];
@@ -39,6 +40,11 @@ fn board() -> Value {
         { "id": "s1", "type": "group", "label": "zqcripta", "x": 2000, "y": 0, "width": 400, "height": 400,
           "verso": { "secret": true, "scene": { "version": 1, "fogged": true, "grid": { "size": 40 } } } },
         { "id": "p2", "type": "text", "text": "zqtesouro", "x": 2050, "y": 50, "width": 100, "height": 40 },
+        // A scene with no mark of its own, hidden by the group it stands in.
+        { "id": "g2", "type": "group", "label": "zqsala fora", "x": 4000, "y": 0, "width": 600, "height": 600,
+          "verso": { "secret": true } },
+        { "id": "s2", "type": "group", "label": "zqsala", "x": 4100, "y": 100, "width": 400, "height": 400,
+          "verso": { "scene": { "version": 1, "grid": { "size": 40 } } } },
     ], "edges": [] })
 }
 
@@ -75,7 +81,7 @@ async fn drawn(m: &mut Mesa) -> Copy {
         match n["id"].as_str().unwrap() {
             "p1" => e["frameId"] = json!("g1"),
             "p2" => e["frameId"] = json!("s1"),
-            "g1" | "s1" => {
+            "g1" | "s1" | "g2" | "s2" => {
                 e["type"] = json!("frame");
                 e["name"] = n["label"].clone();
             }
@@ -166,7 +172,11 @@ fn the_file_keeps_it_hers_whoever_writes_it() {
         .unwrap();
         let r = send(&mut m.ana, &u, HIDDEN).await.0;
         assert!(r.get("ok").is_some(), "{r}");
-        for (id, at) in [("c1", (1150, 200)), ("c2", (2150, 200))] {
+        for (id, at) in [
+            ("c1", (1150, 200)),
+            ("c2", (2150, 200)),
+            ("c5", (4200, 200)),
+        ] {
             let e = card(id, &format!("dela-{id}"), at);
             let r = puts(&mut m.ana, &ana, (id, 3), &e, HIDDEN).await;
             assert!(r.get("ok").is_some(), "{id}: {r}");
@@ -178,7 +188,7 @@ fn the_file_keeps_it_hers_whoever_writes_it() {
         let (saved, _) = exchange(&mut m.ana, "collab_save", json!({ "path": PATH }), HIDDEN).await;
         assert!(saved.get("ok").is_some(), "{saved}");
         let now = disk(&mut m).await;
-        for id in ["c1", "c2", "g1", "p1", "s1", "p2"] {
+        for id in ["c1", "c2", "c5", "g1", "p1", "s1", "p2", "g2", "s2"] {
             assert!(node(&now, id).is_some(), "{id}: {now}");
         }
         // Read back by both players: hers, and nothing of what is under it.
@@ -189,6 +199,102 @@ fn the_file_keeps_it_hers_whoever_writes_it() {
                 text.contains("dela-c1") && text.contains("dela-c2"),
                 "{read}"
             );
+        }
+    });
+}
+
+/// Who only sees the board sets nothing down outside a scene she is shown:
+/// over a hidden scene she is answered as over the empty board, or the two
+/// answers draw its outline, and what the annotation judge was never asked
+/// of would be let by (the review of 2026-12-23).
+#[test]
+fn who_only_sees_the_board_is_answered_the_same_over_a_hidden_scene() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let gm = drawn(&mut m).await;
+        let mut said = Vec::new();
+        for (id, at) in [
+            ("e1", (3500, 200)),
+            ("e2", (2150, 200)),
+            ("e3", (1150, 200)),
+            ("e4", (4200, 200)),
+        ] {
+            // Joined anew: a refusal takes the room's state.
+            let (_, bia, _) = join(&mut m.bia, HIDDEN).await;
+            let r = puts(&mut m.bia, &bia, (id, 3), &card(id, "dela", at), HIDDEN).await;
+            said.push(r["err"].to_string());
+        }
+        assert!(said[0].contains("you only see this board"), "{said:?}");
+        assert!(said.iter().all(|s| *s == said[0]), "{said:?}");
+        gm.take(&hear(&mut m.owner, 300, &[]).await);
+        assert!(!gm.has_text("dela"));
+    });
+}
+
+/// The room's file, as each player is served it, says nowhere that a mark
+/// was taken off: no card, edge or stroke of hers is left an empty `verso`.
+#[test]
+fn a_file_served_has_no_trace_of_the_mark() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let gm = drawn(&mut m).await;
+        let (_, ana, _) = join(&mut m.ana, HIDDEN).await;
+        for (id, at) in [("c1", (1150, 200)), ("c2", (2150, 200)), ("c4", (500, 700))] {
+            let r = puts(&mut m.ana, &ana, (id, 3), &card(id, "dela", at), HIDDEN).await;
+            assert!(r.get("ok").is_some(), "{id}: {r}");
+        }
+        for (id, x) in [("pen1", 1100), ("pen2", 500)] {
+            let pen = json!({ "type": "freedraw", "x": x, "y": 300, "width": 50, "height": 10, "index": id,
+                "points": [[0, 0], [50, 10]], "strokeWidth": 2 });
+            let r = puts(&mut m.ana, &ana, (id, 3), &pen, HIDDEN).await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        let line = json!({ "type": "arrow", "x": 1250, "y": 220, "width": 900, "height": 10, "index": "e1",
+            "points": [[0, 0], [900, 0]], "startBinding": { "elementId": "c1" }, "endBinding": { "elementId": "c2" },
+            "customData": { "canvas": { "id": "edge", "fromNode": "c1", "toNode": "c2" } } });
+        let r = puts(&mut m.ana, &ana, ("edge", 3), &line, HIDDEN).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        gm.take(&hear(&mut m.owner, 400, &[]).await);
+        let mut file = board();
+        for id in ["c1", "c2", "c4", "edge"] {
+            let e = gm.element(id).expect("hers");
+            let list = if id == "edge" { "edges" } else { "nodes" };
+            let item = e["customData"]["canvas"].clone();
+            file[list].as_array_mut().unwrap().push(item);
+        }
+        file["verso"]["drawing"] =
+            json!([gm.element("pen1").unwrap(), gm.element("pen2").unwrap()]);
+        assert!(file.to_string().contains("\"over\""), "{file}");
+        let args = json!({ "path": PATH, "at": sv(&gm.doc), "json": file.to_string() });
+        assert!(
+            m.owner
+                .call("collab_canvas", args)
+                .await
+                .get("ok")
+                .is_some()
+        );
+        let saved = m.owner.call("collab_save", json!({ "path": PATH })).await;
+        assert!(saved.get("ok").is_some(), "{saved}");
+        for win in [&mut m.ana, &mut m.bia] {
+            let (read, _) = exchange(win, "read_text", json!({ "path": PATH }), HIDDEN).await;
+            let served: Value =
+                serde_json::from_str(read["ok"]["text"].as_str().expect("the text")).unwrap();
+            let items: Vec<&Value> = ["/nodes", "/edges", "/verso/drawing"]
+                .iter()
+                .flat_map(|p| {
+                    served
+                        .pointer(p)
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                })
+                .collect();
+            assert_eq!(items.len(), 7, "{served}");
+            for v in items {
+                assert!(v.get("verso").is_none(), "{v}");
+                assert!(v.pointer("/customData/verso").is_none(), "{v}");
+                assert!(v.get("customData") != Some(&json!({})), "{v}");
+            }
         }
     });
 }

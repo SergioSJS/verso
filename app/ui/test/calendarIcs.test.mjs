@@ -144,6 +144,60 @@ test("a description written as a page is its words", () => {
   assert.equal(wordsOf("a < b e c > d &amp;"), "a < b e c > d &amp;");
 });
 
+test("a link's address and an e-mail's are words, not tags, and a page's links keep where they go", () => {
+  assert.equal(wordsOf("Clique aqui para entrar<https://teams.example/l/1?a=b>\nFale com <ana@x.com>"), "Clique aqui para entrar <https://teams.example/l/1?a=b>\nFale com <ana@x.com>");
+  assert.equal(wordsOf('<p>Sala: <a class="x" href="https://zoom.example/j/1">Entrar</a></p><a href="https://b.example">https://b.example</a>'), "Sala: Entrar <https://zoom.example/j/1>\nhttps://b.example");
+  assert.equal(wordsOf("<style>p { color: red }</style><p>Oi</p>"), "Oi");
+  assert.equal(wordsOf("<b>&constructor; &__proto__; &#55296; &#x1F600;</b>"), "&constructor; &__proto__; &#55296; 😀");
+});
+
+test("the place to join is the event's link, wherever it is written", () => {
+  const link = (...lines) => { const [e] = readIcs(file(event("DTSTART:20261222T120000Z", ...lines))); return [e.url, e.place]; };
+  assert.deepEqual(link("LOCATION:https://zoom.example/j/1"), ["https://zoom.example/j/1", ""]);
+  assert.deepEqual(link("LOCATION:Sala 3", "X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.example/l"), ["https://teams.example/l", "Sala 3"]);
+  assert.deepEqual(link("LOCATION:Sala 3"), ["", "Sala 3"]);
+});
+
+test("whole days Outlook writes by a zone's midnight, or the world's: the last one and the one called off", () => {
+  const zone = "TZID=Asia/Tokyo";
+  const [e] = readIcs(file(event("X-MICROSOFT-CDO-ALLDAYEVENT:TRUE", `DTSTART;${zone}:20260105T000000`, `DTEND;${zone}:20260106T000000`,
+    "RRULE:FREQ=WEEKLY;UNTIL=20260125T150000Z", "EXDATE:20260111T150000Z")));
+  assert.equal(e.time, false);
+  assert.deepEqual(times(e, "2026-01-01", "2026-02-28"), ["2026-01-05 00:00", "2026-01-19 00:00", "2026-01-26 00:00"]);
+  // By the world's clock: midnight here.
+  const [u] = readIcs(file(event("X-MICROSOFT-CDO-ALLDAYEVENT:TRUE", "DTSTART:20260105T030000Z", "DTEND:20260107T030000Z")));
+  assert.deepEqual([u.time, at(u.start), at(u.end)], [false, "2026-01-05 00:00", "2026-01-06 00:00"]);
+});
+
+test("a series changed from one day on ends there, and what comes after says it is not known; a date with a length of its own", () => {
+  const series = event("DTSTART:20261201T120000Z", "DTEND:20261201T130000Z", "RRULE:FREQ=DAILY;COUNT=9");
+  const after = event("RECURRENCE-ID;RANGE=THISANDFUTURE:20261204T120000Z", "DTSTART:20261204T150000Z");
+  const read = readIcs(file(series, after));
+  assert.deepEqual(times(read.find((e) => e.times), "2026-12-01", "2026-12-31"), ["2026-12-01 09:00", "2026-12-02 09:00", "2026-12-03 09:00"]);
+  assert.equal(read.find((e) => !e.times).odd, true);
+  const [d] = readIcs(file(event("DTSTART:20261201T120000Z", "DTEND:20261201T130000Z", "RDATE;VALUE=PERIOD:20261202T120000Z/PT3H,20261203T120000Z/20261203T140000Z")));
+  assert.deepEqual(d.times(parseIso("2026-12-01"), parseIso("2026-12-31"), 9).map((t) => (t.end - t.start) / 3_600_000), [1, 3, 2]);
+});
+
+test("what no calendar means does not stop the window", () => {
+  const t0 = performance.now();
+  wordsOf("<a".repeat(80_000));
+  wordsOf(`<b>${" ".repeat(80_000)}x`);
+  wordsOf(`<b>${"&a".repeat(80_000)}`);
+  const dates = Array.from({ length: 40_000 }, () => "EXDATE:20261201T120000Z").join("\r\n");
+  assert.equal(readIcs(file(event("DTSTART:20261201T120000Z", dates, "RRULE:FREQ=DAILY;COUNT=2")))[0].times(parseIso("2026-12-01"), parseIso("2026-12-31"), 99).length, 1);
+  const zone = ["BEGIN:VTIMEZONE", "TZID:X", "BEGIN:STANDARD", "DTSTART:20000101T000000", "TZOFFSETFROM:+0000", "TZOFFSETTO:+0100",
+    ...Array.from({ length: 300_000 / 1000 }, () => `RDATE:${Array(1000).fill("20000101T000000").join(",")}`), "END:STANDARD", "END:VTIMEZONE"].join("\r\n");
+  assert.equal(at(readIcs(file(zone, event("DTSTART;TZID=X:20261222T100000")))[0].start), "2026-12-22 06:00");
+  const [old] = readIcs(file(event("DTSTART;TZID=Europe/Lisbon:00010101T100000", "RRULE:FREQ=DAILY;COUNT=1000000")));
+  assert.equal(times(old, "2026-12-01", "2026-12-31").length, 31);
+  const [long] = readIcs(file(event("DTSTART:20200101T120000Z", "DURATION:P999999999W", "RRULE:FREQ=DAILY")));
+  assert.ok(times(long, "2026-12-01", "2026-12-31").length < 400);
+  const took = performance.now() - t0;
+  console.log(`odd calendars: ${took.toFixed(0)} ms`);
+  assert.ok(took < 5000, `${took} ms`);
+});
+
 test("a full calendar is read in the time of a blink", () => {
   const many = Array.from({ length: 12_000 }, (_, i) => event(`UID:${i}`, `DTSTART;TZID=Europe/Lisbon:2026${String((i % 12) + 1).padStart(2, "0")}${String((i % 28) + 1).padStart(2, "0")}T100000`, "DTEND;TZID=Europe/Lisbon:20261231T110000", i % 10 === 0 ? "RRULE:FREQ=WEEKLY" : "TRANSP:OPAQUE", "DESCRIPTION:um dois tres quatro\\n".padEnd(300, "x")));
   const text = file(...many);

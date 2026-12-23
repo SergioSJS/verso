@@ -1300,7 +1300,9 @@ pub(super) fn update(
     let unseeded = !seeding && !room_held.1.contains_key("seeded") && sh.veiled && scope.is_none();
     let room_now = fog::judged_room(&room_held.0, !unseeded, base, &puts);
     let room_now: &Entries = &room_now;
-    if reads && !only_echoes && !reader_may(seeding, (&puts, &dels), &facts_put, room_now) {
+    let not_shown = |id: &str| sh.sight.unseen_over(id, &sh.disk.class);
+    let may = reads && reader_may(seeding, (&puts, &dels), &facts_put, room_now, &not_shown);
+    if reads && !only_echoes && !may {
         let what: Vec<&str> = puts.iter().filter_map(|(k, _)| key_id(k)).collect();
         crate::log::warn(&format!(
             "board room {}: an edit from account {account} refused: one who only sees the board put {what:?}, took {} away",
@@ -1460,7 +1462,9 @@ pub(super) fn update(
     } else {
         (follow::over_untold(puts_room, &untold, room_now), dels)
     };
-    let drew = judge.is_none() || !reader_may(false, (&puts_room, &dels), &facts_put, room_now);
+    let not_shown = |id: &str| sh.sight.unseen_over(id, &sh.disk.class);
+    let moved = reader_may(false, (&puts_room, &dels), &facts_put, room_now, &not_shown);
+    let drew = judge.is_none() || !moved;
     r.board.drawn |= drew;
     let puts_room = moves::teleported(server, puts_room, room_now, &landed);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &moves::room_facts(&facts_put)) else {

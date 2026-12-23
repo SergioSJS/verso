@@ -380,7 +380,8 @@ pub fn lay_over_with(
         None => BTreeSet::new(),
     };
     stamp_over(disk, &mut out, &before);
-    if crate::board_scene::changes_inside_but(disk, &out, &moved, &taken) {
+    let unseen = |i: &str| before.class.get(i).is_some_and(|c| *c != Class::Open);
+    if crate::board_scene::changes_inside_but(disk, &out, &moved, &taken, &unseen) {
         return None;
     }
     // The net: nothing the window sent changed what an element is to the
@@ -739,7 +740,7 @@ pub fn check_with(
                 continue;
             };
             let named = verso_core::board_area::scene_of(v)
-                .and_then(|s| scenes.iter().find(|(sid, _)| sid == s));
+                .and_then(|s| known.iter().find(|(sid, _)| sid == s));
             match named {
                 Some((sid, _)) => {
                     let hit = touched_scenes.get_or_insert_with(Vec::new);
@@ -769,6 +770,10 @@ pub fn check_with(
                 }
                 None => return Err(INSIDE),
             }
+        } else if moves.is_some_and(|m| m.annotator.is_some_and(|a| a.own_only)) {
+            // Who only sees the board changes nothing outside a scene she is
+            // shown: the gate says so already (`board_moves::reader_edit`).
+            return Err(crate::collab::players::READS_ONLY);
         }
         touched.insert(id);
         match op {
@@ -899,6 +904,9 @@ fn laid_back(was: &Value, json: &str) -> String {
         return json.to_owned();
     };
     lay_back(Kind::Drawn, was, &mut now);
+    let place = |v: &Value| ["x", "y"].map(|k| v.get(k).and_then(Value::as_f64).unwrap_or(0.0));
+    let (from, to) = (place(was), place(&now));
+    let moved = (from[0] - to[0]).abs() >= 0.5 || (from[1] - to[1]).abs() >= 0.5;
     if let (Some(w), Some(n)) = (
         was.pointer("/customData/canvas"),
         now.pointer_mut("/customData/canvas"),
@@ -909,6 +917,15 @@ fn laid_back(was: &Value, json: &str) -> String {
         // points, the auras she does not see): the room's stand whole. Her
         // move dropped them, 2026-11-21 (`tests_board_auras`).
         verso_core::canvas_token::lay_back(w, n);
+        // Nor does a move say whether its light is lit: her window tells the
+        // two apart (a light turned stays in place), and a step made before
+        // she heard that the game master had put it out lit it again.
+        if moved
+            && let Some(lit) = verso_core::canvas_token::torch_lit(w)
+            && verso_core::canvas_token::torch_lit(n).is_some_and(|l| l != lit)
+        {
+            verso_core::canvas_token::set_torch(n, lit);
+        }
         // Nor the arrows tied to it whose other end she does not see
         // (`verso_core::board_sight::bound`): her token was refused every
         // move, for ever, once the game master drew one (the review of

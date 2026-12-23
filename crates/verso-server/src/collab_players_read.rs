@@ -38,9 +38,10 @@ pub(super) fn reader_may(
     (puts, dels): (&[(String, String)], &[String]),
     facts: &[(String, yrs::Any)],
     room: &Entries,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> bool {
     let facts: Vec<&str> = facts.iter().map(|(k, _)| k.as_str()).collect();
-    !seeding && crate::board_moves::reader_edit(puts, dels, &facts, room)
+    !seeding && crate::board_moves::reader_edit(puts, dels, &facts, room, unseen)
 }
 
 /// The puts and the ops of an edit of one who only sees the board.

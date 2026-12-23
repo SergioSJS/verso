@@ -289,7 +289,7 @@ pub(crate) fn by_id(list: Option<&Value>) -> ById {
 /// window put it).
 #[must_use]
 pub fn changes_inside(disk: &Value, out: &Value) -> bool {
-    changes_inside_but(disk, out, &BTreeSet::new(), &BTreeSet::new())
+    changes_inside_but(disk, out, &BTreeSet::new(), &BTreeSet::new(), &|_| false)
 }
 
 /// [`changes_inside`], the tokens whose move was judged and taken
@@ -302,21 +302,14 @@ pub fn changes_inside_but(
     out: &Value,
     moved: &BTreeSet<String>,
     taken: &BTreeSet<String>,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> bool {
-    // A scene kept from her is none she may be told of: what she sets down
+    // A scene kept from her, by its own mark or by the hidden group it
+    // stands in (`unseen`), is none she may be told of: what she sets down
     // over it is hers, outside it (`canvas_over`). What is in it is the
     // disk's whatever her window wrote (`board_sight::lay_over_with`).
     let mut scenes = scenes_of_canvas(disk);
-    if !scenes.is_empty() {
-        let hidden: BTreeSet<&str> = disk["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|n| verso_core::board_sight::is_secret(n))
-            .filter_map(|n| n.get("id")?.as_str())
-            .collect();
-        scenes.retain(|(id, _)| !hidden.contains(id.as_str()));
-    }
+    scenes.retain(|(id, _)| !unseen(id));
     if scenes.is_empty() {
         return false;
     }

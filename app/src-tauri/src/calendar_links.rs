@@ -81,6 +81,8 @@ fn fetch(url: &reqwest::Url) -> Result<String, CalendarProblem> {
         problem
     };
     let response = remote::builder_within(WITHIN)
+        // The address is the password: no host it is sent on to hears it.
+        .referer(false)
         .redirect(reqwest::redirect::Policy::custom(|to| {
             if to.previous().len() > 5 || !may_ask(to.url()) {
                 to.stop()
@@ -113,6 +115,7 @@ fn fetch(url: &reqwest::Url) -> Result<String, CalendarProblem> {
     if bytes.len() as u64 > MOST {
         return Err(said(CalendarProblem::TooBig, "it is too big"));
     }
+    let bytes = unfolded(&bytes);
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_start_matches('\u{feff}').trim_start();
     if !text
@@ -122,6 +125,28 @@ fn fetch(url: &reqwest::Url) -> Result<String, CalendarProblem> {
         return Err(said(CalendarProblem::NotACalendar, "no calendar answered"));
     }
     Ok(text.to_owned())
+}
+
+/// The file with its long lines put together again (RFC 5545, 3.1): some
+/// break one inside a letter, which is read only once it is whole.
+fn unfolded(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(b) = bytes.get(i) {
+        let rest = &bytes[i..];
+        let fold = [&b"\r\n"[..], b"\n"]
+            .into_iter()
+            .find(|e| rest.starts_with(e))
+            .filter(|e| matches!(rest.get(e.len()), Some(b' ' | b'\t')));
+        match fold {
+            Some(e) => i += e.len() + 1,
+            None => {
+                out.push(*b);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 /// The name a calendar gives itself (`X-WR-CALNAME`), if it does.
@@ -354,7 +379,13 @@ mod tests {
                 count.fetch_add(1, Ordering::SeqCst);
                 let head = String::from_utf8_lossy(&head[..n]).into_owned();
                 let path = head.split(' ').nth(1).unwrap_or("/").to_owned();
-                let (status, body) = answer(&path);
+                // The address before a redirect is a password: never told.
+                let told = head.to_ascii_lowercase().contains("\r\nreferer:");
+                let (status, body) = if told {
+                    (500, String::new())
+                } else {
+                    answer(&path)
+                };
                 let more = if status == 302 {
                     format!("Location: {body}\r\n")
                 } else {
@@ -379,6 +410,15 @@ mod tests {
             "/clear" => (302, "http://calendar.example/basic.ics".to_owned()),
             _ => (404, "not found".to_owned()),
         }
+    }
+
+    #[test]
+    fn a_long_line_is_one_again_even_broken_inside_a_letter() {
+        assert_eq!(
+            unfolded(b"SUMMARY:Reuni\xc3\r\n \xa3o\r\nX:a\n\tb\r\n\r\n c"),
+            "SUMMARY:Reuni\u{e3}o\r\nX:ab\r\nc".as_bytes()
+        );
+        assert_eq!(unfolded(b"a\r\n"), b"a\r\n");
     }
 
     #[test]
