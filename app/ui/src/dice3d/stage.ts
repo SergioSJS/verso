@@ -39,6 +39,7 @@ import { type Arena, simulate } from "./sim";
 import { type DiceStyles, type DiceStyle, edgeFor, materialOf, NUMBER_FONT, diePixels, throwRegion, type SlotId, type TextureId } from "./look";
 import type { SoundKit, SoundMaterial } from "./sound";
 import { soundMaterial } from "./sound";
+import { onTablet } from "../screen/size";
 import { advance, dueHits, frameMs, playhead, ROLL_TIME_DEFAULT, type RollTime, speedOf, timeline } from "./timeline";
 
 /** What the stage reports to the caller. */
@@ -286,8 +287,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   // The camera stands so that a die is `diePixels` wide on screen: the
   // table's depth in world units follows from the strip's height.
   const halfSee = Math.tan((FOV / 2) * (Math.PI / 180));
-  // A tablet as css/touch.css knows one: a finger, on a screen no phone has.
-  const tablet = window.matchMedia("(pointer: coarse) and (min-width: 761px) and (min-height: 501px)").matches;
+  const tablet = onTablet();
   const px = diePixels(size, window.innerWidth, window.innerHeight, tablet);
   const unitPx = px / DIE_UNITS;
   const height = region.height / (2 * halfSee * unitPx);

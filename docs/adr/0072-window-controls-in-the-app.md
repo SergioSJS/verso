@@ -25,6 +25,14 @@
   or the graph the pinch and Ctrl with the wheel keep zooming that view;
   in the browser version the browser's own zoom applies and Verso does
   not take the keys.
+  2026-12-23 — the phone's and the tablet's app. The maintainer, of his
+  iPad: *"ta tudo tao pequenininho no ipad"* (everything is so tiny on the
+  iPad), and of a quarter larger, *"agora ficou gigantesco"* (now it is
+  gigantic). The webview's zoom is the desktop's alone in Tauri, so the
+  settings' row did nothing there. Built: a tablet's letters are 17 px to
+  the desktop's 15 and its icons 15 % larger (`screen/size.ts`), and the row
+  sets that size in a phone's or a tablet's app, 80 % to 140 %, kept per
+  device. The numbers are chosen in the code, on his iPad's screen.
 
 ## Context
 

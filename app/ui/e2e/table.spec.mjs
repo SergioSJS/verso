@@ -256,6 +256,24 @@ test("add to note (the entry's menu) shows the roll block that will be written, 
   expect(await app.calls("write_note")).toHaveLength(1);
 });
 
+test("a tablet's dice are a finger's, and all of them in the panel @layout", async ({ app, page }) => {
+  // On the maintainer's iPad (2026-12-23) they were 24 by 30 px.
+  test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse) and (min-width: 761px) and (min-height: 501px)").matches)), "a tablet's");
+  for (const [width, height] of [[820, 1180], [1180, 820]]) {
+    await page.setViewportSize({ width, height });
+    await app.open();
+    if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
+    await mesaTab(page).click();
+    const panel = await page.locator("aside.right").boundingBox();
+    const dice = page.locator("aside.right .tray-die:visible");
+    await expect(dice).toHaveCount(6);
+    for (const box of await dice.evaluateAll((all) => all.map((e) => (({ width, height, right }) => ({ width, height, right }))(e.getBoundingClientRect())))) {
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.right).toBeLessThanOrEqual(panel.x + panel.width);
+    }
+  }
+});
+
 test("the phone: the table is a sheet over the page, reached from the bottom bar @layout", async ({ app, page }) => {
   await app.open();
   await openNote(app);

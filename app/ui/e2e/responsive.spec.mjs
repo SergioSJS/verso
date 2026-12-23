@@ -450,6 +450,30 @@ test("no action only by a gesture: on a touch screen a visible … beside the ro
   await expect(page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Renomear" })).toBeVisible();
 });
 
+test("a board narrowed by the panel beside it keeps every drawing tool in sight @layout", async ({ app, page }) => {
+  // On the maintainer's iPad (2026-12-23, 970 px upright) the row's last
+  // tools lay under the open panel: a card, what is inserted, the rest.
+  test.skip(page.viewportSize().width < 760, "a phone's board has its own row at the foot");
+  const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await page.setViewportSize({ width: touch ? 970 : 1400, height: 1000 });
+  await app.open();
+  await app.quickOpen("Tour do Verso");
+  await app.boardReady();
+  const cut = () =>
+    page.evaluate(() => {
+      const board = document.querySelector(".board-canvas").getBoundingClientRect();
+      const tools = [...document.querySelectorAll(".board-canvas .App-toolbar :is(button, label), .board-canvas .board-ex-tools button")].filter((e) => e.checkVisibility());
+      return { tools: tools.length > 6, cut: tools.filter((e) => (({ left, right }) => left < board.left || right > board.right)(e.getBoundingClientRect())).length };
+    });
+  await expect.poll(cut).toEqual({ tools: true, cut: 0 });
+  if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
+  // Every width between a phone's pane and the whole row's.
+  for (const width of touch ? [1130, 970, 930] : [1180, 1110, 1070, 1030]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect.poll(cut, `${width} px`).toEqual({ tools: true, cut: 0 });
+  }
+});
+
 test("targets and words: rows of 44 px on a phone, 40 on a tablet; no text under 12 px on a touch screen @layout", async ({ app, page }) => {
   await app.open();
   await tree(app);

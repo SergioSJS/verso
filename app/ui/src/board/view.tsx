@@ -94,7 +94,10 @@ import { InsertMenu, TopRightTools } from "./tools";
 import { BoardHandle, BoardHost, type BoardVerb } from "./types";
 import { useRoomDown } from "./roomDown";
 import { boardVerbs, usePhone } from "./phoneVerbs";
+import { finger } from "./finger";
+import { barFits } from "./toolsFold";
 import { PHONE_MEDIA } from "../screen/phone";
+import { remNow } from "../screen/size";
 import { ext } from "../paths";
 import { prettyKeys } from "../keyNames";
 import { MAC } from "../platform";
@@ -1320,8 +1323,9 @@ function Board({
               tools: { image: false },
               // A phone's window (the app's own measure) is a phone's board
               // too, whatever the board's own width: its tools are laid out
-              // for a phone by css/boardphone.css.
-              getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches ? "phone" : getFormFactor(w, h)),
+              // for a phone by css/boardphone.css. So is a board with no
+              // room for the row of tools (barFits).
+              getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches || !barFits(w, finger(), remNow()) ? "phone" : getFormFactor(w, h)),
             }}
           >
             {toolsBelow && <Footer>{topRight}</Footer>}

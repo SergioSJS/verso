@@ -40,3 +40,20 @@ export class FoldLatch {
     return wanted;
   }
 }
+
+/** The board's width that holds the menu's button and the whole row of
+ *  drawing tools, in px, as measured in the app. A mouse's row takes 551
+ *  after 78. A finger's fifteen tools are 44 px each, or two and a quarter
+ *  letters where the letters are large (screen/size.ts), with five letters
+ *  of gaps, after 84. Between Excalidraw's own line for a phone (600) and
+ *  this one the row's last tools — a card, what is inserted, the shape menu
+ *  — lay under the panel beside the board, where nothing brings them (an
+ *  iPad with the right panel open, 2026-12-23). */
+const barNeeds = (touch: boolean, rem: number): number => (touch ? 15 * Math.max(44, 2.25 * rem) + 5 * rem + 84 : 645);
+
+/** Whether a board `width` px wide holds its row of tools; one that does
+ *  not has the compact one at its foot, as a narrow pane always had.
+ *  `rem`: the size of the window's letters, in px. */
+export function barFits(width: number, touch: boolean, rem: number): boolean {
+  return width >= barNeeds(touch, rem);
+}

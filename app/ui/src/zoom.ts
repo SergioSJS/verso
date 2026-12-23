@@ -10,23 +10,36 @@
 // browser nothing here runs: the browser zooms, and Verso does not take
 // its keys. The text size setting (settings.fontSize) is another thing and
 // stays as it is.
+//
+// A phone's or a tablet's app has no zoom of the webview (Tauri's command
+// is the desktop's alone, and the row of the settings did nothing there:
+// the maintainer's iPad, 2026-12-23): the same row sets the size of the
+// letters and the icons (screen/size.ts), 80 % to 140 %.
 
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { host, loadCan } from "./can";
 import { ui } from "./dom";
 import { prettyKeys } from "./keyNames";
+import { zoomSize } from "./screen/size";
 import { pt, t } from "./strings";
-import { clampZoom, parseZoom, selfZooming, stepZoom, wheelSteps, zoomPercent } from "./zoomCore";
+import { clampZoom, parseZoom, ZOOM_MAX, ZOOM_MIN, selfZooming, stepZoom, wheelSteps, zoomPercent } from "./zoomCore";
 
 const KEY = "verso.zoom";
 
 const words = t === pt
   ? { status: (p: number) => `Zoom ${p} %`, zoomIn: "Aumentar zoom", zoomOut: "Diminuir zoom", zoomReset: "Zoom real (100%)",
-      title: "Zoom da janela", desc: `Amplia a janela inteira (50 % a 200 %), neste computador. Atalhos: ${prettyKeys("Mod")} com + − 0, ou ${prettyKeys("Ctrl")} com a roda.`, resetBtn: "Redefinir (100%)" }
+      title: "Zoom da janela", desc: `Amplia a janela inteira (50 % a 200 %), neste computador. Atalhos: ${prettyKeys("Mod")} com + − 0, ou ${prettyKeys("Ctrl")} com a roda.`, resetBtn: "Redefinir (100%)",
+      sizeTitle: "Tamanho da letra e dos ícones", sizeDesc: "Aumenta ou diminui o app inteiro, menos os mapas (80 % a 140 %), só neste aparelho." }
   : { status: (p: number) => `Zoom ${p} %`, zoomIn: "Zoom in", zoomOut: "Zoom out", zoomReset: "Actual size",
-      title: "Window zoom", desc: `Scales the whole window (50 % to 200 %), on this computer. Keys: ${prettyKeys("Mod")} with + − 0, or ${prettyKeys("Ctrl")} with the wheel.`, resetBtn: "Reset (100%)" };
+      title: "Window zoom", desc: `Scales the whole window (50 % to 200 %), on this computer. Keys: ${prettyKeys("Mod")} with + − 0, or ${prettyKeys("Ctrl")} with the wheel.`, resetBtn: "Reset (100%)",
+      sizeTitle: "Size of letters and icons", sizeDesc: "Makes the whole app larger or smaller, but for the maps (80 % to 140 %), on this device only." };
 export const zoomLabels = { in: words.zoomIn, out: words.zoomOut, reset: words.zoomReset };
-export const zoomWords = { title: words.title, desc: words.desc, resetBtn: words.resetBtn, in: words.zoomIn, out: words.zoomOut, level: (p: number) => `${p} %` };
+/** The size of the letters stands in for the zoom (a phone's or tablet's app). */
+const bySize = (): boolean => host() === "mobile";
+/** How far the zoom goes, down and up, on this host. */
+export const zoomEnds = (): { min: number; max: number } => (bySize() ? { min: 0.8, max: 1.4 } : { min: ZOOM_MIN, max: ZOOM_MAX });
+export const zoomWords = { get title() { return bySize() ? words.sizeTitle : words.title; }, get desc() { return bySize() ? words.sizeDesc : words.desc; }, resetBtn: words.resetBtn, in: words.zoomIn, out: words.zoomOut, level: (p: number) => `${p} %` };
 
 const listeners = new Set<(z: number) => void>();
 /** Told whenever the zoom changes (the settings row follows it). Returns the way off. */
@@ -54,7 +67,7 @@ function showBadge(p: number): void {
   badgeTimer = window.setTimeout(() => badge?.classList.remove("on"), 1400);
 }
 
-/** The desktop host, or the harness playing it (`?zoom=host`). */
+/** An app's host, or the harness playing it (`?zoom=host`). */
 export function hasHostZoom(): boolean {
   return isTauri() || new URLSearchParams(location.search).get("zoom") === "host";
 }
@@ -70,7 +83,13 @@ export function currentZoom(): number {
   return current;
 }
 
+/** The webview's own zoom, which scales what the host tells in pixels. */
+export function webviewZoom(): number {
+  return bySize() ? 1 : current;
+}
+
 async function apply(z: number): Promise<void> {
+  if (bySize()) return zoomSize(z);
   try {
     await getCurrentWebview().setZoom(z);
   } catch (e) {
@@ -81,7 +100,8 @@ async function apply(z: number): Promise<void> {
 /** Zoom to `z` (clamped), keep it, say it. */
 export function setZoom(z: number, say = true): void {
   if (!hasHostZoom()) return;
-  const next = clampZoom(z);
+  const { min, max } = zoomEnds();
+  const next = clampZoom(Math.min(max, Math.max(min, z)));
   const changed = next !== current;
   current = next;
   try {
@@ -104,7 +124,8 @@ export const zoomReset = (): void => setZoom(1);
 /** At start-up: the zoom kept for this device, and the wheel. */
 export function initZoom(): void {
   if (!hasHostZoom()) return;
-  if (current !== 1) void apply(current);
+  // Which zoom it is waits for the host to say what it is.
+  if (current !== 1) void loadCan().then(() => apply(current));
   let acc = 0;
   let last = 0;
   window.addEventListener(

@@ -20,6 +20,12 @@
   .search kbd { display: none; }
 }
 
+/* An icon's own pixels follow the letters' size (screen/size.ts): larger on
+   a tablet, and by the size chosen in Settings in a phone's or tablet's app. */
+@media (pointer: coarse) {
+  .icon { zoom: var(--icon-zoom, 1); }
+}
+
 /* Room for a finger: 44px is the size Apple and Google ask of a target. */
 @media (pointer: coarse) {
   .search { padding-top: .55rem; padding-bottom: .55rem; }
@@ -182,6 +188,24 @@ html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom:
   :root { --status-h: calc(25px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
   .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); height: auto; min-height: calc(26px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
   .status-bar :is(#report-bug, #keys-commands, .bar-toggle, .notify-bell-bar) { min-width: 24px; min-height: 24px; }
+  /* Letters an eighth larger ask for a little more panel. */
+  :root { --side-w: clamp(250px, 26vw, 340px); --right-default: min(360px, 40vw); }
+}
+
+/* The table's dice on a tablet are a finger's too: the phone's sizes
+   (css/table.css) left them at 24 by 30 px, "so tiny" on the maintainer's
+   iPad (2026-12-23). What the row does not hold goes into its dots. */
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
+  .tray-row { height: 52px; }
+  .tray-scroll { justify-content: space-between; }
+  .tray-die { height: 52px; min-width: 44px; }
+  .tray-die-icon { width: 26px; height: 26px; }
+  .tray-die-name { margin-top: 2px; font-size: 12px; }
+  .tray-tool, .tray-keep { height: 44px; min-width: 40px; }
+  .tray-mod { height: 44px; width: 48px; font-size: 16px; }
+  .tray-mode { height: 44px; }
+  .table-box-bar .iconic, .table-box-bar .tray-tool { width: 44px; height: 44px; min-width: 44px; }
+  .saved-roll, .saved-which, .saved-name { min-height: var(--touch); }
 }
 @media (pointer: coarse) and (hover: none) and (min-width: 761px) and (min-height: 501px) {
   .status-bar .status-keys { display: none; }
