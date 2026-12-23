@@ -462,8 +462,11 @@ mod tests {
             Some(address.as_str())
         );
         // Never in the configuration, nor in what the window is told.
-        let kept = std::fs::read_to_string(config.path().join("calendars.json")).unwrap();
-        assert!(!kept.contains("zqsecret"), "{kept}");
+        let kept = serde_json::to_string(&calendars::list(dir).unwrap()).unwrap();
+        assert!(
+            kept.contains(&link.id) && !kept.contains("zqsecret"),
+            "{kept}"
+        );
         assert!(
             !serde_json::to_string(&made.link)
                 .unwrap()

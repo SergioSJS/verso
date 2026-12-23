@@ -104,26 +104,4 @@ mod tests {
         assert_eq!(list(at).unwrap(), [one("b")]);
         assert_eq!(clean_name(&"x".repeat(200)).unwrap().len(), NAME_MOST);
     }
-
-    /// A file that does not read is set aside whole, never written over:
-    /// the keychain's addresses would have no name left.
-    #[test]
-    fn a_list_that_does_not_read_is_set_aside() {
-        let config = tempfile::tempdir().unwrap();
-        let file = config.path().join("calendars.json");
-        std::fs::write(&file, "{ cut").unwrap();
-        assert_eq!(list(Some(config.path())).unwrap(), []);
-        keep(Some(config.path()), one("a")).unwrap();
-        assert_eq!(list(Some(config.path())).unwrap(), [one("a")]);
-        let aside = std::fs::read_dir(config.path())
-            .unwrap()
-            .filter_map(Result::ok)
-            .find(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with("calendars.json.unreadable-")
-            })
-            .expect("kept aside");
-        assert_eq!(std::fs::read_to_string(aside.path()).unwrap(), "{ cut");
-    }
 }

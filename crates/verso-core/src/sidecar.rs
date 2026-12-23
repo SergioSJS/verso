@@ -632,4 +632,30 @@ mod tests {
                 .all(|e| !e.file_name().to_string_lossy().ends_with(".tmp"))
         );
     }
+    /// The same for the list of calendars: the keychain's addresses would
+    /// have no name left.
+    #[test]
+    fn a_calendars_file_that_does_not_read_is_set_aside_too() {
+        let config = tempfile::tempdir().unwrap();
+        let at = Some(config.path());
+        let one = crate::calendars::Calendar {
+            id: "a".into(),
+            name: "Agenda".into(),
+            host: "calendar.google.com".into(),
+        };
+        std::fs::write(config.path().join("calendars.json"), "{ cut").unwrap();
+        assert_eq!(crate::calendars::list(at).unwrap(), []);
+        crate::calendars::keep(at, one.clone()).unwrap();
+        assert_eq!(crate::calendars::list(at).unwrap(), [one]);
+        let aside = std::fs::read_dir(config.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("calendars.json.unreadable-")
+            })
+            .expect("kept aside");
+        assert_eq!(std::fs::read_to_string(aside.path()).unwrap(), "{ cut");
+    }
 }
