@@ -21,6 +21,7 @@ import { attempt } from "../reach";
 import { currentFolder, folderName } from "../folder";
 import { flash, onAct } from "../notify";
 import { openFolderBy, openFolderDialog, opensAnotherFolder } from "../open";
+import { phoneText } from "../screen/phoneWords";
 import { roleWord, sh } from "../shareStrings";
 import { hiddenFolderKeys, hideFolder, showFolder, visibleRecents } from "./hiddenFolders";
 
@@ -154,7 +155,7 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
   box.style.left = `${Math.max(8, r.left)}px`;
   box.style.top = `${r.bottom + 4}px`;
   // A phone's own folders are "on this phone" (ADR 0118).
-  const local = can("local_folders") ? group("here", host() === "mobile" ? sh.herePhone : sh.here) : null;
+  const local = can("local_folders") ? group("here", host() === "mobile" ? phoneText(sh.herePhone) : sh.here) : null;
   const mine = group("mine", sh.mine);
   const theirs = group("shared", sh.sharedWithMe);
   if (local) {

@@ -13,7 +13,7 @@ import { openLayoutBuilder } from "../../statblock/builder";
 import { DEFAULT_LAYOUT_ID } from "../../statblock/builtin";
 import { exportLayout } from "../../statblock/fsInterop";
 import { strayNotice } from "../../folderData";
-import { allLayouts, canWriteLayouts, deviceNoticeDue, discardDeviceLayouts, duplicateLayout, importLayoutText, keepDeviceLayouts, layoutStrays, moveDeviceLayouts, pendingDeviceLayouts, removeLayout, type StoredLayout } from "../../statblock/store";
+import { allLayouts, canWriteLayouts, deviceNoticeDue, discardDeviceLayouts, duplicateLayout, importLayoutText, keepDeviceLayouts, layoutStrays, moveDeviceLayouts, pendingDeviceLayouts, removeLayout, whyNoLayouts, type StoredLayout } from "../../statblock/store";
 import { S, word } from "../../statblock/strings";
 import { copyWithAnswer, feedbackLine } from "./feedback";
 import type { ItemCtx, SettingItem } from "./types";
@@ -33,12 +33,12 @@ export function statblockItems(ctx: ItemCtx): SettingItem[] {
     const wrap = h("div", "statblock-manage-wrap");
     const newBtn = button("save", p.newLayout);
     newBtn.disabled = !canWriteLayouts();
-    if (newBtn.disabled) newBtn.title = S.noFolder;
+    if (newBtn.disabled) newBtn.title = whyNoLayouts();
     newBtn.addEventListener("click", () => void openLayoutBuilder(undefined, () => ctx.paint()));
     wrap.append(newBtn);
     const importBtn = button("ghost", p.importButton);
     importBtn.disabled = !canWriteLayouts();
-    if (importBtn.disabled) importBtn.title = S.noFolder;
+    if (importBtn.disabled) importBtn.title = whyNoLayouts();
     importBtn.addEventListener("click", () => {
       void (async () => {
         const json = await promptText(p.paste, "", true, { yes: p.importButton, no: p.cancel });
@@ -70,7 +70,7 @@ export function statblockItems(ctx: ItemCtx): SettingItem[] {
       const row = h("div", "statblock-gallery-actions");
       const move = button("ghost", p.legacyMove);
       move.disabled = !canWriteLayouts();
-      if (move.disabled) move.title = S.noFolder;
+      if (move.disabled) move.title = whyNoLayouts();
       move.addEventListener("click", () => {
         void (async () => {
           const r = await moveDeviceLayouts();
@@ -111,7 +111,7 @@ export function statblockItems(ctx: ItemCtx): SettingItem[] {
       const actions = h("div", "statblock-gallery-actions");
       const dup = button("ghost", p.duplicate);
       dup.disabled = !canWriteLayouts();
-      if (dup.disabled) dup.title = S.noFolder;
+      if (dup.disabled) dup.title = whyNoLayouts();
       dup.addEventListener("click", () => {
         void duplicateLayout(layout.id).then((r) => {
           if (!r.ok) return feedback.say(r.why, true);

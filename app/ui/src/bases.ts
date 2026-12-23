@@ -75,7 +75,8 @@ export function baseHost(): BaseHost {
       return back !== null;
     },
     edits: (path) => may(path, "edit"),
-    newNote: (folder, props) => (may(folder, "createNote") ? newNoteWith(folder, props) : Promise.resolve(null)),
+    // Pressed by who may not, the button says so: it did nothing at all (2026-12-23).
+    newNote: (folder, props) => (guardCreate(folder, undefined, "note") ? Promise.resolve(null) : newNoteWith(folder, props)),
     menu: showMenu,
     failure: errorSentence,
     status: (m) => void (ui.status.textContent = m),

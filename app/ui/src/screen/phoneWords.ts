@@ -7,13 +7,18 @@
 // notifications "Este computador não está guardando a lista" on the
 // maintainer's phone). A set of words is given back with "this computer"
 // as "this phone", in Portuguese and in English, its functions' sentences
-// too; on a computer it is given back as it is.
+// too; on a computer it is given back as it is. A tablet is no phone: there
+// both are "this device" (the maintainer's iPad, 2026-12-23).
 
 /** Whether this app is a phone's: told by can.ts as the host answers, so
  *  this file imports nothing (the words' own tests load it alone). */
 let phoneHost = false;
-export function setPhoneHost(on: boolean): void {
+/** Whether that phone is a tablet, by its screen's short side: Android's
+ *  own line for one (600), whichever way it is held. */
+let tablet = false;
+export function setPhoneHost(on: boolean, shortSide = 0): void {
   phoneHost = on;
+  tablet = on && shortSide >= 600;
 }
 
 const PT: [RegExp, string][] = [
@@ -25,10 +30,15 @@ const EN: [RegExp, string][] = [
   [/\bThis computer\b/g, "This phone"],
 ];
 
-/** `text` with a computer said as a phone. */
+const TABLET: [RegExp, string][] = [
+  [/\b([Nn]e|[Dd]e|[Ee])s(t|s)e celular\b/g, "$1s$2e aparelho"],
+  [/\b([Tt])his phone\b/g, "$1his device"],
+];
+
+/** `text` with a computer said as a phone, or as a device on a tablet. */
 export function phoneText(text: string): string {
   let out = text;
-  for (const [re, by] of [...PT, ...EN]) out = out.replace(re, by);
+  for (const [re, by] of tablet ? [...PT, ...EN, ...TABLET] : [...PT, ...EN]) out = out.replace(re, by);
   return out;
 }
 

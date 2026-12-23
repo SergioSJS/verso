@@ -91,7 +91,7 @@ import { openLayoutBuilder, setLayoutEditorSources } from "./statblock/builder";
 import { statblockFences } from "./statblock/edit";
 import { readSheet } from "./statblock/sheet";
 import { S } from "./statblock/strings";
-import { allLayouts } from "./statblock/store";
+import { allLayouts, setLayoutsMayWrite } from "./statblock/store";
 import { TextLeaf } from "./leaves/textfile";
 import { embedViews, syncEmbedViews, syncWebViews, watchEmbedLayout, webLeaves } from "./leaves/web";
 import { createMenuItems, menu, MenuItem, menuKeydown, showMenu, trackMenuPointer } from "./menu";
@@ -325,6 +325,7 @@ window.addEventListener("verso:features-changed", () => {
 onLayoutsChanged(repaintNotes);
 // Read from the folder each time one is shown (folderData.ts).
 wireFolderLayouts();
+setLayoutsMayWrite(() => may("", "create"));
 // The layout editor draws its card from the open note's statblocks; a
 // card's "Edit this layout" opens it on that card's layout (ADR 0099 item 8).
 const statblockName = (text: string, n: number): string => {
