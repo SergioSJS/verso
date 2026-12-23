@@ -437,6 +437,15 @@ test("no action only by a gesture: on a touch screen a visible … beside the ro
   await expect(more).toBeVisible();
   await expect(more).toHaveAttribute("aria-label", "Mais ações: 03 - Propriedades e Metadados.md");
   expect(Math.round((await more.boundingBox()).width)).toBeGreaterThanOrEqual(44);
+  // In the middle of its row, also when what stands over the rows grows
+  // with the tree as it was (the maintainer's iPad, 2026-12-23).
+  const off = () => page.evaluate(() => {
+    const mid = (e) => (({ top, height }) => top + height / 2)(e.getBoundingClientRect());
+    return Math.abs(mid(document.querySelector(".row-more")) - mid(document.querySelector('#notes button.row[aria-current="true"]')));
+  });
+  await expect.poll(off).toBeLessThanOrEqual(1);
+  await page.locator("#notes-heading").evaluate((e) => (e.style.paddingBottom = "30px"));
+  await expect.poll(off).toBeLessThanOrEqual(1);
   await more.click();
   await expect(page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Renomear" })).toBeVisible();
 });

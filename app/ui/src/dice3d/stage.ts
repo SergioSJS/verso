@@ -286,7 +286,9 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   // The camera stands so that a die is `diePixels` wide on screen: the
   // table's depth in world units follows from the strip's height.
   const halfSee = Math.tan((FOV / 2) * (Math.PI / 180));
-  const px = diePixels(size, window.innerWidth, window.innerHeight);
+  // A tablet as css/touch.css knows one: a finger, on a screen no phone has.
+  const tablet = window.matchMedia("(pointer: coarse) and (min-width: 761px) and (min-height: 501px)").matches;
+  const px = diePixels(size, window.innerWidth, window.innerHeight, tablet);
   const unitPx = px / DIE_UNITS;
   const height = region.height / (2 * halfSee * unitPx);
   const arena: Arena = { halfX: Math.min(TABLE_HALF_MOST, height * halfSee * aspect * 0.94), halfZ: height * halfSee * 0.9 };

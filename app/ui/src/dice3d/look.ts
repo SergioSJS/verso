@@ -202,11 +202,16 @@ export function materialOf(style: Pick<DiceStyle, "material" | "texture">): Mate
 /** The die's width on screen, in pixels, at 100% on a window of 1440 x 900. */
 export const BASE_PX = 72;
 
+/** How much more a die takes on a tablet: its pixels are finer than a
+ *  laptop's, so 72 of them were a die of 14 mm on the maintainer's iPad
+ *  ("pequenininho", 2026-12-23); half as much again is a real d20's 21. */
+const TABLET = 1.5;
+
 /** The die's width on screen for a window of `w` x `h`: the size in
  *  percent, scaled with the window's area (a phone gets a little less, a
- *  big screen a little more), within bounds. */
-export function diePixels(sizePercent: number, w: number, h: number): number {
-  const scale = Math.min(1.5, Math.max(0.85, Math.sqrt(Math.max(1, w * h)) / Math.sqrt(1440 * 900)));
+ *  big screen a little more), within bounds, and by a tablet's screen. */
+export function diePixels(sizePercent: number, w: number, h: number, tablet = false): number {
+  const scale = Math.min(1.5, Math.max(0.85, Math.sqrt(Math.max(1, w * h)) / Math.sqrt(1440 * 900))) * (tablet ? TABLET : 1);
   return Math.round((BASE_PX * clampSize(sizePercent) * scale) / 100);
 }
 

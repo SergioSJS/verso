@@ -148,6 +148,13 @@ test("the size in pixels: about 70 on a laptop at 100%, in order, scaled for pho
   assert.ok(m.diePixels(160, 1440, 900) <= 120);
 });
 
+test("on a tablet a die is half as big again: a real d20's 21 mm on an iPad's finer pixels, either way it is held", () => {
+  const up = m.diePixels(100, 970, 1389, true);
+  assert.ok(up >= 105 && up <= 115, `100% on the iPad is ${up}px`);
+  assert.equal(m.diePixels(100, 1389, 970, true), up);
+  assert.ok(m.diePixels(70, 970, 1389, true) > m.diePixels(100, 390, 844), "its smallest is no smaller than a phone's");
+});
+
 test("the throw region is the lower part of the area, never past it, taller for many dice", () => {
   const area = { left: 100, top: 40, width: 1000, height: 800 };
   const r = m.throwRegion(area, 2);

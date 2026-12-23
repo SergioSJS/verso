@@ -148,8 +148,9 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 
 /* ---------- The tree: "…" on a row, the selection mode (items 8, 9) ---------- */
 .side-body { position: relative; }
-.row-more { position: absolute; right: .7rem; display: none; min-width: 44px; min-height: 36px; justify-content: center; align-items: center; background: var(--paper-2); }
-@media (hover: none) { .row-more:not([hidden]) { display: inline-flex; } }
+.row-more { position: absolute; right: .7rem; display: none; min-width: 44px; min-height: 36px; justify-content: center; align-items: center; }
+/* The row ends before it: over the open note's own colour it was a patch of paper. */
+@media (hover: none) { .row-more:not([hidden]) { display: inline-flex; } #notes .has-more { padding-right: calc(.7rem + 44px); } }
 .row-more:focus-visible:not([hidden]) { display: inline-flex; }
 .select-mode li > button.row::after, .select-mode summary::after { content: ""; order: -1; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--ink-3); border-radius: 4px; background: var(--paper); }
 /* The check in --seal-ink, the ink of text on the accent (never a fixed white

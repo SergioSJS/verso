@@ -24,9 +24,17 @@ function rowNow(): HTMLElement | null {
   return ui.notes.querySelector<HTMLElement>('li[data-path] > button.row[aria-current="true"]');
 }
 
+/** The row that keeps its end free for the button (css/screen.css). */
+function besides(row: HTMLElement | null): void {
+  if (row === target) return;
+  target?.classList.remove("has-more");
+  row?.classList.add("has-more");
+  target = row;
+}
+
 /** Beside no row: it names none (a row the person lost sight of is not left in its label). */
 function forget(): void {
-  target = null;
+  besides(null);
   more.hidden = true;
   more.setAttribute("aria-label", st.rowMore(""));
   more.title = st.rowMore("");
@@ -37,7 +45,7 @@ function place(): void {
   const row = rowNow();
   // Kept beside the row it was on while the focus is the button's own.
   if (document.activeElement === more && target?.isConnected) return;
-  target = row && row.offsetParent !== null ? row : null;
+  besides(row && row.offsetParent !== null ? row : null);
   more.hidden = target === null;
   if (!target) return forget();
   const name = target.querySelector(".row-name, .folder-label")?.textContent ?? "";
@@ -73,4 +81,16 @@ export function installRowMore(): void {
     soon();
   }).observe(ui.notes, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "open"] });
   window.addEventListener("resize", soon);
+  // What stands over the rows grows without the tree being drawn again — the
+  // table's line, a view's own bar, a font that came late: the button stayed
+  // half a row above its own (the maintainer's iPad, 2026-12-23).
+  const sizes = new ResizeObserver(soon);
+  const watch = (): void => {
+    for (const part of ui.treeRoot.children) if (part !== more) sizes.observe(part);
+  };
+  new MutationObserver(() => {
+    watch();
+    soon();
+  }).observe(ui.treeRoot, { childList: true });
+  watch();
 }
