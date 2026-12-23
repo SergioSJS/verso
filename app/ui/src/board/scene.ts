@@ -670,7 +670,10 @@ export function aligned(scene: Scene, group: Box, map: { id: string; box: Box } 
  *  scene with no grid or no anchor has nothing to drift from. */
 export type Drift = "ok" | "resized" | "moved" | "gone" | "picture";
 export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string | null): Drift {
+  // A player is served no anchor: that the grid no longer lies on its map
+  // is told her as a key of its own (`verso_core::scene_anchor::ADRIFT`).
   const a = scene.anchor;
+  if (scene.grid && !a && scene.rest["adrift"] === true) return "moved";
   if (!scene.grid || !a) return "ok";
   const near = (x: number, y: number): boolean => Math.abs(x - y) <= 0.5;
   if (!near(a.size[0], group.width) || !near(a.size[1], group.height)) return "resized";

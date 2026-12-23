@@ -379,6 +379,7 @@ pub fn lay_over_with(
         Some(m) => crate::board_annotate::file_annotations(disk, &mut out, m.room),
         None => BTreeSet::new(),
     };
+    stamp_over(disk, &mut out, &before);
     if crate::board_scene::changes_inside_but(disk, &out, &moved, &taken) {
         return None;
     }
@@ -408,6 +409,39 @@ pub fn lay_over_with(
         return None;
     }
     Some(out)
+}
+
+/// What her window's file puts or changes over something hidden, stamped as
+/// the room stamps it (`canvas_over`).
+fn stamp_over(disk: &Value, out: &mut Value, before: &Sight) {
+    let hidden = verso_core::canvas_over::hidden_boxes(&entries_of_canvas(disk));
+    if hidden.is_empty() {
+        return;
+    }
+    for (path, of_node) in [("/nodes", true), ("/verso/drawing", false)] {
+        let was = crate::board_scene::by_id(disk.pointer(path));
+        let Some(Value::Array(items)) = out.pointer_mut(path) else {
+            continue;
+        };
+        for v in items {
+            let Some(id) = v.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            if was.get(id).is_some_and(|w| w == v)
+                || before.class.get(id).is_some_and(|c| *c != Class::Open)
+            {
+                continue;
+            }
+            if !of_node {
+                verso_core::canvas_over::stamp(v, &hidden);
+                continue;
+            }
+            let mut el = json!({ "customData": { "canvas": &*v } });
+            if verso_core::canvas_over::stamp(&mut el, &hidden) {
+                *v = el["customData"]["canvas"].take();
+            }
+        }
+    }
 }
 
 /// [`lay_over`] of the board file `disk` as it is on disk: `None` as well
@@ -578,6 +612,11 @@ pub fn check_with(
     let mut annotations: BTreeSet<&str> = BTreeSet::new();
     let mut after = room.clone();
     let scenes = crate::board_scene::scenes_of_room(room);
+    // A scene she is not shown is none to her: what she sets down over it is
+    // taken as anywhere, and stamped, as the room will keep it
+    // (`canvas_over`): a refusal would tell her that something is there.
+    let known: Vec<_> = scenes.iter().filter(|(s, _)| !unseen(s)).cloned().collect();
+    let hidden = verso_core::canvas_over::hidden_boxes(room);
     for op in ops {
         let key = match op {
             Op::Put(k, _) | Op::Del(k) => k,
@@ -691,7 +730,7 @@ pub fn check_with(
             Op::Put(_, json) => serde_json::from_str::<Value>(json).ok(),
             Op::Del(_) => None,
         };
-        let mut touched_scenes = crate::board_scene::scene_touched(room, id, put.as_ref(), &scenes);
+        let mut touched_scenes = crate::board_scene::scene_touched(room, id, put.as_ref(), &known);
         // An area is judged by the scene it names wherever its box lies
         // (Fable 2026-11-21 server I1): what she puts names a scene of the
         // board, and what was there is judged by its own.
@@ -778,19 +817,21 @@ pub fn check_with(
                     }
                 }
                 let author = moves.and_then(|m| m.annotator).map(|a| a.account);
-                match author {
-                    Some(account)
-                        if annotations.contains(id)
-                            && crate::board_annotate::author_of(&v).is_none() =>
-                    {
-                        let mut stamped = v.clone();
-                        crate::board_annotate::stamp(&mut stamped, account);
-                        after.insert(k.clone(), stamped.to_string());
-                    }
-                    _ => {
-                        after.insert(k.clone(), json.clone());
-                    }
+                let mut kept = v;
+                let mut marked = verso_core::canvas_over::stamp(&mut kept, &hidden);
+                if let Some(account) = author
+                    && annotations.contains(id)
+                    && crate::board_annotate::author_of(&kept).is_none()
+                {
+                    crate::board_annotate::stamp(&mut kept, account);
+                    marked = true;
                 }
+                let json = if marked {
+                    kept.to_string()
+                } else {
+                    json.clone()
+                };
+                after.insert(k.clone(), json);
             }
             Op::Del(k) => {
                 after.remove(k);

@@ -250,6 +250,7 @@ pub fn cut_element(v: &mut Value) {
 /// auras' owner's are hers too, `token_aura`).
 pub fn cut_element_for(v: &mut Value, owner: bool) {
     use crate::canvas_keys::{Kind, cut_value};
+    crate::canvas_over::unstamp(v);
     if let Some(n) = v.pointer_mut("/customData/canvas") {
         crate::canvas_scene::cut_value(n);
         crate::canvas_token::cut_value_for(n, owner);
@@ -503,6 +504,7 @@ fn stand_in_secret(
     parsed: &[(&str, &str, Arc<Value>)],
     gone: &mut BTreeSet<String>,
     own: &dyn Fn(&str) -> bool,
+    over: &BTreeSet<&str>,
 ) {
     let live = |v: &Value| v.get("isDeleted").and_then(Value::as_bool) != Some(true);
     let group =
@@ -521,7 +523,7 @@ fn stand_in_secret(
         return;
     }
     for (_, id, v) in parsed {
-        if gone.contains(*id) || !live(v) || !is_node(v) {
+        if gone.contains(*id) || !live(v) || !is_node(v) || over.contains(id) {
             continue;
         }
         let framed = v.get("frameId");
@@ -535,11 +537,14 @@ fn stand_in_secret(
 }
 
 /// What belongs to the ids in `gone`, to a fixed point: what names one, and
-/// what lies only in a shut group.
+/// what lies only in a shut group. A card a player set down over a hidden
+/// group (`over`) is not of it, though a window that read the file since
+/// gave it that frame.
 fn spread(
     parsed: &[(&str, &str, Arc<Value>)],
     gone: &mut BTreeSet<String>,
     shut: &BTreeSet<String>,
+    over: &BTreeSet<&str>,
 ) {
     loop {
         let mut grew = false;
@@ -547,7 +552,11 @@ fn spread(
             if gone.contains(*id) {
                 continue;
             }
-            let touches = refs(v).iter().any(|r| gone.contains(*r));
+            let frame = v.get("frameId").and_then(Value::as_str);
+            let free = frame.filter(|_| over.contains(id) && is_node(v));
+            let touches = refs(v)
+                .iter()
+                .any(|r| gone.contains(*r) && Some(*r) != free);
             let grouped = groups(v).iter().any(|g| shut.contains(*g));
             if touches || grouped {
                 gone.insert((*id).to_owned());
@@ -609,7 +618,9 @@ fn hidden_maps(
 /// a square the viewer does not see, hid the element where it stands now (the
 /// play test of 2026-12-22: two players who walked apart never saw each
 /// other again), and is not told either.
-fn winners(entries: &Entries) -> std::collections::HashMap<&str, (i64, std::cmp::Reverse<i64>)> {
+pub(crate) fn winners(
+    entries: &Entries,
+) -> std::collections::HashMap<&str, (i64, std::cmp::Reverse<i64>)> {
     let mut out = std::collections::HashMap::new();
     for key in entries.keys() {
         if let Some((id, version, nonce)) = key_of(key) {
@@ -667,7 +678,13 @@ fn see_as(
             }
         }
     }
-    stand_in_secret(&parsed, &mut gone, own);
+    // The players' cards set down over what is hidden (`canvas_over`).
+    let over: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(key, _, v)| entries[*key].contains("\"over\"") && crate::canvas_over::stands(v))
+        .map(|(_, id, _)| *id)
+        .collect();
+    stand_in_secret(&parsed, &mut gone, own, &over);
     // A token of a file they do not see with no public face: Gone, not
     // Locked (a locked marker would say its place and its size).
     for (_, id, v) in &parsed {
@@ -682,7 +699,7 @@ fn see_as(
     }
     shut.retain(|g| !open.contains(g.as_str()));
     // What belongs to them, to a fixed point.
-    spread(&parsed, &mut gone, &shut);
+    spread(&parsed, &mut gone, &shut, &over);
     // The fog (ADR 0121 item 8, T11a): what touches a covered square of a
     // scene it lies in, and what belongs to that, to a fixed point again.
     let fogs = crate::board_fog::Fogs::of_seen(parsed.iter().map(|(_, id, v)| (*id, &**v)), eyes);
@@ -703,12 +720,14 @@ fn see_as(
             // by them.
             if !gone.contains(*id)
                 && !crate::board_area::is_area(v)
-                && fogs.hides(id, v, owned(v, own))
+                && fogs.hides_but(id, v, owned(v, own), &|s| {
+                    over.contains(id) && before.contains(s)
+                })
             {
                 gone.insert((*id).to_owned());
             }
         }
-        spread(&parsed, &mut gone, &shut);
+        spread(&parsed, &mut gone, &shut, &over);
         fogged = gone.difference(&before).cloned().collect();
     }
     // An area is served only with its scene: one whose scene is not shown
@@ -748,6 +767,20 @@ fn see_as(
     } else {
         std::collections::HashMap::new()
     };
+    // A scene whose grid no longer lies on its map: said to her, who is
+    // served no anchor (`scene_anchor::ADRIFT`).
+    let live = |id: &str| {
+        parsed
+            .iter()
+            .find(|(_, i, v)| *i == id && !is_deleted(v))
+            .map(|(_, _, v)| &**v)
+    };
+    let adrift = |id: &str| {
+        live(id).is_some_and(|s| {
+            s.pointer("/customData/canvas/verso/scene").is_some()
+                && crate::scene_anchor::adrift(s, map_of_scene(s).and_then(live))
+        })
+    };
     for id in &ids {
         let class = if gone.contains(id) {
             Class::Gone
@@ -786,11 +819,21 @@ fn see_as(
                 if let Some(b) = bound(&v, &gone) {
                     v["boundElements"] = b;
                 }
+                if over.contains(id)
+                    && v.get("frameId")
+                        .and_then(Value::as_str)
+                        .is_some_and(|f| gone.contains(f))
+                {
+                    v["frameId"] = Value::Null;
+                }
                 cut_element_for(&mut v, mine);
                 if let Some(n) = v.pointer_mut("/customData/canvas") {
                     crate::token_number::serve(&numbers, n);
                 }
                 serve_fog(&fogs, &sight.eyes, id, v.pointer_mut("/customData/canvas"));
+                if adrift(id) {
+                    crate::scene_anchor::serve_adrift(v.pointer_mut("/customData/canvas"));
+                }
                 v
             }
         };
@@ -957,6 +1000,14 @@ pub fn shape_canvas_seen(
     let fogs = crate::board_fog::Fogs::of_canvas_seen(canvas, &sight.eyes);
     // Each token's number, over every token of the board (`see_as`).
     let numbers = crate::token_number::numbers(canvas["nodes"].as_array().into_iter().flatten());
+    // The scenes whose grid no longer lies on their map (`see_as`).
+    let live = |id: &str| {
+        canvas["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|n| n.get("id").and_then(Value::as_str) == Some(id))
+    };
     if let Some(nodes) = out["nodes"].as_array_mut() {
         let mut kept = Vec::new();
         for n in nodes.drain(..) {
@@ -968,12 +1019,17 @@ pub fn shape_canvas_seen(
                         .get("id")
                         .and_then(Value::as_str)
                         .is_some_and(|id| sight.owns.contains(id));
+                    let adrift = crate::canvas_scene::is_scene_value(&n)
+                        && crate::scene_anchor::adrift(&n, map_of_scene(&n).and_then(live));
                     crate::canvas_scene::cut_value(&mut n);
                     crate::canvas_token::cut_value_for(&mut n, mine);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
                     crate::token_number::serve(&numbers, &mut n);
                     let id = n.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
                     serve_fog(&fogs, &sight.eyes, &id, Some(&mut n));
+                    if adrift {
+                        crate::scene_anchor::serve_adrift(Some(&mut n));
+                    }
                     kept.push(n);
                 }
                 Class::Locked => {

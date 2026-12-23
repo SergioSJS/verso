@@ -136,7 +136,9 @@ fn boxes_of(nodes: &[&Json]) -> crate::secret_scene::SecretBoxes {
 /// Whether the node is hidden: marked secret, or standing in a secret group.
 fn node_is_hidden(node: &Json, boxes: &crate::secret_scene::SecretBoxes) -> bool {
     node_is_secret(node)
-        || (!boxes.is_empty() && place_of(node).is_some_and(|p| boxes.hold(p, is_group(node))))
+        || (!boxes.is_empty()
+            && place_of(node).is_some_and(|p| boxes.hold(p, is_group(node)))
+            && !crate::canvas_over::stands_in_file(node))
 }
 
 /// The top-level keys of a board a reader is served (the rest is left out).
@@ -489,8 +491,9 @@ fn cropped_map(nodes: &[&Json]) -> bool {
         })
 }
 
-/// A scene node's `verso.scene` given the fog it is served (`served`).
-fn put_fog(node: &mut Json, served: &Json) {
+/// A scene node's `verso.scene` given a key made for who reads it (the fog
+/// it is served, `served`).
+fn put_in_scene(node: &mut Json, key: &str, served: &Json) {
     let Json::Object(fields) = node else { return };
     for (k, verso) in fields.iter_mut() {
         if k != "verso" {
@@ -499,8 +502,8 @@ fn put_fog(node: &mut Json, served: &Json) {
         let Json::Object(inner) = verso else { continue };
         for (k, scene) in inner.iter_mut() {
             if let (true, Json::Object(parts)) = (k == "scene", scene) {
-                parts.retain(|(k, _)| k != "fog");
-                parts.push(("fog".to_owned(), served.clone()));
+                parts.retain(|(k, _)| k != key);
+                parts.push((key.to_owned(), served.clone()));
             }
         }
     }
@@ -623,18 +626,23 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                 // Each token's number, over every token of the board, a
                 // hidden one too (`token_number`, decided 2026-12-06).
                 let numbers = crate::token_number::json_numbers(items.iter());
+                let adrift = crate::scene_anchor::adrift_in_file(items);
                 items.retain(|n| {
                     !node_is_hidden(n, &hidden.boxes)
                         && !id_of(n).is_some_and(|id| hidden.fogged.contains(id))
                 });
                 for node in items.iter_mut() {
+                    crate::canvas_over::unstamp_in_file(node);
                     project_text(node);
                     crate::canvas_scene::cut(node);
+                    if id_of(node).is_some_and(|id| adrift.contains(id)) {
+                        put_in_scene(node, crate::scene_anchor::ADRIFT, &Json::Bool(true));
+                    }
                     if let Some(served) = id_of(node)
                         .and_then(|id| hidden.fog_served.iter().find(|(s, _)| s == id))
                         .and_then(|(_, f)| Canvas::parse(f).ok())
                     {
-                        put_fog(node, &served.root);
+                        put_in_scene(node, "fog", &served.root);
                     }
                     if let Some((_, kept)) =
                         id_of(node).and_then(|id| hidden.fog_points.iter().find(|(s, _)| s == id))

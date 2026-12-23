@@ -1447,6 +1447,9 @@ pub(super) fn update(
     let puts_room = board_sight::lay_back_puts(&puts_room, room_now, base);
     // Her annotations keep their author, from the session (ADR 0121 T10b).
     let puts_room = moves::stamped(judge.as_ref(), puts_room, account);
+    // And what she set down over something hidden stays hers to see.
+    let hidden = verso_core::canvas_over::hidden_boxes(room_now);
+    let puts_room = verso_core::canvas_over::stamp_puts(puts_room, &hidden);
     // One who only sees is shown versions of the shadow's own (`renumber`):
     // her move outranks the room's entry, and takes the ones it outranks
     // away, as a window that edits does with its own.

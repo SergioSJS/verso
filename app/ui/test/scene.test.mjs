@@ -201,6 +201,12 @@ describe("Drift: the scene says it needs aligning again", () => {
     assert.equal(sc.driftOf(scene, group, { ...map, width: 700 }, hash), "moved");
     assert.equal(sc.driftOf(scene, group, null, hash), "gone");
     assert.equal(sc.driftOf(scene, group, map, "ef".repeat(32)), "picture");
+    // A player's scene has no anchor: that the grid left its map is told her.
+    const hers = { ...scene, anchor: null };
+    assert.equal(sc.driftOf(hers, group, null), "ok");
+    assert.equal(sc.driftOf({ ...hers, rest: { adrift: true } }, group, null), "moved");
+    assert.equal(sc.driftOf({ ...hers, grid: null, rest: { adrift: true } }, group, null), "ok");
+    assert.equal(sc.driftOf({ ...scene, rest: { adrift: true } }, group, map, hash), "ok", "an anchor is what tells");
   });
   test("a picture whose hash could not be computed says nothing: the grid is not hidden for it (2026-11-17)", () => {
     assert.equal(sc.driftOf(scene, group, map, null), "ok");

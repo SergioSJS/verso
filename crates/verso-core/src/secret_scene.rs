@@ -25,6 +25,16 @@ impl SecretBoxes {
         self.0.is_empty()
     }
 
+    /// Whether what is at `place` lies, in part, over a hidden group
+    /// (`canvas_over`).
+    #[must_use]
+    pub fn meet(&self, place: [f64; 4]) -> bool {
+        let p = crate::board_fog::rect_of(place);
+        self.0
+            .iter()
+            .any(|b| p[0] <= b[2] && p[2] >= b[0] && p[1] <= b[3] && p[3] >= b[1])
+    }
+
     /// Whether what is at `place` stands in a hidden group: a card by its
     /// middle, as the window gives a card its scene (`sceneCopy.ts`
     /// `strays`); a group only when it lies wholly inside, so that a larger

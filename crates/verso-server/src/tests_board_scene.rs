@@ -63,8 +63,10 @@ fn board() -> String {
 }
 
 /// The scene a player is served: the grid's public keys, nothing else —
-/// not the map it names nor what it was aligned on.
-fn served_scene(seen: &Value, what: &str) {
+/// not the map it names nor what it was aligned on. `left`: the scene was
+/// moved and its map was not, which is told as one word
+/// (`verso_core::scene_anchor::ADRIFT`).
+fn served_scene(seen: &Value, left: bool, what: &str) {
     let nodes = seen["nodes"].as_array().unwrap();
     let s = nodes.iter().find(|n| n["id"] == "s").expect(what);
     let sc = &s["verso"]["scene"];
@@ -73,7 +75,12 @@ fn served_scene(seen: &Value, what: &str) {
     assert_eq!(sc["grid"]["unit"], "ft", "{what}");
     let mut keys: Vec<&String> = sc.as_object().unwrap().keys().collect();
     keys.sort();
-    assert_eq!(keys, ["grid", "version"], "{what}: {seen}");
+    let served: &[&str] = if left {
+        &["adrift", "grid", "version"]
+    } else {
+        &["grid", "version"]
+    };
+    assert_eq!(keys, served, "{what}: {seen}");
 }
 
 /// The game master makes the board and draws it into the room.
@@ -92,8 +99,12 @@ async fn master_draws(m: &mut Mesa) -> yrs::Doc {
     let card = json!({ "type": "embeddable", "x": 900, "y": 0, "width": 200, "height": 100, "index": "a1",
         "link": "https://verso.invalid/board-node",
         "customData": { "canvas": { "id": "c-open", "type": "file", "file": "Livre.md", "x": 900, "y": 0, "width": 200, "height": 100 } } });
+    let map = json!({ "type": "embeddable", "x": 0, "y": 0, "width": 800, "height": 600, "index": "a2",
+        "link": "https://verso.invalid/board-node",
+        "customData": { "canvas": { "id": "zqsecretmap", "type": "file", "file": "Mapa.png", "x": 0, "y": 0, "width": 800, "height": 600, "verso": { "map": true, "secret": true } } } });
     let updates = [
         put(&copy.doc, "s", 1, 5, &frame),
+        put(&copy.doc, "zqsecretmap", 1, 5, &map),
         put(&copy.doc, "c-open", 1, 5, &card),
         seeded(&copy.doc),
     ];
@@ -131,17 +142,35 @@ fn a_player_who_edits_the_board_is_served_the_grid_and_nothing_else_of_the_scene
             frame["customData"]["canvas"]["verso"]["scene"]["grid"]["type"],
             "hex-pointy"
         );
-        served_scene(&serde_json::from_str(&ana.base()).unwrap(), "base");
-        // The game master's next change of the scene: cut the same way.
-        let mut moved = json!({ "type": "frame", "x": 10, "y": 0, "width": 800, "height": 600, "index": "a0", "name": "Cripta",
-            "customData": { "canvas": group() } });
-        moved["customData"]["canvas"]["x"] = json!(10);
-        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 2, 9, &moved), &[]).await;
+        served_scene(&serde_json::from_str(&ana.base()).unwrap(), false, "base");
+        let hers = |ana: &crate::tests_board_players::Copy| {
+            ana.element("s").expect("the scene's frame")["customData"]["canvas"].clone()
+        };
+        assert!(hers(&ana)["verso"]["scene"].get("adrift").is_none());
+        // The game master's next change of the scene: cut the same way. Its
+        // map stayed where it was: she is told that, and draws no grid until
+        // the two go together again.
+        let frame_at = |x: i64| {
+            let mut frame = json!({ "type": "frame", "x": x, "y": 0, "width": 800, "height": 600, "index": "a0", "name": "Cripta",
+                "customData": { "canvas": group() } });
+            frame["customData"]["canvas"]["x"] = json!(x);
+            frame
+        };
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 2, 9, &frame_at(10)), &[]).await;
         assert!(sent.get("ok").is_some(), "{sent}");
-        hear(&mut m.ana, 300, CANARIES).await;
+        ana.take(&hear(&mut m.ana, 300, CANARIES).await);
+        served_scene(&json!({ "nodes": [hers(&ana)] }), true, "her room");
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 3, 9, &frame_at(0)), &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        ana.take(&hear(&mut m.ana, 300, CANARIES).await);
+        served_scene(
+            &json!({ "nodes": [hers(&ana)] }),
+            false,
+            "her room, put back",
+        );
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
-            served_scene(&text_of(&read), cmd);
+            served_scene(&text_of(&read), false, cmd);
         }
     });
 }
@@ -154,7 +183,7 @@ fn a_player_who_only_sees_the_board_reads_and_syncs_the_scene_cut() {
         master_draws(&mut m).await;
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.bia, cmd, json!({ "path": PATH }), CANARIES).await;
-            served_scene(&text_of(&read), cmd);
+            served_scene(&text_of(&read), false, cmd);
         }
         let (piece, _) = exchange(
             &mut m.bia,
@@ -167,7 +196,7 @@ fn a_player_who_only_sees_the_board_reads_and_syncs_the_scene_cut() {
             .decode(piece["ok"]["data"].as_str().unwrap())
             .unwrap();
         let text = String::from_utf8(bytes).unwrap();
-        served_scene(&serde_json::from_str(&text).unwrap(), "sync_read");
+        served_scene(&serde_json::from_str(&text).unwrap(), false, "sync_read");
     });
 }
 

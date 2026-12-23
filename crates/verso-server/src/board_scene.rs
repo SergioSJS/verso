@@ -272,9 +272,9 @@ fn alike(a: &Value, b: &Value) -> bool {
 }
 
 /// A list of a board's elements by their ids.
-type ById = BTreeMap<String, Value>;
+pub(crate) type ById = BTreeMap<String, Value>;
 
-fn by_id(list: Option<&Value>) -> ById {
+pub(crate) fn by_id(list: Option<&Value>) -> ById {
     list.and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -303,7 +303,20 @@ pub fn changes_inside_but(
     moved: &BTreeSet<String>,
     taken: &BTreeSet<String>,
 ) -> bool {
-    let scenes = scenes_of_canvas(disk);
+    // A scene kept from her is none she may be told of: what she sets down
+    // over it is hers, outside it (`canvas_over`). What is in it is the
+    // disk's whatever her window wrote (`board_sight::lay_over_with`).
+    let mut scenes = scenes_of_canvas(disk);
+    if !scenes.is_empty() {
+        let hidden: BTreeSet<&str> = disk["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| verso_core::board_sight::is_secret(n))
+            .filter_map(|n| n.get("id")?.as_str())
+            .collect();
+        scenes.retain(|(id, _)| !hidden.contains(id.as_str()));
+    }
     if scenes.is_empty() {
         return false;
     }

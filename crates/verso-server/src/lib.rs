@@ -551,6 +551,8 @@ mod tests_board_memory;
 #[cfg(test)]
 mod tests_board_moves;
 #[cfg(test)]
+mod tests_board_over;
+#[cfg(test)]
 mod tests_board_players;
 #[cfg(test)]
 mod tests_board_readers;

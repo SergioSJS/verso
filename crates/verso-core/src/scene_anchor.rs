@@ -88,6 +88,84 @@ pub fn anchor_holds(scene: &Value, map: Option<&Value>) -> bool {
     near(b[0], m[0] - g[0]) && near(b[1], m[1] - g[1]) && near(b[2], m[2]) && near(b[3], m[3])
 }
 
+/// A scene's key a player is served, never one of the file's: `true` when
+/// its grid no longer lies on its map ([`anchor_holds`]). The game master's
+/// window works it out from the anchor and draws no grid (*Realinhar
+/// grade*); a player is served no anchor, and went on seeing the grid
+/// where the map had been (the maintainer's yes of 2026-12-23). It says
+/// only that the two do not match, not how nor by how much.
+pub const ADRIFT: &str = "adrift";
+
+/// Whether [`ADRIFT`] is served of `scene`, its map card at `map`: a scene
+/// with a grid that does not hold. What was served once holds no anchor and
+/// says so still, so that a reading copy served again is the same text.
+#[must_use]
+pub fn adrift(scene: &Value, map: Option<&Value>) -> bool {
+    scene_of(scene).is_some_and(|s| {
+        s.get("grid").is_some_and(Value::is_object)
+            && match s.get("anchor") {
+                Some(_) => !anchor_holds(scene, map),
+                None => s.get(ADRIFT) == Some(&Value::Bool(true)),
+            }
+    })
+}
+
+/// `scene`, the node of a scene cut for a player, told adrift.
+pub fn serve_adrift(node: Option<&mut Value>) {
+    if let Some(s) = node
+        .and_then(|n| n.pointer_mut("/verso/scene"))
+        .and_then(Value::as_object_mut)
+    {
+        s.insert(ADRIFT.to_owned(), Value::Bool(true));
+    }
+}
+
+/// The ids of a board file's scenes that are [`adrift`].
+#[must_use]
+pub fn adrift_in_file(nodes: &[crate::canvas::Json]) -> std::collections::BTreeSet<String> {
+    use crate::canvas::Json;
+    let id = |n: &Json| n.get("id").and_then(Json::as_str).map(str::to_owned);
+    // The place of a node, and of a scene the parts this asks: its walls
+    // and fog stay where they are.
+    let brief = |n: &Json| -> Value {
+        let read = |j: &Json| -> Value {
+            serde_json::from_str(&crate::canvas::write_value(j, 0)).unwrap_or(Value::Null)
+        };
+        let mut out = serde_json::Map::new();
+        for k in ["x", "y", "width", "height"] {
+            if let Some(v) = n.get(k) {
+                out.insert(k.to_owned(), read(v));
+            }
+        }
+        let mut scene = serde_json::Map::new();
+        if let Some(s) = n.get("verso").and_then(|v| v.get("scene")) {
+            for k in ["grid", "map", "anchor", ADRIFT] {
+                if let Some(v) = s.get(k) {
+                    scene.insert(k.to_owned(), read(v));
+                }
+            }
+        }
+        out.insert("verso".to_owned(), serde_json::json!({ "scene": scene }));
+        Value::Object(out)
+    };
+    nodes
+        .iter()
+        .filter(|n| {
+            n.get("verso")
+                .and_then(|v| v.get("scene"))
+                .is_some_and(|s| s.get("anchor").is_some() || s.get(ADRIFT).is_some())
+        })
+        .filter_map(|n| {
+            let scene = brief(n);
+            let named = scene.pointer("/verso/scene/map").and_then(Value::as_str);
+            let map = named
+                .and_then(|m| nodes.iter().find(|o| id(o).as_deref() == Some(m)))
+                .map(brief);
+            adrift(&scene, map.as_ref()).then(|| id(n)).flatten()
+        })
+        .collect()
+}
+
 /// Whether a map card (its node or its element) carries a crop
 /// (`verso.crop` on its node, ADR 0057 point 10), readable or not: such a
 /// card is withheld from every player, fog or none, and its map is served
@@ -379,5 +457,59 @@ mod tests {
         assert_ne!(one, here);
         cropped["customData"]["canvas"]["verso"]["crop"]["w"] = json!(0.4);
         assert_ne!(shape_of(&group(0.0, 0.0, a), Some(&cropped)), one);
+    }
+
+    /// The board of a scene whose map card lies at `x`, its anchor saying 0,
+    /// as a file; its walls are never told a player.
+    fn board(x: f64, grid: bool) -> Value {
+        let mut scene = json!({ "version": 1, "map": "m", "walls": ["zqwall"],
+            "anchor": { "size": [1000.0, 800.0], "box": [0.0, 0.0, 1000.0, 800.0], "hash": "zqhash" } });
+        if grid {
+            scene["grid"] = json!({ "type": "square", "size": 50 });
+        }
+        json!({ "nodes": [
+            { "id": "s", "type": "group", "x": 100.0, "y": 0.0, "width": 1000.0, "height": 800.0,
+              "verso": { "scene": scene } },
+            { "id": "m", "type": "file", "file": "m.png", "x": 100.0 + x, "y": 0.0, "width": 1000.0, "height": 800.0 },
+        ], "edges": [] })
+    }
+
+    #[test]
+    fn a_player_is_told_that_the_grid_left_its_map_and_nothing_else() {
+        use crate::board_sight::{entries_of_canvas, see, shape_canvas};
+        let told = |b: &Value| -> [Value; 3] {
+            let room = see(&entries_of_canvas(b), &|_| None);
+            let el: Value = serde_json::from_str(&room.shown["s\n0\n0"]).unwrap();
+            let file = shape_canvas(b, &|_| None);
+            let read: Value =
+                serde_json::from_str(&crate::canvas_secret::project(&b.to_string())).unwrap();
+            [
+                el["customData"]["canvas"]["verso"]["scene"].clone(),
+                file["nodes"][0]["verso"]["scene"].clone(),
+                read["nodes"][0]["verso"]["scene"].clone(),
+            ]
+        };
+        for scene in told(&board(300.0, true)) {
+            assert_eq!(scene[ADRIFT], json!(true), "{scene}");
+            assert_eq!(scene.as_object().unwrap().len(), 3, "{scene}");
+            assert!(!scene.to_string().contains("zq"), "{scene}");
+        }
+        for b in [board(0.0, true), board(300.0, false)] {
+            for scene in told(&b) {
+                assert!(scene.get(ADRIFT).is_none(), "{scene}");
+            }
+        }
+        // One written in the file is not the server's word.
+        let mut forged = board(0.0, true);
+        forged["nodes"][0]["verso"]["scene"][ADRIFT] = json!(true);
+        for scene in told(&forged) {
+            assert!(scene.get(ADRIFT).is_none(), "{scene}");
+        }
+        // Its map card taken off the board.
+        let mut gone = board(0.0, true);
+        gone["nodes"].as_array_mut().unwrap().pop();
+        for scene in told(&gone) {
+            assert_eq!(scene[ADRIFT], json!(true), "{scene}");
+        }
     }
 }
