@@ -133,7 +133,7 @@
 .pane:not(.vertical) .tab.pinned.dirty .tab-icon { position: relative; }
 .pane:not(.vertical) .tab.pinned.dirty .tab-icon::after { content: ""; position: absolute; right: -4px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--seal); }
 /* A preview tab: its name in italics until it is kept. */
-.tab.preview .tab-name { font-style: italic; }
+.tab.passing .tab-name { font-style: italic; }
 /* The dot is drawn, not said: the tab's name says "unsaved" (a browser
    without alternative text for `content` keeps the first line). */
 .tab.dirty .tab-name::after { content: " •"; content: " •" / ""; color: var(--seal); font-weight: 700; }

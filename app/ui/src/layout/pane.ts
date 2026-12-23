@@ -554,11 +554,18 @@ export class Pane {
     this.phone.paint();
     this.paintOneTab();
     dispatchEvent(new CustomEvent("verso:leaf-active", { detail: leaf }));
-    leaf.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const show = () => {
+      if (leaf.tab.isConnected && leaf.tab.getAttribute("aria-selected") === "true") leaf.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    show();
     // Again once its name is drawn: a tab just made is narrow until then, and
     // on a phone the chosen tab stayed half under the row's end (2026-11-10).
+    // And once more when the new leaf is on the screen: iPadOS puts the row
+    // back where it was some 40 ms after it draws it, and the chosen tab was
+    // left past the row's end (measured on an iPad, 2026-12-23).
     requestAnimationFrame(() => {
-      if (leaf.tab.isConnected && leaf.tab.getAttribute("aria-selected") === "true") leaf.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+      show();
+      setTimeout(show, 250);
     });
     if (focus) leaf.focusContent();
     this.mark(leaf.path, leaf.kind);

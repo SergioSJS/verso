@@ -110,6 +110,25 @@ test("a touch screen: the keys' bar moves, turns and deletes the block @layout",
   await page.keyboard.press("Escape");
 });
 
+test("a tablet with no keyboard on its screen: the keys' bar is the note's, not the whole foot; with one it spans the screen @layout", async ({ app, page }) => {
+  await openNote(app);
+  test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse) and (min-width: 761px) and (min-height: 501px)").matches)), "a tablet's frame");
+  const show = page.getByRole("button", { name: "Mostrar painel da direita" });
+  if (await show.isVisible()) await show.click();
+  await page.locator(".cm-line", { hasText: "Segundo" }).first().click();
+  const bar = page.locator(".key-bar");
+  await expect(bar).toBeVisible();
+  const at = () => page.evaluate(() => {
+    const of = (s) => document.querySelector(s).getBoundingClientRect();
+    const [bar, pane, status] = [of(".key-bar"), of(".pane"), of(".status-bar")];
+    return { bar: [bar.left, bar.right, bar.bottom].map(Math.round), pane: [pane.left, pane.right].map(Math.round), status: Math.round(status.top), width: innerWidth };
+  });
+  const free = await at();
+  expect(free.bar).toEqual([...free.pane, free.status]);
+  await keyboard(page, 380);
+  await expect.poll(async () => (await at()).bar).toEqual([0, free.width, page.viewportSize().height - 380]);
+});
+
 test("a jump to the end of a long note draws its marks at once, not raw until the parser lands @layout", async ({ app, page }) => {
   await app.open();
   await app.quickOpen("04 - Escrevendo");

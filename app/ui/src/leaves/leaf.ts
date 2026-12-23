@@ -172,7 +172,8 @@ export abstract class Leaf {
   }
   setPreview(p: boolean): void {
     this.transient = p;
-    this.tab.classList.toggle("preview", p);
+    // Not "preview": that is the reading view's, whose text styles the tab took.
+    this.tab.classList.toggle("passing", p);
     this.tabPreview.hidden = !p;
   }
   /** A preview tab becomes a tab of its own. */

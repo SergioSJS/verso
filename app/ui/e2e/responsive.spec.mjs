@@ -412,16 +412,16 @@ test("the tree by touch: Select turns it into a selection with a bar; Keep open 
       }),
   );
   await row("02 - Links, Âncoras e Notas Incorporadas.md").click();
-  await expect(page.locator(".tab.preview")).toHaveCount(1);
-  await menuOf(page.locator(".tab.preview"));
+  await expect(page.locator(".tab.passing")).toHaveCount(1);
+  await menuOf(page.locator(".tab.passing"));
   await menu.getByRole("menuitem", { name: "Manter aberta" }).click();
-  await expect(page.locator(".tab.preview")).toHaveCount(0);
+  await expect(page.locator(".tab.passing")).toHaveCount(0);
   // "Open" in a note's menu opens it without the preview.
   await tree(app);
   await menuOf(row("15 - Visualização de Grafo e Conexões.md"));
   await menu.getByRole("menuitem", { name: "Abrir", exact: true }).click();
   await expect(page.locator(".tab", { hasText: "15 - Visualização" })).toHaveCount(1);
-  await expect(page.locator(".tab.preview")).toHaveCount(0);
+  await expect(page.locator(".tab.passing")).toHaveCount(0);
 });
 
 test("no action only by a gesture: on a touch screen a visible … beside the row in front opens its menu @layout", async ({ app, page }) => {
