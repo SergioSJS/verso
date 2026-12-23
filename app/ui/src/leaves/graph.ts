@@ -5,32 +5,79 @@
 import { commands, type NoteText } from "../bindings";
 import { ask } from "../dialog";
 import { button, h } from "../dom";
-import { allNotes } from "../folder";
+import { allFiles, allNotes } from "../folder";
 import { icon } from "../icons";
 import { calm } from "../format";
 import { Pane } from "../layout/pane";
 import { openNote, persistSoon } from "../layout/spaces";
-import { tapKind, type Tap } from "./tapKind";
+import { DOUBLE_CLICK_MS, tapKind, type Tap } from "./tapKind";
 import { arrowDir, firstCurrent, walk } from "./graphWalk";
 import { createNote } from "../files";
-import { Kind, dirOf, name } from "../paths";
-import { type MissingLink, type MissingNode, isMissingId, missingNodes } from "./graphMissing";
+import { Kind, dirOf, kindOf, name } from "../paths";
+import { type MissingLink, type MissingNode, missingNodes } from "./graphMissing";
 import { st } from "../screen/strings";
 import { t } from "../strings";
 import { markCurrent } from "../tree/tree";
 import { Leaf } from "./leaf";
+import { arrange, groups, ringsOf, Sim } from "./graphLayout";
+import { pickNames } from "./graphLabels";
+import { folderKeys, keyOf, type FolderKey } from "./graphFolders";
+import { wheelSense } from "../board/boardNav";
 
 /** How long typing in the filter must pause before the count is announced. */
 const COUNT_PAUSE_MS = 1000;
 
-/* The graph: every note of the vault and every resolved link, or the
- * neighbourhood of one note to a chosen depth. Force-laid in SVG,
- * zoomed and panned, filtered by name or tag, colored by folder. */
-export type GraphOpts = { filter: string; tag: string; depth: number; orphans: boolean; repel: number; distance: number; size: number; colors: boolean; labels: boolean; existingOnly: boolean };
-/** Under this zoom a phone's graph names only the centred and the tapped note (the maintainer, 2026-11-10). */
+/* The graph: every note and board of the vault and every resolved link, or
+ * the neighbourhood of one note to a chosen depth. Drawn in SVG, zoomed and
+ * panned, filtered by name or tag, coloured by folder.
+ *
+ * It opens still and whole in the pane (the maintainer, 2026-12-22): where
+ * everything stands is worked out first (`graphLayout.ts`), and what moves on
+ * the screen is only a short way from one arrangement to the next, or the
+ * notes linked to the one being dragged. */
+export type GraphOpts = { filter: string; tag: string; depth: number; orphans: boolean; repel: number; distance: number; size: number; colors: boolean; labels: boolean; existingOnly: boolean; boards: boolean; panel: boolean };
+/** Under this zoom a phone's graph names only the centred and the tapped note
+ *  (the maintainer, 2026-11-10), but for a graph of few notes. */
 const FAR_ZOOM = 1.2;
-export const GRAPH_DEFAULTS: GraphOpts = { filter: "", tag: "", depth: 2, orphans: true, repel: 1, distance: 1, size: 1, colors: true, labels: true, existingOnly: true };
-export type GNode = { id: string; x: number; y: number; vx: number; vy: number; degree: number; depth: number; folder: string; missing?: MissingNode };
+const FEW = 24;
+export const GRAPH_DEFAULTS: GraphOpts = { filter: "", tag: "", depth: 2, orphans: true, repel: 1, distance: 1, size: 1, colors: true, labels: true, existingOnly: true, boards: true, panel: true };
+/** The way from one arrangement to the next, in ms. */
+const WAY = 320;
+/** Above this many notes the next arrangement is shown at once. */
+const MANY = 1500;
+/** What a new arrangement may take before the window goes on, in ms: the
+ *  first time (a vault of a thousand is done in it), and each time after. */
+const FIRST = 80;
+const SLICE = 14;
+/** A name longer than this is cut; the note under the pointer says it whole. */
+const LONG = 30;
+const NS = "http://www.w3.org/2000/svg";
+
+type GNode = { id: string; x: number; y: number; degree: number; depth: number; r: number; folder: FolderKey | null; board: boolean; text: string; wide: number; missing?: MissingNode };
+type Shape = { nodes: GNode[]; links: [number, number][] };
+type View = { zoom: number; x: number; y: number };
+type Dot = { g: SVGGElement; n: GNode; near: Set<number> };
+
+/** A name's width at the size it is drawn, measured once. */
+const widths = new Map<string, number>();
+let ruler: CanvasRenderingContext2D | null = null;
+function widthOf(text: string): number {
+  const known = widths.get(text);
+  if (known !== undefined) return known;
+  ruler ??= document.createElement("canvas").getContext("2d");
+  let w = text.length * 6;
+  if (ruler) {
+    ruler.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--ui") || "sans-serif"}`;
+    w = ruler.measureText(text).width;
+  }
+  widths.set(text, w);
+  return w;
+}
+/** A phone: its names are few from afar. */
+const narrow = window.matchMedia("(max-width: 760px), (pointer: coarse) and (max-height: 500px)");
+const titleOf = (path: string): string => name(path).replace(/\.canvas$/i, "");
+const shortened = (s: string): string => (s.length > LONG ? `${s.slice(0, LONG - 1).trimEnd()}…` : s);
+
 export class GraphLeaf extends Leaf {
   readonly kind: Kind = "graph";
   readonly svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -52,13 +99,23 @@ export class GraphLeaf extends Leaf {
   /** The core would not name missing notes here (a shared folder). */
   private missingRefused = false;
   private nodes: GNode[] = [];
-  private stop: (() => void) | null = null;
-  private zoom = 1;
+  private links: [number, number][] = [];
+  /** The arrangement being worked out, and the notes on their way to it. */
+  private working = 0;
+  private raf = 0;
+  private view: View = { zoom: 1, x: 0, y: 0 };
+  /** The person moved or zoomed the view: it is theirs until the graph is
+   *  another one, or *Fit*. */
+  private touched = false;
+  /** The smallest zoom: the whole of a very large vault is under it. */
+  private least = 0.15;
   /** A fit asked while the stage had no size, done once it has one. */
   private unfit = false;
+  /** The folder changed while the graph was out of sight. */
+  private stale = false;
+  private news = 0;
   private readonly sized: ResizeObserver;
-  private pan = { x: 0, y: 0 };
-  private held: GNode | null = null;
+  private readonly busy = h("p", "graph-busy", st.graphBusy);
   /** The note the arrows are on: kept across redraws, so a click that centres
    *  the graph (and redraws every node) does not lose the keyboard. */
   private cur: string | null = null;
@@ -85,23 +142,32 @@ export class GraphLeaf extends Leaf {
     // the stage has a size, kept in place on any other resize.
     this.sized = new ResizeObserver(() => {
       if (this.svg.getBoundingClientRect().width === 0) return;
-      if (this.unfit) this.fit();
+      if (this.unfit || !this.touched) this.fit();
       else this.applyView();
+      this.syncPanel();
+      if (this.stale) this.folderChanged();
     });
     this.sized.observe(this.svg);
     // The drawing is a group of notes, named by the graph's title.
     this.title.id = `verso-graph-${this.tab.id}`;
     this.svg.setAttribute("role", "group");
     this.svg.setAttribute("aria-labelledby", this.title.id);
+    this.edgesDrawn.setAttribute("class", "edges");
+    this.edgesLit.setAttribute("class", "edges lit");
+    this.world.append(this.edgesDrawn, this.edgesLit, this.dotsIn);
     this.svg.append(this.world);
     // The graph takes the keys: one Tab stop, focused by a click on the
     // background or on a note (a click used to leave the focus on a note that
     // centring then redrew away, so the arrows reached nothing).
     this.svg.tabIndex = 0;
     this.svg.addEventListener("keydown", (e) => this.onKey(e));
-    this.svg.addEventListener("pointerdown", () => this.svg.focus({ preventScroll: true }), true);
-    this.svg.addEventListener("focus", () => this.markCurrent(false));
-    this.svg.addEventListener("blur", () => this.dots.forEach((d) => d.unlight()));
+    // The current note is lit, and the graph ringed, for the keys only: a
+    // click on the background dimmed all but a note nobody had chosen.
+    const keys = (on: boolean): void => void this.svg.classList.toggle("by-keys", on);
+    this.svg.addEventListener("pointerdown", () => { this.svg.focus({ preventScroll: true }); keys(false); if (this.lit >= 0) this.light(null); }, true);
+    this.svg.addEventListener("keydown", () => keys(true), true);
+    this.svg.addEventListener("focus", () => { keys(true); this.markCurrent(false); });
+    this.svg.addEventListener("blur", () => this.light(null));
     this.showAll.dataset["role"] = "whole";
     for (const b of [this.showAll, this.showAllInPanel]) {
       b.hidden = true;
@@ -119,10 +185,19 @@ export class GraphLeaf extends Leaf {
     toggle.setAttribute("aria-controls", this.controls.id);
     toggle.setAttribute("aria-expanded", "false");
     const body = h("div", "graph-body");
+    // Beside the graph where there is room: open as it was left. Over it
+    // elsewhere: closed until asked for.
+    body.classList.toggle("controls-shut", !this.opts.panel);
     toggle.addEventListener("click", () => {
-      const open = body.classList.toggle("controls-open");
-      toggle.setAttribute("aria-expanded", String(open));
+      if (getComputedStyle(this.controls).position === "absolute") body.classList.toggle("controls-open");
+      else {
+        this.opts.panel = !this.opts.panel;
+        body.classList.toggle("controls-shut", !this.opts.panel);
+        this.save();
+      }
+      this.syncPanel();
     });
+    this.toggle = toggle;
     head.append(this.title, this.count, this.countLive, this.showAll, toggle);
     // How many notes and links the filters leave, announced once the typing
     // pauses; the count drawn changes at once.
@@ -134,7 +209,11 @@ export class GraphLeaf extends Leaf {
     const paintHint = (): void => void (hint.textContent = coarse.matches ? st.graphHintTouch : t.graphHint);
     paintHint();
     coarse.addEventListener("change", paintHint);
-    stage.append(head, this.svg, hint, this.curLive);
+    this.busy.setAttribute("role", "status");
+    this.busy.hidden = true;
+    const foot = h("div", "graph-foot");
+    foot.append(hint, this.zoomRow());
+    stage.append(head, this.svg, this.busy, foot, this.curLive);
     body.append(stage, this.controls);
     this.el.append(top, body);
     this.buildControls();
@@ -190,7 +269,7 @@ export class GraphLeaf extends Leaf {
     }
     depth.addEventListener("change", () => { this.opts.depth = Number(depth.value); this.save(); void this.load(this.path); });
     field(t.graphDepth, depth).dataset["role"] = "depth";
-    const check = (label: string, key: "orphans" | "colors" | "labels" | "existingOnly") => {
+    const check = (label: string, key: "orphans" | "colors" | "labels" | "existingOnly" | "boards") => {
       const box = h("input");
       box.type = "checkbox";
       box.checked = this.opts[key];
@@ -205,6 +284,7 @@ export class GraphLeaf extends Leaf {
       c.append(l);
     };
     check(st.graphExisting, "existingOnly");
+    check(st.graphBoards, "boards");
     check(t.graphOrphans, "orphans");
     check(t.graphLabels, "labels");
     check(t.graphColors, "colors");
@@ -213,71 +293,60 @@ export class GraphLeaf extends Leaf {
       r.type = "range";
       r.min = "0.3"; r.max = "2.5"; r.step = "0.05";
       r.value = String(this.opts[key]);
-      r.addEventListener("input", () => { this.opts[key] = Number(r.value); this.save(); this.restyle(); this.resume(); });
+      r.addEventListener("input", () => { this.opts[key] = Number(r.value); this.save(); if (key === "size") this.restyle(); else this.rebuild(); });
       field(label, r);
     };
     slider(t.graphRepel, "repel");
     slider(t.graphDistance, "distance");
     slider(t.graphSize, "size");
-    const zoomRow = h("div", "graph-zoom");
+    c.append(this.legend);
+  }
+  private zoomRow(): HTMLElement {
+    const row = h("div", "graph-zoom");
     const zb = (ic: string, title: string, run: () => void) => {
       const b = button("ghost iconic", title, ic);
       b.addEventListener("click", run);
-      zoomRow.append(b);
+      row.append(b);
     };
-    zb("zoomOut", t.graphZoomOut, () => this.zoomTo(Math.max(0.15, this.zoom / 1.25)));
-    zb("zoomIn", t.graphZoomIn, () => this.zoomTo(Math.min(6, this.zoom * 1.25)));
-    zb("fitWidth", t.graphFit, () => this.fit());
-    c.append(zoomRow);
-    c.append(this.legend);
+    zb("zoomOut", t.graphZoomOut, () => this.zoomTo(this.view.zoom / 1.25));
+    zb("zoomIn", t.graphZoomIn, () => this.zoomTo(this.view.zoom * 1.25));
+    zb("fitWidth", t.graphFit, () => { this.touched = false; this.fit(true); });
+    return row;
+  }
+  /** Whether the controls show, for the button that opens them. */
+  private syncPanel(): void {
+    this.toggle?.setAttribute("aria-expanded", String(getComputedStyle(this.controls).display !== "none"));
   }
   private wireStage(): void {
     const svg = this.svg;
+    // Two fingers of a trackpad move the graph, a mouse's wheel zooms it
+    // about the pointer, and so does a pinch or Ctrl: told apart as the
+    // board does, gesture by gesture. By the sideways part alone, a stroke
+    // of two fingers was now one, now the other (2026-12-22).
     svg.addEventListener("wheel", (e) => {
       e.preventDefault();
       const r = svg.getBoundingClientRect();
-      const mx = e.clientX - r.left - r.width / 2;
-      const my = e.clientY - r.top - r.height / 2;
-
-      // Trackpad pinch gesture (WebKit sets ctrlKey: true) or Ctrl/Meta + wheel
-      if (e.ctrlKey || e.metaKey) {
-        const factor = Math.exp(-e.deltaY * 0.01);
-        const next = Math.max(0.15, Math.min(6, this.zoom * factor));
-        const k = next / this.zoom;
-        this.pan.x = mx - (mx - this.pan.x) * k;
-        this.pan.y = my - (my - this.pan.y) * k;
-        this.zoom = next;
-        this.applyView();
-        return;
-      }
-
-      // Trackpad 2-finger pan or Shift+wheel pan
-      if (e.shiftKey || Math.abs(e.deltaX) > 0) {
-        this.pan.x -= (e.shiftKey ? e.deltaY : e.deltaX);
-        if (!e.shiftKey) this.pan.y -= e.deltaY;
-        this.applyView();
-        return;
-      }
-
-      // Mouse wheel zoom centered at cursor
-      const factor = Math.exp(-e.deltaY * 0.0025);
-      const next = Math.max(0.15, Math.min(6, this.zoom * factor));
-      const k = next / this.zoom;
-      this.pan.x = mx - (mx - this.pan.x) * k;
-      this.pan.y = my - (my - this.pan.y) * k;
-      this.zoom = next;
-      this.applyView();
+      const at = { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
+      const { deltaX, deltaY, shiftKey } = e;
+      const pinch = e.ctrlKey || e.metaKey;
+      const lines = e.deltaMode === 0 ? 1 : 30;
+      wheelSense.sense(e, (pad) => {
+        if (!pinch && (pad || shiftKey)) {
+          const side = shiftKey && deltaX === 0 ? deltaY : deltaX;
+          this.panTo(this.view.x - side * lines, this.view.y - (shiftKey && deltaX === 0 ? 0 : deltaY * lines));
+        } else this.zoomTo(this.view.zoom * Math.exp(-deltaY * lines * (pinch ? 0.01 : 0.0025)), at);
+      });
     }, { passive: false });
     // A trackpad's pinch in WebKit: a gesture, not a wheel. Two fingers on
     // a touch screen are the pointers' (below), which every engine sends:
     // the gesture is left to them then.
     let pinchStart = 1;
-    svg.addEventListener("gesturestart", (e) => { e.preventDefault(); pinchStart = this.zoom; });
+    svg.addEventListener("gesturestart", (e) => { e.preventDefault(); pinchStart = this.view.zoom; });
     svg.addEventListener("gesturechange", (e) => {
       e.preventDefault();
       if (fingers.size > 1) return;
       const scale = (e as Event & { scale: number }).scale;
-      this.zoomTo(Math.max(0.15, Math.min(6, pinchStart * scale)));
+      this.zoomTo(pinchStart * scale);
     });
     // Two fingers pinch and pan by pointer events (ADR 0076 item 3): the
     // zoom follows the distance between them, about their middle, and the
@@ -294,20 +363,18 @@ export class GraphLeaf extends Leaf {
       if (e.pointerType !== "touch") return;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const p = fingers.size === 2 ? pair() : null;
-      if (p) two = { ...p, zoom: this.zoom, px: this.pan.x, py: this.pan.y };
+      if (p) two = { ...p, zoom: this.view.zoom, px: this.view.x, py: this.view.y };
     }, true);
     svg.addEventListener("pointermove", (e) => {
       if (!fingers.has(e.pointerId)) return;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const p = two ? pair() : null;
       if (!two || !p || two.d === 0) return;
-      const next = Math.max(0.15, Math.min(6, (two.zoom * p.d) / two.d));
+      const next = this.held(two.zoom * (p.d / two.d));
       const k = next / two.zoom;
       // The point under the fingers' first middle stays under their middle.
-      this.pan.x = p.mx - (two.mx - two.px) * k;
-      this.pan.y = p.my - (two.my - two.py) * k;
-      this.zoom = next;
-      this.applyView();
+      this.touched = true;
+      this.setView({ zoom: next, x: p.mx - (two.mx - two.px) * k, y: p.my - (two.my - two.py) * k });
     }, true);
     const lift = (e: PointerEvent): void => {
       fingers.delete(e.pointerId);
@@ -317,14 +384,12 @@ export class GraphLeaf extends Leaf {
     svg.addEventListener("pointercancel", lift, true);
     svg.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || (e.target as Element).closest(".node")) return;
-      const start = { x: e.clientX, y: e.clientY, px: this.pan.x, py: this.pan.y };
+      const start = { x: e.clientX, y: e.clientY, px: this.view.x, py: this.view.y };
       svg.setPointerCapture(e.pointerId);
       const move = (ev: PointerEvent) => {
         // A second finger came: the pinch moves the graph now.
         if (two || ev.pointerId !== e.pointerId) return;
-        this.pan.x = start.px + (ev.clientX - start.x);
-        this.pan.y = start.py + (ev.clientY - start.y);
-        this.applyView();
+        this.panTo(start.px + (ev.clientX - start.x), start.py + (ev.clientY - start.y));
       };
       const up = () => { svg.removeEventListener("pointermove", move); svg.removeEventListener("pointerup", up); };
       svg.addEventListener("pointermove", move);
@@ -387,70 +452,161 @@ export class GraphLeaf extends Leaf {
   private setCurrent(id: string, say: boolean): void {
     this.cur = id;
     this.markCurrent(say);
-    const d = this.dots.find((x) => x.n.id === id);
-    if (d && say) this.reveal(d.n);
+    const n = this.nodes.find((x) => x.id === id);
+    if (n && say) this.reveal(n);
   }
   private markCurrent(say: boolean): void {
-    let now: { g: SVGGElement; n: GNode; light: () => void } | undefined;
-    for (const d of this.dots) {
+    let now = -1;
+    this.dots.forEach((d, i) => {
       const on = d.n.id === this.cur;
       d.g.classList.toggle("current", on);
-      if (on) now = d;
-    }
-    if (now) {
-      this.svg.setAttribute("aria-activedescendant", now.g.id);
-      if (document.activeElement === this.svg) now.light();
-      if (say) this.curLive.textContent = st.graphCurrent(now.n.missing ? now.n.missing.target : name(now.n.id));
+      if (on) now = i;
+    });
+    if (now >= 0) {
+      const { g, n } = this.dots[now]!;
+      this.svg.setAttribute("aria-activedescendant", g.id);
+      if (document.activeElement === this.svg && this.svg.classList.contains("by-keys")) this.light(now);
+      else this.names();
+      if (say) this.curLive.textContent = st.graphCurrent(this.said(n));
     } else this.svg.removeAttribute("aria-activedescendant");
   }
-  /** Zoom about the middle of the stage. */
-  private zoomTo(next: number): void {
-    const k = next / this.zoom;
-    this.pan.x *= k;
-    this.pan.y *= k;
-    this.zoom = next;
+  private said(n: GNode): string {
+    return n.missing ? st.graphMissingNode(n.missing.target) : n.board ? st.graphBoardNode(titleOf(n.id)) : name(n.id);
+  }
+  /** A zoom kept to what the graph allows. */
+  private held(zoom: number): number {
+    return Math.max(this.least, Math.min(6, zoom));
+  }
+  /** Zoom about a point of the stage, from its middle; the middle by default. */
+  private zoomTo(zoom: number, at = { x: 0, y: 0 }): void {
+    const next = this.held(zoom);
+    const k = next / this.view.zoom;
+    this.touched = true;
+    this.setView({ zoom: next, x: at.x - (at.x - this.view.x) * k, y: at.y - (at.y - this.view.y) * k });
+  }
+  private panTo(x: number, y: number): void {
+    this.touched = true;
+    this.setView({ zoom: this.view.zoom, x, y });
+  }
+  /** The person took the view: what was on its way there stands at once. */
+  private setView(v: View): void {
+    if (this.arrive) this.arrive();
+    this.view = v;
     this.applyView();
   }
-  /** Everything in view: zoom and pan so the nodes fit the stage. */
-  private fit(): void {
-    if (this.nodes.length === 0) return;
+  /** The view that shows everything, with room for the names at its edges. */
+  private whole(nodes: readonly GNode[]): View | null {
     const r = this.svg.getBoundingClientRect();
-    this.unfit = r.width === 0;
-    if (this.unfit) return;
-    const xs = this.nodes.map((n) => n.x);
-    const ys = this.nodes.map((n) => n.y);
-    const w = Math.max(...xs) - Math.min(...xs) + 120;
-    const hgt = Math.max(...ys) - Math.min(...ys) + 120;
-    this.zoom = Math.max(0.15, Math.min(3, Math.min(r.width / w, r.height / hgt)));
-    this.pan = { x: -((Math.max(...xs) + Math.min(...xs)) / 2) * this.zoom, y: -((Math.max(...ys) + Math.min(...ys)) / 2) * this.zoom };
-    this.applyView();
+    if (nodes.length === 0 || r.width === 0) return null;
+    const e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const n of nodes) { e.x0 = Math.min(e.x0, n.x); e.x1 = Math.max(e.x1, n.x); e.y0 = Math.min(e.y0, n.y); e.y1 = Math.max(e.y1, n.y); }
+    // The graph of one note has it in the middle of the pane.
+    const c = this.path === "" ? undefined : nodes.find((n) => n.id === this.path);
+    if (c) {
+      const w = Math.max(c.x - e.x0, e.x1 - c.x), hgt = Math.max(c.y - e.y0, e.y1 - c.y);
+      Object.assign(e, { x0: c.x - w, x1: c.x + w, y0: c.y - hgt, y1: c.y + hgt });
+    }
+    // Clear of the handles at a phone's edges.
+    const side = Math.min(64, r.width * 0.14);
+    const zoom = Math.max(0.02, Math.min(1.6, (r.width - 2 * side) / Math.max(e.x1 - e.x0, 1), (r.height - 64) / Math.max(e.y1 - e.y0, 1)));
+    this.least = Math.min(0.15, zoom * 0.7);
+    return { zoom, x: (-(e.x0 + e.x1) / 2) * zoom, y: (-(e.y0 + e.y1) / 2) * zoom + 6 };
+  }
+  /** Everything in view. `gently`: on the way there, not at once. */
+  private fit(gently = false): void {
+    const v = this.whole(this.nodes);
+    this.unfit = v === null && this.nodes.length > 0;
+    if (!v) return;
+    if (gently && !calm.matches) this.travel(this.nodes, this.nodes.map((n) => [n.x, n.y]), v);
+    else if (!this.arrive) { this.view = v; this.applyView(); }
   }
   private applyView(): void {
     const r = this.svg.getBoundingClientRect();
-    this.world.setAttribute("transform", `translate(${r.width / 2 + this.pan.x} ${r.height / 2 + this.pan.y}) scale(${this.zoom})`);
-    // Seen from afar the names overlap into a knot on a phone: under this
-    // zoom only the centred and the tapped note keep theirs (css/panels.css).
-    this.svg.classList.toggle("far", this.zoom < FAR_ZOOM);
+    const { zoom, x, y } = this.view;
+    this.world.setAttribute("transform", `translate(${r.width / 2 + x} ${r.height / 2 + y}) scale(${zoom})`);
+    if (this.scaled === zoom) return;
+    // A note grows with the root of the zoom and a name not at all, so both
+    // are read from afar and near (css/panels.css).
+    this.scaled = zoom;
+    this.world.style.setProperty("--dot", String(1 / Math.sqrt(zoom)));
+    this.world.style.setProperty("--grown", String(Math.sqrt(zoom)));
+    this.world.style.setProperty("--flat", String(1 / zoom));
+    if (!this.naming) this.naming = requestAnimationFrame(() => { this.naming = 0; this.names(); });
+  }
+  private scaled = 0;
+  private naming = 0;
+  /** The names shown: those that fit, the centre's and the current note's
+   *  first, then the notes with most links; with notes lit, only theirs. */
+  private names(): void {
+    const { zoom } = this.view;
+    const grown = Math.sqrt(zoom);
+    const at = this.nodes.map((n) => ({ x: n.x * zoom, y: n.y * zoom, r: this.radius(n) * grown, w: n.wide }));
+    const first = this.nodes.flatMap((n, i) => (n.id === this.path || n.id === this.cur ? [i] : []));
+    let order = this.byLinks;
+    if (this.shown) order = order.filter((i) => this.shown!.has(i));
+    else if (!this.opts.labels || (narrow.matches && zoom < FAR_ZOOM && this.nodes.length > FEW)) order = [];
+    const sure = new Set([...(this.lit >= 0 ? [this.lit] : []), ...first]);
+    const named = pickNames(at, [...new Set([...sure, ...order])], sure.size);
+    this.dots.forEach((d, i) => {
+      d.g.classList.toggle("named", named.has(i));
+      d.g.classList.toggle("under", named.get(i) === "under");
+    });
   }
   /** A note the keyboard reached, panned to the middle when it is outside
    *  the stage: a focused note must not be out of sight (WCAG 2.4.11). */
   private reveal(n: GNode): void {
     const r = this.svg.getBoundingClientRect();
-    const x = r.width / 2 + this.pan.x + n.x * this.zoom;
-    const y = r.height / 2 + this.pan.y + n.y * this.zoom;
+    const { zoom } = this.view;
+    const x = r.width / 2 + this.view.x + n.x * zoom;
+    const y = r.height / 2 + this.view.y + n.y * zoom;
     const edge = 24;
     if (x >= edge && x <= r.width - edge && y >= edge && y <= r.height - edge) return;
-    this.pan = { x: -n.x * this.zoom, y: -n.y * this.zoom };
-    this.applyView();
+    this.panTo(-n.x * zoom, -n.y * zoom);
   }
+  /** The folder changed: the links are asked again once it is quiet, and the
+   *  graph follows only when they are others; out of sight, when it shows. */
+  folderChanged(): void {
+    this.stale = true;
+    window.clearTimeout(this.news);
+    if (this.svg.getBoundingClientRect().width === 0) return;
+    this.news = window.setTimeout(() => {
+      this.stale = false;
+      void this.ask().then((path) => {
+        if (path === null) return;
+        if (this.path !== "" && !this.has(this.path)) return this.clearAll();
+        if (this.signature() !== this.drawn) this.rebuild(true);
+      });
+    }, 500);
+  }
+  private has(path: string): boolean {
+    return allNotes.includes(path) || allFiles.includes(path);
+  }
+  /** What the graph is made of: the same, and nothing is drawn again. */
+  private signature(): string {
+    return JSON.stringify([this.edges, allNotes, this.opts.boards ? allFiles.filter((f) => kindOf(f) === "board") : [], this.missingLinks, this.tags]);
+  }
+  private drawn = "";
   async load(path: string): Promise<void> {
     this.path = path;
     if (path !== "") this.cur = path;
     const local = path !== "";
     this.setTitle(local ? `${t.graph}: ${name(path)}` : t.graphWhole);
     this.title.textContent = local ? `${t.graphOf} ${name(path)}` : t.graphWhole;
+    if ((await this.ask()) === null) return;
+    const depthField = this.controls.querySelector<HTMLElement>('[data-role="depth"]');
+    if (depthField) depthField.hidden = !local;
+    this.syncClear();
+    this.touched = false;
+    this.rebuild();
+    markCurrent();
+    persistSoon();
+  }
+  /** The links and the tags, asked of the core; null when another graph was
+   *  asked for meanwhile. */
+  private async ask(): Promise<string | null> {
+    const path = this.path;
     const [edges, tags] = await Promise.all([commands.graph(), commands.listTags()]);
-    if (this.path !== path) return;
+    if (this.path !== path) return null;
     this.edges = edges.status === "ok" ? edges.data.map((e) => [e.from, e.to] as [string, string]) : [];
     this.tags = tags.status === "ok" ? tags.data : [];
     const tagSel = this.controls.querySelector<HTMLSelectElement>('select[data-role="tag"]');
@@ -464,18 +620,10 @@ export class GraphLeaf extends Leaf {
         tagSel.append(o);
       }
     }
-    const depthField = this.controls.querySelector<HTMLElement>('[data-role="depth"]');
-    if (depthField) depthField.hidden = !local;
-    this.syncClear();
     this.missingLinks = null;
     this.missingRefused = false;
     if (!this.opts.existingOnly) await this.askMissing();
-    if (this.path !== path) return;
-    this.zoom = 1;
-    this.pan = { x: 0, y: 0 };
-    this.rebuild();
-    markCurrent();
-    persistSoon();
+    return this.path === path ? path : null;
   }
   /** The links no note answers to, once per load; none when the core will not
    *  say (a shared folder), so the graph is then the existing files. */
@@ -485,26 +633,29 @@ export class GraphLeaf extends Leaf {
     this.missingLinks = r.status === "ok" ? r.data : [];
     this.missingRefused = r.status !== "ok";
   }
-  /** Nodes and edges after the filters, laid out from scratch. */
-  private rebuild(): void {
+  /** Nodes and edges after the filters, then where they stand. `going`: the
+   *  same graph with news in it, which goes on from where it is. */
+  private rebuild(going = false): void {
     this.syncClear();
+    this.drawn = this.signature();
     const local = this.path !== "";
-    const all = new Set(allNotes);
+    const boards = allFiles.filter((f) => kindOf(f) === "board" && (this.opts.boards || f === this.path));
+    const all = new Set([...allNotes, ...boards]);
     let keep: Set<string>;
     let depthOf = new Map<string, number>();
     if (local) {
       // Breadth-first from the note, both directions, to the depth chosen.
       keep = new Set([this.path]);
       depthOf.set(this.path, 0);
-      let frontier = [this.path];
-      for (let d = 1; d <= this.opts.depth && frontier.length > 0; d++) {
-        const next: string[] = [];
+      let frontier = new Set([this.path]);
+      for (let d = 1; d <= this.opts.depth && frontier.size > 0; d++) {
+        const next = new Set<string>();
         for (const [a, b] of this.edges) {
-          for (const [from, to] of [[a, b], [b, a]]) {
-            if (frontier.includes(from!) && !keep.has(to!) && all.has(to!)) {
-              keep.add(to!);
-              depthOf.set(to!, d);
-              next.push(to!);
+          for (const [from, to] of [[a, b], [b, a]] as const) {
+            if (frontier.has(from) && !keep.has(to) && all.has(to)) {
+              keep.add(to);
+              depthOf.set(to, d);
+              next.add(to);
             }
           }
         }
@@ -541,186 +692,311 @@ export class GraphLeaf extends Leaf {
       }
     }
     if (!this.opts.orphans) keep = new Set(Array.from(keep).filter((p) => (degree.get(p) ?? 0) > 0 || p === this.path));
-    const spread = Math.sqrt(keep.size + missing.length) * 40;
-    const old = new Map(this.nodes.map((n) => [n.id, n]));
-    const real: GNode[] = Array.from(keep).map((id) => {
-      const prev = old.get(id);
-      return {
-        id,
-        x: prev?.x ?? (Math.random() - 0.5) * spread,
-        y: prev?.y ?? (Math.random() - 0.5) * spread,
-        vx: 0,
-        vy: 0,
-        degree: degree.get(id) ?? 0,
-        depth: depthOf.get(id) ?? 1,
-        folder: id.includes("/") ? id.split("/")[0] ?? "" : "",
-      };
-    });
-    const hollow: GNode[] = missing.map((m) => {
-      const prev = old.get(m.id);
-      return { id: m.id, x: prev?.x ?? (Math.random() - 0.5) * spread, y: prev?.y ?? (Math.random() - 0.5) * spread, vx: 0, vy: 0, degree: degree.get(m.id) ?? 0, depth: m.depth, folder: "", missing: m };
-    });
-    this.nodes = [...real, ...hollow];
-    const shown = edges.filter(([a, b]) => (keep.has(a) || isMissingId(a)) && (keep.has(b) || isMissingId(b)));
-    let counted = missing.length > 0 ? st.graphNodesMissing(real.length, shown.length, missing.length) : t.graphNodes(real.length, shown.length);
+    const paths = Array.from(keep);
+    // The folders' colours are the vault's, the same in every filter.
+    const folders = folderKeys([...allNotes, ...boards]);
+    const dot = (d: number, centre: boolean): number => (centre ? 10 : 3.5 + Math.min(6.5, Math.sqrt(d) * 1.35));
+    const node = (id: string, depth: number, miss?: MissingNode): GNode => {
+      const text = shortened(miss ? miss.target : titleOf(id));
+      const d = degree.get(id) ?? 0;
+      return { id, x: 0, y: 0, degree: d, depth, r: dot(d, id === this.path), folder: miss ? null : keyOf(folders, id), board: !miss && kindOf(id) === "board", text, wide: widthOf(text), ...(miss ? { missing: miss } : {}) };
+    };
+    const nodes = [...paths.map((id) => node(id, depthOf.get(id) ?? 1)), ...missing.map((m) => node(m.id, m.depth, m))];
+    const at = new Map(nodes.map((n, i) => [n.id, i]));
+    const shown = edges.filter(([from, to]) => at.has(from) && at.has(to));
+    // Two notes that link to each other are one line.
+    const once = new Map<string, [number, number]>();
+    for (const [from, to] of shown) {
+      const i = at.get(from)!, j = at.get(to)!;
+      once.set(i < j ? `${i} ${j}` : `${j} ${i}`, [i, j]);
+    }
+    const nBoards = nodes.filter((n) => n.board).length;
+    let counted = st.graphCount(paths.length - nBoards, nBoards, shown.length, missing.length);
     // Every action shows something: the filter turned off in a shared folder says why nothing appeared.
     if (!this.opts.existingOnly && this.missingRefused) counted += ` · ${st.graphMissingShared}`;
     this.count.textContent = counted;
     window.clearTimeout(this.countTimer);
     if (this.countLive.textContent === "") this.countLive.textContent = counted;
     else this.countTimer = window.setTimeout(() => void (this.countLive.textContent = counted), COUNT_PAUSE_MS);
-    this.draw(shown);
+    this.lay({ nodes, links: [...once.values()] }, going);
   }
-  private hue(folder: string): number {
-    let x = 0;
-    for (const ch of folder) x = (x * 31 + ch.charCodeAt(0)) % 360;
-    return x;
+  /** Where everything stands, worked out out of sight: at once for most
+   *  vaults, between the window's frames for a very large one, what was
+   *  drawn staying until it is ready. */
+  private lay(next: Shape, going: boolean): void {
+    window.clearTimeout(this.working);
+    const r = this.svg.getBoundingClientRect();
+    const was = new Map(going ? this.nodes.map((n) => [n.id, [n.x, n.y] as const]) : []);
+    const order = new Map(next.nodes.map((n) => n.folder?.folder ?? "").sort().map((f, i) => [f, i]));
+    const steps = arrange({
+      size: next.nodes.map((n) => n.r * this.opts.size),
+      links: next.links,
+      repel: this.opts.repel,
+      distance: this.opts.distance,
+      depth: next.nodes.map((n) => (n.id === this.path ? 0 : n.depth)),
+      centre: this.path === "" ? -1 : next.nodes.findIndex((n) => n.id === this.path),
+      group: next.nodes.map((n) => order.get(n.folder?.folder ?? "") ?? 0),
+      aspect: r.width > 0 ? Math.max(0.5, Math.min(2.4, r.width / r.height)) : 1.4,
+      ...(going ? { was: (i: number) => was.get(next.nodes[i]!.id) ?? null } : {}),
+    });
+    const go = (room: number): void => {
+      const until = performance.now() + room;
+      for (;;) {
+        const got = steps.next();
+        if (got.done) {
+          this.busy.hidden = true;
+          this.show(next, Array.from(got.value.x, (x, i) => [x, got.value.y[i]!]), going);
+          return;
+        }
+        if (performance.now() > until) break;
+      }
+      this.busy.hidden = false;
+      this.working = window.setTimeout(() => go(SLICE), 0);
+    };
+    go(FIRST);
+  }
+  /** The next arrangement drawn: what was here goes to its new place, and
+   *  the view to where all of it is seen; at the first, it is just there. */
+  private show(next: Shape, to: [number, number][], going: boolean): void {
+    this.arrive?.();
+    this.stop();
+    const old = new Map(this.nodes.map((n) => [n.id, n]));
+    const target = next.nodes.map((n, i) => ({ ...n, x: to[i]![0], y: to[i]![1] }));
+    const v = going && this.touched ? this.view : this.whole(target);
+    const still = old.size === 0 || calm.matches || v === null || next.nodes.length > MANY;
+    next.nodes.forEach((n, i) => { const o = still ? undefined : old.get(n.id); [n.x, n.y] = o ? [o.x, o.y] : to[i]!; });
+    this.nodes = next.nodes;
+    this.links = next.links;
+    this.byLinks = this.nodes.map((_, i) => i).sort((a, b) => this.nodes[b]!.degree - this.nodes[a]!.degree || a - b);
+    this.unfit = v === null && this.nodes.length > 0;
+    this.draw();
+    if (still) {
+      if (v) this.view = v;
+      this.applyView();
+      this.names();
+    } else this.travel(this.nodes, to, v);
+  }
+  /** On the way from one arrangement to the next; called, it is there. */
+  private arrive: (() => void) | null = null;
+  private travel(nodes: GNode[], to: [number, number][], view: View): void {
+    this.arrive?.();
+    const from = nodes.map((n) => [n.x, n.y] as const);
+    const was = this.view;
+    const began = performance.now();
+    const at = (k: number): void => {
+      nodes.forEach((n, i) => { n.x = from[i]![0] + (to[i]![0] - from[i]![0]) * k; n.y = from[i]![1] + (to[i]![1] - from[i]![1]) * k; });
+      // The zoom by its ratio: as fast at the start of the way as at its end.
+      const zoom = was.zoom * Math.pow(view.zoom / was.zoom, k);
+      this.view = { zoom, x: was.x + (view.x - was.x) * k, y: was.y + (view.y - was.y) * k };
+      this.put();
+      this.applyView();
+    };
+    let frame = 0;
+    this.arrive = () => {
+      cancelAnimationFrame(frame);
+      this.arrive = null;
+      at(1);
+      this.names();
+    };
+    const tick = (): void => {
+      const k = Math.min(1, (performance.now() - began) / WAY);
+      if (k >= 1) return this.arrive?.();
+      at(1 - Math.pow(1 - k, 3));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
   }
   private color(n: GNode): string {
     if (n.id === this.path) return "var(--seal)";
-    if (!this.opts.colors) return "var(--brass)";
-    return n.folder === "" ? "var(--brass)" : `oklch(62% 0.12 ${this.hue(n.folder)})`;
-  }
-  private restyle(): void {
-    for (const el of this.svg.querySelectorAll<SVGCircleElement>(".node circle")) {
-      const id = el.parentElement?.getAttribute("data-id") ?? "";
-      const n = this.nodes.find((x) => x.id === id);
-      if (n) el.setAttribute("r", String(this.radius(n)));
-    }
+    if (!this.opts.colors || !n.folder) return "var(--brass)";
+    return `oklch(62% 0.13 ${n.folder.hue})`;
   }
   private radius(n: GNode): number {
-    return (n.id === this.path ? 9 : 3.5 + Math.min(6, Math.sqrt(n.degree) * 1.4)) * this.opts.size;
+    return n.r * this.opts.size;
   }
-  private frames = 0;
-  private raf = 0;
-  private lines: { l: SVGLineElement; a: GNode; b: GNode }[] = [];
-  private dots: { g: SVGGElement; n: GNode; light: () => void; unlight: () => void }[] = [];
+  private restyle(): void {
+    for (const { g, n } of this.dots) this.shape(g, n);
+    this.names();
+  }
+  /** A note a dot, a board a square: apart by more than the colour. */
+  private shape(g: SVGGElement, n: GNode): void {
+    const r = this.radius(n);
+    g.style.setProperty("--r", String(r));
+    const mark = g.querySelector("circle, rect");
+    if (mark instanceof SVGCircleElement) mark.setAttribute("r", String(r));
+    else if (mark) for (const [k, v] of Object.entries({ x: -r, y: -r, width: 2 * r, height: 2 * r, rx: r * 0.35 })) mark.setAttribute(k, String(v));
+  }
+  private readonly edgesDrawn = document.createElementNS(NS, "path");
+  private readonly edgesLit = document.createElementNS(NS, "path");
+  private readonly dotsIn = document.createElementNS(NS, "g");
+  private dots: Dot[] = [];
+  /** The notes by how many links they have: who is named first. */
+  private byLinks: number[] = [];
+  /** The note lit, and those shown with it (its neighbours, or a folder's). */
+  private lit = -1;
+  private shown: Set<number> | null = null;
+  /** The folder kept lit from the legend. */
+  private folderLit: string | null = null;
+  private toggle: HTMLButtonElement | null = null;
   /** The last click on a node, kept here because centring redraws the nodes. */
   private lastTap: Tap = null;
-  private draw(edges: [string, string][]): void {
-    this.stop?.();
-    const NS = "http://www.w3.org/2000/svg";
-    const world = this.world;
-    world.replaceChildren();
-    const byId = new Map(this.nodes.map((n) => [n.id, n]));
-    this.lines = edges.flatMap(([a, b]) => {
-      const na = byId.get(a);
-      const nb = byId.get(b);
-      if (!na || !nb) return [];
-      const l = document.createElementNS(NS, "line");
-      l.setAttribute("class", "edge");
-      world.append(l);
-      return [{ l, a: na, b: nb }];
-    });
-    const neighbours = new Map<string, Set<string>>();
-    for (const { a, b } of this.lines) {
-      (neighbours.get(a.id) ?? neighbours.set(a.id, new Set()).get(a.id)!).add(b.id);
-      (neighbours.get(b.id) ?? neighbours.set(b.id, new Set()).get(b.id)!).add(a.id);
-    }
-    this.dots = this.nodes.map((n, idx) => {
+  /** The notes and lines of an arrangement, made anew. */
+  private draw(): void {
+    this.lit = -1;
+    this.shown = null;
+    this.svg.classList.remove("lighting");
+    const near = this.nodes.map(() => new Set<number>());
+    for (const [a, b] of this.links) { near[a]!.add(b); near[b]!.add(a); }
+    this.dots = this.nodes.map((n, i) => {
       const g = document.createElementNS(NS, "g");
-      g.setAttribute("class", `node${n.id === this.path ? " center" : ""}${n.missing ? " missing" : ""}`);
+      g.setAttribute("class", `node${n.id === this.path ? " center" : ""}${n.missing ? " missing" : ""}${n.board ? " board" : ""}`);
       g.setAttribute("data-id", n.id);
-      g.id = `${this.title.id}-n${idx}`;
+      g.id = `${this.title.id}-n${i}`;
       // Its note where the pointer rests, and under a finger held still
       // (ADR 0085 items 2 and 5). A note that does not exist has none.
-      if (!n.missing) {
+      if (!n.missing && !n.board) {
         g.setAttribute("data-preview-path", n.id);
         g.setAttribute("data-preview-press", "");
       }
-      const c = document.createElementNS(NS, "circle");
-      c.setAttribute("r", String(this.radius(n)));
+      // What the pointer meets is wider than what is seen.
+      const reach = document.createElementNS(NS, "ellipse");
+      reach.setAttribute("class", "reach");
+      reach.setAttribute("rx", "1");
+      reach.setAttribute("ry", "1");
+      const mark = document.createElementNS(NS, n.board ? "rect" : "circle");
       // A note that does not exist yet is hollow and dashed (css), not only
       // another colour (A11Y.12).
-      if (!n.missing) c.style.fill = this.color(n);
+      if (!n.missing) mark.style.fill = this.color(n);
       const label = document.createElementNS(NS, "text");
-      label.textContent = n.missing ? n.missing.target : name(n.id);
-      label.setAttribute("dy", String(-this.radius(n) - 4));
-      if (!this.opts.labels && n.id !== this.path) label.classList.add("quiet");
-      g.append(c, label);
-      let moved = false;
-      g.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
-        e.stopPropagation();
-        moved = false;
-        this.held = n;
-        const start = { x: e.clientX, y: e.clientY, nx: n.x, ny: n.y };
-        g.setPointerCapture(e.pointerId);
-        const move = (ev: PointerEvent) => {
-          const dx = (ev.clientX - start.x) / this.zoom;
-          const dy = (ev.clientY - start.y) / this.zoom;
-          if (Math.hypot(dx, dy) > 3) moved = true;
-          n.x = start.nx + dx;
-          n.y = start.ny + dy;
-          n.vx = 0;
-          n.vy = 0;
-          this.resume();
-        };
-        const up = () => {
-          g.removeEventListener("pointermove", move);
-          g.removeEventListener("pointerup", up);
-          this.held = null;
-        };
-        g.addEventListener("pointermove", move);
-        g.addEventListener("pointerup", up);
-      });
-      // Open the note, or for one that does not exist yet make it, as a
-      // click on its link in a note does.
-      const open = (): void => this.openNode(n);
-      // A click centres the graph on the note; a second on it, inside the
-      // double-click interval, opens it (a hollow one: makes it). Both mouse
-      // and touch arrive as `click`; a drag does neither.
-      g.addEventListener("click", () => {
-        if (moved) return;
-        this.cur = n.id;
-        this.markCurrent(false);
-        const r = tapKind(this.lastTap, n.id, performance.now());
-        this.lastTap = r.last;
-        if (r.kind === "double") open();
-        else if (!n.missing && n.id !== this.path) void this.load(n.id);
-      });
+      label.textContent = n.text;
+      g.append(reach, mark, label);
+      this.shape(g, n);
+      this.wireNode(g, n, i);
       // From the keyboard the graph is one Tab stop (its stage, see onKey);
       // the notes are named and reached through it.
       g.setAttribute("role", "button");
-      g.setAttribute("aria-label", n.missing ? st.graphMissingNode(n.missing.target) : name(n.id));
-      // Its neighbours lit, by the pointer or the keyboard alike.
-      const light = () => {
-        const near = neighbours.get(n.id) ?? new Set();
-        for (const d of this.dots) d.g.classList.toggle("dim", d.n !== n && !near.has(d.n.id));
-        for (const ln of this.lines) ln.l.classList.toggle("lit", ln.a === n || ln.b === n);
-        for (const ln of this.lines) ln.l.classList.toggle("dim", !(ln.a === n || ln.b === n));
-      };
-      const unlight = () => {
-        for (const d of this.dots) d.g.classList.remove("dim");
-        for (const ln of this.lines) ln.l.classList.remove("lit", "dim");
-      };
-      g.addEventListener("mouseenter", light);
-      g.addEventListener("mouseleave", unlight);
-      world.append(g);
-      return { g, n, light, unlight };
+      g.setAttribute("aria-label", this.said(n));
+      return { g, n, near: near[i]! };
     });
+    this.put();
+    this.dotsIn.replaceChildren(...this.dots.map((d) => d.g));
     this.cur = firstCurrent(this.nodes, this.path, this.cur);
     this.markCurrent(false);
+    this.drawLegend();
+    if (this.folderLit !== null) this.lightFolder(this.folderLit);
+  }
+  /** Everything where it stands now. All the lines are one shape: a vault's
+   *  thousands of links cost the engine one drawing. */
+  private put(): void {
+    for (const { g, n } of this.dots) g.setAttribute("transform", `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
+    this.edgesDrawn.setAttribute("d", this.linesOf(this.links));
+    this.putLit();
+  }
+  /** The lines of the note lit; with none, those of the note the graph is
+   *  about, quieter. */
+  private putLit(): void {
+    const of = this.lit >= 0 ? this.lit : this.shown || this.path === "" ? -1 : this.nodes.findIndex((n) => n.id === this.path);
+    this.edgesLit.setAttribute("d", of < 0 ? "" : this.linesOf(this.links.filter(([a, b]) => a === of || b === of)));
+  }
+  private linesOf(links: readonly [number, number][]): string {
+    return links.map(([a, b]) => {
+      const p = this.nodes[a]!, q = this.nodes[b]!;
+      return `M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
+    }).join("");
+  }
+  /** A note and its neighbours lit and named, the rest dimmed, by the pointer
+   *  or the keyboard alike; null puts all of it back. */
+  private light(i: number | null): void {
+    const on = i !== null && this.dots[i] !== undefined;
+    if (!on && this.folderLit !== null) return this.lightFolder(this.folderLit);
+    this.lit = on ? i : -1;
+    this.lightOnly(on ? new Set([i, ...this.dots[i]!.near]) : null);
+    this.putLit();
+  }
+  private lightFolder(folder: string): void {
+    this.lit = -1;
+    this.lightOnly(new Set(this.nodes.flatMap((n, i) => (n.folder?.folder === folder ? [i] : []))));
+    this.putLit();
+  }
+  private lightOnly(shown: Set<number> | null): void {
+    this.shown = shown;
+    this.svg.classList.toggle("lighting", shown !== null);
+    this.dots.forEach((d, i) => d.g.classList.toggle("dim", shown !== null && !shown.has(i)));
+    this.names();
+  }
+  private wireNode(g: SVGGElement, n: GNode, i: number): void {
+    let moved = false;
+    g.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      moved = false;
+      const start = { x: e.clientX, y: e.clientY, nx: n.x, ny: n.y };
+      let drag: ((x: number, y: number) => void) | null = null;
+      g.setPointerCapture(e.pointerId);
+      const move = (ev: PointerEvent): void => {
+        const dx = ev.clientX - start.x;
+        const dy = ev.clientY - start.y;
+        if (!moved && Math.hypot(dx, dy) <= 3) return;
+        if (!moved) { moved = true; this.arrive?.(); start.nx = n.x; start.ny = n.y; drag = this.drag(i); }
+        drag?.(start.nx + dx / this.view.zoom, start.ny + dy / this.view.zoom);
+      };
+      const up = (): void => {
+        g.removeEventListener("pointermove", move);
+        g.removeEventListener("pointerup", up);
+        g.removeEventListener("pointercancel", up);
+        this.letGo?.();
+      };
+      g.addEventListener("pointermove", move);
+      g.addEventListener("pointerup", up);
+      g.addEventListener("pointercancel", up);
+    });
+    // A click centres the graph on the note; a second on it, inside the
+    // double-click interval, opens it (a hollow one: makes it). Both mouse
+    // and touch arrive as `click`; a drag does neither. The graph waits for
+    // the second click before it moves: the note must still be under it.
+    g.addEventListener("click", () => {
+      if (moved) return;
+      this.cur = n.id;
+      this.markCurrent(false);
+      const r = tapKind(this.lastTap, n.id, performance.now());
+      this.lastTap = r.last;
+      window.clearTimeout(this.centring);
+      if (r.kind === "double") this.openNode(n);
+      else if (!n.missing && n.id !== this.path) this.centring = window.setTimeout(() => void this.load(n.id), DOUBLE_CLICK_MS);
+    });
+    g.addEventListener("mouseenter", () => this.light(i));
+    g.addEventListener("mouseleave", () => this.light(null));
+  }
+  private centring = 0;
+  /** The folders' colours, each a button that keeps its notes lit. */
+  private drawLegend(): void {
     this.legend.replaceChildren();
+    const row = (mark: HTMLElement, text: string, tag: "span" | "button" = "span"): HTMLElement => {
+      const el = h(tag, "graph-legend-item");
+      el.append(mark, h("span", "", text));
+      this.legend.append(el);
+      return el;
+    };
     if (this.opts.colors) {
-      const folders = Array.from(new Set(this.nodes.map((n) => n.folder).filter(Boolean))).sort().slice(0, 12);
-      for (const f of folders) {
-        const row = h("span", "graph-legend-item");
+      const here = new Map(this.nodes.flatMap((n) => (n.folder ? [[n.folder.folder, n.folder] as const] : [])));
+      if (this.folderLit !== null && !here.has(this.folderLit)) this.folderLit = null;
+      for (const f of [...here.values()].sort((a, b) => (a.folder < b.folder ? -1 : 1))) {
         const dot = h("span", "graph-legend-dot");
-        dot.style.background = `oklch(62% 0.12 ${this.hue(f)})`;
-        row.append(dot, h("span", "", f));
-        this.legend.append(row);
+        dot.style.background = `oklch(62% 0.13 ${f.hue})`;
+        const b = row(dot, f.label, "button") as HTMLButtonElement;
+        b.type = "button";
+        b.title = f.folder;
+        b.setAttribute("aria-pressed", String(this.folderLit === f.folder));
+        b.addEventListener("click", () => {
+          this.folderLit = this.folderLit === f.folder ? null : f.folder;
+          for (const o of this.legend.querySelectorAll("button")) o.setAttribute("aria-pressed", String(o === b && this.folderLit !== null));
+          if (this.folderLit === null) this.light(null);
+          else this.lightFolder(this.folderLit);
+        });
       }
-    }
-    if (this.nodes.some((n) => n.missing)) {
-      const row = h("span", "graph-legend-item");
-      const mark = h("span", "graph-legend-dot missing");
-      row.append(mark, h("span", "", st.graphMissingLegend));
-      this.legend.append(row);
-    }
-    this.applyView();
-    this.frames = 0;
-    this.resume();
+    } else this.folderLit = null;
+    if (this.nodes.some((n) => n.board)) row(h("span", "graph-legend-dot square"), st.graphBoardLegend);
+    if (this.nodes.some((n) => n.missing)) row(h("span", "graph-legend-dot missing"), st.graphMissingLegend);
   }
   /** A note that does not exist yet, made — once the person says yes — in the
    *  folder of the first note that links to it and opened (the way a click on
@@ -732,69 +1008,54 @@ export class GraphLeaf extends Leaf {
     const made = await createNote(dirOf(m.from[0] ?? ""), m.target, this.pane);
     if (made !== "exists" && this.el.isConnected) void this.load(this.path);
   }
-  /** The simulation runs until it settles; any change wakes it. With
-   *  reduced motion it settles out of sight and is painted once; only a
-   *  node being dragged moves on screen. */
-  private resume(): void {
-    this.frames = 0;
-    if (this.raf) return;
-    const step = (): number => {
-      const nodes = this.nodes;
-      const repel = 1400 * this.opts.repel;
-      const rest = 80 * this.opts.distance;
-      const many = nodes.length > 400;
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i]!;
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j]!;
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const d2 = dx * dx + dy * dy;
-          if (many && d2 > 90000) continue;
-          const d = Math.sqrt(Math.max(d2, 1));
-          const f = repel / Math.max(d2, 1);
-          const fx = (dx / d) * f;
-          const fy = (dy / d) * f;
-          a.vx += fx; a.vy += fy;
-          b.vx -= fx; b.vy -= fy;
-        }
-      }
-      for (const { a, b } of this.lines) {
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
-        const f = (d - rest) * 0.02;
-        a.vx += (dx / d) * f; a.vy += (dy / d) * f;
-        b.vx -= (dx / d) * f; b.vy -= (dy / d) * f;
-      }
-      let energy = 0;
-      for (const n of nodes) {
-        if (n === this.held) { n.vx = 0; n.vy = 0; continue; }
-        n.vx -= n.x * 0.002; n.vy -= n.y * 0.002;
-        n.vx *= 0.8; n.vy *= 0.8;
-        n.x += n.vx; n.y += n.vy;
-        energy += n.vx * n.vx + n.vy * n.vy;
-      }
-      return energy;
-    };
-    const tick = () => {
-      this.raf = 0;
-      const settled = (energy: number) => energy <= 0.05 * this.nodes.length && this.frames >= 30;
-      let energy = step();
-      if (calm.matches && !this.held) while (++this.frames < 600 && !settled(energy)) energy = step();
-      for (const { l, a, b } of this.lines) {
-        l.setAttribute("x1", String(a.x)); l.setAttribute("y1", String(a.y));
-        l.setAttribute("x2", String(b.x)); l.setAttribute("y2", String(b.y));
-      }
-      for (const { g, n } of this.dots) g.setAttribute("transform", `translate(${n.x} ${n.y})`);
-      if (++this.frames < 600 && (!settled(energy) || this.held)) this.raf = requestAnimationFrame(tick);
+  /** A note in the hand: it goes where the pointer does, and the notes it is
+   *  linked to follow, all the others still. With reduced motion, or in a
+   *  group of thousands, only the note itself moves. */
+  private drag(i: number): (x: number, y: number) => void {
+    this.stop();
+    const n = this.nodes[i]!;
+    const group = groups(this.nodes.length, this.links).find((g) => g.includes(i)) ?? [i];
+    let latest = { x: n.x, y: n.y };
+    if (calm.matches || group.length < 2 || group.length > MANY) {
+      this.letGo = () => { this.letGo = null; };
+      return (x, y) => { n.x = x; n.y = y; this.put(); };
+    }
+    const at = new Map(group.map((id, k) => [id, k]));
+    const sim = new Sim(group.length, this.links.flatMap(([a, b]) => (at.has(a) ? [[at.get(a)!, at.get(b)!] as const] : [])), this.opts.repel, this.opts.distance);
+    group.forEach((id, k) => { sim.x[k] = this.nodes[id]!.x; sim.y[k] = this.nodes[id]!.y; });
+    sim.mid = { x: sim.x.reduce((m, v) => m + v, 0) / group.length, y: sim.y.reduce((m, v) => m + v, 0) / group.length };
+    sim.pin = at.get(i)!;
+    if (this.path !== "") {
+      const c = this.nodes.findIndex((o) => o.id === this.path);
+      if (at.has(c) && c !== i) sim.mid = { x: this.nodes[c]!.x, y: this.nodes[c]!.y };
+      if (at.has(c)) sim.rings = ringsOf(group.map((id) => (id === c ? 0 : this.nodes[id]!.depth)), this.opts.distance);
+    }
+    let alpha = 0.12;
+    let held = true;
+    const tick = (): void => {
+      if (held) { sim.x[sim.pin] = latest.x; sim.y[sim.pin] = latest.y; }
+      else alpha *= 0.9;
+      sim.step(alpha);
+      group.forEach((id, k) => { this.nodes[id]!.x = sim.x[k]!; this.nodes[id]!.y = sim.y[k]!; });
+      this.put();
+      if (alpha > 0.01) this.raf = requestAnimationFrame(tick);
+      else { this.raf = 0; this.names(); }
     };
     this.raf = requestAnimationFrame(tick);
-    this.stop = () => { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; };
+    this.letGo = () => { this.letGo = null; held = false; };
+    return (x, y) => { latest = { x, y }; };
+  }
+  /** The note in the hand let go: it stays by where it was left. */
+  private letGo: (() => void) | null = null;
+  private stop(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
   }
   override destroy(): void {
     this.sized.disconnect();
-    window.clearTimeout(this.countTimer);
-    this.stop?.();
+    for (const w of [this.countTimer, this.working, this.news, this.centring]) window.clearTimeout(w);
+    cancelAnimationFrame(this.naming);
+    this.arrive?.();
+    this.stop();
   }
 }

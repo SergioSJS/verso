@@ -73,8 +73,12 @@ export type ScreenStrings = {
   graphMakeAsk: (name: string) => string;
   graphMakeYes: string;
   graphMissingLegend: string;
-  /** The graph's count when notes that do not exist yet are drawn. */
-  graphNodesMissing: (notes: number, links: number, missing: number) => string;
+  /** What the graph shows: notes, boards, links, and notes that do not exist yet. */
+  graphCount: (notes: number, boards: number, links: number, missing: number) => string;
+  graphBusy: string;
+  graphBoards: string;
+  graphBoardLegend: string;
+  graphBoardNode: (name: string) => string;
   /** Said beside the count when a shared folder will not name missing notes. */
   graphMissingShared: string;
   /** The card beside a link in Edit mode (item 4). */
@@ -183,7 +187,11 @@ const pt: ScreenStrings = {
   graphMakeAsk: (name) => `Criar a nota "${name}"?`,
   graphMakeYes: "Criar",
   graphMissingLegend: "Nota que ainda não existe",
-  graphNodesMissing: (n, m, k) => `${n} nota${n === 1 ? "" : "s"} · ${m} link${m === 1 ? "" : "s"} · ${k} ainda não existe${k === 1 ? "" : "m"}`,
+  graphCount: (n, b, m, k) => [`${n} nota${n === 1 ? "" : "s"}`, b > 0 ? `${b} board${b === 1 ? "" : "s"}` : "", `${m} link${m === 1 ? "" : "s"}`, k > 0 ? `${k} ainda não existe${k === 1 ? "" : "m"}` : ""].filter(Boolean).join(" · "),
+  graphBusy: "Arrumando o grafo…",
+  graphBoards: "Mostrar boards",
+  graphBoardLegend: "Board",
+  graphBoardNode: (name) => `${name}, board`,
   graphMissingShared: "numa pasta compartilhada, notas que não existem não aparecem",
   graphShowAll: "Mostrar tudo",
   graphClearFilter: "Limpar o filtro",
@@ -283,7 +291,11 @@ const en: ScreenStrings = {
   graphMakeAsk: (name) => `Create the note "${name}"?`,
   graphMakeYes: "Create",
   graphMissingLegend: "Note that does not exist yet",
-  graphNodesMissing: (n, m, k) => `${n} note${n === 1 ? "" : "s"} · ${m} link${m === 1 ? "" : "s"} · ${k} not created yet`,
+  graphCount: (n, b, m, k) => [`${n} note${n === 1 ? "" : "s"}`, b > 0 ? `${b} board${b === 1 ? "" : "s"}` : "", `${m} link${m === 1 ? "" : "s"}`, k > 0 ? `${k} not created yet` : ""].filter(Boolean).join(" · "),
+  graphBusy: "Arranging the graph…",
+  graphBoards: "Show boards",
+  graphBoardLegend: "Board",
+  graphBoardNode: (name) => `${name}, board`,
   graphMissingShared: "in a shared folder, notes that do not exist are not shown",
   graphShowAll: "Show all",
   graphClearFilter: "Clear the filter",

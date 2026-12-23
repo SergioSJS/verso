@@ -26,17 +26,21 @@
 }
 
 /* ---------- The graph's controls as a panel (item 3) ---------- */
-.graph-controls-toggle { display: none; align-items: center; gap: .35rem; }
+.graph-controls-toggle { display: inline-flex; align-items: center; gap: .35rem; }
 .graph-body { position: relative; }
-@container pane (max-width: 520px) {
-  .graph-controls-toggle { display: inline-flex; }
+/* The phone's top bar says which graph it is (css/phonehead.css). */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .graph-head { align-items: center; flex-wrap: wrap; }
+  .graph-head .note-title { display: none; }
+  .graph-head .graph-count { flex: 1; white-space: normal; }
+}
+@container pane (max-width: 620px) {
   .graph-controls { display: none; position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(17rem, 88%); background: var(--paper); box-shadow: -12px 0 32px -16px oklch(0% 0 0 / .35); }
   .graph-body.controls-open .graph-controls { display: flex; }
   .graph-body.controls-open .graph-show-all:not(.in-panel) { display: none; }
   .graph-body.controls-open .graph-show-all.in-panel { display: inline-flex; }
 }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .graph-controls-toggle { display: inline-flex; }
   .graph-controls { display: none; position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(17rem, 88%); background: var(--paper); box-shadow: -12px 0 32px -16px oklch(0% 0 0 / .35); }
   .graph-body.controls-open .graph-controls { display: flex; }
   .graph-body.controls-open .graph-show-all:not(.in-panel) { display: none; }

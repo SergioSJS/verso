@@ -258,7 +258,7 @@ export class Layout {
             const id = typeof tt.term?.id === "string" ? tt.term.id : null;
             made = terminalOn() && (folder === "" || allFolders.includes(folder)) ? pane.openTerminal({ folder, attach: id }) : null;
           } else if (tt.kind === "folder") made = tt.path === "" || allFolders.includes(tt.path) ? pane.openFolder(tt.path) : null;
-          else if (tt.kind === "graph") made = tt.path === "" || allNotes.includes(tt.path) ? pane.openGraph(tt.path) : null;
+          else if (tt.kind === "graph") made = tt.path === "" || allNotes.includes(tt.path) || allFiles.includes(tt.path) ? pane.openGraph(tt.path) : null;
           else if (allNotes.includes(tt.path) || allFiles.includes(tt.path)) {
             quietPaths.add(tt.path);
             made = tt.kind === "data" ? pane.openDiagram(tt.path) : pane.open(tt.path, false);

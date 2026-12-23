@@ -220,7 +220,7 @@ test("the graph: its controls a panel on a phone, opened by a button; help for t
   const toggle = page.locator(".graph-controls-toggle");
   const controls = page.locator(".graph-controls");
   const pane = await page.locator(".pane.focused").boundingBox();
-  if (phone(page) || pane.width < 520) {
+  if (phone(page) || pane.width < 620) {
     await expect(controls).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
@@ -230,7 +230,13 @@ test("the graph: its controls a panel on a phone, opened by a button; help for t
     const svg = await page.locator("svg.graph").boundingBox();
     expect(svg.width).toBeGreaterThan(pane.width * 0.8);
   } else {
-    await expect(toggle).toBeHidden();
+    // Beside the graph, open as it was left: the same button closes it.
+    await expect(controls).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(controls).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
     await expect(controls).toBeVisible();
   }
   const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);

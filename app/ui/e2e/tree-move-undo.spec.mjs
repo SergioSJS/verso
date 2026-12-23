@@ -183,7 +183,7 @@ test.describe("a note put on a scene from outside", () => {
     await app.railMode("draw");
     await page.getByTestId("board-tool-insert").click();
     await page.getByTestId("board-tool-file").click();
-    const field = page.getByRole("combobox", { name: "Abrir…" });
+    const field = page.getByRole("combobox", { name: "Que nota ou arquivo pôr no board?" });
     await field.fill("Ana");
     await expect(page.locator(".quick-list:visible")).toContainText("Ana");
     await field.press("Enter");

@@ -17,6 +17,10 @@ async function vault(app, page) {
 const node = (page, id) => page.locator(`svg.graph .node[data-id="${id}"]`);
 const dot = (page, id) => node(page, id).locator("circle");
 const depth = (page) => page.locator('.graph-controls [data-role="depth"]');
+/** The filters: beside the graph where there is room, else behind their button. */
+const openControls = async (page) => {
+  if (await page.locator(".graph-controls").isHidden()) await page.locator(".graph-controls-toggle").click();
+};
 const tabs = (page) => page.locator('.pane.focused .tab[aria-selected="true"]');
 
 test.describe("a click and a double click on a graph node @layout", () => {
@@ -107,8 +111,7 @@ test.describe("a click and a double click on a graph node @layout", () => {
     const all = page.locator(".graph-show-all:visible");
     const filter = page.locator(".graph-filter");
     await expect(all).toBeHidden();
-    const toggle = page.locator(".graph-controls-toggle");
-    if (await toggle.isVisible()) await toggle.click();
+    await openControls(page);
     await filter.fill("B");
     await expect(page.locator("svg.graph .node")).toHaveCount(1);
     await expect(all).toBeVisible();
@@ -130,8 +133,7 @@ test.describe("a click and a double click on a graph node @layout", () => {
     } else await dot(page, "B.md").click();
     await expect(depth(page)).toHaveJSProperty("hidden", false);
     await expect(all).toBeVisible();
-    const toggle = page.locator(".graph-controls-toggle");
-    if (await toggle.isVisible()) await toggle.click();
+    await openControls(page);
     await filter.fill("A");
     await all.click();
     await expect(depth(page)).toHaveJSProperty("hidden", true);
@@ -143,8 +145,7 @@ test.describe("a click and a double click on a graph node @layout", () => {
   test("the x in the filter and Esc in it clear the filter only", async ({ app, page, isMobile }) => {
     await app.open();
     await vault(app, page);
-    const toggle = page.locator(".graph-controls-toggle");
-    if (await toggle.isVisible()) await toggle.click();
+    await openControls(page);
     const filter = page.locator(".graph-filter");
     const x = page.locator(".graph-filter-clear");
     await expect(x).toBeHidden();

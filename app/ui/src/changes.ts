@@ -16,6 +16,7 @@ import { BoardLeaf } from "./leaves/board";
 import { onFileMade } from "./leaves/conflict";
 import { DataLeaf } from "./leaves/data";
 import { FolderLeaf } from "./leaves/folderView";
+import { GraphLeaf } from "./leaves/graph";
 import { Leaf } from "./leaves/leaf";
 import { NoteLeaf } from "./leaves/note";
 import { PdfLeaf } from "./leaves/pdf";
@@ -109,6 +110,7 @@ export async function changedOutside(change: FolderChanged): Promise<void> {
   for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) {
     if ((l instanceof BoardLeaf || l instanceof DataLeaf) && touched(l.path)) void l.recheck();
     else if (l instanceof PdfLeaf) l.folderChanged(changed);
+    else if (l instanceof GraphLeaf) l.folderChanged();
   }
   tellOutcomes(outcomes);
   showProblems(change.index);
