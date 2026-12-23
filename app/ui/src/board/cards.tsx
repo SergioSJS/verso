@@ -11,7 +11,7 @@ import { mapStrings } from "./mapStrings";
 import { MapTiles, SecretBadge, useMapInfo } from "./mapsView";
 import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./dataCard";
 import { isHidden } from "./hidden";
-import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, nodePart, type Outline, partName } from "./model";
+import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, namesPart, nodeData, nodeName, nodePart, type Outline, partName } from "./model";
 import { PageCard } from "./page";
 import { boardNumbering, isToken, labelsOf, tokenOf } from "./token";
 import { TokenCard } from "./tokenCard";
@@ -336,6 +336,7 @@ export function Card({
     const cmd = command.current;
     command.current = null;
     if (cmd) ed.run(cmd);
+    else if (part) ed.focusPart(part);
     else ed.focusAt(at.current[0], at.current[1]);
     return () => {
       // Gone from the board (deleted, or the board closed): what was
@@ -382,7 +383,7 @@ export function Card({
     >
       {node.type === "file" && !bare && (
         <div className="board-card-head" onKeyDown={(e) => { if (e.key === "Escape" && interacting && textFile && view === "diagram") { e.stopPropagation(); e.preventDefault(); interact(id, false); } }}>
-          <span className="board-card-title" data-preview-path={note ? file : undefined} data-preview-target={note && part ? `${file}#${part}` : undefined}>{partName(node, nodeName(node, s))}</span>
+          <span className="board-card-title" data-preview-path={note ? file : undefined} data-preview-target={note && part ? `${file}#${part}` : undefined} data-preview-quiet={note && part && !namesPart(host) ? "" : undefined}>{namesPart(host) ? partName(node, nodeName(node, s)) : nodeName(node, s)}</span>
           {textFile && diagramOk && (
             <DataControls id={id} file={file} view={view} setView={(v) => (readOnly ? setLocalView(v) : setView(id, v))} interacting={interacting} interact={interact} host={host} />
           )}

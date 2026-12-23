@@ -35,7 +35,7 @@ import { noteBar, withBar } from "./tokenBar";
 import { HP_KEY } from "../statblock/tracker";
 import { inTurn } from "./tokenSteps";
 import { HpField } from "./tokenHpField";
-import { MARKS, MARK_LOOK, type Mark, amountOf, isMark } from "./tokenState";
+import { MARKS, MARK_LOOK, type Mark, isMark, stepOf } from "./tokenState";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
@@ -293,11 +293,12 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
   // − and + beside it take and give that number.
   const [draft, setDraft] = useState<string | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
-  const typed = draft === null ? null : amountOf(draft.replace(/^\s*[-−–+]/, ""));
-  const each = typed && "to" in typed && typed.to > 0 ? typed.to : 1;
+  const each = stepOf(draft);
   const step = (sign: 1 | -1): void => {
+    // What is typed gives no number: it stays, marked, and nothing is taken.
+    if (each === null) return field.current?.focus({ preventScroll: true });
     setDraft(null);
-    void change({ by: sign * each });
+    if (each > 0) void change({ by: sign * each });
   };
   const fill = bar && bar.max > 0 && !bar.noMax ? Math.max(0, Math.min(1, bar.current / bar.max)) : 0;
   // A player sees her hit points only when she edits the note (she moves it).
@@ -436,7 +437,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
           {showBar && bar && (
             <>
               {stepper && (
-                <button type="button" aria-label={each === 1 ? ts.barLess(hpLabel(bar)) : ps.lessBy(hpLabel(bar), each)} title={each === 1 ? ts.barLess(hpLabel(bar)) : ps.lessBy(hpLabel(bar), each)} onClick={() => step(-1)} data-testid="board-token-panel-less">
+                <button type="button" aria-label={each === null || each === 1 ? ts.barLess(hpLabel(bar)) : ps.lessBy(hpLabel(bar), each)} title={each === null || each === 1 ? ts.barLess(hpLabel(bar)) : ps.lessBy(hpLabel(bar), each)} onClick={() => step(-1)} data-testid="board-token-panel-less">
                   <Ico name="minus" />
                 </button>
               )}
@@ -454,7 +455,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                 </span>
               )}
               {stepper && (
-                <button type="button" aria-label={each === 1 ? ts.barMore(hpLabel(bar)) : ps.moreBy(hpLabel(bar), each)} title={each === 1 ? ts.barMore(hpLabel(bar)) : ps.moreBy(hpLabel(bar), each)} onClick={() => step(1)} data-testid="board-token-panel-more">
+                <button type="button" aria-label={each === null || each === 1 ? ts.barMore(hpLabel(bar)) : ps.moreBy(hpLabel(bar), each)} title={each === null || each === 1 ? ts.barMore(hpLabel(bar)) : ps.moreBy(hpLabel(bar), each)} onClick={() => step(1)} data-testid="board-token-panel-more">
                   <Ico name="plus" />
                 </button>
               )}

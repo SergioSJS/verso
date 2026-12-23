@@ -378,6 +378,17 @@ const SEARCH_MOST: u64 = 200;
 /// What is added to a hidden note's path to ask for one that is not there.
 const ABSENT: &str = ".verso-absent.md";
 
+/// Whether `folder`, a folder of a table, is one the player sees: the table's
+/// own, or one with a file she sees under it. A name that is of no folder,
+/// or of one she sees nothing of, is not.
+fn page_shown(ws: &mut Workspace, veil: &Veil, folder: &str) -> bool {
+    if !veil.in_table(folder) {
+        return false;
+    }
+    let files = opened(ws, veil);
+    folder_shown(veil, &shown_folders(ws, veil, files), folder)
+}
+
 enum Verdict {
     /// The path named is hidden: answer as for an absent one.
     Hidden,
@@ -398,6 +409,11 @@ fn judge(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Verdict {
     if name == "query_base" {
         for f in ["path", "this"] {
             if let Some(x) = args["query"][f].as_str() {
+                // A folder's own page asks its table as the folder: judged
+                // as the lists judge a folder, which is no file to hide.
+                if f == "this" && page_shown(ws, &p.veil, x) {
+                    continue;
+                }
                 named.push(x.to_owned());
             }
         }

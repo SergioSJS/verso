@@ -259,14 +259,21 @@ async function playTrackAt(at: At, path: string, looping: boolean, volume: numbe
 
 type Wish = "stop" | "pause" | "resume" | "master" | "loop" | "duration";
 
-/** *Repeat* turned on or off while the scene's sound plays: a note's
+/** *Repeat* turned on or off while the scene's sound `src` plays: a note's
  *  playlist goes round, or ends, from the track it is at (it kept the
  *  answer it was started with until played again, 2026-12-23). */
-export async function loopAmbience(at: At, on: boolean): Promise<string | null> {
-  const list = lists.get(keyOf(at));
-  if (list) list.loop = on;
-  // Of several tracks each plays once: the list is what repeats.
-  return list && list.tracks.length > 1 ? null : changeAmbience(at, "loop", null, on);
+export async function loopAmbience(at: At, src: string, on: boolean): Promise<string | null> {
+  const key = keyOf(at);
+  const plays = states.get(key)?.path;
+  const list = lists.get(key);
+  // This window walks the list only while what plays is what it asked for:
+  // another window may have played something since.
+  if (list && plays !== undefined && mine.get(key) === plays) {
+    list.loop = on;
+    // Of several tracks each plays once: the list is what repeats.
+    if (list.tracks.length > 1) return null;
+  } else if (!isTrack(src)) return null; // Another window's list: one track of it looped would never end.
+  return changeAmbience(at, "loop", null, on);
 }
 
 /** A change of a scene's ambience (stop, the volume, loop...): the

@@ -451,13 +451,15 @@ test("g. a board and a picture Ana has open drop their content when the game mas
     edges: [],
   });
   const files = { "Zqquadro.canvas": board, "Livre.md": "# Livre\n" };
-  await scenario(browser, gm, info, "retirar", files, async ({ folder, ana, set }) => {
+  await scenario(browser, gm, info, "retirar", files, async ({ folder, ana, bruno, set }) => {
     await invoke(gm, "create_file", { path: "Zqfigura.png", base64: PNG.toString("base64") });
     await set(["Zqquadro.canvas", "Zqfigura.png", "Livre.md"], "see");
     await openBoard(ana.page, folder.id, "Zqquadro");
     await expect.poll(async () => (await scene(ana.page)).length).toBeGreaterThanOrEqual(2);
     const cards = () => ana.page.evaluate(() => JSON.stringify((window.__VERSO_TEST__?.board?.getSceneElements() ?? []).map((e) => e.customData ?? null)));
     expect(await cards()).toContain("zqcartaoum");
+    // Alone in its room she is told nothing; with Bruno there, that it is live.
+    await openBoard(bruno.page, folder.id, "Zqquadro");
     const live = ana.page.locator("#live-state");
     await expect(live).toBeVisible({ timeout: 30_000 });
     // A double click keeps the board's tab (a preview tab is replaced by the

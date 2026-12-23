@@ -572,6 +572,10 @@ export type CardEditing = {
   recheck: () => Promise<void>;
   /** The caret where the pointer is, and the keyboard in the editor. */
   focusAt: (x: number, y: number) => void;
+  /** The caret at the heading or the block the card shows, brought to the
+   *  top: the editor holds the whole note, and what lay under the pointer
+   *  is elsewhere in it. */
+  focusPart: (part: string) => void;
   /** Undo or redo in the editor, the keyboard in it. */
   run: (command: "undo" | "redo") => void;
   destroy: () => void;

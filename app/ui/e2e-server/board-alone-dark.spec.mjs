@@ -78,7 +78,7 @@ async function seesHerLight(page, at) {
 
 test("a player alone on a dark board sees her torch, moves, and the game master later gets the whole board", async ({ browser, page: gm }, info) => {
   test.setTimeout(240_000);
-  const tag = `escuro-${info.project.name}`;
+  const tag = `escuro-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   const opened = [];
   try {
     await gm.context().addInitScript(() => {

@@ -205,6 +205,8 @@ export abstract class Leaf {
   }
   /** The file stopped being shared with this person (`unshare`). */
   unshared = false;
+  /** What the page says then. */
+  protected readonly unsharedWords: { title: string; body: string } = { title: t.unsharedTitle, body: t.unsharedBody };
   /** Access to this tab's file was withdrawn, live (ADR 0113): nothing of
    *  the file stays — the content is torn down, the tab loses its name and
    *  its path, and the page says in neutral words that it is no longer
@@ -226,7 +228,7 @@ export abstract class Leaf {
     box.setAttribute("role", "status");
     const close = button("ghost", t.close);
     close.addEventListener("click", () => void this.close(true));
-    box.append(h("p", "load-failure-title", t.unsharedTitle), h("p", "", t.unsharedBody), close);
+    box.append(h("p", "load-failure-title", this.unsharedWords.title), h("p", "", this.unsharedWords.body), close);
     this.el.replaceChildren(box);
     // The status bar follows (note/live.ts): it went on saying "ao vivo".
     if (this.pane.active === this) dispatchEvent(new CustomEvent("verso:leaf-unshared", { detail: this.pane }));

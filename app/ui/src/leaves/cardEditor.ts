@@ -12,6 +12,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { Strikethrough, Table, TaskList } from "@lezer/markdown";
 import { EditorView } from "codemirror";
 import { commands, type ContractError, type NoteText, type Written } from "../bindings";
+import { lineOfPart } from "../blockEmbed";
 import { type CardEditing } from "../board/types";
 import { h, ui } from "../dom";
 import { minimalEdit } from "../edit";
@@ -406,6 +407,17 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
         view.focus();
         const at = posAt(view, { x, y });
         view.dispatch({ selection: { anchor: at ?? view.state.doc.length } });
+      });
+    },
+    focusPart(part) {
+      void ready.then(() => {
+        if (!view || gone) return;
+        view.focus();
+        const doc = view.state.doc;
+        const line = lineOfPart(doc.toString(), part);
+        if (line === null) return view.dispatch({ selection: { anchor: 0 } });
+        const from = doc.line(line).from;
+        view.dispatch({ selection: { anchor: doc.line(line).to }, effects: EditorView.scrollIntoView(from, { y: "start" }) });
       });
     },
     destroy() {

@@ -77,7 +77,7 @@ test("@layout a finger: her token, its buttons, then the one under it, then none
   const c = await app.centerOf("t1");
   await page.touchscreen.tap(c.x, c.y);
   await expect.poll(() => selected(page)).toEqual(["t1"]);
-  await expect(page.getByText("toque de novo para passar ao próximo").first()).toBeVisible();
+  await expect(page.getByText("com os botões dele abertos, um toque passa ao próximo").first()).toBeVisible();
   await shoot(page, info, "pile-3-finger");
   await later(page);
   await page.touchscreen.tap(c.x, c.y);
@@ -85,4 +85,15 @@ test("@layout a finger: her token, its buttons, then the one under it, then none
   await later(page);
   await page.touchscreen.tap(c.x, c.y);
   await expect.poll(() => selected(page)).toEqual(["orc"]);
+});
+
+test("a double click on the token picked opens its own note, not the one's under it", async ({ app, page }) => {
+  await furnish(app, { board: pile() });
+  const c = await app.centerOf("t1");
+  await page.mouse.click(c.x, c.y);
+  await expect.poll(() => selected(page)).toEqual(["orc"]);
+  await later(page);
+  await page.mouse.dblclick(c.x, c.y);
+  await expect.poll(() => selected(page)).toEqual(["orc"]);
+  await expect(page.getByRole("tab", { name: /^Pista/ })).toBeVisible();
 });

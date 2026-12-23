@@ -7,7 +7,7 @@ import * as esbuild from "esbuild";
 
 await esbuild.build({
   stdin: {
-    contents: `export { dedent, blockOfTarget } from "./src/blockEmbed";`,
+    contents: `export { dedent, blockOfTarget, lineOfPart } from "./src/blockEmbed";`,
     resolveDir: ".",
     loader: "ts",
   },
@@ -19,7 +19,7 @@ await esbuild.build({
   // The bindings reach the host; nothing here calls them.
   external: ["@tauri-apps/*"],
 });
-const { dedent, blockOfTarget } = await import("./.bundles/blockEmbed.test-bundle.mjs");
+const { dedent, blockOfTarget, lineOfPart } = await import("./.bundles/blockEmbed.test-bundle.mjs");
 
 test("a nested item loses its depth, its children keep theirs", () => {
   // What is left of an indent is written as spaces: a tab was four columns.
@@ -50,4 +50,15 @@ test("the id of an embed's target", () => {
   assert.equal(blockOfTarget("Nota#^abc-1"), "abc-1");
   assert.equal(blockOfTarget("Nota#^abc|alias"), "abc");
   assert.equal(blockOfTarget("Nota#Título"), null);
+});
+
+test("the line where a part begins: a heading as it is read, a block by its id, never one inside code", () => {
+  const text = ["# Castelo", "```", "## Cripta", "```", "## *Porão* ^p", "vento ^torre", "", "## A sala ##", "corujas ^torre"].join("\n");
+  assert.equal(lineOfPart(text, "Porão"), 5);
+  assert.equal(lineOfPart(text, "a sala"), 8);
+  assert.equal(lineOfPart(text, "a-sala"), 8);
+  assert.equal(lineOfPart(text, "Cripta"), null, "in a code block");
+  assert.equal(lineOfPart(text, "^torre"), 9, "the last of two");
+  assert.equal(lineOfPart(text, "^nada"), null);
+  assert.equal(lineOfPart(text.replaceAll("\n", "\r\n"), "Porão"), 5);
 });

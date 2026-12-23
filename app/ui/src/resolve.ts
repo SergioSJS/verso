@@ -125,14 +125,15 @@ export function linkText(source: string, target: string): string {
   return reaches === target ? bare : full;
 }
 /** Keep only the section under `heading`: the heading and what follows
- *  it until the next heading of the same or a higher level. */
-export function sliceHeading(body: HTMLElement, heading: string): void {
+ *  it until the next heading of the same or a higher level. False, all of
+ *  it kept, when there is no such heading. */
+export function sliceHeading(body: HTMLElement, heading: string): boolean {
   const want = heading.trim().toLowerCase();
   const start = Array.from(body.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")).find((el) => {
     const text = (el.textContent ?? "").trim().toLowerCase();
     return text === want || text.replace(/\s+/g, "-") === want;
   });
-  if (!start) return;
+  if (!start) return false;
   const level = Number(start.tagName.slice(1));
   const keep: Element[] = [start];
   let el = start.nextElementSibling;
@@ -141,6 +142,7 @@ export function sliceHeading(body: HTMLElement, heading: string): void {
     el = el.nextElementSibling;
   }
   body.replaceChildren(...keep);
+  return true;
 }
 
 /** What a typed note's `link` or `image` field offers (ADR 0086 item 1),

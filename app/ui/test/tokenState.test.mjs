@@ -61,3 +61,8 @@ test("the number written in a bar", () => {
   assert.equal(st.amountOf("-1/2").by === 0, true, "half of one is none");
   for (const bad of ["", "-", "9-", "abc", "1.5", "12/20", "9999999", "-9/0", "-9/", "-999999*9", "12*2"]) assert.equal(st.amountOf(bad), null, bad);
 });
+
+test("the − and + beside the field take what is typed in it, a sum too", () => {
+  for (const [typed, n] of [[null, 1], ["", 1], ["-", 1], ["9", 9], ["-9", 9], ["-9/2", 4], ["9/2", 4], ["-9*2", 18], ["+3", 3], ["0", 0]]) assert.equal(st.stepOf(typed), n, String(typed));
+  for (const bad of ["abc", "9/0", "12/20/3", "-9/"]) assert.equal(st.stepOf(bad), null, bad);
+});

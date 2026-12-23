@@ -24,7 +24,9 @@ export function comboOf(e: KeyboardEvent): string {
     const plain = UNSHIFT[key];
     // AZERTY's 1 types "&" and its "!" is a key of its own: a digit is read
     // from the key marked with it, and only Shift makes one of a sign.
-    if (digit) key = digit[1]!;
+    // A sign that is a shortcut of its own (⌘− zooms out; AZERTY's 6 types
+    // it) stays the sign.
+    if (digit && !/^[-+=/]$/.test(key)) key = digit[1]!;
     else if (plain && (e.shiftKey || !/[0-9]/.test(plain))) key = plain;
     key = key.toLowerCase();
   }

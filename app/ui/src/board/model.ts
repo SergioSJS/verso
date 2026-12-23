@@ -1024,6 +1024,11 @@ export function partName(n: CanvasNode, name: string): string {
   return part === "" || part.startsWith("^") || part.includes("=") ? name : `${name} › ${part}`;
 }
 
+/** Whether this window names the part a card or a pin shows: a player's does
+ *  not, as the heading may stand in a block that is secret to her (her
+ *  version of the note has none of that name, and is shown whole). */
+export const namesPart = (host: { tokens?: { master: () => boolean } }): boolean => !host.tokens || host.tokens.master();
+
 export type OutlineItem = { id: string; label: string; node?: CanvasNode };
 export type Outline = {
   groups: { group: OutlineItem; items: OutlineItem[] }[];

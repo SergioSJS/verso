@@ -130,3 +130,13 @@ export function amountOf(text: string): { by: number } | { to: number } | null {
   }
   return m[1] === "" ? { to: n } : { by: m[1] === "+" ? n : -n };
 }
+
+/** What the − and + beside the field take and give: 1 with nothing typed,
+ *  else the number or the sum typed, whatever its sign (`-9/2` and − is 4);
+ *  null when what is typed gives none. */
+export function stepOf(draft: string | null): number | null {
+  const bare = (draft ?? "").replace(/^\s*[-−–+]/, "").trim();
+  if (bare === "") return 1;
+  const a = amountOf(`+${bare}`);
+  return a && "by" in a ? a.by : null;
+}

@@ -184,6 +184,10 @@ export class TextLeaf extends Leaf {
       if (!this.conflict.up && !this.goneBanner.up) void this.save();
     }, Math.max(0.3, settings.autosave) * 1000);
   }
+  /** Whether the page of `text` says "you only read this folder" to who does. */
+  protected saysReads(_text: string): boolean {
+    return true;
+  }
   /** Read `path` into the editor. Over unsaved text only when forced (the
    *  user chose to discard it) or on a yes. */
   /** `over`: what the tab holds that goes over the text read, the caret
@@ -286,7 +290,7 @@ export class TextLeaf extends Leaf {
     }
     const notice = this.pendingNotice;
     this.pendingNotice = null;
-    const said = [notice ?? "", sep === null ? t.mixedEol : this.readOnly ? (looseWhy ?? st.readOnly) : ""].filter((x) => x !== "").join(" ");
+    const said = [notice ?? "", sep === null ? t.mixedEol : this.readOnly ? (looseWhy ?? (this.saysReads(r.data.text) ? st.readOnly : "")) : ""].filter((x) => x !== "").join(" ");
     this.flags.textContent = said;
     this.flags.hidden = said === "";
     this.unlink?.();

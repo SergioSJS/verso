@@ -35,3 +35,18 @@ test("the game master's empty board says nothing of the kind", async ({ app, pag
   await page.waitForTimeout(500);
   await expect(page.getByTestId("board-nothing")).toHaveCount(0);
 });
+
+test("a player's board with a scene never shows the read-only line, which moved the board under the first touch @layout", async ({ app, page }) => {
+  await page.addInitScript(() => {
+    window.__said = [];
+    const look = () => {
+      const line = document.querySelector(".leaf.board-face:not([hidden]) .flags");
+      if (line && line.offsetHeight > 0) window.__said.push(line.textContent);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await furnish(app, { seat: "player", board: boardOf(), live: true, reader: true, mine: false });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__said)).toEqual([]);
+});

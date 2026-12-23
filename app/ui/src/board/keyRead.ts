@@ -6,12 +6,14 @@
 // board's letters were read by the key's place, so on Dvorak the key marked
 // T pinged; its digits by the character, which on AZERTY needs Shift. Pure.
 
-type KeyLike = { key: string; code?: string; shiftKey?: boolean };
+type KeyLike = { key: string; code?: string; keyCode?: number; altKey?: boolean; shiftKey?: boolean };
 
-/** The letter: the one typed; by the key's place when it types none (Alt + T
- *  on a Mac is "†", a Cyrillic keyboard has no T). */
+/** The letter: the one typed; with Alt the key's own by the keyboard's
+ *  layout (Alt + T on a Mac is "†", and on Dvorak its T is elsewhere); by
+ *  the key's place when it has none (a Cyrillic keyboard). */
 export function letterOf(e: KeyLike): string {
   if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase();
+  if (e.altKey && e.keyCode !== undefined && e.keyCode >= 65 && e.keyCode <= 90) return String.fromCharCode(e.keyCode + 32);
   const m = /^Key([A-Z])$/.exec(e.code ?? "");
   return m ? m[1]!.toLowerCase() : e.key.length === 1 ? e.key.toLowerCase() : "";
 }

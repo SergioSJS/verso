@@ -78,3 +78,45 @@ test("a right given on the open note makes it hers to write, and taken, hers to 
   await give(page, HEROINA, "see");
   await expect(text).toHaveAttribute("aria-readonly", "true");
 });
+
+test("a player is not told the name of a part her version of the note has not", async ({ app, page }) => {
+  // A heading in a secret block: her note comes without it, whole.
+  const board = boardOf();
+  board.nodes.find((n) => n.id === "pista").subpath = "#A traidora";
+  await furnish(app, { board, seat: "player" });
+  await give(page, PISTA, "see");
+  const card = page.locator(".board-card").filter({ hasText: "Uma pegada no barro." });
+  await expect(card.locator(".board-card-title")).toHaveText("Pista");
+  await expect(page.locator("body")).not.toContainText("traidora");
+  // The canvas takes the pointer: the card's title is hovered where it lies.
+  const title = await card.locator(".board-card-title").boundingBox();
+  await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2);
+  await page.waitForTimeout(900);
+  await expect(page.locator("body")).not.toContainText("traidora");
+});
+
+test("a player's page of a folder follows what is given in it, and lets go when nothing of it is left", async ({ app, page }, info) => {
+  await furnish(app, { seat: "player", board: boardOf(), rail: false });
+  for (const n of ["Carta", "Mapa rasgado"]) await app.writeOutside(`Mundo/Entregas/${n}.md`, `# ${n}\n`);
+  await app.folderChanged(["Mundo/Entregas/Carta.md", "Mundo/Entregas/Mapa rasgado.md"], true);
+  await give(page, "Mundo/Entregas/Mapa rasgado.md", "none");
+  await give(page, "Mundo/Entregas/Carta.md", "see");
+  if (/phone/.test(info.project.name)) await page.getByRole("button", { name: "Arquivos" }).first().click();
+  const summary = page.locator('#notes summary[data-folder="Mundo/Entregas"]');
+  if (!(await summary.isVisible())) await page.locator('#notes summary[data-folder="Mundo"]').click();
+  await summary.locator("button.folder-page").click();
+  const leaf = page.locator(".leaf:not([hidden])").filter({ has: page.locator(".folder-meta") });
+  await expect(leaf.locator(".folder-meta")).toHaveText(/^1 nota · /);
+  // Another note of it given: the page counts it and lists it, as the tree does.
+  await give(page, "Mundo/Entregas/Mapa rasgado.md", "see");
+  await expect(leaf.locator(".folder-meta")).toHaveText(/^2 notas · /);
+  await expect(leaf.locator(".folder-base-container")).toContainText("Mapa rasgado");
+  // All taken back: the folder is none of hers, and its name goes from the tab.
+  for (const n of ["Carta", "Mapa rasgado"]) await give(page, `Mundo/Entregas/${n}.md`, "none");
+  await expect(page.locator(".leaf.unshared:not([hidden])")).toContainText("Esta pasta não é mais compartilhada com você");
+  await expect(page.locator(".tab-list .tab", { hasText: "Entregas" })).toHaveCount(0);
+  // Nor does a later change of the lists bring anything into it.
+  await app.folderChanged(["Mundo/Heroina.md"], true);
+  await page.waitForTimeout(500);
+  await expect(page.locator(".leaf.unshared:not([hidden])")).toHaveCount(1);
+});

@@ -583,11 +583,14 @@ versão de teste.
 - **Corrigido: um cartão arrastado numa base podia voltar para onde estava** quando uma nota mudava durante o arraste, como acontece com várias pessoas na mesma pasta. A visão agora espera o cartão ser solto.
 - **O que esconde dos jogadores só aparece para quem conduz a mesa:** o jogador que edita o board via **Escondido dos jogadores** e **Novos itens escondidos**, e o servidor recusava cada toque.
 - **Tokens no mesmo lugar podem ser escolhidos um a um:** o desenhado por cima vem primeiro, e mais um clique, ou toque, pega o que está embaixo. A linha de ajuda avisa quando há mais de um. O de baixo ficava fora de alcance, e podia responder no lugar do que você via.
-- **Os pontos de vida aceitam conta:** `-9/2` tira metade do dano, arredondada para baixo, e `-9*2` tira o dobro.
+- **Os pontos de vida aceitam conta:** `-9/2` tira metade do dano, arredondada para baixo, e `-9*2` tira o dobro, com Enter ou com o − ao lado.
 - **Corrigido: teclados diferentes do QWERTY e do ABNT:** em AZERTY, Dvorak e outros, as letras e os números dos modos, das paredes e das áreas do board agora são os que estão impressos nas teclas.
 - **Corrigido: Repetir, apertado com uma lista tocando, podia ser desfeito,** e toques rápidos no volume da cena perdiam passos: cada mudança agora espera a anterior.
 - **Corrigido: os avisos de uma cena podiam ser cortados pela borda do board** quando parte dela estava fora da vista. O jogador não tem mais o botão que alinha a grade, que só o mestre usa, e no celular se chega a todas as linhas do menu da cena.
-- **Corrigido: um cartão feito no Obsidian para um título, um bloco ou uma página de PDF mostrava o arquivo inteiro:** ele mostra só aquela parte e abre o arquivo nela, e um alfinete também. Um trecho incorporado numa nota, visto no cartão dela, é só o trecho, não a nota inteira.
+- **Corrigido: um cartão feito no Obsidian para um título, um bloco ou uma página de PDF mostrava o arquivo inteiro:** ele mostra só aquela parte e abre o arquivo nela, e um alfinete também. Um trecho incorporado numa nota, visto no cartão dela, é só o trecho, não a nota inteira. Se o título ou o bloco mudou de nome, o cartão avisa em cima da nota inteira, e escrever no cartão começa no título dele.
+- **Corrigido: a página de uma pasta ficava como estava quando um arquivo era criado, movido ou apagado em outro lugar**, com a contagem e a lista atrás da árvore de arquivos. Na mesa, a página de uma pasta aberta por um jogador acompanha o que o mestre dá e tira nela; quando nada da pasta é mais dele, a aba diz isso e perde o nome da pasta.
+- **Corrigido: a tabela de arquivos na página de uma pasta, para um jogador, dizia "not found"** em toda pasta da mesa sem uma nota de pasta que ele veja.
+- **Corrigido: o primeiro toque de um jogador num board podia errar o token no celular:** "Você só lê esta pasta" aparecia por um instante acima do board e o empurrava para baixo. A frase não aparece mais num board com cena, onde ele move o token.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

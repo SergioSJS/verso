@@ -10,7 +10,7 @@ import { afterFileChange, flushed, stopped } from "./changes";
 import { ask } from "./dialog";
 import { ui } from "./dom";
 import { guardCreate } from "./readerNotice";
-import { fail, nameTaken } from "./errors";
+import { errorSentence, fail, nameTaken } from "./errors";
 import { freeName, newNoteWith, saveMarkdownNote, textBase64 } from "./files";
 import { imageUrl } from "./images";
 import { layout, leavesOf, openNote } from "./layout/spaces";
@@ -77,6 +77,7 @@ export function baseHost(): BaseHost {
     edits: (path) => may(path, "edit"),
     newNote: (folder, props) => (may(folder, "createNote") ? newNoteWith(folder, props) : Promise.resolve(null)),
     menu: showMenu,
+    failure: errorSentence,
     status: (m) => void (ui.status.textContent = m),
     ask: (m, yes, no) => ask(m, { yes, no }),
     copy: (text) => navigator.clipboard.writeText(text),

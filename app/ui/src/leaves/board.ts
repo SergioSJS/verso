@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { embeddedHtml, fragmentOf } from "../blockEmbed";
+import { embeddedHtml, fragmentOf, hasBlock } from "../blockEmbed";
 import { listen } from "@tauri-apps/api/event";
 import { boardDoors } from "../play/doors";
 import { boardNoTable } from "../play/noTableHost";
@@ -60,6 +60,7 @@ import { frameable } from "../screen/framed";
 import { embedFrame } from "./web";
 import { searchNotes } from "../search";
 import { settings } from "../settings";
+import { pv } from "../preview/strings";
 import { boardText, LANG, t } from "../strings";
 import { boardSection } from "./boardSheet";
 import { flashSaved } from "../quietStatus";
@@ -189,6 +190,14 @@ export class BoardLeaf extends TextLeaf {
       true,
     );
     this.paintFace();
+  }
+  /** Not on a board with a scene, which shows the rail in its place
+   *  (board.css): written and then hidden as the rail came, the line pushed
+   *  the board down and let it up again, and a first touch on a phone fell
+   *  26 px off the token (2026-12-23). Nor on the empty one of a player
+   *  whose only scene is hidden, which has its own words. */
+  protected override saysReads(text: string): boolean {
+    return !/"scene"\s*:/.test(text) && !(atTable() && !/"id"\s*:/.test(text));
   }
   override async load(path: string, force = false, retry = false): Promise<void> {
     this.loadsRunning++;
@@ -349,6 +358,7 @@ export class BoardLeaf extends TextLeaf {
     // A node names its file as the canvas wrote it; the folder is read by
     // the name it lists (see `listedPath`).
     const listed = (path: string): string => listedPath(path, [allNotes, allFiles]) ?? path;
+    const tokens = boardTokens(listed, () => this.path);
     return {
       strings: boardText,
       lang: LANG,
@@ -375,7 +385,10 @@ export class BoardLeaf extends TextLeaf {
       renderNote: async (el, path, part = "") => {
         const r = await opening.readNote(listed(path));
         if (r.status === "ok") {
-          await drawCard(el, await embeddedHtml(`#${part}`, r.data), listed(path), part);
+          // A heading or a block renamed since: said over the note, which is
+          // shown whole; never to a player, whom its name may not be for.
+          const gone = !part || !tokens.master() ? "" : part.startsWith("^") ? (hasBlock(`#${part}`, r.data) ? "" : pv.noBlock(part.slice(1))) : pv.noHeading(part);
+          await drawCard(el, await embeddedHtml(`#${part}`, r.data), listed(path), part, gone);
           // The note's `dice:` codes are dice here as in its own tab; the
           // roll is the board's, the note is not written (ADR 0088).
           const dice = { path: () => listed(path), follow: (target: string, from: string) => this.followDice(target, from) };
@@ -506,7 +519,7 @@ export class BoardLeaf extends TextLeaf {
         words: { local: t.embedLocal, approve: t.embedApprove, approveAnyway: t.embedApproveAnyway },
         isLocal: (hostname) => localHost(hostname),
       },
-      tokens: boardTokens(listed, () => this.path),
+      tokens,
       looks: boardLooks(listed),
       sticker: (path, size) => (settings.stickers ? renderSticker(allEntries.get(listed(path))?.label?.sticker, size) : null),
       status: (text) => (ui.status.textContent = text),
@@ -883,17 +896,17 @@ export const cardDrawn = new WeakMap<HTMLElement, string>();
  *  when its note says the same and embeds nothing, and otherwise drawn
  *  aside and swapped in once its pictures are decoded — the card never
  *  shows blank while it is redrawn. `part`: the heading whose section alone
- *  it shows. */
-export async function drawCard(el: HTMLElement, html: string, source: string, part = ""): Promise<void> {
-  const key = `${source}#${part}\n${html}`;
+ *  it shows; `gone`: what is said over the note when it has no such part. */
+export async function drawCard(el: HTMLElement, html: string, source: string, part = "", gone = ""): Promise<void> {
+  const key = `${source}#${part}\n${gone}\n${html}`;
   // A note it embeds may have changed while it did not; a picture it
   // embeds is the same address, served as it was.
   const embedsNote = Array.from(html.matchAll(/<span class="embed" data-target="([^"]*)"/g)).some((m) => !/\.(png|jpe?g|gif|webp|svg|bmp|avif|pdf)(#[^"]*)?$/i.test(m[1] ?? "") && !audioTarget(m[1] ?? ""));
   if (cardDrawn.get(el) === key && !embedsNote) return;
   cardDrawn.set(el, key);
-  if (!el.firstChild) return renderReading(el, html, source, 0, false, part);
+  if (!el.firstChild) return renderReading(el, html, source, 0, false, part, gone);
   const fresh = h("div");
-  await renderReading(fresh, html, source, 0, false, part);
+  await renderReading(fresh, html, source, 0, false, part, gone);
   await Promise.all(Array.from(fresh.querySelectorAll("img"), (img) => img.decode().catch(() => undefined)));
   if (cardDrawn.get(el) !== key) return;
   el.replaceChildren(...Array.from(fresh.childNodes));
@@ -926,10 +939,11 @@ export function readingClicks(el: HTMLElement, source: string): void {
 
 /** `quiet`: what it embeds is read without bringing a file down from
  *  iCloud (a hover preview is not an opening, ADR 0085). `part`: the
- *  heading whose section alone is shown (a block's `^id` is `embeddedHtml`'s). */
-export async function renderReading(el: HTMLElement, html: string, source: string, depth = 0, quiet = false, part = ""): Promise<void> {
+ *  heading whose section alone is shown (a block's `^id` is `embeddedHtml`'s);
+ *  `gone`: the line over the whole note when it has no such heading or block. */
+export async function renderReading(el: HTMLElement, html: string, source: string, depth = 0, quiet = false, part = "", gone = ""): Promise<void> {
   setHtml(el, withNoteLinks(html, source));
-  if (part) sliceHeading(el, part);
+  if (part && !sliceHeading(el, part) && gone) el.prepend(h("p", "part-gone", gone));
   wireCallouts(el);
   keyLinks(el);
   typeset(el);

@@ -6,6 +6,7 @@
  *  block's `^id`, a PDF's page. One rule for a note's links, a board's
  *  cards and the links inside them. */
 
+import { lineOfPart } from "../blockEmbed";
 import type { Leaf } from "./leaf";
 import { NoteLeaf } from "./note";
 import { PdfLeaf } from "./pdf";
@@ -29,10 +30,7 @@ export function toPart(leaf: Leaf | null, part: string): void {
       return t === wanted || t.replace(/\s+/g, "-") === wanted;
     });
     if (match) return leaf.jumpTo(match.line);
-    const doc = leaf.editor.state.doc;
-    for (let i = 1; i <= doc.lines; i++) {
-      const line = doc.line(i).text.trim();
-      if (line.startsWith("#") && line.replace(/^#+\s*/, "").toLowerCase() === wanted) return leaf.jumpTo(i);
-    }
+    const line = lineOfPart(leaf.editor.state.doc.toString(), part);
+    if (line !== null) leaf.jumpTo(line);
   });
 }

@@ -513,7 +513,12 @@ export class FolderLeaf extends Leaf {
     this.cols.hidden = grid;
     persistSoon();
   }
+  /** A folder's tab says it is the folder that is no longer shared. */
+  protected override readonly unsharedWords = { title: t.unsharedFolderTitle, body: t.unsharedFolderBody };
   async load(path: string): Promise<void> {
+    // Taken away: every redraw of the open pages passes here, and its path
+    // is no longer its own (`Leaf.unshare`).
+    if (this.unshared) return;
     this.cancelReposition?.();
     this.path = path;
     this.setTitle(path === "" ? folderName || "/" : name(path));

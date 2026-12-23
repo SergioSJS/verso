@@ -335,7 +335,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
   };
   const loop = (on: boolean): void => {
     setRec({ loop: on });
-    if (where && playing && rec) void loopAmbience(where, on).then((e) => e && say(e));
+    if (where && playing && rec) void loopAmbience(where, rec.src, on).then((e) => e && say(e));
   };
   const unit = sel ? unitOf(sel.scene) : "";
 

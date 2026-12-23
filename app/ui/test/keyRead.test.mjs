@@ -21,6 +21,7 @@ describe("a key read", () => {
     assert.equal(letterOf(k("T", "KeyT", { shiftKey: true })), "t");
     assert.equal(letterOf(k("†", "KeyT", { altKey: true })), "t", "Alt + T on a Mac");
     assert.equal(letterOf(k("е", "KeyT")), "t", "a Cyrillic keyboard");
+    assert.equal(letterOf(k("¬", "KeyP", { altKey: true, keyCode: 76 })), "l", "Alt + L on a Mac's Dvorak");
     assert.equal(letterOf(k("Enter", "Enter")), "");
     assert.equal(pingForKey(k("t", "KeyK"), "tokens"), null, "Dvorak's T is no ping");
     assert.equal(pingForKey(k("k", "KeyV"), "tokens"), "ping");
@@ -38,6 +39,9 @@ describe("a key read", () => {
     assert.equal(comboOf(k("&", "Digit1", ctrl)), "Mod-1", "it went to workspace 7");
     assert.equal(comboOf(k("è", "Digit7", ctrl)), "Mod-7");
     assert.equal(comboOf(k("!", "Slash", ctrl)), "Mod-!");
+    // A sign that is a shortcut of its own stays one: AZERTY's 6 types "-".
+    assert.equal(comboOf(k("-", "Digit6", ctrl)), "Mod--", "zooms out");
+    assert.equal(comboOf(k("+", "Digit1", ctrl)), "Mod-=", "Czech: zooms in");
     // As before on a US and on a German keyboard.
     assert.equal(comboOf(k("1", "Digit1", ctrl)), "Mod-1");
     assert.equal(comboOf(k("!", "Digit1", { ctrlKey: true, shiftKey: true })), "Mod-Shift-1");

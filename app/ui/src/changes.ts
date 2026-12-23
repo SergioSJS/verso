@@ -55,7 +55,7 @@ export async function afterFileChange(): Promise<void> {
   if (ui.search.value.trim() !== "") await listAll();
   await searchNotes(ui.search.value);
   void panel.loadTags();
-  for (const s of spaces) for (const p of s.layout.panes()) for (const l of p.leaves) if (l.kind === "folder") void l.load(l.path);
+  reloadFolderPages();
   // A change made outside that this run found before the watcher did.
   tellOutcomes(await recheckAll("all"));
   refreshBases();
@@ -160,8 +160,16 @@ export function refreshLists(): void {
     // The lists are read: a board waiting for a picture that arrived by sync can draw it.
     dispatchEvent(new Event("verso:files-listed"));
     if (ui.search.value.trim() !== "") await searchNotes(ui.search.value);
+    reloadFolderPages();
   })());
-  for (const s of spaces) for (const p of s.layout.panes()) for (const l of p.leaves) if (l.kind === "folder") whenNotRenaming(l.el, () => void l.load(l.path));
+}
+/** The open folders' pages drawn again. Run once the lists are read: a
+ *  page draws and counts what they hold, and one drawn before them stayed
+ *  as the folder was (2026-12-23). */
+export function reloadFolderPages(): void {
+  for (const s of spaces) for (const p of s.layout.panes()) for (const l of p.leaves) {
+    if (l instanceof FolderLeaf) whenNotRenaming(l.el, () => void l.load(l.path));
+  }
 }
 export type Outcome = { leaf: NoteLeaf; outcome: "same" | "read" | "conflict" | "gone" | "back" };
 /** Every open note checked against the disk. `changed`: the notes that

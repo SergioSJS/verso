@@ -112,3 +112,46 @@ fn a_players_base_sees_only_the_notes_the_player_sees() {
         );
     });
 }
+
+/// The table a folder's own page draws (`this`: the folder itself).
+fn page(folder: &str) -> Value {
+    json!({ "query": { "path": null, "text": "views:\n  - type: table\n    name: T\n",
+        "this": folder, "view": null, "extra": [], "now": 0, "offset": 0, "lang": "pt" } })
+}
+
+/// The page of a folder asks its table as the folder itself: a player is
+/// answered where she sees the folder — the table's root even with nothing
+/// given yet — and as for a folder that is not there where she sees none of
+/// it (2026-12-23: every such page read "not found").
+#[test]
+fn a_folders_own_page_is_answered_where_the_player_sees_the_folder() {
+    block_on(async {
+        let mut m = mesa().await;
+        made(&mut m.owner, "Entregas/Carta", "A carta.\n").await;
+        made(&mut m.owner, "Segredos Zq/Conde Zq", CONDE).await;
+        let walked = m.owner.call("reindex", json!({})).await;
+        assert!(walked.get("ok").is_some(), "{walked}");
+        let root = m.ana.ask("query_base", page("")).await;
+        assert!(root["ok"].is_object(), "{root}");
+        clean(&root);
+        // Nothing of the folder is hers yet: as one that is not there.
+        let none = m.ana.ask("query_base", page("Entregas")).await;
+        let absent = m.ana.ask("query_base", page("Nenhuma")).await;
+        assert_eq!(none["err"]["kind"], "not_found", "{none}");
+        assert_eq!(none["err"], absent["err"], "{none} {absent}");
+        let released = m
+            .owner
+            .call(
+                "campaign_release",
+                json!({ "paths": ["Entregas/Carta.md"], "released": true }),
+            )
+            .await;
+        assert!(released.get("ok").is_some(), "{released}");
+        let given = m.ana.ask("query_base", page("Entregas")).await;
+        assert!(given["ok"].is_object(), "{given}");
+        assert!(given.to_string().contains("Entregas/Carta.md"), "{given}");
+        clean(&given);
+        let hidden = m.ana.ask("query_base", page("Segredos Zq")).await;
+        assert_eq!(hidden["err"], absent["err"], "{hidden} {absent}");
+    });
+}

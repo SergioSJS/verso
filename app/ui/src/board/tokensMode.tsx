@@ -312,7 +312,7 @@ export function TokensMode(p: Props): JSX.Element {
     const hit = hitPlay(boxes, p.doors(), at.x, at.y, zoom, touch);
     const mine = new Set(toks.filter((x) => live.current.movable(x.t.el)).map((x) => x.t.el.id));
     const pile = hit && "token" in hit ? hitPile(boxes, at.x, at.y, zoom, touch, (id) => mine.has(id)) : [];
-    const token = pileTakes(pile, p.selected ? [p.selected] : picked(), e.shiftKey && !!p.selectMany);
+    const token = pileTakes(pile, p.selected ? [p.selected] : picked(), e.shiftKey && !!p.selectMany, (id) => mine.has(id));
     // The right button: the token's floating buttons, or none. On a Mac,
     // Ctrl+click is the right click (WebKit gives it as the left button).
     if (contextClick(e, MAC)) {
@@ -527,9 +527,12 @@ export function TokensMode(p: Props): JSX.Element {
     if (g.token) {
       const t = performance.now();
       const last = lastTap.current;
-      if (last && last.id === g.token && t - last.at < DOUBLE.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE.px) {
+      // In a pile the first press of the two went on to the one under it: the
+      // double click is still the first one's, picked again.
+      if (last && (last.id === g.token || g.pile.includes(last.id)) && t - last.at < DOUBLE.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE.px) {
         lastTap.current = null;
-        const el = p.elements.find((x) => x.id === g.token);
+        if (last.id !== g.token) p.select(last.id);
+        const el = p.elements.find((x) => x.id === last.id);
         const node = el ? nodeData(el) : null;
         const file = node ? tokenNote(node) : null;
         if (file) p.open(file);
@@ -554,7 +557,6 @@ export function TokensMode(p: Props): JSX.Element {
       p.walkOff?.();
       // The one already selected pressed again: the one under it.
       const id = p.selected === g.token && g.pile.length > 1 ? (pileNext(g.pile, g.token) ?? g.pile[0]!) : g.token;
-      lastTap.current = { id, at: t, x: e.clientX, y: e.clientY };
       if (p.hud !== id) p.setHud(null);
       p.select(id);
       if (g.pile.length > 1) p.under?.(g.pile.length - 1, e.pointerType !== "mouse");

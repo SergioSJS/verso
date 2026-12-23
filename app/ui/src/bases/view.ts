@@ -7,7 +7,7 @@
 // layout — table, cards, list, kanban, calendar. The core evaluates; this
 // draws, and changes the base's YAML the way Obsidian's own menus do.
 
-import { commands, type BaseCell, type BaseGroup, type BaseResult, type PropertyValue } from "../bindings";
+import { commands, type BaseCell, type BaseGroup, type BaseResult, type ContractError, type PropertyValue } from "../bindings";
 import { type IconName, icon } from "../icons";
 import type { MenuItem } from "../menu";
 import { afterPress } from "./drag";
@@ -40,6 +40,8 @@ export type BaseHost = CellHost & {
   /** A new note in `folder` holding `props`; its path, or null. */
   newNote(folder: string, props: [string, PropertyValue][]): Promise<string | null>;
   menu(x: number, y: number, items: MenuItem[]): void;
+  /** A failure of the core, said in the interface's language. */
+  failure(e: ContractError): string;
   status(text: string): void;
   ask(message: string, yes: string, no: string): Promise<boolean>;
   copy(text: string): Promise<void>;
@@ -405,7 +407,7 @@ export class BaseView {
 
   private answered(r: Awaited<ReturnType<typeof commands.queryBase>>, index: number | null): void {
     if (r.status !== "ok") {
-      this.body.replaceChildren(h("p", "base-empty", `${this.s.baseEmbedFailed} ${r.error.message}`));
+      this.body.replaceChildren(h("p", "base-empty", `${this.s.baseEmbedFailed} ${this.host.failure(r.error)}`));
       return;
     }
     this.result = r.data;

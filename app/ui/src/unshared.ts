@@ -4,7 +4,7 @@
 
 // Access withdrawn, live (ADR 0113, the maintainer's visibility rule): a
 // player's window must not keep what the veil no longer lists. After the
-// folder is listed again, every open tab whose file is no longer there for
+// folder is listed again, every open tab whose file (or folder) is no longer there for
 // this person is torn down and says, neutrally, that it is no longer shared;
 // the file leaves the recent files, the closed tabs and every pane's
 // back/forward trail, the hover card on it closes, and the open notes that
@@ -32,7 +32,7 @@ export function dropUnshared(): void {
   if (!access?.table || access.seat === "master") return;
   const leaves = spaces.flatMap((sp) => sp.layout.panes().flatMap((p) => p.leaves));
   for (const leaf of leaves) {
-    if (leaf.unshared || leaf.path === "" || leaf.kind === "folder" || leaf.kind === "graph" || allEntries.has(leaf.path)) continue;
+    if (leaf.unshared || leaf.path === "" || leaf.kind === "graph" || allEntries.has(leaf.path)) continue;
     const path = leaf.path;
     void leaf.goneForThem(path).then((gone) => {
       if (gone && leaf.path === path && !allEntries.has(path)) teardown(spaces.flatMap((sp) => sp.layout.panes().flatMap((p) => p.leaves)), new Set([path]));

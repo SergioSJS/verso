@@ -27,6 +27,7 @@ import { told } from "./errors";
 import { icon } from "./icons";
 import type { MenuItem } from "./menu";
 import { reachOf, type Reach, type SyncDetail } from "./table/reach";
+import { reloadFolderPages } from "./changes";
 import { loadShares, mayShare } from "./shares";
 import { listAll } from "./tree/tree";
 import { seatFirst } from "./seatState";
@@ -344,7 +345,7 @@ export function hearCampaign(): void {
   });
   void listen("access-changed", () => {
     forgetAccess();
-    void listAll();
+    void listAll().then(reloadFolderPages);
     void loadCampaign();
   });
 }

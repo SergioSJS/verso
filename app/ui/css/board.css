@@ -163,6 +163,9 @@ body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:n
 
 .board-card-body:empty { display: none; }
 .board-card-body > :first-child { margin-top: 0; }
+/* The heading or block the card names is not in the note: said over all of it. */
+.part-gone { font-size: .78rem; line-height: 1.35; color: var(--ink-2); border-left: 2px solid var(--seal); padding-left: .5rem; }
+.part-gone + * { margin-top: 0; }
 .board-card-image { position: relative; flex: 1; min-height: 0; width: 100%; }
 .board-card-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* A video map (ADR 0121 item 9): fitted as a picture is, so its poster's tiles lie where it does. */

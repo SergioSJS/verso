@@ -72,3 +72,27 @@ test("a pin's click opens the note at its heading", async ({ page }) => {
   const note = page.getByRole("tabpanel", { name: /^Castelo/ });
   await expect(note.getByText("Vento e corujas.").first()).toBeInViewport();
 });
+
+test("the editor of a card with a heading opens at that heading", async ({ page }) => {
+  const section = page.locator(".board-card").filter({ has: page.locator(".board-card-title", { hasText: "Castelo › Cripta" }) });
+  const box = await section.boundingBox();
+  const at = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.dblclick(...at);
+  // Entered, the next click on its text edits it there.
+  await expect(page.locator(".board-card-slot.is-active")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await page.mouse.click(...at);
+  const editor = section.locator(".cm-content");
+  await expect(editor).toBeFocused();
+  await expect(section.locator(".cm-line", { hasText: "O caixão está aberto." })).toBeInViewport();
+  await page.keyboard.type(" (aqui)");
+  await expect(section.locator(".cm-line", { hasText: "Cripta (aqui)" })).toBeVisible();
+});
+
+test("a heading that is gone is said over the whole note", async ({ app, page }) => {
+  await app.writeOutside("Castelo.md", NOTE.replace("## Cripta", "## Catacumba"));
+  await app.folderChanged(["Castelo.md"], true);
+  const card = page.locator(".board-card").filter({ has: page.locator(".board-card-title", { hasText: "Castelo › Cripta" }) });
+  await expect(card.locator(".part-gone")).toHaveText("A nota não tem o título “Cripta”; ela aparece desde o começo.");
+  await expect(card).toContainText("Linha 1 da entrada.");
+});

@@ -96,7 +96,9 @@ export async function fillPreview(req: PreviewRequest, slot: CardSlot): Promise<
   const at = frag.startsWith("^") ? await blockIn(body, req.target, note) : headingIn(body, frag);
   if (!slot.current()) return;
   if (!at) {
-    slot.message(frag.startsWith("^") ? pv.noBlock(frag.slice(1)) : pv.noHeading(frag));
+    // A player's card or pin of a part her version of the note has not: its
+    // name is not said (`namesPart`).
+    if (!req.anchor?.hasAttribute("data-preview-quiet")) slot.message(frag.startsWith("^") ? pv.noBlock(frag.slice(1)) : pv.noHeading(frag));
     return;
   }
   at.classList.add("hover-preview-target");

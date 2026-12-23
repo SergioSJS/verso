@@ -59,7 +59,7 @@ import { WalkLayer, padToken } from "./walkLayer";
 import { duplicateTokens, pasteTokens, tokensInClipboard } from "./tokenAdd";
 import { type NotesActs, noteOf, useUnreleased } from "./railNotes";
 import { type TokenGroup } from "./tokenGroup";
-import { hitToken } from "./playHit";
+import { hitPile, hitToken, pileTakes } from "./playHit";
 import { boardNumbering, labelsOf, tokensOf } from "./token";
 import { myTargets, onBoard, retarget, targetForKey, targetOf } from "./targets";
 import { setTargets } from "./targetMarks";
@@ -479,7 +479,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const z = d.live.current?.zoom ?? 1;
     const toks = tokensOf(d.elements).map((t) => ({ id: t.el.id, ...(d.mv.placed.get(t.el.id) ?? t.el), width: t.el.width, height: t.el.height }));
     const sel = d.selected && toks.some((t) => t.id === d.selected?.id) ? d.selected.id : null;
-    const id = targetOf(at ? hitToken(toks, at.x, at.y, z, false) : null, sel);
+    // Of several in one place, for who runs the scene the one selected, which
+    // is drawn over the others; a player's own is not what she aims at.
+    const under = !at ? null : master ? pileTakes(hitPile(toks, at.x, at.y, z, false), sel ? [sel] : [], false) : hitToken(toks, at.x, at.y, z, false);
+    const id = targetOf(under, sel);
     const mine = onBoard(myTargets.get(host.path()), new Set(toks.map((t) => t.id)));
     if (!id) {
       if (mine.length > 0) sayTarget(tgs.cleared);
