@@ -952,6 +952,7 @@ export class Core {
     popout_target: () => null,
     return_to_main: () => null,
     open_url: () => null,
+    open_support_page: (): null => null,
     open_devtools: () => null,
     web_open: (a) => {
       const label = `web-${this.webViews.size + 1}`;

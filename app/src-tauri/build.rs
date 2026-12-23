@@ -54,6 +54,7 @@ fn main() {
         "popout_target",
         "return_to_main",
         "open_url",
+        "open_support_page",
         "open_devtools",
         "wheel_precise",
         "fetch_file",

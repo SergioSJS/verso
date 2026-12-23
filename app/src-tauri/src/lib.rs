@@ -695,6 +695,7 @@ macro_rules! commands_for {
                 popout_target::<$runtime>,
                 return_to_main::<$runtime>,
                 open_url::<$runtime>,
+                open_support_page,
                 fetch_file::<$runtime>,
                 placeholder_plan::<$runtime>,
                 open_devtools::<$runtime>,

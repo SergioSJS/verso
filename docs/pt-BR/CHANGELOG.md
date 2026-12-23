@@ -594,6 +594,7 @@ versão de teste.
 - **Corrigido: um desenho copiado do excalidraw.com e colado num board perdia as fotos** quando o board era reaberto. Cada foto agora é um arquivo na pasta de anexos e um cartão no lugar dela, com o mesmo tamanho, giro e corte.
 - **Corrigido: o primeiro toque de um jogador num board podia errar o token no celular:** "Você só lê esta pasta" aparecia por um instante acima do board e o empurrava para baixo. A frase não aparece mais num board com cena, onde ele move o token.
 - **Corrigido: num aparelho lento, as portas que o jogador vê podiam aparecer uma em cima da outra no canto do board** por um instante, logo depois de ele abrir. Agora são desenhadas no lugar desde o primeiro quadro.
+- **Apoie o Verso no Ko-fi:** uma linha no pé da lista dos ajustes, e o primeiro item de **Créditos**, abrem a página no seu navegador.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

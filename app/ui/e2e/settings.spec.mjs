@@ -163,3 +163,23 @@ test("over a board, the settings lie above the scene chip and Escape in their em
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
 });
+
+// Asked for by the maintainer on 2026-12-23: the way to support Verso.
+test("the settings open the Ko-fi page from the foot of their list and from Credits @layout", async ({ app, page }, info) => {
+  await app.open();
+  await app.key("Mod+,");
+  const foot = page.getByRole("button", { name: "Apoie o Verso no Ko-fi: abre no seu navegador" });
+  await expect(foot).toBeVisible();
+  const box = await foot.boundingBox();
+  const side = await page.locator(".settings-side").boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(side.y + side.height);
+  if (info.project.use.hasTouch) expect(box.height).toBeGreaterThanOrEqual(44);
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/support-${info.project.name}.png` });
+  await foot.click();
+  await expect.poll(() => app.calls("open_support_page")).toHaveLength(1);
+  // Found by its name, written as people write it.
+  await page.getByRole("searchbox", { name: "Buscar nos ajustes" }).fill("kofi");
+  await page.getByRole("button", { name: "Abrir o Ko-fi" }).click();
+  await expect.poll(() => app.calls("open_support_page")).toHaveLength(2);
+  expect(await app.calls("open_url")).toHaveLength(0);
+});

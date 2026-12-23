@@ -34,6 +34,7 @@ import { sortMessage } from "../table/sound/frameHeader";
 import { askSession } from "./sessionAsk";
 import { refuseUnanswered } from "./refuseUnanswered";
 import { LinkWatch } from "./linkWatch";
+import { SUPPORT_PAGE } from "../support";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 
@@ -604,6 +605,9 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
       if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
       return done(null);
     }
+    case "open_support_page":
+      window.open(SUPPORT_PAGE, "_blank", "noopener,noreferrer");
+      return done(null);
     case "restart_app":
       location.reload();
       return done(null);

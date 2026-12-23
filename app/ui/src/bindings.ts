@@ -292,6 +292,13 @@ export const commands = {
 	 */
 	openUrl: (url: string) => typedError<null, ContractError>(__TAURI_INVOKE("open_url", { url })),
 	/**
+	 *  The page where a person may support Verso, in the browser of the system
+	 *  and not in a window of the app: it takes a payment, with the person's own
+	 *  sign-ins and its pop-ups. One fixed address, nothing from the window
+	 *  (`app/ui/src/support.ts` has it for a browser's window).
+	 */
+	openSupportPage: () => typedError<null, ContractError>(__TAURI_INVOKE("open_support_page")),
+	/**
 	 *  Bring down a file of the folder whose content is only in the cloud,
 	 *  because the user opened it (ADR 0043, amended on 2026-09-30): true when
 	 *  it was fetched, false when there was nothing to fetch; the window then

@@ -623,6 +623,13 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .settings-nav-item[aria-current="true"] .icon { color: var(--seal); }
 .settings-nav-item:hover { background: var(--paper-3); color: var(--ink); }
 .settings-nav-item[aria-current="true"] { background: var(--seal-wash); color: var(--seal); }
+/* The way to support Verso, under the sections whatever is scrolled. */
+.settings-foot { flex: none; padding: .5rem .8rem 0; border-top: 1px solid var(--hair); }
+.settings-support { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .4rem .7rem; border-radius: 6px; font-size: .85rem; text-align: left; color: var(--ink-2); }
+.settings-support .icon { width: 15px; height: 15px; color: var(--seal); }
+.settings-support:hover { background: var(--paper-3); color: var(--ink); }
+.support-said { display: block; font-size: .8rem; color: var(--seal); overflow-wrap: anywhere; }
+.support-said:empty { display: none; }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: 1.2rem 3.2rem 2rem 2rem; }
 .settings-back { display: none; }
 .settings-title { font-family: var(--display); font-weight: 600; font-size: 1.3rem; margin: 0 0 .6rem; }
@@ -940,7 +947,10 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
     gap: .1rem;
   }
   .settings-box.phone-page .settings-side { flex: none; padding-bottom: .6rem; }
-  .settings-box.phone-page .settings-nav { display: none; }
+  .settings-box.phone-page .settings-nav, .settings-box.phone-page .settings-foot { display: none; }
+  .settings-foot { padding: .3rem 0 0; }
+  .settings-support { min-height: 48px; font-size: 1rem; }
+  .settings-support .icon { width: 18px; height: 18px; }
   .settings-box.phone-list .settings-body { display: none; }
   .settings-box.phone-list .settings-side { flex: 1; min-height: 0; border-bottom: 0; }
   .settings-back { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; margin: -.4rem 0 .2rem -.5rem; padding: 0 .6rem; border-radius: 8px; color: var(--seal); font-size: 1rem; }

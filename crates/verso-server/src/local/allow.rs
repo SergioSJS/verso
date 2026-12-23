@@ -224,6 +224,7 @@ pub const REFUSED: &[&str] = &[
     "take_dropped",
     "reveal",
     "open_url",
+    "open_support_page",
     "open_window",
     "new_window",
     "popout_target",

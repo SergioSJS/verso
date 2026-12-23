@@ -26,6 +26,8 @@ A lista da esquerda vem em quatro grupos. Uma seção só aparece onde vale: a d
 - **Atalhos**: as teclas de cada comando.
 - **Créditos e agradecimentos**: quem e o que o Verso usa, com os avisos que cada licença pede.
 
+No pé da lista, **Apoie no Ko-fi** abre no seu navegador a página onde dá para pagar um café a quem faz o Verso, que é gratuito.
+
 **Notas & Editor**
 - **Editor**: abas de pré-visualização, o modo em que as notas abrem, a correção ortográfica, as alças dos blocos, as sugestões de link e os números de linha.
 - **Arquivos e links**: o espaço da pasta e o tamanho da lixeira, o prazo do histórico de versões, pastas de build e `.gitignore`, o tamanho máximo de um arquivo importado, as pastas ocultas do seletor, o formato dos links novos, e as pastas de anexos e dos templates.

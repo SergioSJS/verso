@@ -594,6 +594,7 @@ test release.
 - **Fixed: a drawing copied from excalidraw.com and pasted on a board lost its pictures** when the board was opened again. Each picture is now a file in the attachments folder and a card in its place, with the same size, turn and crop.
 - **Fixed: a player's first touch on a board could miss her token on a phone:** "You only read this folder" showed for a moment above the board and pushed it down. It no longer shows on a board with a scene, where she moves her token.
 - **Fixed: on a slow device, the doors a player sees could stand one over the other in the board's corner** for a moment after it opened. They are drawn in their places from the first frame.
+- **Support Verso on Ko-fi:** a line at the foot of the settings' list, and the first item of **Credits**, open its page in your own browser.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

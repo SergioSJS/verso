@@ -64,6 +64,7 @@
     "allow-popout-target",
     "allow-return-to-main",
     "allow-open-url",
+    "allow-open-support-page",
     "allow-open-devtools",
     "allow-wheel-precise",
     "allow-fetch-file",
