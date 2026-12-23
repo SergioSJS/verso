@@ -14,7 +14,7 @@ import { onPhone } from "../screen/phoneWords";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ServerAccount, type SyncStatus, type SyncVersions } from "../bindings";
 import { h, ui } from "../dom";
-import { syncHeard } from "../notify/sources";
+import { syncHeard, syncLeft } from "../notify/sources";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, isPairedUrl, reachStrings } from "../reach";
 import { host as appHost } from "../can";
@@ -409,7 +409,11 @@ async function refresh(): Promise<void> {
  *  once per change by whichever of the two brings it first: a question
  *  answered before the event would otherwise take the change in silence. */
 function took(next: SyncStatus): void {
-  const prev = status;
+  // Another folder's: what the window said of the one before goes with it
+  // (on a phone, 2026-12-23, its "no connection" stood over the new
+  // folder's board), and nothing of the two is compared.
+  const prev = status?.key === next.key ? status : null;
+  if (status && !prev) syncLeft(status.key);
   status = next;
   paint();
   syncHeard(prev, next);

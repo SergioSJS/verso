@@ -79,3 +79,25 @@ export function onViewport(fn: () => void): void {
   window.visualViewport?.addEventListener("scroll", fn);
   window.addEventListener("resize", fn);
 }
+
+/** `fn`, for what follows a field's focus: run at once, but within a press
+ *  only when its click is over. A press takes the field's focus before its
+ *  click comes, and what the keyboard had lifted would drop from under the
+ *  finger, the click landing on whatever is there then (on a real phone,
+ *  2026-12-23: *Enviar* with the keyboard up sent nothing). */
+export function afterPress(fn: () => void): () => void {
+  let pressed = false;
+  window.addEventListener("mousedown", () => (pressed = true), true);
+  // The click comes in the same task as the lift.
+  const over = (): void => {
+    if (!pressed) return;
+    setTimeout(() => {
+      pressed = false;
+      fn();
+    });
+  };
+  for (const kind of ["mouseup", "dragend", "pointercancel", "blur"]) window.addEventListener(kind, (e) => (kind !== "blur" || e.target === window) && over(), true);
+  return () => {
+    if (!pressed) fn();
+  };
+}

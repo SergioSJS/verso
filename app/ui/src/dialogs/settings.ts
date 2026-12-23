@@ -111,6 +111,11 @@ export class SettingsDialog {
     addEventListener("verso:serving", () => {
       if (!this.el.hidden) this.paintNav(this.search.value.trim().toLowerCase());
     });
+    // A server's folder picked in Servers is open: it is what the person sees
+    // next (on a phone, 2026-12-23, the settings stood over it).
+    addEventListener("verso:folder-picked", () => {
+      if (!this.el.hidden) this.hide();
+    });
     this.search.type = "search";
     this.search.placeholder = t.searchSettings;
     this.search.setAttribute("aria-label", t.searchSettings);
@@ -163,9 +168,11 @@ export class SettingsDialog {
     row.querySelector<HTMLElement>("input, select, button")?.focus();
   }
   hide(): void {
+    // Under another dialog, that one keeps the focus.
+    const top = isTop(this.el);
     this.el.hidden = true;
     disarmRecorder?.();
-    closed(this.el);
+    closed(this.el, top);
     if (typeof panel !== "undefined" && panel.current === "focuses") panel.paint();
   }
   /** Why the window did not do what was asked, said in the page. */

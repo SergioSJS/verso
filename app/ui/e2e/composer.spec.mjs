@@ -243,6 +243,11 @@ test("typing in the field changes the badges; what the row cannot show is left a
   await field(view).fill("Olá, mesa");
   await die(view, "d6").click();
   await expect(field(view)).toHaveValue("Olá, mesa");
+  // And says why; typing on takes the line away.
+  const why = view.getByRole("alert").filter({ hasText: "Há uma mensagem escrita: envie ou apague para pôr dados aqui." });
+  await expect(why).toBeVisible();
+  await field(view).fill("");
+  await expect(why).toBeHidden();
   // Lines after the roll are kept.
   await field(view).fill("/r 1d6\nnota");
   await die(view, "d6").click();

@@ -31,7 +31,7 @@ const reachSaid = new Map<string, number>();
 export function told(kind: string, message: string, e: ContractError | unknown): void {
   toConsole(e);
   if (kind === REACH && !dueToSay(reachSaid, message, Date.now())) return;
-  note(levelOf(kind), kind ? `${kind}: ${message}` : message);
+  note(levelOf(kind, message), kind ? `${kind}: ${message}` : message);
 }
 keepFailuresWith((e) => {
   const { kind, message } = errorParts(e);

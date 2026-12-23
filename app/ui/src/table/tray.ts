@@ -17,7 +17,7 @@
 
 import { icon } from "../icons";
 import { addDieToNotation, adjustModifier, COMPOSER_DICE, dieKind, dieKindLabel, EMPTY_COMPOSER, fromNotation, keepOf, MAX_COMPOSER_MODIFIER, parseRollLine, removeDieFromNotation, toggleKeep, toNotation, withFormula, type ComposerState, type DieKind, type Keep } from "./composer";
-import { keyboardInset, onViewport } from "../screen/viewport";
+import { afterPress, keyboardInset, onViewport } from "../screen/viewport";
 import { h } from "../dom";
 import { showMenu } from "../menu";
 import { openRoller } from "../dice/roller";
@@ -220,11 +220,11 @@ export class Tray {
     this.scroll.addEventListener("scroll", () => this.cue(), { passive: true });
     this.paint();
     // A phone: the sheet rises above the keyboard while a field of the row has it (the message field's own does the same).
-    const follow = (): void => {
+    const follow = afterPress((): void => {
       const a = document.activeElement;
       if (a instanceof HTMLInputElement && this.el.contains(a)) document.body.style.setProperty("--table-kb", `${keyboardInset()}px`);
       else if (!(a instanceof HTMLTextAreaElement)) document.body.style.removeProperty("--table-kb");
-    };
+    });
     this.el.addEventListener("focusin", follow);
     this.el.addEventListener("focusout", () => setTimeout(follow));
     onViewport(follow);
@@ -295,6 +295,7 @@ export class Tray {
     b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", () => {
       const base = this.state();
+      if (!base && !parseRollLine(this.host.input.value)) return this.host.showError(ts.wordsTyped);
       if (!base || base.terms.length === 0) return;
       this.write(withFormula(this.host.input.value, toNotation(toggleKeep(base, which))));
     });
@@ -333,8 +334,10 @@ export class Tray {
   private addDie(kind: DieKind): void {
     const value = this.host.input.value;
     const line = parseRollLine(value);
-    // A plain message in the field is not touched (as Foundry's tray does not).
-    if (!line && value.trim() !== "") return;
+    // A plain message in the field is not touched (as Foundry's tray does
+    // not), and the press is answered: on a phone, 2026-12-23, dice pressed
+    // over a typed word did nothing at all.
+    if (!line && value.trim() !== "") return this.host.showError(ts.wordsTyped);
     const formula = line?.formula ?? "";
     if (formula === "") {
       const first = fromNotation(addDieToNotation("", kind)) ?? EMPTY_COMPOSER;

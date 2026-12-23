@@ -80,6 +80,31 @@ test.describe("a token walked by a finger", () => {
     await expect(page.getByTestId("board-walk-pad")).toBeVisible();
   });
 
+  // On a real phone, 2026-12-23: the question covered the very place tapped.
+  test("@layout a place tapped where the question would stand is not covered: the question goes to the head", async ({ app, page }, info) => {
+    fingers(info);
+    await furnish(app, { solo: true });
+    await closer(page);
+    await tapBy(page, 0, 0);
+    await expect(page.getByTestId("board-walk-pad")).toBeVisible();
+    // The cell one east and three north, 160 px over the map's foot.
+    const at = await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      const s = a.getAppState();
+      a.updateScene({ appState: { scrollX: s.width / 2 / 0.75 - 385, scrollY: (s.height - 160) / 0.75 - 105 } });
+      return { x: s.offsetLeft + s.width / 2, y: s.offsetTop + s.height - 160 };
+    });
+    await page.touchscreen.tap(at.x, at.y);
+    const ask = page.getByTestId("board-walk-ask");
+    await expect(ask).toContainText("4,5 m");
+    await shoot(page, info, "walk-ask-head");
+    const b = await ask.boundingBox();
+    expect(at.y > b.y - 20 && at.y < b.y + b.height + 20, "the question is clear of the place").toBe(false);
+    expect(inside(b, await page.locator(".excalidraw").first().boundingBox())).toBe(true);
+    await page.getByTestId("board-walk-yes").tap();
+    await expect.poll(() => tok(app)).toEqual([350, 70]);
+  });
+
   test("@layout an arrow held at the screen's edge: the view goes with the token, the wall stops it, and the finger's lift ends it", async ({ app, page }, info) => {
     test.skip(info.project.name !== "phone-chromium", "a finger held is sent by Chromium's own protocol");
     await furnish(app, { solo: true });
@@ -114,6 +139,53 @@ test.describe("a token walked by a finger", () => {
     await expect.poll(() => tok(app)).toEqual([350, 280]);
     await page.waitForTimeout(700);
     expect(await tok(app)).toEqual([350, 280]);
+  });
+
+  // On a real phone, 2026-12-23: the line of help half under the bar of modes.
+  test("@layout over a phone's gesture strip, the foot's line and the question stand clear of the bar of modes", async ({ app, page }, info) => {
+    test.skip(info.project.name !== "phone-chromium", "the strip is set by Chromium's own protocol");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 25 } });
+    await furnish(app, { solo: true });
+    const bar = async () => (await page.locator(".board-rail").boundingBox()).y;
+    expect(await page.locator(".board-rail").evaluate((r) => parseFloat(getComputedStyle(r).paddingBottom))).toBe(25);
+    const clear = async (sel) => {
+      const b = await page.locator(sel).first().boundingBox();
+      expect(b.y + b.height, sel).toBeLessThanOrEqual((await bar()) + 1);
+    };
+    await clear(".board-sub");
+    const foot = page.locator(".board-edit-foot > *").first();
+    if (await foot.isVisible()) await clear(".board-edit-foot > *");
+    expect(await page.locator(".board-edit-foot").evaluate((f) => parseFloat(getComputedStyle(f).bottom))).toBeGreaterThanOrEqual(50 + 25);
+    await closer(page);
+    await tapBy(page, 0, 0);
+    await tapBy(page, 1, -3);
+    await expect(page.getByTestId("board-walk-ask")).toBeVisible();
+    await clear('[data-testid="board-walk-ask"]');
+    await shoot(page, info, "walk-strip");
+  });
+
+  // On a real phone, 2026-12-23: lying down, the map was out of sight.
+  test("@layout the screen turned: the token in the middle of the board stays there, and back", async ({ app, page }, info) => {
+    fingers(info);
+    await furnish(app, { solo: true });
+    await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      const s = a.getAppState();
+      a.updateScene({ appState: { zoom: { value: 0.75 }, scrollX: s.width / 1.5 - 315, scrollY: s.height / 1.5 - 315 } });
+    });
+    const off = async () => {
+      const [t, v] = [await token(page).boundingBox(), await page.locator(".excalidraw").first().boundingBox()];
+      return Math.round(Math.hypot(t.x + t.width / 2 - v.x - v.width / 2, t.y + t.height / 2 - v.y - v.height / 2));
+    };
+    await expect.poll(off).toBeLessThan(12);
+    const { width, height } = page.viewportSize();
+    await page.setViewportSize({ width: height, height: width });
+    await expect.poll(async () => (await page.locator(".excalidraw").first().boundingBox()).width).toBeGreaterThan(width);
+    await expect.poll(off).toBeLessThan(40);
+    await shoot(page, info, "turned");
+    await page.setViewportSize({ width, height });
+    await expect.poll(off).toBeLessThan(40);
   });
 
   test("a mouse has no arrows, and its click on the map lets the token go", async ({ app, page }) => {

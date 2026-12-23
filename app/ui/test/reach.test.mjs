@@ -125,6 +125,21 @@ describe("A server out of reach, said in the panel", () => {
   });
 });
 
+test("a failure trying again does not mend offers what does, in its own words", async () => {
+  const where = document.createElement("div");
+  document.body.append(where);
+  let [calls, ran] = [0, 0];
+  const call = async () => (calls++, { status: "error", error: { kind: "refused", message: "sign in first" } });
+  await heard(() => attempt(where, call, { instead: () => ({ label: "Conectar de novo", run: () => ran++ }) }));
+  const b = where.querySelector("button");
+  assert.equal(b.textContent, "Conectar de novo");
+  b.click();
+  assert.deepEqual([calls, ran], [1, 1]);
+  // Nothing instead: the usual try again.
+  await heard(() => attempt(where, call, { instead: () => null }));
+  assert.equal(where.querySelector("button").textContent, "Tentar de novo");
+});
+
 describe("What the log and the console get", () => {
   test("an unreachable server is a warning, not an error", () => {
     assert.equal(levelOf("unreachable"), "WARN");

@@ -116,6 +116,64 @@ test("the local table's hint fits the phone's one-line composer @layout", async 
   await expect(field).toHaveAttribute("placeholder", "Role com /r 1d20+3…");
 });
 
+// Played on a real phone on 2026-12-23: with the keyboard up, the first tap
+// on Enviar only brought the keyboard down. The press took the field's focus,
+// the message box dropped at once, and the click fell where it had been.
+test("Enviar tapped with the keyboard up sends, and the field keeps the focus for the next message @layout", async ({ app, page }, info) => {
+  await app.open();
+  if (page.viewportSize().width > 760) return;
+  await page.locator(".bar-right").click();
+  await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
+  const field = page.getByRole("textbox", { name: "Mensagem para a mesa" });
+  await field.tap();
+  // The keyboard, 340 px of it: what the system does to the view when it shows.
+  const low = (await field.boundingBox()).y;
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - 340 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(async () => (await field.boundingBox()).y).toBeLessThan(low - 200);
+  await field.fill("/r 1d20+3");
+  // A roll is no misspelt word.
+  expect(await field.evaluate((f) => f.spellcheck)).toBe(false);
+  await page.getByRole("button", { name: "Enviar", exact: true }).tap();
+  await expect(page.locator(".table-log .table-entry")).toHaveCount(1);
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((f) => f.spellcheck)).toBe(true);
+  // Another button of the box: it is pressed, and the box comes down after.
+  const dice = page.locator(".table-view").getByRole("button", { name: "Dados", exact: true });
+  const was = await dice.getAttribute("aria-expanded");
+  await dice.tap();
+  await expect(dice).toHaveAttribute("aria-expanded", was === "true" ? "false" : "true");
+});
+
+// Seen on a real phone on 2026-12-23: the mark beside Propriedades pointed
+// right over the open list and up over the folded one, and each row's × stood
+// in the corner of its target.
+test("a note's properties: the fold points down when open and right when folded, each × in the middle of its target @layout", async ({ app, page }) => {
+  await app.open();
+  await app.writeOutside("Ficha.md", "---\npapel: guerreira\nnível: 2\n---\n\nTexto.\n");
+  await app.folderChanged(["Ficha.md"], true);
+  await app.quickOpen("Ficha");
+  const toggle = page.locator(".pane.focused .props-toggle");
+  const points = () => toggle.locator(".icon").evaluate((i) => {
+    const m = new DOMMatrix(getComputedStyle(i).transform);
+    return Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI);
+  });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect.poll(points).toBe(90);
+  const off = await page.locator(".pane.focused .prop-remove").evaluateAll((l) => l.map((b) => {
+    const [a, c] = [b.getBoundingClientRect(), b.querySelector("svg").getBoundingClientRect()];
+    return Math.max(Math.abs(a.left + a.width / 2 - c.left - c.width / 2), Math.abs(a.top + a.height / 2 - c.top - c.height / 2));
+  }));
+  expect(off.length).toBeGreaterThanOrEqual(2);
+  expect(Math.max(...off)).toBeLessThan(1.5);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(points).toBe(0);
+});
+
 // The maintainer's answers of 2026-11-10, second set: the Table's dice are
 // 44px on a phone, a pane's own toolbars are 44px on touch, a phone's base
 // table keeps whole words in columns of 9rem and scrolls sideways.

@@ -14,7 +14,7 @@ await esbuild.build({
   outfile: "test/.bundles/errorKinds.test-bundle.mjs",
   logLevel: "error",
 });
-const { REFUSALS: R, terminalNotAllowed, PHONE, isTableClosed, caseTwin, isTransport, consoleLine, errorParts, levelOf, redact } = await import("./.bundles/errorKinds.test-bundle.mjs");
+const { REFUSALS: R, signedOutOf, terminalNotAllowed, PHONE, isTableClosed, caseTwin, isTransport, consoleLine, errorParts, levelOf, redact } = await import("./.bundles/errorKinds.test-bundle.mjs");
 
 describe("The case refusal is told by its kind", () => {
   test("the contract's case_twin is a case twin, whatever its text", () => {
@@ -86,7 +86,7 @@ describe("A closed table is a state to wait out", () => {
 // generic "that path cannot name a file" nor "only read" for a create.
 describe("The refusals worded by the right a person lacks", () => {
   test("each of the server's sentences has a string", () => {
-    assert.deepEqual(Object.keys(R).filter((k) => !k.includes("terminal")).sort(), [
+    assert.deepEqual(Object.keys(R).filter((k) => !k.includes("terminal") && k !== "sign in first").sort(), [
       "only the folder's owner deletes here",
       "only the folder's owner moves files out of a shared folder",
       "you may not create files here",
@@ -120,4 +120,17 @@ describe("The terminal's refusals", () => {
     assert.equal(terminalNotAllowed({ kind: "failed", message: "the terminal was not allowed" }), false);
     assert.equal(terminalNotAllowed({ kind: "refused", message: "not a path of the folder: a" }), false);
   });
+});
+
+// A server that ended this device's session (verso-server src/http.rs) read
+// "that path cannot name a file of the folder (sign in first)" on a phone,
+// 2026-12-23.
+test("a session a server ended has words of its own", () => {
+  assert.equal(R["sign in first"], "errSignedOut");
+  assert.equal(signedOutOf({ kind: "refused", message: "sign in first" }), true);
+  assert.equal(signedOutOf({ kind: "refused", message: "you may only read this folder" }), false);
+  assert.equal(signedOutOf({ kind: "failed", message: "sign in first" }), false);
+  // The server's to end: no fault of the app's in its log.
+  assert.equal(levelOf("refused", "sign in first"), "WARN");
+  assert.equal(levelOf("refused", "you may only read this folder"), "ERROR");
 });

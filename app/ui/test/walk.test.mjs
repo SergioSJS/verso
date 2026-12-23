@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/walk.ts", "src/board/moveStrings.ts"],
+  entryPoints: ["src/board/walk.ts", "src/board/moveStrings.ts", "src/board/turned.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -16,6 +16,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const { padSteps, cellsOfWay } = await import("./.bundles/walk/walk.mjs");
+const { turnedBy } = await import("./.bundles/walk/turned.mjs");
 const { moveStrings, isRefusedMoveLine } = await import("./.bundles/walk/moveStrings.mjs");
 
 const grid = (type, more = {}) => ({ type, size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 1, width: 1, ...more });
@@ -61,4 +62,19 @@ test("the words, in both languages", () => {
     assert.equal(Object.keys(s.winds).length, 8);
     assert.ok(isRefusedMoveLine(s.noWay));
   }
+});
+
+// A phone turned over the map: the middle stays the middle, and nothing but a
+// turn moves the view.
+describe("the board of a phone turned", () => {
+  test("half of what each side gained or lost", () => {
+    assert.deepEqual(turnedBy({ w: 421, h: 786 }, { w: 890, h: 300 }), { x: 234.5, y: -243 });
+    assert.deepEqual(turnedBy({ w: 890, h: 300 }, { w: 421, h: 786 }), { x: -234.5, y: 243 });
+  });
+  test("a panel opened, a bar gone, or a board out of sight: not turned", () => {
+    assert.equal(turnedBy({ w: 1500, h: 900 }, { w: 1100, h: 900 }), null);
+    assert.equal(turnedBy({ w: 421, h: 786 }, { w: 421, h: 740 }), null);
+    assert.equal(turnedBy({ w: 0, h: 0 }, { w: 421, h: 786 }), null);
+    assert.equal(turnedBy({ w: 421, h: 786 }, { w: 0, h: 0 }), null);
+  });
 });

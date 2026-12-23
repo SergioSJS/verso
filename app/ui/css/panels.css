@@ -743,7 +743,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .prop.fixed .pill-label { cursor: default; }
 
 /* ---------- Buttons of the settings: one look, four weights ---------- */
-.btn { display: inline-flex; align-items: center; gap: .4rem; font: 500 .84rem var(--ui); padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font: 500 .84rem var(--ui); padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
 .btn:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-3); }
 .btn:focus-visible { outline: 2px solid var(--brass-ink); outline-offset: 2px; }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -769,7 +769,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .srv-found-state { min-height: 4.92rem; }
 .srv-said { margin: .7rem 0 0; font-size: .88rem; color: var(--ink-2); }
 /* Pair with a computer at home (ADR 0117 D19): two fields, one under the other. */
-.srv-pair-home .srv-field + .srv-label { margin-top: .8rem; }
+.srv-pair-home :is(.srv-field, .srv-help) + .srv-label { margin-top: .8rem; }
 .srv-said:empty { display: none; }
 .srv-code { display: inline-block; margin: 0 .15rem; padding: .05rem .45rem; font: 600 .95rem var(--ui); letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--brass-ink); background: var(--brass-wash); border-radius: 5px; }
 .srv-found { padding: 1.2rem 0 1.2rem; border-bottom: 1px solid var(--hair); }

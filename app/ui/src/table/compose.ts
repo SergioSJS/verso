@@ -16,7 +16,7 @@ import { pickImages } from "../attach";
 import { button, h, ui } from "../dom";
 import { play3d, will3d } from "../dice3d";
 import { readNotation, rollHere } from "../dice/notation";
-import { keyboardInset, onViewport } from "../screen/viewport";
+import { afterPress, keyboardInset, onViewport } from "../screen/viewport";
 import { icon } from "../icons";
 import { isServerTable, type ServerTable, type TableSource } from "./model";
 import { charsOf, checkFile, fileKind, COUNTER_FROM, IMAGE_MAX, MESSAGE_MAX, paceWait, readTyped, sendable, toBase64 } from "./send";
@@ -102,6 +102,8 @@ export class Compose {
     this.send.type = "submit";
     this.send.setAttribute("aria-label", tt.send);
     this.send.title = tt.send;
+    // The field keeps the focus, and a phone its keyboard, for the next one.
+    this.send.addEventListener("mousedown", (e) => e.preventDefault());
     this.attach.setAttribute("aria-label", ts.attach);
     this.attach.title = ts.attach;
     // One box, as a chat box is: the images waiting above the text, the text, and a small toolbar on the bottom edge
@@ -130,6 +132,9 @@ export class Compose {
       if (this.unsent) this.error.hidden = true;
     });
     this.field.addEventListener("input", () => {
+      // A roll is no misspelt word: no red line under it, nor the phone's
+      // "add to dictionary" at a tap on it.
+      this.field.spellcheck = !this.field.value.startsWith("/");
       this.grow();
       this.count();
       this.error.hidden = true;
@@ -144,10 +149,10 @@ export class Compose {
       void picking.then((files) => this.stage(files));
     });
     // A phone: the sheet rises above the keyboard while the field has it.
-    const follow = (): void => {
+    const follow = afterPress((): void => {
       if (document.activeElement === this.field) document.body.style.setProperty("--table-kb", `${keyboardInset()}px`);
       else document.body.style.removeProperty("--table-kb");
-    };
+    });
     this.field.addEventListener("focus", follow);
     this.field.addEventListener("blur", follow);
     onViewport(follow);

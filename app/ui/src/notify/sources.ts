@@ -40,6 +40,12 @@ function hostOf(url: string): string {
 
 /* ---------- Sync, conflicts and a revoked share of a synced folder ---------- */
 
+/** The window left the folder at `key`: a failure said of its sync is not
+ *  about the folder now open. Back in it, one that lasts is said again. */
+export function syncLeft(key: string): void {
+  settle(`sync:${key}`, "left");
+}
+
 /** A folder's sync status heard (dialogs/sync.ts): its failure and its
  *  coming back, a share revoked, the conflict copies it made. */
 export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {

@@ -14,6 +14,7 @@ import { listen } from "@tauri-apps/api/event";
 import { commands, type ContractError, type ServerAccount, type ServerBack, type ServerFolder, type ServerGone, type ServerSignInFailed } from "../bindings";
 import { h, ui } from "../dom";
 import { dropFogTiles } from "../board/fogTiles";
+import { signedOutOf } from "../errorKinds";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, busy, clearFailure, reachParts, reachSentence, reachStrings, sayFailure } from "../reach";
 import { can } from "../can";
@@ -27,6 +28,7 @@ import { cp as cp2 } from "../campaignStrings";
 import { tm } from "../tableMoveStrings";
 import { revokedSentence, serverBackHeard, serverGoneHeard } from "../notify/sources";
 import { focusOnOpen } from "../screen/openFocus";
+import { onPhone } from "../screen/phoneWords";
 import { pickServerFolder } from "./serverCopy";
 import { pairComputerForm, pairedTitle, pairStrings } from "./pairComputer";
 import { fb } from "../folderBinStrings";
@@ -90,6 +92,8 @@ const pt = {
   gone: "A conexão com o servidor caiu; tentando de novo…",
   back: "Conectado ao servidor de novo.",
   goneSession: "O servidor encerrou a sessão deste computador: conecte de novo.",
+  connectAgain: "Conectar de novo",
+  pairAgain: "Parear de novo",
   deviceLabel: "Nome deste aparelho",
   deviceDesc: "Aparece no nome das cópias de conflito e na lista de sessões de cada servidor. Vazio, vale o nome do sistema.",
   deviceSave: "Salvar nome",
@@ -144,6 +148,8 @@ const en: typeof pt = {
   gone: "The connection to the server dropped; trying again…",
   back: "Connected to the server again.",
   goneSession: "The server ended this computer's session: connect again.",
+  connectAgain: "Connect again",
+  pairAgain: "Pair again",
   deviceLabel: "This device's name",
   deviceDesc: "It names the conflict copies and shows in each server's list of sessions. Empty, the system's name is used.",
   deviceSave: "Save name",
@@ -153,7 +159,7 @@ const en: typeof pt = {
 };
 
 export function serverStrings(): typeof pt {
-  return document.documentElement.lang.startsWith("pt") ? pt : en;
+  return onPhone(document.documentElement.lang.startsWith("pt") ? pt : en);
 }
 
 /** The address a window's last folder is remembered under when it is a
@@ -303,7 +309,7 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   const draw = async () => {
     const r = await commands.serverAccounts();
     if (r.status !== "ok") return fail(r.error);
-    list.replaceChildren(...r.data.map((a) => serverBlock(a, draw)));
+    list.replaceChildren(...r.data.map((a) => serverBlock(a, draw, connectAgain)));
     if (r.data.length === 0) list.append(h("p", "srv-empty", s.noneYet));
     if (refocus) {
       const at = [...list.querySelectorAll<HTMLElement>("section.srv")].find((b) => b.dataset["url"] === refocus);
@@ -314,6 +320,20 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
       }
       refocus = null;
     }
+  };
+
+  // A server that ended this device's session, connected to again from its
+  // own block: the same as its address typed above; a computer at home is
+  // paired again, with the code it shows.
+  const connectAgain = (a: ServerAccount): void => {
+    if (a.paired) {
+      const address = pairHome.querySelector<HTMLInputElement>("input");
+      pairHome.scrollIntoView({ block: "start" });
+      return address?.focus({ preventScroll: true });
+    }
+    url.value = a.url;
+    form.scrollIntoView({ block: "start" });
+    form.requestSubmit();
   };
 
   // Connect: an address, a button, and what to do in the browser.
@@ -354,6 +374,9 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   void listen<ServerAccount>("server-signed-in", (e) => {
     said.textContent = s.signedIn(s.account(e.payload));
     url.value = "";
+    // Its folders are what the person connected for: brought into view, far
+    // down the page on a phone.
+    refocus = e.payload.url;
     void draw();
   });
   // Refused on the page, the code's minutes run out, or a failure: said in
@@ -434,8 +457,9 @@ function deviceForm(): HTMLElement {
   return form;
 }
 
-/** One server signed in to: who, its folders, sign out. */
-function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement {
+/** One server signed in to: who, its folders, sign out; `connectAgain` when
+ *  it ended the session. */
+function serverBlock(a: ServerAccount, redraw: () => Promise<void>, connectAgain: (a: ServerAccount) => void): HTMLElement {
   const s = serverStrings();
   const block = h("section", "srv");
   const address = a.url.replace(/^https?:\/\//, "");
@@ -558,7 +582,12 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
   // The server's folder trash, under its folders (ADR 0123).
   const trash = h("div", "srv-trash");
   const load = (focusId: string | null = null): void =>
-    void attempt(failure, () => commands.serverFolders(a.url), { other: errorSentence, retry: () => load(focusId) }).then((r) => {
+    void attempt(failure, () => commands.serverFolders(a.url), {
+      other: (e) => (signedOutOf(e) ? s.goneSession : errorSentence(e)),
+      retry: () => load(focusId),
+      // Asked again it would answer the same: the way on is to connect.
+      instead: (e) => (signedOutOf(e) ? { label: a.paired ? s.pairAgain : s.connectAgain, run: () => connectAgain(a) } : null),
+    }).then((r) => {
       if (r.status !== "ok") {
         loading.replaceChildren(failure);
         return;

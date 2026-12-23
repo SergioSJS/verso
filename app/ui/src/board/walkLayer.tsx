@@ -19,6 +19,10 @@ const BTN = PAD_BTN;
 /** How long an arrow is held before it repeats, and how often then. */
 const HOLD_MS = 350;
 const REPEAT_MS = 130;
+/** What the question takes of the foot, from the map's lower edge and to each
+ *  side of its middle, a finger's width of air with it (css/walk.css). */
+const ASK_ROOM = 232;
+const ASK_HALF = 200;
 
 type Props = {
   ms: MoveStrings;
@@ -38,6 +42,7 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
     if (!shown) return;
     return api.current?.onScrollChange(() => moved());
   }, [api, shown]);
+  const atHead = useRef<boolean | null>(null);
   const held = useRef<{ wind: Wind; timer: number; off: () => void } | null>(null);
   const release = (): void => {
     const h = held.current;
@@ -74,6 +79,7 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
   // Away with the token it moved (another selected, the buttons opened).
   useEffect(() => () => stopHold.current(), [token?.id]);
 
+  if (!walk.asked && !walk.going) atHead.current = null;
   const st = api.current?.getAppState();
   if (!shown || !st) return null;
   const z = st.zoom.value;
@@ -82,6 +88,10 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
   const way: Way | null = walk.asked ?? walk.going;
   const line = way?.points.map(([x, y]) => on(x, y).map((v) => Math.round(v * 10) / 10).join(",")).join(" ");
   const last = way ? on(...way.points[way.points.length - 1]!) : null;
+  // The question stands at the foot, or at the head when the place tapped is
+  // where it would stand: settled as the way is asked, not as the view moves.
+  if (last) atHead.current ??= last[1] > st.height - ASK_ROOM && Math.abs(last[0] - st.width / 2) < ASK_HALF;
+  const askClass = atHead.current ? "board-walk-ask is-head" : "board-walk-ask";
 
   let pad: JSX.Element | null = null;
   if (token && !way) {
@@ -148,7 +158,7 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
       {pad}
       {walk.asked && (
         <div
-          className="board-walk-ask"
+          className={askClass}
           role="alertdialog"
           aria-label={ms.walkAsk(walk.asked.far)}
           data-testid="board-walk-ask"
@@ -169,7 +179,7 @@ export function WalkLayer({ ms, api, walk, token, step, letGo }: Props): JSX.Ele
         </div>
       )}
       {walk.going && (
-        <div className="board-walk-ask" role="status" data-testid="board-walk-going">
+        <div className={askClass} role="status" data-testid="board-walk-going">
           <b>{ms.walkGoing}</b>
           <button type="button" className="vtt-btn" onClick={walk.stop} data-testid="board-walk-stop">
             {ms.walkStop}

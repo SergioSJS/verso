@@ -45,6 +45,7 @@ import { MapTools } from "./mapsTools";
 import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { useTokens } from "./tokenLayer";
+import { useTurnedView } from "./turned";
 import { useSceneCopy } from "./sceneCopyLayer";
 import { tvOf, useTable } from "./tableLayer";
 import { tokenHomes } from "./play";
@@ -1023,6 +1024,7 @@ function Board({
   useMenuName(container, s.boardMenu);
   const toolsBelow = useToolsBelow(container);
   useTidyContextMenu(container);
+  useTurnedView(container, api);
   const toggleLoose = (): void => {
     loose.current = !loose.current;
     setLooseOn(loose.current);
