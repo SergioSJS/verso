@@ -581,6 +581,7 @@ test release.
 - **The still picture kept for a video map is out of the way:** it no longer shows in the file list or in searches, and it is moved, renamed and deleted with its video.
 - **The buttons of every dialog have one height:** **Cancel** was another size, with another letter and no line, beside the button that does it.
 - **Fixed: a card dragged in a base could go back to where it was** when a note changed during the drag, as happens with several people in one folder. The view now waits until the card is let go.
+- **What hides from the players is offered only to who runs the table:** a player who may edit the board saw **Hidden from the players** and **New items hidden**, and the server refused each press.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

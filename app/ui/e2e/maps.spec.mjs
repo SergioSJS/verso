@@ -151,10 +151,16 @@ test("a pin dragged moves where the board is written; a click that does not move
 test("Delete on a focused pin removes it, and the history brings it back", async ({ app, page }) => {
   await openBoard(app);
   await expect(page.locator(".board-pin")).toHaveCount(2);
+  // Every word of the status line, kept: "Salvo." follows this one closely.
+  await page.evaluate(() => {
+    const line = document.querySelector("#status");
+    window.__said = [];
+    new MutationObserver(() => window.__said.push(line.textContent)).observe(line, { childList: true, characterData: true, subtree: true });
+  });
   await page.getByRole("button", { name: "Abrir Taverna" }).focus();
   await page.keyboard.press("Delete");
   await expect(page.locator(".board-pin")).toHaveCount(1);
-  await expect(page.locator("#status")).toContainText("removido do mapa");
+  await expect.poll(() => page.evaluate(() => window.__said.join(" "))).toContain("removido do mapa");
   await bySave(app, async () => !(await nodesOf(app)).some((n) => n.id === "taverna"));
   // The focus is back on the board: ⌘Z reaches it.
   await app.key("Mod+z");

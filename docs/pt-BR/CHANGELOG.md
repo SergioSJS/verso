@@ -581,6 +581,7 @@ versão de teste.
 - **A imagem parada que o Verso guarda de um mapa em vídeo saiu do caminho:** ela não aparece mais na lista de arquivos nem nas buscas, e é movida, renomeada e apagada junto com o vídeo.
 - **Os botões de todos os diálogos têm a mesma altura:** **Cancelar** tinha outro tamanho, outra letra e nenhuma linha, ao lado do botão que faz.
 - **Corrigido: um cartão arrastado numa base podia voltar para onde estava** quando uma nota mudava durante o arraste, como acontece com várias pessoas na mesma pasta. A visão agora espera o cartão ser solto.
+- **O que esconde dos jogadores só aparece para quem conduz a mesa:** o jogador que edita o board via **Escondido dos jogadores** e **Novos itens escondidos**, e o servidor recusava cada toque.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

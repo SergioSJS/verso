@@ -258,16 +258,25 @@ test.describe("the corner island", () => {
     // How long the tip takes, measured in the page, from the pointer's move
     // onto the tool to the tip drawn (barTip.tsx: 200 ms): never the test's
     // own clock, which counts the polls and round trips of a busy machine
-    // (1237 ms under the full battery, 2026-12-03).
+    // (1237 ms under the full battery, 2026-12-03). What is judged is how
+    // much later than a timer of the same 200 ms, set at the same move, the
+    // tip comes: on a machine that is late with everything, both are (1937 ms
+    // in WebKit on a VM, 2026-12-23).
     await tool.evaluate((button) => {
+      let due = null;
       window.__tipDelay = new Promise((resolve) => {
         let movedAt = null;
-        button.addEventListener("pointermove", () => (movedAt ??= performance.now()), { capture: true });
+        button.addEventListener("pointermove", () => {
+          if (movedAt !== null) return;
+          movedAt = performance.now();
+          due = new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => r(performance.now() - movedAt))), 200));
+        }, { capture: true });
         const seen = new MutationObserver(() => {
           const shown = document.querySelector('[data-testid="bar-tip"]');
           if (movedAt === null || shown === null || shown.style.visibility !== "visible") return;
           seen.disconnect();
-          resolve(performance.now() - movedAt);
+          const took = performance.now() - movedAt;
+          void due.then((timer) => resolve(took - timer));
         });
         seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
       });
@@ -275,8 +284,8 @@ test.describe("the corner island", () => {
     await tool.hover();
     await expect(tip).toBeVisible({ timeout: 2000 });
     await expect(tip).toHaveAttribute("data-for", "board-tool-outline");
-    const delay = await page.evaluate(() => window.__tipDelay);
-    expect(delay, "the quick tip, not the browser's slow title").toBeLessThan(1000);
+    const later = await page.evaluate(() => window.__tipDelay);
+    expect(later, "the quick tip, not the browser's slow title").toBeLessThan(700);
     await expect(tip).toContainText("Sumário");
   });
 

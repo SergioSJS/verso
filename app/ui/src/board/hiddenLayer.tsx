@@ -32,13 +32,21 @@ type Els = readonly ExcalidrawElement[];
 const NEW_HIDDEN_ICON = `${ICO.eyeOff}M13.5 11.5v4M11.5 13.5h4`;
 const asEl = (e: ExcalidrawElement): El => e as unknown as El;
 
+/** Whether this window may hide from the players: at a table, only who runs
+ *  it. The server refuses a player's hiding whatever she may edit, and a
+ *  button it always refuses is no button; a board of no table is its
+ *  writer's. */
+export const mayHide = (host: BoardHost): boolean => host.secret !== undefined && (host.tokens?.master() ?? true);
+
 /** The game master's mode and what it does to the scene sent out; and the
  *  numbers his window stores on the tokens it writes (tokenNumbers.ts). */
 export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | null>; host: BoardHost; touched: RefObject<boolean>; initial: Els }) {
   const [memory] = useState(() => newBorn(initial as unknown as El[]));
   const [numbers] = useState(newNumberMemory);
   const numberTimer = useRef(0);
-  const [on, setOn] = useState(() => host.secret !== undefined && (host.newHidden?.() ?? false));
+  const [kept, setOn] = useState(() => host.newHidden?.() ?? false);
+  // The mode is remembered by the device; the seat is asked at each drawing.
+  const on = kept && mayHide(host);
   const onRef = useRef(on);
   onRef.current = on;
   const timer = useRef(0);
@@ -168,7 +176,7 @@ function boxOf(e: El): { x: number; y: number; w: number; h: number } {
 
 export function useHiddenUi({ api, host, writable, touched, born, selected, elements, watch, live, ready, phone, container }: Deps) {
   const s = useMemo(() => hiddenStrings(host.lang), [host.lang]);
-  const can = writable && host.secret !== undefined;
+  const can = writable && mayHide(host);
   const [asking, setAsking] = useState<number | null>(null);
   const marks = useRef<HTMLDivElement>(null);
 

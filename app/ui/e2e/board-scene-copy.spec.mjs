@@ -379,6 +379,9 @@ test("a scene cut (⌘X) goes whole, its map, token and fog with it; one ⌘Z br
     return dt.getData("excalidraw/clipboard") || dt.getData("text/plain");
   });
   expect(JSON.parse(clip).elements.some((e) => e.customData?.canvas?.verso?.token)).toBe(true);
+  // It has fog: asked, as any way to delete it is (2026-12-23).
+  const yes = page.getByRole("alertdialog").getByRole("button", { name: "Apagar a cena" });
+  await yes.click();
   const left = async () => {
     const d = await fileOf(app, "Alfa.canvas");
     return [d.nodes.length, fogOf(d, "wb-scene").length];
@@ -396,6 +399,7 @@ test("a scene cut (⌘X) goes whole, its map, token and fog with it; one ⌘Z br
   await page.keyboard.press("ControlOrMeta+z");
   await bySave(left).toEqual([3, 2]);
   await page.keyboard.press("ControlOrMeta+Shift+z");
+  await yes.click();
   await bySave(left).toEqual([0, 0]);
   await paste(page, clip, 350, 350);
   await bySave(async () => {

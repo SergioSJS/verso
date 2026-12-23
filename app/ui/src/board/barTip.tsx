@@ -16,7 +16,7 @@
 // Névoa tool just opened): a button that slid under a still pointer, as the
 // bar changed, says nothing.
 
-import { type FocusEvent, type JSX, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type JSX, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 /** How long a mouse rests before the tip shows (ms). */
@@ -98,9 +98,11 @@ export function useBarTip(): { bind: (key: string, label: string, desc?: string,
     onBlur: hide,
     ...(tip?.id === key ? { "aria-describedby": id.current } : {}),
   });
-  // Kept inside the window: its box measured once it is drawn.
+  // Kept inside the window: its box measured as it is drawn, before the
+  // paint (an effect after it waited its turn on a busy page: a tip in the
+  // page, unseen, for seconds).
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el || !tip) return;
     const w = el.offsetWidth;
