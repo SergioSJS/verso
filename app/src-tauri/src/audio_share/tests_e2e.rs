@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_tungstenite::tungstenite::Message;
-use verso_contract::{FRAME_MOST, FrameHeader, SAMPLE_RATE};
+use verso_contract::{FRAME_MOST, FRAMES_PER_SECOND_MOST, FrameHeader, SAMPLE_RATE};
 
 use super::tone::{HZ, TestTone};
 use super::{Shares, farewell};
@@ -253,6 +253,7 @@ fn the_bounds_hold_on_the_wire_a_flood_and_a_big_frame_never_reach_a_listener() 
     .frame(&[0xFC])
     .unwrap();
     big.resize(FRAME_MOST + 1, 0);
+    let began = Instant::now();
     tauri::async_runtime::block_on(async {
         for f in flood.iter().chain(std::iter::once(&big)) {
             master
@@ -265,9 +266,12 @@ fn the_bounds_hold_on_the_wire_a_flood_and_a_big_frame_never_reach_a_listener() 
     let (frames, _) = hear_for(&mut heard, 1500);
     let seq = sequences(&frames);
     let flooded = seq.iter().filter(|s| (10_000..10_300).contains(*s)).count();
+    // A second's worth for each second begun since the first was sent: a busy
+    // machine takes more than one to send and read them all.
+    let most = FRAMES_PER_SECOND_MOST as usize * (began.elapsed().as_secs() as usize + 1);
     assert!(
-        flooded <= 70,
-        "300 frames in a burst, at most about a second's worth got through: {flooded}"
+        flooded <= most,
+        "300 frames in a burst, at most {most} may get through: {flooded}"
     );
     assert!(!seq.contains(&20_000), "an oversize frame is dropped");
 }

@@ -142,6 +142,24 @@ impl Tab {
         self.seen = told.len();
     }
 
+    /// Hears until the tab holds each of `words`: how long an edit takes to
+    /// come is the machine's (a fixed 300 ms was too short on a busy one).
+    fn hear_of(&mut self, d: &Device, words: &[&str]) {
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            self.hear(d);
+            let text = self.text();
+            if words.iter().all(|w| text.contains(w)) {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "{words:?} not all in {text}"
+            );
+            sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Out of the room (item 8): the text kept, and written here by the
     /// tab's autosave when the file differs — as `write_note` does, which
     /// tells the sync it is the tab's own.
@@ -333,6 +351,9 @@ fn two_devices_and_a_browser_edit_one_note_live_and_the_files_follow() {
     ta.type_live(&a, 9, "de A\n");
     tb.type_live(&b, 9, "de B\n");
     c.type_live(0, "do navegador\n");
+    let all = ["de A", "de B", "do navegador"];
+    ta.hear_of(&a, &all);
+    tb.hear_of(&b, &all);
     sleep(Duration::from_millis(300));
     ta.hear(&a);
     tb.hear(&b);
@@ -340,9 +361,6 @@ fn two_devices_and_a_browser_edit_one_note_live_and_the_files_follow() {
     // Each saw the others', letter by letter.
     assert_eq!(ta.text(), tb.text());
     assert_eq!(ta.text(), text_of(&c.doc));
-    for word in ["de A", "de B", "do navegador"] {
-        assert!(ta.text().contains(word), "{}", ta.text());
-    }
     // The room writes the server's file; each device's sync brings it
     // down over the local file, which no tab wrote meanwhile.
     saved(&mut c, &[]);
@@ -431,8 +449,7 @@ fn a_return_to_another_room_keeps_the_text_in_the_file_or_in_a_copy() {
     assert!(named.contains("sem rede, de A"), "{named}");
     assert!(copies(&a).is_empty(), "{:?}", files(&a));
     // The tab is in the new room, and the merge reaches it there.
-    sleep(Duration::from_millis(300));
-    ta.hear(&a);
+    ta.hear_of(&a, &["do navegador", "sem rede, de A"]);
     assert_eq!(ta.text(), named);
     assert!(a.s.live.holds(NOTE));
 
@@ -510,10 +527,8 @@ fn an_outside_program_on_a_device_with_a_live_note_is_sent_or_merged_into_the_ro
     let now = text(&a, NOTE).unwrap();
     write(&a, NOTE, format!("{now}de outro programa\n").as_bytes());
     on(&a, &mut la);
-    sleep(Duration::from_millis(300));
-    ta.hear(&a);
-    tb.hear(&b);
-    assert!(tb.text().contains("de outro programa"), "{}", tb.text());
+    ta.hear_of(&a, &["de outro programa"]);
+    tb.hear_of(&b, &["de outro programa"]);
     assert!(copies(&a).is_empty());
     saved(&mut c, &["de outro programa"]);
     on(&a, &mut la);
@@ -535,9 +550,7 @@ fn an_outside_program_on_a_device_with_a_live_note_is_sent_or_merged_into_the_ro
     assert!(named.contains("outra vez de fora"), "{named}");
     assert!(copies(&a).is_empty(), "{:?}", files(&a));
     saved(&mut c, &["de B, ao vivo", "outra vez de fora"]);
-    sleep(Duration::from_millis(300));
-    tb.hear(&b);
-    assert!(tb.text().contains("outra vez de fora"), "{}", tb.text());
+    tb.hear_of(&b, &["outra vez de fora"]);
     assert!(a.s.live.holds(NOTE));
 }
 

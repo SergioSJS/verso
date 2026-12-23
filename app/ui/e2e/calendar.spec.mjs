@@ -443,7 +443,7 @@ test.describe("another service's calendar", () => {
     await expect(said).toContainText("Levar as partituras\ne o afinador");
     await shoot(page, info, "cal-link-event");
     await said.getByRole("link").click();
-    expect(await app.calls("open_url")).toEqual([{ url: "https://escola.example/violao" }]);
+    await expect.poll(() => app.calls("open_url")).toEqual([{ url: "https://escola.example/violao" }]);
 
     // A note of it: its name, its day and hours, and nothing sent back.
     await said.getByRole("button", { name: "Criar uma nota dele…" }).click();
