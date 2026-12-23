@@ -19,7 +19,7 @@
 .wb-import-seen { margin: 0; padding-left: 1.1rem; font-size: .85rem; }
 .wb-import-seen:empty { display: none; }
 .wb-import-field { display: flex; flex-direction: column; gap: .2rem; font-size: .82rem; color: var(--ink-2); }
-.wb-import-field input, .wb-import-field select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); min-width: 0; }
+.wb-import-field input, .wb-import-field select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--control-line); border-radius: 6px; background: var(--paper); color: var(--ink); min-width: 0; }
 .wb-import-seed { display: flex; gap: .5rem; }
 .wb-import-seed input { flex: 1; }
 .wb-import-working { margin: 0; font-size: .82rem; color: var(--ink-2); }

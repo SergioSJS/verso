@@ -8,7 +8,10 @@
 //    on a raw element only in the files of HAND, each with its reason;
 // 2. no floating box lays its buttons side by side and wraps them: a rule of
 //    app/ui/css with `position: absolute` or `fixed` and `flex-wrap: wrap`
-//    fails, but for the messages of STRIPS (words and their answer).
+//    fails, but for the messages of STRIPS (words and their answer);
+// 3. a field is not drawn with the page's hairline: a rule of app/ui/css for
+//    an input, a select or a textarea with `border: … var(--hair)` fails. The
+//    line of a control is `--control-line`, 3:1 on every paper (base.css).
 //
 // Node and git only. Tests: scripts/check-ui-shape.test.mjs.
 
@@ -52,6 +55,11 @@ export function styleProblems({ path, text }) {
   const bare = text.replace(/\/\*[\s\S]*?\*\//g, "");
   const out = [];
   for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/border(-color)?:[^;]*var\(--hair\)/.test(body)) {
+      for (const s of selectors.split(",").map((x) => x.trim())) {
+        if (/(^|[\s>+~])(input|select|textarea)(?![\w-])[^\s>+~]*$/.test(s)) out.push(`${path}: ${s} is a field drawn with the page's hairline: its line is var(--control-line)`);
+      }
+    }
     if (!/position:\s*(absolute|fixed)/.test(body) || !/flex-wrap:\s*wrap|flex-flow:[^;]*\bwrap\b/.test(body)) continue;
     for (const s of selectors.split(",").map((x) => x.trim())) {
       if (!(s in STRIPS)) out.push(`${path}: ${s} floats and wraps its row: one thing on each line, in a column (flex-direction: column)`);

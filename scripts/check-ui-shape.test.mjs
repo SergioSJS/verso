@@ -1,6 +1,7 @@
 // Tests of the window's shape guardrail (scripts/check-ui-shape.mjs,
 // ADR 0126): `node --test scripts/check-ui-shape.test.mjs`. A menu's row
-// written by hand and a floating strip that wraps both fail.
+// written by hand, a floating strip that wraps and a field drawn with the
+// page's hairline fail.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -52,6 +53,20 @@ test("a column, a row that does not float and a listed message pass", () => {
     ".bar { display: flex; flex-wrap: wrap; }",
     "/* .x { position: absolute; flex-wrap: wrap } */",
     `${Object.keys(STRIPS)[0]} { position: absolute; display: flex; flex-wrap: wrap; }`,
+  ]) {
+    assert.deepEqual(styleProblems(file("a.css", css)), [], css);
+  }
+});
+
+test("a field drawn with the page's hairline fails; a control's line, a row and a slider's box pass", () => {
+  const bad = '.board-scene-field input[type="text"], .x select:focus { border: 1px solid var(--hair); }';
+  assert.equal(styleProblems(file("a.css", bad)).length, 2);
+  assert.equal(styleProblems(file("a.css", "textarea { border-color: var(--hair); }")).length, 1);
+  for (const css of [
+    ".x input { border: 1px solid var(--control-line); }",
+    ".x:has(input) { border: 1px solid var(--hair); }",
+    ".select-row, .input-with-icon { border: 1px solid var(--hair); }",
+    ".x input + label { border: 1px solid var(--hair); }",
   ]) {
     assert.deepEqual(styleProblems(file("a.css", css)), [], css);
   }

@@ -55,6 +55,11 @@ shared piece and does not draw its own.
 | A right click, a **⋯** or a chip's list on the board | `MenuRow`, `MenuActs` (`app/ui/src/board/vttUi.tsx`) |
 | A menu anywhere else in the window | `showMenu` (`app/ui/src/menu.ts`) |
 | Many fields set together (the grid's aligner) | a panel, a column at the board's right |
+| A field (`input`, `select`, `textarea`) | nothing to do: `app/ui/css/base.css` dresses it. A screen's own rule sets its size, and draws its line, if it must, with `--control-line`, never `--hair` |
+
+A field inside Excalidraw's own box (the grid's aligner) leaves
+`type="text"` out: Excalidraw's rule looks for it and would dress the field
+its own way.
 
 ### 5. The shape of a menu `[PROPOSED]`
 
@@ -86,8 +91,9 @@ theme, on a desktop and on a 390 px phone.
   require the icon: a row without one does not compile.
 - **`scripts/check-ui-shape.mjs`**, in `scripts/check.sh` and in the CI: a
   menu's row written by hand outside the shared pieces fails, and so does a
-  floating box that wraps its row. Its short lists of exceptions carry a
-  reason for each. Seen failing on the code of the day before.
+  floating box that wraps its row, and a field drawn with the page's
+  hairline. Its short lists of exceptions carry a reason for each. Seen
+  failing on the code of the day before.
 
 ## Discarded alternatives
 

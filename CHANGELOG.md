@@ -61,6 +61,8 @@ test release.
 - **Walls and doors are also drawn by dragging** from end to end. On a phone, a pinch while drawing walls no longer puts a point.
 - **A light with a colour says whether the players see it:** **Players see colours**, in the light's menu, turns on **Each light in its own colour** for the scene. Before, a green lamp was green for the game master alone, with nothing said.
 - **Words are no longer squeezed or broken in half:** a note's title in a narrow pane kept its size and read “Mark-down”; it is now smaller there, with the star and the modes on its first line. A co-game master's name in the table's window stood one letter to a line, the rail's names took three lines, the board's search field cut its own words, and long rows of the scene's menus broke in two.
+- **Every field wears the same look:** an invitation's link, the share dialog's e-mail and role, a roll's values and a read link's password had the browser's own border, and the fields on a board (a token's name, a light's reach, a cell's size) a third one. They all have the app's line now, dark enough to see where to type. In the grid's panel, **Stretch** is no longer cut at the edge.
+- **Fixed: on a slow or busy device, the first sheet opened could come with no dice to click.** The limit on the time a sheet may spend looking for dice also counted the time it took to draw.
 - **Fixed: the file list's search field stayed blank after a lost connection came back.**
 - **Fixed: a door the game master puts in a wall, or a secret door made plain, shows at once to the players in front of it.** It stayed a bare wall on their board until a token moved.
 - **Fixed: after a click on Drawing, the letter of a tool (P, R, T…) did nothing** until you clicked the board.

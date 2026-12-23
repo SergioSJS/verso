@@ -40,7 +40,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 /* A field that does not read (the auras' radius, a darkvision): said under it. */
 .board-scene-field small.board-field-bad { color: var(--seal); }
 .board-scene-field input[aria-invalid="true"] { border-color: var(--seal); }
-.board-scene-field input, .board-scene-field select { min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; max-width: 100%; }
+.board-scene-field input, .board-scene-field select { min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; max-width: 100%; }
 .board-scene-pair { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
 .board-scene-check { display: flex; align-items: center; gap: .45rem; min-height: 2rem; }
 .board-scene-look { border: 1px solid var(--hair); border-radius: 8px; padding: .5rem .7rem .7rem; margin: 0; display: flex; flex-direction: column; gap: .5rem; }
@@ -144,7 +144,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-chip { height: 24px; padding: 0 .6rem; border-radius: 999px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; }
 .board-edit-size { display: inline-flex; align-items: center; }
 .board-edit-size input { width: 6.5rem; }
-.board-edit-select { height: 28px; max-width: 10rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
+.board-edit-select { height: 28px; max-width: 10rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--control-line); background: var(--paper); color: var(--ink); font: inherit; }
 @media (pointer: coarse) {
   .board-edit-btn, .board-edit-chip, .board-edit-select { min-height: 44px; min-width: 44px; }
   .board-scene-dialog .board-export-actions button { min-height: 44px; }
@@ -280,15 +280,17 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-unit { color: var(--ink-3); white-space: nowrap; }
 .board-grid-pct { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
 .board-grid-gap { flex: 1 1 0; }
-.board-grid-strip input[type="number"], .board-grid-num, .board-grid-unit-input { width: 4.4rem; height: 28px; box-sizing: border-box; padding: 0 .4rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.board-grid-strip input[type="number"], .board-grid-num, .board-grid-unit-input { width: 4.4rem; height: 28px; box-sizing: border-box; padding: 0 .4rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .board-grid-num { width: 3.8rem; }
 .board-grid-unit-input { width: 4.4rem; }
 .board-grid-num[aria-invalid="true"] { border-color: var(--seal); }
+/* A word never leaves its button, and what does not fit goes to the next line. */
+.board-grid-field > .board-edit-btn { flex: none; }
 /* What was typed does not serve: said under the field (decimalField.tsx). */
 .board-grid-field:has(> .board-field-bad) { flex-wrap: wrap; }
 .board-grid-field > .board-field-bad { order: 1; flex: none; width: 0; min-width: 100%; color: var(--seal); }
-.board-grid-strip select { height: 28px; max-width: 12rem; padding: 0 .3rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; }
-.board-grid-swatch { width: 2rem; height: 28px; padding: 0 2px; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); }
+.board-grid-strip select { height: 28px; max-width: 12rem; padding: 0 .3rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; }
+.board-grid-swatch { width: 2rem; height: 28px; padding: 0 2px; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); }
 /* The type and the line's thickness: one segmented control each, the pressed one in the seal. */
 .board-grid-strip .board-edit-seg { display: inline-flex; flex-wrap: nowrap; border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; max-width: 100%; }
 .board-grid-strip .board-edit-seg button { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; height: 28px; min-width: 32px; padding: 0 .6rem; border: 0; border-right: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; cursor: pointer; font: inherit; }
@@ -327,8 +329,12 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-loupe { position: absolute; z-index: 3; border-radius: 50%; overflow: hidden; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 0 8px 22px -8px oklch(0% 0 0 / .5); background: var(--paper); pointer-events: none; }
 @container board-grid (min-width: 641px) {
   /* The column: a thing on each line, its name before it, the fields one under the other. */
-  .board-grid-field { width: 100%; }
+  .board-grid-field { width: 100%; flex-wrap: wrap; }
   .board-grid-field:not(.board-grid-suggest) > .board-grid-label { flex: none; min-width: 6.6rem; margin: 0; }
+  /* Alinhar's names are short, its lines full of buttons. */
+  .board-grid-sec.is-align .board-grid-field:not(.board-grid-suggest) > .board-grid-label { min-width: 3.4rem; }
+  /* With the width and the height apart, Esticar goes under them. */
+  .board-grid-sec.is-align .board-grid-field > .board-edit-btn[aria-pressed="true"] { margin-left: 3.65rem; }
   .board-grid-strip .board-grid-types { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; width: 100%; background: var(--hair); }
   .board-grid-strip .board-grid-types button { border-right: 0; padding: 0 .3rem; }
   .board-grid-row > .board-edit-btn { flex: 1 1 auto; }

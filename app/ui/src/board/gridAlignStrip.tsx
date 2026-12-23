@@ -286,7 +286,7 @@ export function GridAlignStrip(p: Props): JSX.Element {
                 {gs.distance}
               </label>
               <DecimalField className="board-grid-num" id={`${id}-distance`} lang={lang} value={st.grid.distance} onValue={(v) => p.onScale({ distance: v })} testid="board-grid-distance" />
-              <input type="text" className="board-grid-unit-input" aria-label={gs.unit} maxLength={16} placeholder={gs.unitPlaceholder} value={st.grid.unit} onChange={(e) => p.onScale({ unit: e.target.value.slice(0, 16) })} data-testid="board-grid-unit" />
+              <input className="board-grid-unit-input" aria-label={gs.unit} maxLength={16} placeholder={gs.unitPlaceholder} value={st.grid.unit} onChange={(e) => p.onScale({ unit: e.target.value.slice(0, 16) })} data-testid="board-grid-unit" />
             </div>
             {square && (
               <label className="board-grid-field">

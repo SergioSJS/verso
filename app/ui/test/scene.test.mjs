@@ -510,7 +510,9 @@ describe("the scene's distance per cell, as typed", () => {
     const src = readFileSync(new URL("../src/board/sceneDialog.tsx", import.meta.url), "utf8");
     assert.match(src, /<DecimalField id=\{id\("distance"\)\}/);
     const field = readFileSync(new URL("../src/board/decimalField.tsx", import.meta.url), "utf8");
-    assert.match(field, /type="text"\s+inputMode="decimal"/);
+    // Text by default: `type="text"` written out is dressed by Excalidraw's own rule.
+    assert.match(field, /inputMode="decimal"/);
+    assert.doesNotMatch(field, /\btype="/);
     assert.match(field, /value=\{text \?\? /);
     assert.match(field, /if \(n !== null\) onValue\(n\);/);
   });

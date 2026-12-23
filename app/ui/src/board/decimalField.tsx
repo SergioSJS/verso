@@ -34,11 +34,11 @@ export function DecimalField({ id, lang, value, onValue, min = 0, max = Infinity
   const [left, setLeft] = useState<string | null>(null);
   const bad = text !== null && within(text, min, max) === null;
   const say = bad ? (text.trim() === "" ? null : badNumber(lang, text, min, max)) : text === null ? left : null;
+  // The type is left out (it is text): Excalidraw's `.excalidraw input[type=text]` would dress it, over the red line of a bad value.
   return (
     <>
       <input
         id={id}
-        type="text"
         inputMode="decimal"
         aria-label={label}
         className={className}

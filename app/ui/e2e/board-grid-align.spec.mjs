@@ -467,6 +467,29 @@ test.describe("the grid aligner over the map @layout", () => {
       const done = await page.getByTestId("board-grid-done").boundingBox();
       expect(done.y + done.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
     }
+    // Its fields are the app's own, not the drawing library's: one line round each, the same.
+    const lines = await strip.locator("input:not([type=range]), select").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).borderTopColor))]);
+    expect(lines).toHaveLength(1);
+    // What does not serve has a line of its own; left, the value before is back.
+    const cell = page.getByTestId("board-grid-cell");
+    await cell.fill("0");
+    await expect(cell).toHaveAttribute("aria-invalid", "true");
+    expect(await cell.evaluate((e) => getComputedStyle(e).borderTopColor)).not.toBe(lines[0]);
+    await cell.blur();
+    await expect(cell).not.toHaveAttribute("aria-invalid", "true");
+    // No button reaches past the panel's padding: a word is whole ("Esticar"), the cell one number or two.
+    for (const pressed of ["false", "true"]) {
+      const linked = page.getByTestId("board-grid-linked");
+      if ((await linked.getAttribute("aria-pressed")) !== pressed) await linked.click();
+      await expect(linked).toHaveAttribute("aria-pressed", pressed);
+      const past = await strip.evaluate((el) => {
+        const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+        return [...el.querySelectorAll("button, input, select")].filter((b) => b.getBoundingClientRect().right > edge - 4 || b.scrollWidth - b.clientWidth > 1).map((b) => b.dataset.testid ?? b.textContent);
+      });
+      expect(past).toEqual([]);
+      if (process.env.SHOTS) await strip.screenshot({ path: `${process.env.SHOTS}/grid-strip-${info.project.name}-${pressed}.png` });
+    }
+    await page.getByTestId("board-grid-linked").click();
     if (OUT) {
       mkdirSync(OUT, { recursive: true });
       await page.screenshot({ path: `${OUT}/${info.project.name}-sizes.png` });
