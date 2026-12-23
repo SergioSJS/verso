@@ -74,6 +74,7 @@ import { railStrings } from "./railStrings";
 import { answersNo, askLeft, PING } from "./ping";
 import { typing } from "./tokenGuard";
 import { type MenuItem } from "./barModel";
+import { keysAtHand } from "../screen/openFocus";
 import { ambienceStrings } from "./ambienceStrings";
 import { STRENGTHS, WEATHER_KINDS, type WeatherKind } from "./weather";
 
@@ -252,7 +253,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // (Fable 2026-11-21 board-ui M14).
   useEffect(() => {
     if (!asking) return;
-    host.status(rs.askKeys);
+    if (keysAtHand()) host.status(rs.askKeys);
     const keys = (e: KeyboardEvent): void => {
       if (e.repeat || !answersNo(e, typing(e.target))) return;
       e.preventDefault();

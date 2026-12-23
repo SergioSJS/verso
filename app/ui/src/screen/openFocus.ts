@@ -31,6 +31,10 @@ if (typeof addEventListener === "function") {
   addEventListener("pointerdown", () => { byKey = false; }, true);
 }
 
+/** Whether a line may name keys: not to who only has fingers — unless a real
+ *  keyboard is what they last used. */
+export const keysAtHand = (): boolean => !touch?.matches || byKey;
+
 /** Whether `el` brings up the on-screen keyboard when focused. */
 export function typesText(el: Element): boolean {
   if (el instanceof HTMLTextAreaElement) return !el.readOnly;

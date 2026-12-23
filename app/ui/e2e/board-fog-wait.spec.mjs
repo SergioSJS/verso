@@ -190,3 +190,43 @@ test("a scene picked on a player's chip asks its map again, with the loading wor
   await expect(page.locator('[data-testid="board-fog-map"][data-scene="dois"]')).toHaveAttribute("data-tiles", "1", { timeout: 10000 });
   await expect(pending).toHaveCount(0);
 });
+
+// The iPad at a table (2026-12-23): a player taken to a scene with no picture
+// saw no squares there. The server's "no map" was read as a dark map, and the
+// grid was white over the light page; the game master saw it well.
+test("a player's grid in a scene with no picture stands out from the page", async ({ app, page }) => {
+  await app.open("?vault=empty&table=player");
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    window.__asked = 0;
+    window.__harness.core.handlers["table_fog_map"] = () => (window.__asked++, { state: "none", width: 0, height: 0, levels: 0, tile: 0, x: 0, y: 0, w: 0, h: 0, picture: "" });
+  });
+  const scene = { id: "torre", type: "group", label: "Torre", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID } } };
+  await app.writeOutside(PATH, JSON.stringify({ nodes: [scene], edges: [] }, null, "\t"));
+  await app.folderChanged([PATH], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await expect.poll(() => page.evaluate(() => window.__asked)).toBeGreaterThan(0);
+  // The commonest ink of the grid's canvas: dark on the light page.
+  const ink = () =>
+    page.evaluate(() => {
+      const c = document.querySelector(".board-scene-grid");
+      const px = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 60) (sum += px[i]), n++;
+      return n ? Math.round(sum / n) : null;
+    });
+  await page.waitForTimeout(600);
+  // The view moved, so that the grid is drawn with what was answered.
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    a.updateScene({ appState: { scrollX: a.getAppState().scrollX + 7 } });
+  });
+  await app.settledView();
+  await expect.poll(ink).not.toBeNull();
+  expect(await ink()).toBeLessThan(90);
+});

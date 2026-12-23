@@ -143,7 +143,10 @@ test("the game master's Music tab: the folder's tracks as a list, play, pause, t
   await now(view).getByRole("button", { name: "Pausar" }).click();
   await expect.poll(async () => (await app.calls("table_sound")).at(-1)).toEqual(expect.objectContaining({ wish: "pause" }));
   await expect(now(view).getByRole("button", { name: "Continuar" })).toBeVisible();
+  // A player, who has no such button, reads it in the heading (2026-12-23).
+  await expect(now(view).getByRole("heading", { name: "Pausada" })).toBeVisible();
   await now(view).getByRole("button", { name: "Continuar" }).click();
+  await expect(now(view).getByRole("heading", { name: "Tocando agora" })).toBeVisible();
   const master = view.getByRole("slider", { name: "Volume da mesa" });
   await master.fill("40");
   await master.dispatchEvent("change");

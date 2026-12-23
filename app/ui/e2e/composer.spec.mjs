@@ -395,6 +395,12 @@ test("at a server's table the roll is the server's, once, with the Secreta toggl
   await expect(log(view)).toHaveCount(2);
   expect((await app.calls("table_roll"))[1]).toMatchObject({ notation: "4d6kh3", secret: true });
   await expect(log(view).nth(1).locator(".table-secret")).toHaveText("Secreta");
+  // The line that says so does not outlive the choice (the iPad at a table,
+  // 2026-12-23: public again, and the bar still said the roll was secret).
+  await expect(page.locator("#status")).toHaveText("Rolagem secreta: só você e os donos da pasta veem o resultado.");
+  await modeButton(view).click();
+  await page.getByRole("menuitem", { name: /^Pública/ }).click();
+  await expect(page.locator("#status")).toHaveText("");
   // The server's refusal is said beside the field.
   await page.evaluate(() => (window.__harness.table.refuseNext = "too fast: wait 2 s"));
   await die(view, "d4").click();

@@ -18,12 +18,13 @@
 import { icon } from "../icons";
 import { addDieToNotation, adjustModifier, COMPOSER_DICE, dieKind, dieKindLabel, EMPTY_COMPOSER, fromNotation, keepOf, MAX_COMPOSER_MODIFIER, parseRollLine, removeDieFromNotation, toggleKeep, toNotation, withFormula, type ComposerState, type DieKind, type Keep } from "./composer";
 import { afterClick, afterPress, keyboardInset, onViewport } from "../screen/viewport";
-import { h } from "../dom";
+import { h, ui } from "../dom";
 import { showMenu } from "../menu";
 import { openRoller } from "../dice/roller";
 import { tableSource } from "./record";
 import { isServerTable, type TableSource } from "./model";
 import { ts } from "./trayStrings";
+import { tt } from "./strings";
 import { dieIcon } from "./dieIcon";
 import { SavedRolls } from "./savedPanel";
 import { focusOnOpen } from "../screen/openFocus";
@@ -395,6 +396,8 @@ export class Tray {
     const choose = (secret: boolean) => (): void => {
       const t = tableSource();
       if (isServerTable(t)) t.secret = secret;
+      // The line of the last secret roll does not outlive the choice.
+      if (!secret && ui.status.textContent === tt.secretRollStatus) ui.status.textContent = "";
       this.mode.focus();
     };
     const box = this.mode.getBoundingClientRect();

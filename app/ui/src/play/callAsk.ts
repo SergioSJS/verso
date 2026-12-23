@@ -13,6 +13,7 @@
 import { h, ui } from "../dom";
 import { answersNo, askLeft, PING } from "../board/ping";
 import { railStrings } from "../board/railStrings";
+import { keysAtHand } from "../screen/openFocus";
 import { LANG } from "../strings";
 
 /** A field being typed in (never Excalidraw's board/tokenGuard.ts here: the window's chunk stays light). */
@@ -68,7 +69,7 @@ export function askCall(go: () => void): void {
   el.append(said, no);
   document.body.append(el);
   // Esc or N answers Não, said in the status (M14).
-  ui.status.textContent = rs.askKeys;
+  if (keysAtHand()) ui.status.textContent = rs.askKeys;
   const keys = (e: KeyboardEvent): void => {
     if (e.repeat || !answersNo(e, typing(e.target))) return;
     e.preventDefault();

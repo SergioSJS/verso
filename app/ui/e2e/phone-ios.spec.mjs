@@ -51,6 +51,15 @@ test("an iPad's notifications have no Updates row, and its console is a computer
   await expect(page.locator(".settings-body")).toContainText("abre num computador ligado a este aparelho");
 });
 
+test("an iPad's sync says it runs on the screen, with no switch of Android's", async ({ app, page }) => {
+  await app.open("?host=ios");
+  await section(app, page, "Sincronizar");
+  const body = page.locator(".settings-body");
+  await expect(body).toContainText("Sincroniza com o Verso na tela");
+  await expect(body).not.toContainText("Android");
+  await expect(body).not.toContainText("segundo plano");
+});
+
 test("the desktop's notifications keep the Updates row", async ({ app, page }) => {
   await app.open();
   await section(app, page, "Notificações");

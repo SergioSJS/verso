@@ -76,7 +76,7 @@ import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { givePartySight, sightSaid } from "./visionQuick";
 import { visionStrings } from "./visionStrings";
-import { toneKey, toneOf } from "./tileTone";
+import { groundLight, toneKey } from "./tileTone";
 import { FogMapTiles, type TileCanvas, type TileDraw, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
 import { rectOf, sceneNear } from "./play";
 import { fogStrings } from "./fogStrings";
@@ -94,9 +94,6 @@ import { useLightGlow } from "./useLightGlow";
 import { useSounds } from "./useSounds";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 
-/** A map that cannot be read here (a player's, served as tiles): taken as
- *  a game map usually is, dark. */
-const DARK_MAP = 0.06;
 /** The pen's first colour on a board with a map scene: an orange that
  *  stands out over dark and light maps (Excalidraw's own palette). */
 const SCENE_INK = "#f08c00";
@@ -400,8 +397,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const drawn: Drawn[] = scenesRef.current.flatMap((s): Drawn[] => {
         // A player's map comes in pieces; a drawn scene stands on the page's ground.
         const m = fogMapsRef.current.get(s.id);
-        const pieces = m && m.drawn !== true ? (toneOf(toneKey(host.path(), s.id, m.picture)) ?? DARK_MAP) : null;
-        const light = s.map ? (lightsRef.current.get(s.map.file) ?? pieces ?? DARK_MAP) : (pieces ?? ground);
+        const light = groundLight(s.map ? (lightsRef.current.get(s.map.file) ?? null) : undefined, m, (picture) => toneKey(host.path(), s.id, picture), ground);
         if (pv && pv.id === s.id) return pv.grid ? [{ box: s.box, grid: pv.grid, holes: s.holes, light, align: pv.align }] : [];
         return s.scene.grid && s.drift === "ok" ? [{ box: s.box, grid: s.scene.grid, holes: s.holes, light }] : [];
       });
