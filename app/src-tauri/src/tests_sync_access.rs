@@ -461,6 +461,27 @@ fn another_account_signed_in_here_takes_its_own_seat() {
     );
 }
 
+/// Sync off, by the person or because the share was revoked: the folder here
+/// is the person's own, and what the server said of them there goes with it.
+/// Before, the window went on as a reader's until the folder was opened again
+/// (found on a real phone, 2026-12-23).
+#[test]
+fn a_folder_whose_sync_went_off_is_the_persons_own_again() {
+    let (r, _owner, _bia) = table();
+    let d = device(&r, &r.reader, &[]);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("player".to_owned()), Some(true)));
+    d.s.turn_off(d.ctx.config.as_deref()).unwrap();
+    assert_eq!(seat_of(&d), (None, None));
+    let d = device(&r, &r.reader, &[]);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("player".to_owned()), Some(true)));
+    let before = seat_events(&d);
+    d.s.revoked(&d.ctx);
+    assert_eq!(seat_of(&d), (None, None));
+    assert_eq!(seat_events(&d), before + 1, "its windows ask again");
+}
+
 /// Bia, an editor of the folder (no table), on a synced device.
 fn editors_folder(files: &[(&str, &str)]) -> (Running, Browser, Device) {
     let r = serve(files);

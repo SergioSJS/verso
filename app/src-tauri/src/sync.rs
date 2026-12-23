@@ -358,6 +358,7 @@ impl Syncer {
         // The live notes leave their rooms (ADR 0082 item 10).
         live::out(self);
         self.stop();
+        self.no_seat();
         marked_off(config, &self.key, revoked)
     }
 
@@ -388,6 +389,7 @@ impl Syncer {
             );
         }
         (ctx.shown)(&self.key, &off_status(ctx.config.as_deref(), &self.key));
+        self.seat_gone(ctx);
     }
 
     pub(crate) fn pause(&self, paused: bool) {

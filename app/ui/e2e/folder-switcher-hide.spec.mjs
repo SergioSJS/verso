@@ -22,6 +22,7 @@ async function switcher(page) {
 }
 
 test("a × pressed by mistake is undone from the notice, and a server that refuses is named among several", async ({ app, page }) => {
+  app.expectFault(/refused: unauthorized: sign in first/);
   await app.open();
   await page.evaluate(() => {
     const c = window.__harness.core.handlers;

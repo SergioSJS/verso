@@ -313,6 +313,10 @@ pub(crate) fn folder_sync_stop<R: tauri::Runtime>(
     // Every window of the folder hears it: a live note goes local (ADR
     // 0082 item 10).
     let _ = app.emit("sync-status", off(&key));
+    // The folder is the person's own again: its windows ask who they are.
+    for label in app.state::<App>().service.clients_of(&key) {
+        let _ = app.emit_to(label.as_str(), "seat-changed", ());
+    }
     Ok(off(&key))
 }
 

@@ -21,7 +21,7 @@ import { liveHolder, openNote } from "../layout/spaces";
 import { roomSide, syncedSessions } from "../collab";
 import { writeLive } from "../roomWrites";
 import { liveLine, liveWords } from "../coeditWords";
-import { currentFolder } from "../folder";
+import { currentFolder, folderName } from "../folder";
 import { liveTogether, setLiveTogether } from "../settings";
 import { madeBy } from "../syncWho";
 import { copyParts, looksBinary, originalOf, textByName } from "./conflictNames";
@@ -363,7 +363,7 @@ export function drawSyncOn(box: HTMLElement, st: SyncStatus, refresh: Refresh, p
   const meta = (
     st.cloud
       ? [`${providerName(st.cloud.provider)} · ${st.cloud.label}`, st.last ? s.last(ago(st.last)) : ""]
-      : [s.where(st.folder_name || st.folder, st.server.replace(/^https?:\/\//, "")), st.role ? s.role(st.role) : "", st.last ? s.last(ago(st.last)) : ""]
+      : [s.where(st.folder_name || folderName, st.server.replace(/^https?:\/\//, "")), st.role ? s.role(st.role) : "", st.last ? s.last(ago(st.last)) : ""]
   )
     .filter(Boolean)
     .join(" · ");

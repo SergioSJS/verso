@@ -229,6 +229,37 @@ test("the bottom bar's marks stand alone, each named, at any text size @layout",
   expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
 });
 
+// On a real phone, 2026-12-23: the sentence went out by the screen's edge.
+test("the folder page of a folder received from a server says why it cannot be served, whole @layout", async ({ app, page }) => {
+  await app.open();
+  await page.evaluate(() => {
+    window.__harness.core.handlers.local_server_folder = () =>
+      ({ key: "harness", name: "Vault", place: "", ticked: false, parts: [], missing: [], attachments: null, received_from: "http://192.168.3.148:7401", tables: 0 });
+  });
+  if (await app.isPhone()) await page.locator(".bottom-bar .bar-files").click();
+  await page.locator("#notes summary").first().locator("button.folder-page").click();
+  const why = page.locator(".table-card-received .table-strip-meta");
+  await expect(why).toContainText("só quem é dona dela pode servi-la");
+  const over = await why.evaluate((e) => {
+    const pane = e.closest(".pane").getBoundingClientRect();
+    return e.getBoundingClientRect().right - pane.right;
+  });
+  expect(over).toBeLessThanOrEqual(0);
+});
+
+test("the palette says when no command has what was typed, never an empty box @layout", async ({ app, page }) => {
+  await app.open();
+  await app.key("Mod+Shift+p");
+  const box = page.locator(".quick.palette:not([hidden])");
+  const none = box.getByRole("status");
+  await expect(none).toBeHidden();
+  await box.locator("input").fill("cofre de nada");
+  await expect(none).toHaveText("Nada encontrado.");
+  await expect(box.locator("li")).toHaveCount(0);
+  await box.locator("input").fill("");
+  await expect(none).toBeHidden();
+});
+
 test("a base's column headers and the folder page's views are 44px on a touch screen @layout", async ({ app, page }) => {
   await app.open();
   if (!(await touch(page))) return;

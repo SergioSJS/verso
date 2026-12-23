@@ -91,6 +91,7 @@ impl Syncer {
             );
         }
         (ctx.shown)(&self.key, &off_status(ctx.config.as_deref(), &self.key));
+        self.seat_gone(ctx);
     }
 }
 

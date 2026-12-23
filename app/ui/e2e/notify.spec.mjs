@@ -127,6 +127,10 @@ test("a sync that comes back and stops to ask before deleting says that it waits
   await expect(sure).toContainText("No servidor nada muda");
   await sure.getByRole("button", { name: "Cancelar" }).click();
   expect(await app.calls("folder_sync_confirm")).toEqual([]);
+  // Not yet connected since the app started, the server's name for the
+  // folder is not known: the folder's own, never its code.
+  await say(app, { ...SYNC, folder: "dPeq7EzZ3iPx1AZp", folder_name: "", state: "paused", deletions: 11, deletions_here: 11 });
+  await expect(page.locator(".settings-body, .settings").first()).not.toContainText("dPeq7EzZ3iPx1AZp");
   // The other side: files gone from here, about to go from the server.
   await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 0 });
   await expect(ask).toContainText("11 arquivos seriam apagados do servidor");
