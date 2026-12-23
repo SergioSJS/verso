@@ -42,7 +42,7 @@ impl Place<'_> {
 
     /// `path` of the owner's folder, as the window names it.
     pub(crate) fn shown(self, path: &str) -> String {
-        let Some((root, beside)) = self.0.split_first() else {
+        let Some((root, beside)) = self.0.split_first().filter(|_| !self.whole()) else {
             return path.to_owned();
         };
         if let Some(rest) = under(root, path) {
@@ -71,7 +71,7 @@ impl Place<'_> {
 
     /// `path` as the window names it, in the owner's folder.
     pub(crate) fn real(self, path: &str) -> String {
-        let Some((root, beside)) = self.0.split_first() else {
+        let Some((root, beside)) = self.0.split_first().filter(|_| !self.whole()) else {
             return path.to_owned();
         };
         beside
@@ -130,7 +130,8 @@ mod tests {
 
     #[test]
     fn the_whole_folder_keeps_its_paths() {
-        for within in [Vec::new(), vec![String::new()]] {
+        let beside = vec![String::new(), "Casa/A".to_owned()];
+        for within in [Vec::new(), vec![String::new()], beside] {
             let p = Place(&within);
             assert!(p.whole());
             assert_eq!(p.shown("A/b.md"), "A/b.md");
