@@ -59,6 +59,7 @@ const offStatus = (): SyncStatus => ({
   sending: 0,
   receiving: 0,
   deletions: null,
+  deletions_here: null,
   conflicts: [],
   refused: [],
   cloud_only: [],

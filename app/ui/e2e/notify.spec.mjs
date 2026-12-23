@@ -104,6 +104,39 @@ test("signed out of the server by who uses this device: the folder says it stopp
   await expect(toasts(page).first()).toContainText("A sincronização voltou");
 });
 
+test("a sync that comes back and stops to ask before deleting says that it waits, never that it is back", async ({ app, page }) => {
+  // On a real phone (2026-12-23): another account signed in, 11 files it is
+  // not given would go, and the notice said "A sincronização voltou".
+  await app.open();
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "not_signed_in", message: "not signed in to that server" });
+  await say(app, { ...SYNC, state: "syncing" });
+  await expect(toasts(page)).toHaveCount(0);
+  await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 11 });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  await expect(toast).toContainText("A sincronização espera por você");
+  await expect(toast).toContainText("Ela apagaria 11 arquivos de");
+  await toast.getByRole("button", { name: "Ver a sincronização" }).click();
+  const ask = page.locator(".sync-item.danger");
+  await expect(ask).toContainText(/11 arquivos seriam apagados deste (computador|celular)/);
+  await expect(ask).toContainText("a sua conta não os recebe mais");
+  await ask.getByRole("button", { name: "Apagar os 11" }).click();
+  const sure = page.getByRole("alertdialog");
+  await expect(sure).toContainText("No servidor nada muda");
+  await sure.getByRole("button", { name: "Cancelar" }).click();
+  expect(await app.calls("folder_sync_confirm")).toEqual([]);
+  // The other side: files gone from here, about to go from the server.
+  await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 0 });
+  await expect(ask).toContainText("11 arquivos seriam apagados do servidor");
+  // Answered: going on is no news of a failure that ended.
+  await page.keyboard.press("Escape");
+  await say(app, { ...SYNC, state: "syncing" });
+  await say(app, SYNC);
+  await expect(toasts(page)).toHaveCount(0);
+});
+
 test("the toasts: three at most, newest on top; information leaves after 6 s, a hover holds it; a warning stays; Escape closes the focused one", async ({ app, page }) => {
   await app.open();
   for (const n of [1, 2, 3, 4]) {

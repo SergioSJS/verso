@@ -1182,17 +1182,25 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     }
     if let Some(n) = plan.pause {
         let shown = u32::try_from(n).unwrap_or(u32::MAX);
+        let here = plan
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::DeleteLocal { .. }))
+            .count();
         // Said once, not on every pass that finds the same deletions.
         if lock(&s.status).deletions != Some(shown) {
             log::write(
                 "WARN",
                 "sync",
-                &format!("paused: the pass would delete {n} files; the person is asked"),
+                &format!(
+                    "paused: the pass would delete {n} files, {here} of them here; the person is asked"
+                ),
             );
         }
         s.set(ctx, |st| {
             st.state = "paused".to_owned();
-            st.deletions = Some(u32::try_from(n).unwrap_or(u32::MAX));
+            st.deletions = Some(shown);
+            st.deletions_here = Some(u32::try_from(here).unwrap_or(u32::MAX));
         });
         return Ok(Passed {
             actions: 0,

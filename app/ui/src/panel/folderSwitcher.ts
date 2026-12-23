@@ -19,10 +19,10 @@ import { icon } from "../icons";
 import { errorSentence } from "../errors";
 import { attempt } from "../reach";
 import { currentFolder, folderName } from "../folder";
-import { flash } from "../notify";
+import { flash, onAct } from "../notify";
 import { openFolderBy, openFolderDialog, opensAnotherFolder } from "../open";
 import { roleWord, sh } from "../shareStrings";
-import { hiddenFolderKeys, hideFolder, visibleRecents } from "./hiddenFolders";
+import { hiddenFolderKeys, hideFolder, showFolder, visibleRecents } from "./hiddenFolders";
 
 let shown: HTMLElement | null = null;
 
@@ -183,7 +183,12 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
                   draw();
                   const rest = [...list.querySelectorAll<HTMLButtonElement>("li > button:first-child")];
                   (rest[Math.min(at, rest.length - 1)] ?? box.querySelector<HTMLButtonElement>("button"))?.focus();
-                  flash("info", sh.folderHidden(f.name), sh.folderHiddenWhy);
+                  // Beside the name it opens, the × is easy to press by mistake.
+                  onAct("show-folder", (key = "") => {
+                    showFolder(key);
+                    if (list.isConnected) draw();
+                  });
+                  flash("info", sh.folderHidden(f.name), sh.folderHiddenWhy, [{ label: sh.folderHiddenUndo, act: "show-folder", arg: f.key }]);
                 },
               }),
           run: () => void openFolderBy(() => commands.reopenFolder(f.key)),
@@ -222,7 +227,9 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
     failure.hidden = true;
     theirs.section.append(failure);
     const fill = async (): Promise<void> => {
-      const folders = await attempt(failure, () => commands.serverFolders(a.url), { other: errorSentence, retry: () => void fill() });
+      // Of several servers, which one is said: "this server" names none.
+      const other = many ? (e: Parameters<typeof errorSentence>[0]): string => `${hostName}: ${errorSentence(e)}` : errorSentence;
+      const folders = await attempt(failure, () => commands.serverFolders(a.url), { other, retry: () => void fill() });
       if (folders.status !== "ok") return;
       const mineRows: HTMLLIElement[] = [];
       const theirRows: HTMLLIElement[] = [];

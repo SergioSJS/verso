@@ -47,6 +47,12 @@ export function syncLeft(key: string): void {
   settle(`sync:${key}`, "left");
 }
 
+/** Whether the last thing known of the sync at `key` is a failure. */
+function failedBefore(key: string): boolean {
+  const was = stateOf(key) ?? "";
+  return was === "returning" || was.startsWith("error:") || was.startsWith("offline:");
+}
+
 /** A folder's sync status heard (dialogs/sync.ts): its failure and its
  *  coming back, a share revoked, the conflict copies it made. */
 export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
@@ -89,10 +95,24 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
       sentence: stateText(next),
       actions: [see],
     });
-  } else if (next.on && (next.state === "synced" || next.state === "syncing")) {
+  } else if (next.on && next.state === "paused" && next.deletions) {
+    // Stopped to ask: said, or the folder stands still without a word.
+    notify({
+      kind: "sync",
+      key,
+      state: `asks:${next.deletions}`,
+      level: "warning",
+      title: s.syncAsks,
+      sentence: s.syncAsksWhy(name, next.deletions),
+      actions: [see],
+    });
+  } else if (next.on && next.state === "syncing") {
+    // On its way back from a failure: that one's toast goes, and "back" is
+    // said once a pass ended well — it may stop to ask instead.
+    settle(key, failedBefore(key) ? "returning" : "ok");
+  } else if (next.on && next.state === "synced") {
     // Back after a failure is news; after a pause the person made, not.
-    const was = stateOf(key) ?? "";
-    if (was.startsWith("error:") || was.startsWith("offline:")) notify({ kind: "sync", key, state: "ok", level: "success", title: s.syncBack, sentence: s.syncBackWhy(name), actions: [see] });
+    if (failedBefore(key)) notify({ kind: "sync", key, state: "ok", level: "success", title: s.syncBack, sentence: s.syncBackWhy(name), actions: [see] });
     else settle(key, "ok");
   } else if (next.state === "paused" || next.state === "off") {
     // Paused or turned off: a failure's toast goes; "starting", on the way

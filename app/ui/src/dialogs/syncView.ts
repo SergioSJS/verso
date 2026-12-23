@@ -60,6 +60,13 @@ const pt = {
   deletionsTitle: (n: number) => `${n} arquivos seriam apagados`,
   deletionsWhy:
     "A sincronização parou para perguntar: uma pasta movida, um disco que não montou ou uma nuvem que tirou os arquivos do computador parecem exclusões.",
+  // All of them files of this computer: the server gives them no more.
+  deletionsHereTitle: (n: number) => `${n} arquivos seriam apagados deste computador`,
+  deletionsHereWhy: "O servidor não tem mais estes arquivos, ou a sua conta não os recebe mais. A sincronização parou para perguntar antes.",
+  deleteHereAsk: (n: number) => `Apagar ${n} arquivos deste computador? Eles vão para a lixeira da pasta. No servidor nada muda.`,
+  // All of them files of the server: they are gone from this computer.
+  deletionsThereTitle: (n: number, cloud: boolean) => `${n} arquivos seriam apagados ${cloud ? "da nuvem" : "do servidor"}`,
+  deleteThereAsk: (n: number, cloud: boolean) => `Apagar ${n} arquivos ${cloud ? "da nuvem" : "do servidor"}? Eles já não estão neste computador.`,
   deleteThem: (n: number) => `Apagar os ${n}`,
   deleteAsk: (n: number) => `Apagar ${n} arquivos dos dois lados? Neste computador eles vão para a lixeira da pasta.`,
   keepPaused: "Manter pausada",
@@ -175,6 +182,11 @@ const en: typeof pt = {
   deletionsTitle: (n) => `${n} files would be deleted`,
   deletionsWhy:
     "Sync stopped to ask: a folder moved, a drive not mounted or a cloud that took the files off the computer all look like deletions.",
+  deletionsHereTitle: (n) => `${n} files would be deleted from this computer`,
+  deletionsHereWhy: "The server does not have these files any more, or your account is not given them any more. Sync stopped to ask first.",
+  deleteHereAsk: (n) => `Delete ${n} files from this computer? They go to the folder's bin. Nothing changes on the server.`,
+  deletionsThereTitle: (n, cloud) => `${n} files would be deleted from the ${cloud ? "cloud" : "server"}`,
+  deleteThereAsk: (n, cloud) => `Delete ${n} files from the ${cloud ? "cloud" : "server"}? They are no longer on this computer.`,
   deleteThem: (n) => `Delete the ${n}`,
   deleteAsk: (n) => `Delete ${n} files on both sides? On this computer they go to the folder's bin.`,
   keepPaused: "Keep paused",
@@ -400,14 +412,20 @@ export function drawSyncOn(box: HTMLElement, st: SyncStatus, refresh: Refresh, p
   if (waiting === 0) needs.append(h("p", "sync-calm", s.calm));
   if (st.deletions) {
     const n = st.deletions;
+    // Which side loses the files: said, for a yes to be a yes to that.
+    const [title, why, asked] = st.deletions_here === n
+      ? [s.deletionsHereTitle(n), s.deletionsHereWhy, s.deleteHereAsk(n)]
+      : st.deletions_here === 0
+        ? [s.deletionsThereTitle(n, Boolean(st.cloud)), s.deletionsWhy, s.deleteThereAsk(n, Boolean(st.cloud))]
+        : [s.deletionsTitle(n), s.deletionsWhy, s.deleteAsk(n)];
     const item = h("article", "sync-item danger");
     item.setAttribute("role", "alert");
     item.append(
-      h("h4", "sync-item-title", s.deletionsTitle(n)),
-      h("p", "sync-item-why", s.deletionsWhy),
+      h("h4", "sync-item-title", title),
+      h("p", "sync-item-why", why),
       row(
         button(s.deleteThem(n), "danger", () => {
-          void ask(s.deleteAsk(n), { yes: s.deleteThem(n), no: s.no }).then((ok) => {
+          void ask(asked, { yes: s.deleteThem(n), no: s.no }).then((ok) => {
             if (ok) void commands.folderSyncConfirm().then(() => refresh());
           });
         }),

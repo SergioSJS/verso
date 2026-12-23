@@ -1310,8 +1310,10 @@ rest below and in `manual-checks.md`.
    a folder of this computer open, *Ajustes* › *Sincronizar*; signed in to
    no server it says *Conecte a um servidor em Servidores primeiro*; signed
    in, the space is shown, *Sincronizar esta pasta* turns it on, and the
-   status bar says *Sincronizada*; a pass paused for many deletions asks
-   before *Apagar*; a conflict shows the difference between the server's
+   status bar says *Sincronizada*; a pass paused for many deletions raises
+   *A sincronização espera por você*, says whether the files would go from
+   this computer or from the server, and asks before *Apagar*
+   (`notify.spec.mjs`); a conflict shows the difference between the server's
    version and the copy; *Desligar* asks, and the bar's state goes (e2e,
    `sync.spec.mjs`). What crosses — first sync, two devices, a deletion, a
    rename, a conflict, a mass deletion, a 9 MiB file, a reader, offline —
