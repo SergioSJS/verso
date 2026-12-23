@@ -595,6 +595,11 @@ test release.
 - **Fixed: a player's first touch on a board could miss her token on a phone:** "You only read this folder" showed for a moment above the board and pushed it down. It no longer shows on a board with a scene, where she moves her token.
 - **Fixed: on a slow device, the doors a player sees could stand one over the other in the board's corner** for a moment after it opened. They are drawn in their places from the first frame.
 - **Support Verso on Ko-fi:** a line at the foot of the settings' list, and the first item of **Credits**, open its page in your own browser.
+- **AI agents see the table and the calendar:** an agent connected to Verso now reads a scene's grid, light, doors, teleports and tokens (their states, their own hit points), asks what has a date between two days, and is told which lines and cards are kept from the players, so a summary written for them can leave the secrets out. With no folder marked visible, it says where to mark one, and a program that asks before a tool that writes knows that these only read.
+- **Fixed: `verso search` answered “no note found” in a folder never indexed,** and yesterday's text in one that changed. It and `verso backlinks` look at what changed first.
+- **Fixed: links to files that exist were listed as leading nowhere,** by `verso backlinks --unresolved` and to an agent: a picture, a PDF or a base that is in the folder is no longer there.
+- **Much faster in folders with many pictures:** the graph with the notes that do not exist yet, bases and the calendar looked through every file for each link; in a folder of 5,000 notes and 4,000 pictures that took over half a minute.
+- **Fixed: an agent's program left open while Verso was updated could make the folder's index anew in the old format.** It now leaves the index alone and asks to be opened again. The first time, after this update, quit and open the program yourself (Claude Desktop, for one).
 
 ## 0.9.0-beta.4 — 2026-11-16
 

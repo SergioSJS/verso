@@ -96,14 +96,14 @@ Rode-o no terminal do app ou em qualquer outro:
 
 | Comando | Faz |
 | :--- | :--- |
-| `verso index ~/Notas` | indexa a pasta |
+| `verso index ~/Notas` | indexa a pasta e diz quanto espaço ela ocupa |
 | `verso search ~/Notas reunião` | busca nas notas (`--limit 50` para mais resultados) |
 | `verso backlinks ~/Notas "Projeto Alpha"` | quem aponta para uma nota (pelo nome, como num link, ou pelo caminho dentro da pasta) |
-| `verso backlinks ~/Notas --unresolved` | os links que não levam a nenhuma nota: notas que ainda não existem, e anexos |
+| `verso backlinks ~/Notas --unresolved` | os links sem destino: não há nota nem arquivo com esse nome na pasta |
 | `verso ~/Notas` | abre a pasta no app — com o app aberto, numa janela própria |
 | `verso help` | a ajuda completa |
 
-`--json` devolve a resposta em JSON, para scripts; `--lang pt-BR` ou `--lang en` escolhe o idioma.
+`search` e `backlinks` olham antes o que mudou na pasta, então a resposta é de agora: não é preciso indexar primeiro. `--json` devolve a resposta em JSON, para scripts; `--lang pt-BR` ou `--lang en` escolhe o idioma.
 
 ---
 
@@ -120,23 +120,27 @@ Em **Ajustes › Terminal e agentes**:
 Em **Agentes: uma pasta ou todo o Verso** você escolhe:
 
 - **Um servidor por pasta** (o padrão): cada cofre que você adiciona vira um servidor próprio, e o agente vê só ele.
-- **Um servidor para todo o Verso**: um servidor só, `verso`, adicionado uma vez. Ele atende os cofres marcados em **Esta pasta é visível para agentes** — nenhum até você marcar. O agente pergunta quais existem (`list_folders`) e diz em qual quer ler.
+- **Um servidor para todo o Verso**: um servidor só, `verso`, adicionado uma vez. Ele atende os cofres marcados em **Esta pasta é visível para agentes** — nenhum até você marcar. O agente pergunta quais existem (`list_folders`) e diz em qual quer ler; sem nenhum marcado, ele mesmo conta a você onde marcar.
 
-Nos dois modos o app não precisa estar aberto: o agente inicia o `verso` sozinho. Tudo o que um agente lê fica registrado em `agents.log`, na pasta de configuração do Verso.
+Nos dois modos o app não precisa estar aberto: o agente inicia o `verso` sozinho. Depois de atualizar o Verso, feche e abra de novo o programa do agente, para ele iniciar o `verso` novo. Tudo o que um agente lê fica registrado em `agents.log`, na pasta de configuração do Verso.
 
 ### As ferramentas do agente
 
 O agente ganha estas ferramentas, todas só de leitura:
 
 - `search` (buscar) e `list_notes` (listar as notas e os boards — também só as de uma tag, como `projeto`, de uma propriedade, como `status: ativo`, ou de um tipo, como `Personagem` — veja [[13 - Notas Tipadas]]);
-- `read_note` (ler uma nota, com as propriedades e as tags dela);
+- `read_note` (ler uma nota, com as propriedades e as tags dela, e quais linhas são de um bloco `[!secret]`);
+- `list_dates` (o que tem data entre dois dias: eventos, sessões e prazos, como no calendário — veja [[12 - Notas Diárias, Calendário e Templates]]);
 - `links` e `backlinks` (as ligações de uma nota — e, quando a ligação é uma propriedade do frontmatter, como `aliado: "[[Barão]]"`, qual é a relação);
-- `read_board` (ler um board: os cartões, as setas com as relações, os textos desenhados);
+- `read_board` (ler um board: os cartões, as setas com as relações, os textos desenhados — e, numa cena de jogo, a grade, a luz, as portas, os teleportes e os tokens, com o que está escondido dos jogadores);
 - `query_base` (consultar uma base, como a tabela que o Verso mostra);
-- `unresolved` (os links sem destino) e `index` (atualizar o índice);
+- `unresolved` (os links sem destino, nem nota nem arquivo) e `index` (atualizar o índice);
 - `list_folders` (os cofres visíveis, no modo de todo o Verso).
 
 Experimente pedir: *"quais notas têm a tag projeto e o que o Tour do Verso mostra?"*. Ele lê; quem escreve é você.
+
+> [!TIP] Segredos do mestre
+> O agente lê a pasta inteira, com os blocos secretos e o que está escondido no board, e sabe o que é segredo. Dá para pedir *"escreva o resumo da sessão para os jogadores, sem os segredos"*. Confira antes de mandar: quem decide o que contar é você.
 
 ---
 

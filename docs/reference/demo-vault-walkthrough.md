@@ -821,12 +821,20 @@ point 13).
 3. The command line on the folder: `verso search <folder> reunião`;
    `verso backlinks <folder> "Projeto Alpha"` (its name, as a link names
    it, or its path); `--unresolved`; `--json`. Level: A. Caught: only a path
-   was found (2026-10-01).
+   was found (2026-10-01). With no `verso index` before, and after a note
+   is changed, the search finds what is there now; `--unresolved` names no
+   picture, PDF or base that is in the folder. Level: S
+   (`crates/verso-cli/tests/commands.rs`). Caught: a folder never indexed
+   had "no note found" (2026-12-23).
 4. An agent on the folder through `verso mcp` (note 36): asked which notes
    have the tag `projeto` and what "Tour do Verso" shows, it lists them by
    tag and reads the board's cards and edges; `links` of a note with
    `relacionado: "[[…]]"` names the relation; `query_base` on
-   `Projetos.base` gives the table's rows. Nothing in the folder changes.
+   `Projetos.base` gives the table's rows; what has a date in September
+   2026 (`list_dates`) is what the calendar shows; on a board with a scene,
+   it says the scene's doors, light and tokens and which cards are hidden
+   from the players, and which lines of a note with `> [!secret]` are
+   secret. Nothing in the folder changes.
    Level: S (`crates/verso-cli/tests/mcp.rs`), A (a client: Claude Desktop
    or Claude Code).
 5. `verso <another folder>` with the app open (note 36): the folder opens
@@ -838,7 +846,8 @@ point 13).
    switch "Esta pasta é visível para agentes" appears off; the snippets and
    the entry "Adicionar ao Claude Desktop" shows say `mcp --all`. With the
    folder marked, an agent's `list_folders` names it and its tools read it
-   by `folder`; unmarked, it is gone from the list. Level: H; E:
+   by `folder`; unmarked, it is gone from the list; with none marked, the
+   agent says where to mark one. Level: H; E:
    `settings.spec.mjs`; S (`the_server_for_all_of_verso_reads_only_the_visible_folders`);
    A (Claude Desktop, with the app closed).
 7. An update (note 38): from an installed version older than the newest
@@ -3371,3 +3380,4 @@ Level: S = server, U = unit, E = harness spec, H = harness by hand, A = app. A t
 53. Open a folder's page and make a file in that folder outside Verso: the page's count and list follow the tree's. As a player, open the page of a folder of the table: its table of files is there (never *not found*); the game master gives another of its notes and it comes in, takes all of them back and the tab says *Sem acesso*, *Esta pasta não é mais compartilhada com você*. On a phone, a player's board with a scene opens without *Você só lê esta pasta.* above it, not even for a moment. Level: E (`folder-pages.spec.mjs`, `access-keeps-files.spec.mjs`, `board-nothing-seen.spec.mjs`), U (`crates/verso-server/src/tests_campaign_bases.rs`).
 54. On excalidraw.com, put a photo in a drawing beside a few shapes, select all, copy, and paste on a board: the photo is a picture card where it was in the drawing (its file in the attachments folder), the shapes are the drawing. Close the board and open it: the photo is there. Level: E (`board-images.spec.mjs`), U (`test/drawingPictures.test.mjs`).
 55. *Ajustes*: at the foot of the list of sections, whatever the section, **Apoie no Ko-fi** opens `ko-fi.com/meioorc` in the system's browser, never in a window of Verso; so does **Abrir o Ko-fi**, first in *Créditos e agradecimentos* and found by searching *kofi*. On a phone the line is under the list. Level: E (`settings.spec.mjs`), U (`test/support.test.mjs`), A (the system's browser).
+56. Lesson 36, *Agentes de IA*: with this folder marked, ask an agent *"o que tem data em setembro de 2026?"* and *"escreva para os jogadores o que a nota 22 conta"*: the first names the three projects, the second leaves out the lines under `> [!secret]`. With an agent's program left open from before an update, a question is answered with "open it again", and the app's index stays as it was. The site's wiki is made from lesson 36, which changed (ADR 0058 points 16–18). Level: S (`crates/verso-cli/tests/mcp.rs`, `crates/verso-index/tests/migrate.rs`), U (`test/calendarNames.test.mjs`), A for the agent's words.

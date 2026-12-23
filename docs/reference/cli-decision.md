@@ -24,6 +24,11 @@
   under it from the index — and eight IMPORTANT, all of them applied. What the
   code does after it is recorded in the four ADRs this memo touches and in
   §6.3 below.
+- Revised: 2026-12-23 — `search` and `backlinks` look at what changed in the
+  folder before they answer, `--unresolved` leaves out the files that are
+  there, and an index of a newer Verso is not opened (exit 3):
+  [ADR 0066](../adr/0066-mcp-sees-boards-relations-properties-bases.md),
+  "Amended 2026-12-23".
 - **Decision: taken by the maintainer on 2026-09-22**, in session, recorded
   here and in the closing PR. (1) Command surface as recommended: a subcommand
   is required in Phase 1. (2) Configuration directory as recommended, and the

@@ -96,14 +96,14 @@ Run it in the app's terminal or in any other:
 
 | Command | Does |
 | :--- | :--- |
-| `verso index ~/Notes` | indexes the folder |
+| `verso index ~/Notes` | indexes the folder and says how much space it takes |
 | `verso search ~/Notes meeting` | searches the notes (`--limit 50` for more results) |
 | `verso backlinks ~/Notes "Project Alpha"` | who points to a note (by name, as in a link, or by its path inside the folder) |
-| `verso backlinks ~/Notes --unresolved` | the links that lead to no note: notes that do not exist yet, and attachments |
+| `verso backlinks ~/Notes --unresolved` | the links that lead nowhere: no note and no file of the folder has that name |
 | `verso ~/Notes` | opens the folder in the app — with the app open, in a window of its own |
 | `verso help` | the full help |
 
-`--json` returns the answer as JSON, for scripts; `--lang pt-BR` or `--lang en` picks the language.
+`search` and `backlinks` look first at what changed in the folder, so the answer is of now: there is no need to index before. `--json` returns the answer as JSON, for scripts; `--lang pt-BR` or `--lang en` picks the language.
 
 ---
 
@@ -120,23 +120,27 @@ In **Settings › Terminal and agents**:
 In **Agents: one folder or all of Verso** you choose:
 
 - **One server per folder** (the default): each folder you add becomes a server of its own, and the agent sees only that one.
-- **One server for all of Verso**: a single server, `verso`, added once. It serves the folders marked in **This folder is visible to agents** — none until you mark one. The agent asks which exist (`list_folders`) and says which one it wants to read.
+- **One server for all of Verso**: a single server, `verso`, added once. It serves the folders marked in **This folder is visible to agents** — none until you mark one. The agent asks which exist (`list_folders`) and says which one it wants to read; with none marked, it tells you itself where to mark one.
 
-In both modes the app does not need to be open: the agent starts `verso` by itself. Everything an agent reads is recorded in `agents.log`, in Verso's configuration folder.
+In both modes the app does not need to be open: the agent starts `verso` by itself. After updating Verso, quit the agent's program and open it again, so that it starts the new `verso`. Everything an agent reads is recorded in `agents.log`, in Verso's configuration folder.
 
 ### The agent's tools
 
 The agent gets these tools, all read-only:
 
 - `search` and `list_notes` (list the notes and boards — also only those with a tag, like `project`, a property, like `status: active`, or a type, like `Character` — see [[13 - Typed Notes]]);
-- `read_note` (read a note, with its properties and tags);
+- `read_note` (read a note, with its properties and tags, and which lines belong to a `[!secret]` block);
+- `list_dates` (what has a date between two days: events, sessions and deadlines, as in the calendar — see [[12 - Daily Notes, Calendar and Templates]]);
 - `links` and `backlinks` (a note's connections — and, when the connection is a frontmatter property, like `ally: "[[Baron]]"`, what the relation is);
-- `read_board` (read a board: the cards, the arrows with their relations, the drawn texts);
+- `read_board` (read a board: the cards, the arrows with their relations, the drawn texts — and, in a game's scene, the grid, the light, the doors, the teleports and the tokens, with what is hidden from the players);
 - `query_base` (query a base, like the table Verso shows);
-- `unresolved` (the links with no target) and `index` (refresh the index);
+- `unresolved` (the links that lead nowhere, no note and no file) and `index` (refresh the index);
 - `list_folders` (the visible folders, in all-of-Verso mode).
 
 Try asking: *"which notes have the tag project and what does the Verso Tour show?"*. It reads; you are the one who writes.
+
+> [!TIP] The game master's secrets
+> The agent reads the whole folder, with its secret blocks and what is hidden on the board, and knows which is secret. You can ask *"write the session's summary for the players, without the secrets"*. Check it before you send it: you decide what is told.
 
 ---
 
