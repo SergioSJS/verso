@@ -62,7 +62,13 @@
 
 /* Table. */
 .base-table-wrap { overflow-x: auto; }
-.base-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .88rem; }
+.base-table-wrap.more-after { -webkit-mask-image: linear-gradient(to left, transparent, #000 1.6rem); mask-image: linear-gradient(to left, transparent, #000 1.6rem); }
+.base-table-wrap.more-before { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.6rem); mask-image: linear-gradient(to right, transparent, #000 1.6rem); }
+.base-table-wrap.more-before.more-after { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.6rem calc(100% - 1.6rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1.6rem calc(100% - 1.6rem), transparent); }
+/* A column nobody gave a width keeps room for a word (--room, set in
+   table.ts), and the table scrolls sideways in its wrap: equal shares of a
+   pane broke "em_andamento" in two beside empty columns (2026-12-22). */
+.base-table { width: 100%; min-width: var(--room, 0); border-collapse: collapse; table-layout: fixed; font-size: .88rem; }
 .base-table th { position: relative; padding: 0; text-align: left; font-weight: 600; font-size: .78rem; color: var(--ink-2); border-bottom: 1px solid var(--hair); }
 .base-th { width: 100%; padding: .45rem .55rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0; }
 .base-th:hover, .base-th:focus-visible { background: var(--paper-2); color: var(--ink); }
@@ -384,9 +390,8 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
   border-radius: 2px;
 }
 
-/* A narrow screen: each column keeps room for a word, and the table
-   scrolls sideways in its wrap instead of breaking words letter by letter.
-   A wide window keeps the table at its pane's width, as before. */
+/* A narrow screen: every column keeps more of it, a width given by hand on
+   a wide window included. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* 9rem: "em_andamento" broke in two in 7rem on the maintainer's phone (2026-11-10). A word
      is never cut inside on a phone: one longer than its column is clipped at the column's edge. */

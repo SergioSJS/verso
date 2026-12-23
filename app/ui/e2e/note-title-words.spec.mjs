@@ -68,3 +68,23 @@ for (const panes of [1, 2, 3]) {
     }
   });
 }
+
+test("a short title stands in one line beside its modes in a pane of two", async ({ app, page }, info) => {
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await app.open();
+  await app.quickOpen("Projeto Alpha");
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(page.locator(".pane:visible")).toHaveCount(2);
+  const title = page.locator(".note-title:visible").first();
+  await expect(title).toHaveText("Projeto Alpha");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/title-short-${info.project.name}.png` });
+  const seen = await title.evaluate((h) => ({ high: h.getBoundingClientRect().height, line: parseFloat(getComputedStyle(h).lineHeight) }));
+  expect(seen.high).toBeLessThan(seen.line * 1.5);
+  // Nothing of the header moves while something is typed and saved by itself.
+  const place = () => title.evaluate((h) => { const b = h.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); });
+  await page.locator(".modes:visible button").nth(1).click();
+  const before = await place();
+  await page.locator(".cm-content:visible").first().click();
+  await page.keyboard.type("x");
+  expect(await place()).toEqual(before);
+});

@@ -32,6 +32,27 @@ function summariesFor(ctx: RenderCtx, k: number): string[] {
   return out;
 }
 
+/** The least width of the table: a column's own when it was given one, and
+ *  room for a word ("em_andamento" whole) when it was not. */
+function leaveRoom(table: HTMLElement, cols: readonly HTMLElement[]): void {
+  const given = cols.map((c) => parseFloat(c.style.width)).filter((w) => w > 0);
+  table.style.setProperty("--room", `calc(${given.reduce((a, b) => a + b, 0)}px + ${cols.length - given.length} * 7.5rem)`);
+}
+
+/** Columns past the wrap's edge are hinted by a fade on that side, as the
+ *  dice tray does: a Mac shows no scroll bar until something scrolls. */
+function fadeEdges(wrap: HTMLElement, table: HTMLElement): void {
+  const look = (): void => {
+    const { scrollLeft, clientWidth, scrollWidth } = wrap;
+    wrap.classList.toggle("more-before", scrollLeft > 4);
+    wrap.classList.toggle("more-after", scrollLeft + clientWidth < scrollWidth - 4);
+  };
+  wrap.addEventListener("scroll", look, { passive: true });
+  const sizes = new ResizeObserver(look);
+  sizes.observe(wrap);
+  sizes.observe(table);
+}
+
 export function renderTable(ctx: RenderCtx): HTMLElement {
   const { s, result, view } = ctx;
   const wrap = h("div", "base-table-wrap");
@@ -41,8 +62,8 @@ export function renderTable(ctx: RenderCtx): HTMLElement {
   const table = h("table", "base-table");
   const height = typeof view["rowHeight"] === "string" ? (view["rowHeight"] as string) : "short";
   table.dataset["height"] = height;
-  // Each column keeps room for a word on a narrow screen: the table then
-  // scrolls sideways in its wrap instead of breaking words letter by letter.
+  // Each column keeps room for a word: the table then scrolls sideways in its
+  // wrap instead of breaking words letter by letter.
   table.style.setProperty("--cols", String(result.columns.length));
   const sizes = (view["columnSize"] && typeof view["columnSize"] === "object" ? (view["columnSize"] as Record<string, number>) : {}) ?? {};
   const colgroup = h("colgroup");
@@ -58,6 +79,8 @@ export function renderTable(ctx: RenderCtx): HTMLElement {
   result.columns.forEach((c, k) => headRow.append(header(ctx, c, k, cols[k] ?? h("col"), sizes)));
   thead.append(headRow);
   table.append(colgroup, thead);
+  leaveRoom(table, cols);
+  fadeEdges(wrap, table);
   const grouped = ctx.groups.some((g) => g.key !== null);
   const summaryRow = (summaries: (BaseCell | null)[]): HTMLTableRowElement | null => {
     if (!summaries.some((x) => x !== null)) return null;
@@ -165,6 +188,8 @@ function header(ctx: RenderCtx, c: BaseColumn, k: number, col: HTMLTableColEleme
       const move = (ev: PointerEvent) => {
         w = Math.max(60, Math.min(900, w0 + ev.clientX - x0));
         col.style.width = `${w}px`;
+        const table = th.closest("table");
+        if (table) leaveRoom(table, [...table.querySelectorAll("col")]);
       };
       const up = () => {
         grip.removeEventListener("pointermove", move);

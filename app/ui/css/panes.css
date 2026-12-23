@@ -266,17 +266,21 @@ html.block-handles :is(.note-sheet, .note-head) { padding-left: calc(clamp(.7rem
 .note-head { container: notehead / inline-size; }
 .note-head .title-row > .note-title { min-width: auto; max-width: calc(100cqi - 12rem); overflow-wrap: break-word; }
 /* A narrow note: a smaller title with the star and the modes on its first
-   line, never a stair of them under it (the maintainer, 2026-12-22). What
-   only shows under the pointer, or for a second before the note saves by
-   itself, gives its room to the words: the note's menu and ⌘S have them. */
+   line, never a stair of them under it (the maintainer, 2026-12-22). */
 @container notehead (max-width: 480px) {
   .note-head > :is(.title-row, .modes) { align-self: flex-start; }
   .note-head .title-row { align-items: flex-start; }
   .note-head .title-tools { min-height: 1.8rem; }
   .note-head .title-row > .note-title { font-size: clamp(1.25rem, 6.4cqi, 1.9rem); max-width: calc(100cqi - 4.5rem); }
+}
+/* What only shows under the pointer, or for a second before the note saves
+   by itself, gives its room to the words, from a pane of two on a common
+   screen down ("Projeto Alpha" stood in two lines beside 200 px of nothing,
+   2026-12-22): the note's menu and ⌘S have them. */
+@container notehead (max-width: 640px) {
   .note-head .title-tools > :is(.note-add-cover-btn, .note-add-prop-btn), .note-head .note-sticker-btn:not(:has(.entry-sticker-emoji, .entry-sticker-icon, img)) { display: none; }
 }
-@container notehead (max-width: 480px) { @media (pointer: fine) { .note-head .title-row > .save { display: none; } } }
+@container notehead (max-width: 640px) { @media (pointer: fine) { .note-head .title-row > .save { display: none; } } }
 /* The modes and the pane's tools at the right of the same row, together
    (the real-Mac review of 2026-11-23: the tools fell under the title, the
    pane's ⋯ on a line of its own). */
