@@ -340,6 +340,8 @@ test("KH / KL as Foundry's: one more die and keep one; again undoes; the other s
   await expect(field(view)).toHaveValue("/r 2d20kh1+2");
   await send(view).click();
   await expect(log(view)).toHaveCount(1);
+  // Pressed with the other dice open: sent at once, and they close with the press.
+  await expect(view.locator(".tray-more")).toBeHidden();
   await expect(log(view).first().locator(".table-notation")).toHaveText("2d20kh1+2");
   await expect(log(view).first().locator(".table-die.dropped")).toHaveCount(1);
 });

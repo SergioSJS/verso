@@ -119,3 +119,22 @@ export function afterPress(fn: () => void): () => void {
     if (!pressed) fn();
   };
 }
+
+/** `fn` once the press now going down is over, its click with it: a box that
+ *  closes at the press moves what is under the finger, and the click lands
+ *  on whatever is there then (on a tablet the other dice, open under their
+ *  row, closed as *Enviar* was pressed, and nothing was sent; 2026-12-23).
+ *  A press that never comes to a click (a drag on a map) runs it too. */
+export function afterClick(fn: () => void): void {
+  let late = 0;
+  const done = (): void => {
+    window.clearTimeout(late);
+    for (const [type, on] of all) window.removeEventListener(type, on, true);
+    window.setTimeout(fn, 0);
+  };
+  const up = (): void => {
+    late = window.setTimeout(done, 350);
+  };
+  const all: [string, () => void][] = [["click", done], ["pointerup", up], ["pointercancel", done]];
+  for (const [type, on] of all) window.addEventListener(type, on, true);
+}

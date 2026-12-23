@@ -17,7 +17,7 @@
 
 import { icon } from "../icons";
 import { addDieToNotation, adjustModifier, COMPOSER_DICE, dieKind, dieKindLabel, EMPTY_COMPOSER, fromNotation, keepOf, MAX_COMPOSER_MODIFIER, parseRollLine, removeDieFromNotation, toggleKeep, toNotation, withFormula, type ComposerState, type DieKind, type Keep } from "./composer";
-import { afterPress, keyboardInset, onViewport } from "../screen/viewport";
+import { afterClick, afterPress, keyboardInset, onViewport } from "../screen/viewport";
 import { h } from "../dom";
 import { showMenu } from "../menu";
 import { openRoller } from "../dice/roller";
@@ -213,7 +213,7 @@ export class Tray {
       opener.focus();
     });
     document.addEventListener("pointerdown", (e) => {
-      if (this.anyOpen() && e.target instanceof Node && !this.el.contains(e.target)) this.closePops();
+      if (this.anyOpen() && e.target instanceof Node && !this.el.contains(e.target)) afterClick(() => this.closePops());
     });
     this.observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => this.fit()) : null;
     this.observer?.observe(this.scroll);
