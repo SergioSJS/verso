@@ -172,3 +172,20 @@ test("signing out is asked first: one press never loses a server, least of all a
   await expect(home).toBeVisible();
   expect((await app.calls("server_sign_out")).map((c) => c.url)).toEqual([URL]);
 });
+
+test("the address typed as the app shows it: filled in whole; words that are no address are said so", async ({ app, page }) => {
+  await app.open("?host=mobile");
+  await signedIn(page);
+  await servers(app, page);
+  const form = page.locator(".srv-connect").first();
+  const address = form.getByLabel("Endereço do servidor");
+  await address.fill("o servidor de casa");
+  await address.press("Enter");
+  await expect(form.getByRole("status")).toContainText("Isto não é um endereço de servidor.");
+  expect(await app.calls("server_sign_in")).toEqual([]);
+  await address.fill("192.168.3.148:7401");
+  await address.press("Enter");
+  await expect.poll(async () => (await app.calls("server_sign_in")).at(-1)).toMatchObject({ url: "http://192.168.3.148:7401" });
+  await expect(address).toHaveValue("http://192.168.3.148:7401");
+  await expect(form.locator(".srv-code")).toHaveText("ABCD-1234");
+});

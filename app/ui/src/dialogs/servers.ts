@@ -24,7 +24,7 @@ import { currentSync, openSettingsSection, preselectSync, syncStarted, syncStrin
 import { openFolderBy } from "../open";
 import { sh } from "../shareStrings";
 import { foundList } from "./serversFound";
-import { copyWhenKnown, startSignIn } from "../serverSignIn";
+import { copyWhenKnown, serverAddress, startSignIn } from "../serverSignIn";
 import { cp as cp2 } from "../campaignStrings";
 import { tm } from "../tableMoveStrings";
 import { revokedSentence, serverBackHeard, serverGoneHeard } from "../notify/sources";
@@ -43,6 +43,7 @@ const pt = {
   connectDesc: "Um UniVerso — um servidor Verso — onde você tem conta. O navegador abre a página dele para você entrar, colar o código que este app copia e permitir este computador; ninguém cola senha aqui.",
   addressLabel: "Endereço do servidor",
   addressPlaceholder: "https://notas.exemplo",
+  notAddress: "Isto não é um endereço de servidor. Escreva como notas.exemplo ou 192.168.1.20:7340.",
   connectButton: "Conectar",
   // The code is copied before the page opens (decided 2026-10-14, ADR
   // 0083 As built); shown as well, to type when the copy was refused.
@@ -112,6 +113,7 @@ const en: typeof pt = {
   connectDesc: "A UniVerso — a Verso server — where you have an account. The browser opens its page for you to sign in, paste the code this app copies and allow this computer; no password is pasted here.",
   addressLabel: "Server address",
   addressPlaceholder: "https://notes.example",
+  notAddress: "This is not a server's address. Write it as notes.example or 192.168.1.20:7340.",
   connectButton: "Connect",
   copied: "Code copied — paste it on the page that opened: ",
   notCopied: "Type this code on the page that opened: ",
@@ -349,7 +351,12 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   const form = h("form", "srv-connect");
   const label = h("label", "srv-label", s.addressLabel);
   const url = h("input");
-  url.type = "url";
+  // Not `type="url"`: the system refused `192.168.1.20:7340`, the way the app
+  // shows a server, with words of its own (serverAddress fills the rest).
+  url.type = "text";
+  url.inputMode = "url";
+  url.spellcheck = false;
+  url.setAttribute("autocapitalize", "off");
   url.id = "srv-address";
   url.required = true;
   url.placeholder = s.addressPlaceholder;
@@ -369,11 +376,19 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   form.append(label, field, help, failure, said);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    busy(go, true);
     said.textContent = "";
+    const at = serverAddress(url.value);
+    if (!at) {
+      clearFailure(failure);
+      said.textContent = s.notAddress;
+      return url.focus();
+    }
+    // The whole address is what the field shows: what was filled in is seen.
+    url.value = at;
+    busy(go, true);
     // The clipboard is asked inside the click, the page opened after the
     // copy (serverSignIn.ts).
-    void startSignIn(url.value, { signIn: commands.serverSignIn, open: commands.serverSignInPage, copy: copyWhenKnown }).then((r) => {
+    void startSignIn(at, { signIn: commands.serverSignIn, open: commands.serverSignInPage, copy: copyWhenKnown }).then((r) => {
       busy(go, false);
       if (r.status !== "ok") return sayFailure(failure, r.error, () => form.requestSubmit(), errorSentence);
       clearFailure(failure);
