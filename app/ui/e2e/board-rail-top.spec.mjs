@@ -259,7 +259,7 @@ test("a player's chip has no map lock", async ({ app, page }) => {
 test("a board narrowed by the panel beside it: what acts on a picked token is one row, clear of the menu; with none picked it is away @layout", async ({ app, page }) => {
   test.skip(await app.isPhone(), "a phone's board has it in the ⋯ sheet");
   const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-  await page.setViewportSize({ width: touch ? 970 : 980, height: 1000 });
+  await page.setViewportSize({ width: touch ? 970 : 920, height: 1000 });
   await furnish(app);
   if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
   const tools = page.locator(".board-ex-tools");
