@@ -85,6 +85,7 @@ import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
+import { remNow } from "../screen/size";
 import { waitDown, waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
 import { type Lights_, useLights } from "./useLights";
@@ -447,7 +448,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         b.style.setProperty("--wait-w", `${fit.w}px`);
         // The scene's top edge out of the view: its words come down with it,
         // under the board's ☰ when they would lie on it (2026-12-23).
-        b.style.setProperty("--wait-y", `${waitDown(by, bx + fit.x, phoneNow.current)}px`);
+        b.style.setProperty("--wait-y", `${waitDown(by, bx + fit.x, phoneNow.current, remNow())}px`);
       }
     });
   }, [live, host]);

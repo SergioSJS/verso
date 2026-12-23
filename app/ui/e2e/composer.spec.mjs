@@ -71,7 +71,8 @@ test("the row is one line, the toolbar of the box has the paperclip, the bookmar
   const view = await setup(app, page, { server: true });
   const row = view.locator(".tray-row");
   const box = await row.boundingBox();
-  expect(box.height).toBeLessThan(48);
+  // One line: of a finger's dice on a tablet (css/touch.css).
+  expect(box.height).toBeLessThan(phone(page) || !(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) ? 48 : 56);
   for (const d of ["d4", "d6", "d8", "d10", "d12", "d20"]) await expect(die(view, d)).toBeVisible();
   await expect(view.getByRole("button", { name: "Mais dados", exact: true })).toBeVisible();
   await expect(send(view)).toBeDisabled();

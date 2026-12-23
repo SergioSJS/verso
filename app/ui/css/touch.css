@@ -204,6 +204,10 @@ html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom:
   .tray-tool, .tray-keep { height: 44px; min-width: 40px; }
   .tray-mod { height: 44px; width: 48px; font-size: 16px; }
   .tray-mode { height: 44px; }
+  /* The other dice open under the row, which moves up with the box: over
+     it, as beside a mouse, two rows of a finger's size hid the roll being
+     written and *Enviar*. */
+  .tray-more:not([hidden]) { position: static; margin-top: .25rem; max-height: none; box-shadow: none; }
   .table-box-bar .iconic, .table-box-bar .tray-tool { width: 44px; height: 44px; min-width: 44px; }
   .saved-roll, .saved-which, .saved-name { min-height: var(--touch); }
 }

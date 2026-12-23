@@ -61,6 +61,8 @@ test("a phone's or tablet's app, whose webview has no zoom, makes its letters an
   await app.key("Mod+,");
   await page.locator(".settings-nav-item", { hasText: "Aparência" }).first().click();
   const row = page.getByRole("group", { name: "Tamanho da letra e dos ícones" });
+  // The notes' text size points to this row: there is no window zoom here.
+  await expect(page.locator(".settings-body")).toContainText("em “Tamanho da letra e dos ícones”, abaixo");
   await row.getByRole("button", { name: "Aumentar zoom" }).click();
   await expect.poll(rem).toBeCloseTo(was * 1.1, 1);
   for (let i = 0; i < 3; i++) await row.getByRole("button", { name: "Aumentar zoom" }).click();

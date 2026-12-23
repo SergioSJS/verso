@@ -24,9 +24,11 @@ export function waitFit(bx: number, sw: number, vw: number, right = 8, least = 2
 
 /** How far under the scene's top edge (`by` on the screen) its words begin:
  *  in the view while the edge is above it, and under the board's ☰, in the
- *  view's corner, when they start (`x`) where it stands. A phone has no ☰
- *  on its canvas. */
-export function waitDown(by: number, x: number, phone: boolean, pad = 8): number {
-  const top = !phone && x < 60 ? 60 : pad;
+ *  view's corner, when they start (`x`) where it stands: a letter in from
+ *  the corner and a finger's target or more, so it grows with the letters
+ *  (`rem`, screen/size.ts). A phone has no ☰ on its canvas. */
+export function waitDown(by: number, x: number, phone: boolean, rem = 15, pad = 8): number {
+  const menu = Math.max(60, Math.ceil(rem + Math.max(44, 2.25 * rem)) + 4);
+  const top = !phone && x < menu ? menu : pad;
   return Math.max(pad, top - by);
 }

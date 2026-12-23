@@ -30,16 +30,22 @@ const KEY = "verso.zoom";
 const words = t === pt
   ? { status: (p: number) => `Zoom ${p} %`, zoomIn: "Aumentar zoom", zoomOut: "Diminuir zoom", zoomReset: "Zoom real (100%)",
       title: "Zoom da janela", desc: `Amplia a janela inteira (50 % a 200 %), neste computador. Atalhos: ${prettyKeys("Mod")} com + − 0, ou ${prettyKeys("Ctrl")} com a roda.`, resetBtn: "Redefinir (100%)",
-      sizeTitle: "Tamanho da letra e dos ícones", sizeDesc: "Aumenta ou diminui o app inteiro, menos os mapas (80 % a 140 %), só neste aparelho." }
+      sizeTitle: "Tamanho da letra e dos ícones", sizeDesc: "Aumenta ou diminui o app inteiro, menos os mapas (80 % a 140 %), só neste aparelho.",
+      fontDesc: "Tamanho do texto das notas (leitura e edição). O resto do app é em “Tamanho da letra e dos ícones”, abaixo." }
   : { status: (p: number) => `Zoom ${p} %`, zoomIn: "Zoom in", zoomOut: "Zoom out", zoomReset: "Actual size",
       title: "Window zoom", desc: `Scales the whole window (50 % to 200 %), on this computer. Keys: ${prettyKeys("Mod")} with + − 0, or ${prettyKeys("Ctrl")} with the wheel.`, resetBtn: "Reset (100%)",
-      sizeTitle: "Size of letters and icons", sizeDesc: "Makes the whole app larger or smaller, but for the maps (80 % to 140 %), on this device only." };
+      sizeTitle: "Size of letters and icons", sizeDesc: "Makes the whole app larger or smaller, but for the maps (80 % to 140 %), on this device only.",
+      fontDesc: "Size of the notes' text (reading and editing). The rest of the app is under “Size of letters and icons”, below." };
 export const zoomLabels = { in: words.zoomIn, out: words.zoomOut, reset: words.zoomReset };
 /** The size of the letters stands in for the zoom (a phone's or tablet's app). */
 const bySize = (): boolean => host() === "mobile";
 /** How far the zoom goes, down and up, on this host. */
 export const zoomEnds = (): { min: number; max: number } => (bySize() ? { min: 0.8, max: 1.4 } : { min: ZOOM_MIN, max: ZOOM_MAX });
 export const zoomWords = { get title() { return bySize() ? words.sizeTitle : words.title; }, get desc() { return bySize() ? words.sizeDesc : words.desc; }, resetBtn: words.resetBtn, in: words.zoomIn, out: words.zoomOut, level: (p: number) => `${p} %` };
+
+/** The line under the notes' text size: where the app's own size is set. A
+ *  phone's or tablet's app has no window zoom to point to. */
+export const fontSizeDesc = (): string => (bySize() ? words.fontDesc : t.fontSizeDesc);
 
 const listeners = new Set<(z: number) => void>();
 /** Told whenever the zoom changes (the settings row follows it). Returns the way off. */

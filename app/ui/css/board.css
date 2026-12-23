@@ -74,6 +74,10 @@
 .board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon svg { flex: none; }
 .board-canvas .excalidraw--mobile .board-ex-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(var(--board-width, 100vw) - 16px); }
 .board-canvas .excalidraw--mobile .board-ex-tools .ToolIcon { flex: none; }
+/* A board lies under the window's tabs, never at the top of the screen:
+   Excalidraw kept the status bar's height free over its menu and its tools
+   all the same, an empty strip on an iPad (2026-12-23). */
+:is(.board-canvas, .drawing-host) .excalidraw { --sat: 0px; }
 /* The compact bar of a narrow pane, not of a phone (css/boardphone.css): its
    nine tools share the pane's width, or its last, the way to all the
    others, was past the edge (a tablet held sideways with the file list and
@@ -81,6 +85,11 @@
 @media (min-width: 761px) and (min-height: 501px) {
   .board-canvas .excalidraw--mobile .mobile-toolbar { gap: clamp(0px, calc((var(--board-width, 100vw) - 444px) / 8), 4px); }
   .board-canvas .excalidraw--mobile .mobile-toolbar :is(.ToolIcon, .ToolIcon__icon, .dropdown-menu-button) { min-width: 0; max-width: calc((var(--board-width, 100vw) - 48px) / 9); }
+  /* What puts a card or a picture on the board is Desenho's: in a scene's
+     other modes, whose tools are the rail's, it pushed what acts on a
+     picked token to a second row, over Excalidraw's menu (the maintainer's
+     iPad with the table's panel open, 2026-12-23). */
+  .board-canvas .excalidraw--mobile[data-rail-mode]:not([data-rail-mode="draw"]) .board-ex-tools :is(.board-ex-insert, .board-ex-insert + .App-toolbar__divider) { display: none; }
 }
 .board-canvas .excalidraw .ToolIcon__icon.is-on { background: var(--color-surface-primary-container); }
 .board-canvas .excalidraw .ToolIcon__icon.is-on svg { color: var(--color-on-primary-container); }
@@ -107,8 +116,10 @@
    (the real-server round of 2026-11-18). There it is out of sight while it
    is not in use: it comes back while the search has the caret or a word
    (⌘F or Ctrl+F puts the caret there, as always) and while a selected card
-   or token offers its own buttons; the rest waits for the panel to close. */
-body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:not(:focus-within):not(:has(.board-ex-search input:not(:placeholder-shown))):not(:has(:is([data-testid="board-tool-open"], [data-testid="board-tool-swap"], [data-testid="board-tool-page-toggle"], [data-testid="board-tool-crop"], [data-testid="board-tool-promote"], [data-testid="board-tool-map"], [data-testid="board-tool-token"], [data-testid="board-tool-scene"], [data-testid="board-tool-hide"], [data-testid="board-tool-reveal"], [data-testid="board-tool-secret"], [data-testid="board-tool-front"], [data-testid="board-tool-back"]))) {
+   or token offers its own buttons; the rest waits for the panel to close.
+   The same holds for the compact bar's island, in every mode but Desenho,
+   whose bar it goes with. */
+body:not(.no-right) .board-canvas .excalidraw :is(.footer-center > .board-ex-tools, .excalidraw--mobile[data-rail-mode]:not([data-rail-mode="draw"]) .board-ex-tools):not(:focus-within):not(:has(.board-ex-search input:not(:placeholder-shown))):not(:has(:is([data-testid="board-tool-open"], [data-testid="board-tool-swap"], [data-testid="board-tool-page-toggle"], [data-testid="board-tool-crop"], [data-testid="board-tool-promote"], [data-testid="board-tool-map"], [data-testid="board-tool-token"], [data-testid="board-tool-scene"], [data-testid="board-tool-hide"], [data-testid="board-tool-reveal"], [data-testid="board-tool-secret"], [data-testid="board-tool-front"], [data-testid="board-tool-back"]))) {
   position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); border: 0 !important; box-shadow: none !important;
 }
 /* A narrow board (Excalidraw's phone layout): the field folds into its

@@ -26,7 +26,7 @@ import { remoteContentChanged } from "../changes";
 import { ask } from "../dialog";
 import { button, h, ui } from "../dom";
 import { fail } from "../errors";
-import { hasHostZoom, zoomWords } from "../zoom";
+import { fontSizeDesc, hasHostZoom, zoomWords } from "../zoom";
 import { zoomControl } from "../zoomControl";
 import { focusesSummary, getLocalFocuses, getSyncFocuses, isSyncFocusesAsked, loadFocuses, setFocusesSummary, setLocalFocuses, setSyncFocuses, setSyncFocusesAsked, tellHostSyncFocuses } from "../focuses";
 import { bookmarks } from "../bookmarks";
@@ -709,7 +709,7 @@ export class SettingsDialog {
     add("appearance", t.darkTone, t.darkToneDesc, () => this.liveSelect([["soft", t.darkSoft], ["deep", t.darkDeep], ["dusk", t.darkDusk]], () => settings.darkTone ?? "soft", (v) => { settings.darkTone = v; saveSettings(); }), lookWords.gallery.title);
     // The themes (ADR 0100): a gallery of cards; Edit opens the builder in a tab.
     out.push({ section: "appearance", title: lookWords.gallery.title, desc: lookWords.gallery.lead, group: lookWords.gallery.title, node: () => themeGallery({ openBuilder: (spec) => { this.hide(); paneToOpenIn().openTheme(spec); }, openMore: (opener) => openMoreThemes(opener) }) });
-    add("appearance", t.fontSize, t.fontSizeDesc, () => {
+    add("appearance", t.fontSize, fontSizeDesc(), () => {
       // Up to twice the default (15 px): the window has no page zoom, so
       // this is how text reaches 200% (WCAG 1.4.4). Said in pixels.
       const r = h("input");
