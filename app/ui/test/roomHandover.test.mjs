@@ -14,7 +14,7 @@ await esbuild.build({
   outfile: "test/.bundles/roomHandover.test-bundle.mjs",
   logLevel: "error",
 });
-const { edited, applyToRoom, baseOf, heldBase, placed, Stopwatch } = await import("./.bundles/roomHandover.test-bundle.mjs");
+const { edited, applyToRoom, baseOf, carried, heldBase, joined, placed, Stopwatch } = await import("./.bundles/roomHandover.test-bundle.mjs");
 
 function room(text) {
   const doc = new Y.Doc();
@@ -31,18 +31,86 @@ describe("the edit made before the room joined", () => {
 
   test("lands as made where the room holds the text shown", () => {
     const t = room("um\n");
-    applyToRoom(t, "um\n", edited("um\n", "um\nnovo"));
+    applyToRoom(t, "um\n", "um\nnovo");
     assert.equal(t.toString(), "um\nnovo");
   });
   test("with the room changed meanwhile, the deleted part is found where it moved", () => {
     const t = room("antes\num\n");
-    applyToRoom(t, "um\n", edited("um\n", "dois\n"));
+    applyToRoom(t, "um\n", "dois\n");
     assert.equal(t.toString(), "antes\ndois\n");
   });
   test("a deletion the room no longer holds drops only the deletion, never the typing", () => {
     const t = room("outra coisa");
-    applyToRoom(t, "um\n", edited("um\n", "dois\n"));
+    applyToRoom(t, "um\n", "dois\n");
     assert.ok(t.toString().includes("dois"));
+  });
+});
+
+/** `text` with the edits put, as an editor or the room puts them. */
+const put = (text, edits) => [...edits].reverse().reduce((t, e) => t.slice(0, e.from) + e.insert + t.slice(e.to), text);
+/** The caret is the "|" of a typed text; where it stands in the joined one. */
+function over(base, typed, now) {
+  const caret = typed.indexOf("|"), plain = typed.replace("|", "");
+  const j = joined(base, plain, now);
+  if (!j) return null;
+  const text = put(now, j.edits), at = j.at(caret < 0 ? 0 : caret);
+  return caret < 0 ? text : text.slice(0, at) + "|" + text.slice(at);
+}
+
+describe("two that typed while the server restarted", () => {
+  const base = "# Sessão\n\nMestre:\n\nBia:\n";
+  test("each at a place of their own: both, and the caret after the word", () => {
+    assert.equal(over(base, "# Sessão\n\nMestre:\n\nBia: b1 b2|\n", "# Sessão\n\nMestre: m1 m2 m3\n\nBia:\n"), "# Sessão\n\nMestre: m1 m2 m3\n\nBia: b1 b2|\n");
+    assert.equal(over(base, "# Sessão\n\nMestre: m1 m2|\n\nBia:\n", "# Sessão\n\nMestre:\n\nBia: b1 b2 b3\n"), "# Sessão\n\nMestre: m1 m2|\n\nBia: b1 b2 b3\n");
+  });
+  test("lines added above and below by the other", () => {
+    assert.equal(over("um\ndois\n", "um\ndois e meio|\n", "zero\num\ndois\ntrês\n"), "zero\num\ndois e meio|\ntrês\n");
+  });
+  test("the start of the words the room already took is not put again", () => {
+    assert.equal(over(base, base + "m1 m2 m3|", base + "m1 m"), base + "m1 m2 m3|");
+    assert.equal(over(base, base + "m1 m2|", base + "m1 m2"), base + "m1 m2|");
+    assert.equal(over(base, base + "m1 m|2", base + "m1 m2 m3"), base + "m1 m|2 m3");
+  });
+  test("two texts at one place both stay, the room's first", () => {
+    assert.equal(over("a\n", "a\nmeu|", "a\ndele\n"), "a\ndele\nmeu|");
+  });
+  test("both changed the same words: the person's to settle", () => {
+    assert.equal(joined("o rei morreu\n", "o rei fugiu\n", "o rei dormiu\n"), null);
+    assert.equal(joined("a\nb\nc\n", "a\nc\n", "a\nb!\nc\n"), null);
+  });
+  test("carried: what overlaps is still put, never dropped", () => {
+    const c = carried("o rei morreu\n", "o rei fugiu\n", "o rei dormiu\n");
+    assert.match(put("o rei dormiu\n", c.edits), /fugi/);
+  });
+  test("a deletion of one and words of the other elsewhere", () => {
+    assert.equal(over("a\nb\nc\n", "a\n|c\n", "a\nb\nc\nd\n"), "a\n|c\nd\n");
+  });
+  test("nothing typed: the caret goes on in the same words", () => {
+    assert.equal(over("um dois\n", "um do|is\n", "zero\num dois\n"), "zero\num do|is\n");
+  });
+  test("any two that keep to their own lines: both whole, whatever the order; the caret stays by its letter", () => {
+    let seed = 7;
+    const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let round = 0; round < 3000; round++) {
+      const lines = Array.from({ length: 6 }, (_, i) => `linha ${i} ${"xyz"[rnd(3)]}`);
+      const mine = [...lines], theirs = [...lines], both = [...lines];
+      // Mine on the even lines, theirs on the odd ones.
+      for (let i = 0; i < 6; i++) {
+        if (rnd(2)) continue;
+        const list = i % 2 ? theirs : mine, at = rnd(lines[i].length + 1), word = `<${i}${"ab c"[rnd(4)]}>`;
+        const cut = rnd(3) === 0 ? 2 : 0;
+        list[i] = both[i] = lines[i].slice(0, at) + word + lines[i].slice(at + cut);
+      }
+      const typed = mine.join("\n"), j = joined(lines.join("\n"), typed, theirs.join("\n"));
+      assert.ok(j);
+      const text = put(theirs.join("\n"), j.edits);
+      assert.equal(text, both.join("\n"));
+      // A caret just before a letter of one of my lines: before the same one.
+      const line = rnd(3) * 2, col = rnd(mine[line].length);
+      const at = mine.slice(0, line).join("\n").length + (line ? 1 : 0) + col;
+      const to = both.slice(0, line).join("\n").length + (line ? 1 : 0) + col;
+      assert.equal(j.at(at), to, `${JSON.stringify({ base: lines.join("\n"), typed, theirs: theirs.join("\n"), at })}`);
+    }
   });
 });
 
@@ -83,9 +151,7 @@ describe("what was typed over a note read again", () => {
 // was typed back over the room made anew, and it was there twice.
 describe("What a closed room had, put back by every holder of it", () => {
   const put = (text, held, typed) => {
-    const base = heldBase(held);
-    const e = edited(base, typed);
-    if (e) applyToRoom(text, base, e);
+    applyToRoom(text, heldBase(held), typed);
     held.put = true;
   };
   test("the same words: once", () => {

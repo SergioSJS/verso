@@ -199,7 +199,31 @@ test("the file stopped in the middle of the words being typed: they go over it, 
   assert.deepEqual(log, [["typed", "um\np1"]]);
 });
 
-test("typed while the server restarted, the file changed meanwhile: what the old room had is said with it", async () => {
+test("typed while the server restarted, the file changed meanwhile elsewhere: it goes over the change", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
+  const s = await c.joinCollab("r8.md", hs);
+  s.doc.getText("verso").insert(0, "zero ");
+  await settle();
+  // Taken by the room, which wrote nothing before it went; then more.
+  globalThis.__down = true;
+  const plain = globalThis.__invoke;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "unavailable", message: "" };
+    if (cmd === "collab_join") return { read_only: false, epoch: "e8", kind: "text", update: state("zero um\noutro\n"), revision: "r8", rolls: [], user: "Ana" };
+    return plain(cmd, args);
+  };
+  s.doc.getText("verso").insert(0, "mais ");
+  // The update given up on its way, long before the link is back: what it
+  // held is still what the room never had.
+  await settle();
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["typed", "zero um\n"]]);
+});
+
+test("typed while the server restarted, the same words changed meanwhile: what the old room had is said with it", async () => {
   readOnly = false;
   const log = [];
   const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
@@ -214,6 +238,7 @@ test("typed while the server restarted, the file changed meanwhile: what the old
     if (cmd === "collab_join") return { read_only: false, epoch: "e9", kind: "text", update: state("outro\n"), revision: "r9", rolls: [], user: "Ana" };
     return plain(cmd, args);
   };
+  s.doc.getText("verso").delete(0, 5);
   s.doc.getText("verso").insert(0, "mais ");
   // The update given up on its way, long before the link is back: what it
   // held is still what the room never had.

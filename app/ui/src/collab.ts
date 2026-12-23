@@ -32,7 +32,7 @@ import { ValueWrites } from "./collabValue";
 import { valueWritten } from "./live/valueWritten";
 import { redact } from "./errorKinds";
 import { note } from "./report";
-import { baseOf, type Held } from "./roomHandover";
+import { baseOf, type Held, joined } from "./roomHandover";
 import type { RoomSide, TextChange, VisitedRoom } from "./roomWrites";
 import { timed } from "./slowOps";
 import { UpdateQueue } from "./updateQueue";
@@ -980,8 +980,11 @@ export class CollabSession extends RoomSession {
     if (this.reader) return null;
     const now = fresh.getText("verso").toString();
     const held = this.heldNow();
-    // Or the file stopped in the middle of the words being typed.
-    return baseOf(now, held.text, this.hadTexts()) === now ? { why: "typed", held: { ...held, base: now } } : { why: "lost", held };
+    // Or the file stopped in the middle of the words being typed; or others
+    // changed it too: joined where both did not change the same words.
+    const base = baseOf(now, held.text, this.hadTexts());
+    const goes = base === now || joined(base, held.text, now) !== null;
+    return goes ? { why: "typed", held: { ...held, base } } : { why: "lost", held };
   }
   protected override heldNow(): Held {
     return { base: this.taken_, text: this.text.toString(), put: false };

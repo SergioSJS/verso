@@ -19,6 +19,7 @@ import { fail } from "../errors";
 import { movingNow } from "../files";
 import { layout } from "../layout/spaces";
 import { opening } from "../opening";
+import type { Held } from "../roomHandover";
 import type { LiveHolder } from "../roomWrites";
 import { ui } from "../dom";
 import { paintMark, paintWho } from "./liveWho";
@@ -45,9 +46,9 @@ export function textHandlers(this: TextLeaf): CollabHandlers {
       this.setDirty(false);
     },
     conflict: () => void this.roomConflict(),
-    closed: (why) => {
+    closed: (why, held) => {
       this.collab = null;
-      void this.roomClosed(why);
+      void this.roomClosed(why, true, held);
     },
     remote: () => {},
     local: (why) => void this.textWentLocal(why),
@@ -78,11 +79,12 @@ export function roomText(this: TextLeaf): string {
  *  the room never took ("lost": typed while the link was down, and the
  *  server restarted or the drop outlasted the room's grace) keeps that
  *  text beside the file in a conflict's copy first (ADR 0073 item 7,
- *  Revisions 2026-10-12; conflict.ts `typedCopy`); when no copy can be
- *  made, the text stays in the tab, out of the room, and the file is not
+ *  Revisions 2026-10-12; conflict.ts `typedCopy`); what can go over the
+ *  text there is now ("typed") goes over it, as a note's; when no copy can
+ *  be made, the text stays in the tab, out of the room, and the file is not
  *  read. A board's tab copies nothing here (`copies` false): what its
  *  window holds may be a projection of the board, not the file. */
-export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true): Promise<void> {
+export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true, held?: Held): Promise<void> {
   const path = this.path;
   await this.saving;
   // Renamed or moved here, the answer still on its way: the room of the old
@@ -91,16 +93,22 @@ export async function roomClosed(this: TextLeaf, why?: ClosedWhy, copies = true)
   // real-app retest of 2026-11-22), as a note's tab once did.
   if (!path || path !== this.path || movingNow(path)) return;
   let copy: string | null | "same" = "same";
+  let over: Held | null = null;
   if ((why === "lost" || why === "typed") && copies) {
     const mine = this.roomText();
     const disk = await opening.readText(path);
     if (path !== this.path) return;
+    if (why === "typed" && held && disk.status === "ok") {
+      return this.load(path, true, false, held);
+    }
+    const had = this.editor.state.doc.toString();
+    over = { base: had, text: had, put: false };
     copy = await typedCopy(path, mine, disk.status === "ok" ? disk.data.text : null, (at) => commands.createFile(at, textBytes(mine)));
     if (path !== this.path) return;
     if (copy === null) return this.keepOutOfRoom();
     if (copy !== "same") await fileMade();
   }
-  await this.load(path, true);
+  await this.load(path, true, false, over);
   const said = copy !== "same" ? t.lostKept(name(copy)) : closedLine(why);
   if (said) ui.status.textContent = said;
 }

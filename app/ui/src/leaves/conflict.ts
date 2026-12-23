@@ -7,7 +7,9 @@ import { ls } from "../looseStrings";
 import { conflictName } from "../dialogs/conflictNames";
 import { diffNode } from "../diff";
 import { button, h, ui } from "../dom";
+import { may } from "../access";
 import { fail } from "../errors";
+import { dirOf } from "../paths";
 import { LOCALE, t } from "../strings";
 
 /** What the window does after a file is made here — the lists read again
@@ -53,6 +55,9 @@ export async function keepCopy(path: string, create: (name: string) => Promise<C
  *  path, or null when it could not be made (said). */
 export async function typedCopy(path: string, mine: string, disk: string | null, create: (name: string) => Promise<Created>): Promise<string | null | "same"> {
   if (disk === mine) return "same";
+  // Who may make no file here is not told that they may not: the caller
+  // keeps the text another way.
+  if (!may(dirOf(path), "createNote")) return null;
   // A note's tab and a board's card on it share one room in a window, and
   // both hear it close: the second finds the copy the first made, never
   // makes a second one of the same text. One that could not be made is

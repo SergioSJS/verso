@@ -35,7 +35,7 @@ import { fromDisk, lineSeparator } from "./text";
 import { readOnlyText } from "./readOnlyText";
 import { may } from "../access";
 import { type ClosedWhy, type CollabHandlers, type CollabSession, joinCollab, ySyncAnnotation } from "../collab";
-import { applyToRoom, edited, type Held, heldBase } from "../roomHandover";
+import { applyToRoom, type Held, heldBase, keeping } from "../roomHandover";
 import { cardTypedCopy } from "./boardDown";
 
 /* A note edited inside its card on a board (ADR 0057): the note editor
@@ -213,8 +213,9 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
    *  them the card keeps it, unsaved, the note not read over it. */
   const roomClosed = async (why: ClosedWhy | undefined, held: Held | undefined): Promise<void> => {
     if (why === "typed" && (await typedAgain(held))) return;
+    const had = view?.state.doc.toString();
     const copy = (why === "typed" || why === "lost") && view ? await cardTypedCopy(path, text()) : "same";
-    if (copy !== null) return reload();
+    if (copy !== null) return reload(had);
     if (!(await typedAgain(held))) dirty = true;
   };
   /** Into the room there is now with what was typed in the card, as a tab's
@@ -235,13 +236,12 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
       const base = heldBase(held);
       room = next;
       show({ path, text: next.initial() });
-      const edit = edited(base, typed);
-      if (edit) applyToRoom(next.text, base, edit);
+      const { edits, at } = applyToRoom(next.text, base, typed);
       held.put = true;
-      dirty = edit !== null;
+      dirty = edits.length > 0;
       const end = view.state.doc.length;
-      view.dispatch({ selection: { anchor: Math.min(anchor, end), head: Math.min(head, end) } });
-      ui.status.textContent = t.typedBack;
+      view.dispatch({ selection: { anchor: Math.min(at(anchor), end), head: Math.min(at(head), end) } });
+      if (dirty) ui.status.textContent = t.typedBack;
       return true;
     });
     saving = run.then(() => undefined, () => undefined);
@@ -311,7 +311,9 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
     saving = run.catch(() => undefined);
     return run;
   };
-  const reload = async (): Promise<void> => {
+  /** `had`: the text already kept or refused; what is typed after it goes
+   *  over the note read again, the caret with it. */
+  const reload = async (had?: string): Promise<void> => {
     await saving;
     // In the room, the disk's text for everyone in it.
     if (room && inRoom() && conflict.up) {
@@ -325,7 +327,9 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
     if (r.status !== "ok") return fail(r.error);
     if (!room && !gone && lineSeparator(r.data.text) !== null) room = await joinCollab(path, handlers);
     if (gone) return;
+    const back = had !== undefined && view ? keeping(view, () => had, () => may(path, "edit")) : null;
     show(r.data);
+    back?.();
   };
   // "Keep both", as a note's tab offers it: the card's text goes beside
   // the note in a copy named as sync names one (ADR 0079 item 8), and the

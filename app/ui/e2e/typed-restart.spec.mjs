@@ -139,3 +139,77 @@ test("a player, who may make no copy, the sheet changed by another meanwhile: he
   await page.waitForTimeout(500);
   expect(await inRoom(page)).toBe(`${TEXT.replace("um", "zero\num")}perdeu a tocha`);
 });
+
+const TWO = "# Sessão 1\n\nMestre:\n\nBia:\n";
+/** The note of two people open in a tab, the caret at the end of `line`. */
+async function twoWriting(app, page, line) {
+  await onServer(app, page);
+  await app.writeOutside(NOTE, TWO);
+  await app.folderChanged([NOTE], true);
+  await app.quickOpen("Ficha da Ana");
+  await modeOn(page, "Editar");
+  const text = page.locator(".cm-content:visible");
+  await expect(text).toContainText("Mestre:");
+  await text.click();
+  await app.key("Mod+Home");
+  for (let i = 0; i < line; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  return text;
+}
+
+test("two people writing, each at a place of their own: both texts in the note, no copy, the caret where it was", async ({ app, page }) => {
+  app.expected.push(/unavailable/);
+  await twoWriting(app, page, 2);
+  await page.keyboard.type(" m1");
+  await expect.poll(() => inRoom(page)).toContain("Mestre: m1");
+  await page.evaluate((n) => window.__harness.rooms.save(n), NOTE);
+  await down(app, page);
+  await page.keyboard.type(" m2 m3");
+  // The room's last words, written as the server stopped: the start of what
+  // is typed here, and the other's, above and below.
+  await app.writeOutside(NOTE, "# Sessão 1, no porto\n\nMestre: m1 m2\n\nBia: b1 b2\n");
+  await restarted(app, page);
+  await expect.poll(() => inRoom(page)).toBe("# Sessão 1, no porto\n\nMestre: m1 m2 m3\n\nBia: b1 b2\n");
+  await expect(page.locator("#status")).toContainText("foi posto de volta");
+  await page.keyboard.type(" m4");
+  await expect.poll(() => inRoom(page)).toBe("# Sessão 1, no porto\n\nMestre: m1 m2 m3 m4\n\nBia: b1 b2\n");
+  expect(await app.calls("create_note")).toHaveLength(0);
+});
+
+test("both changed the same words: mine in a copy beside the note, and the typing goes on where it was", async ({ app, page }) => {
+  app.expected.push(/unavailable/);
+  await twoWriting(app, page, 2);
+  await down(app, page);
+  for (let i = 0; i < 7; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type("Narrador:");
+  await app.writeOutside(NOTE, TWO.replace("Mestre:", "Jogador:"));
+  await restarted(app, page);
+  await expect.poll(async () => (await app.calls("create_note")).length).toBe(1);
+  await expect(page.locator("#status")).toContainText("ao lado do arquivo");
+  await expect.poll(() => inRoom(page)).toBe(TWO.replace("Mestre:", "Jogador:"));
+  await page.keyboard.type(" oi");
+  await expect.poll(() => inRoom(page)).toContain(" oi");
+  expect((await inRoom(page)).startsWith("# Sessão 1\n\n")).toBe(true);
+});
+
+test("a text file, two in it: as a note", async ({ app, page }) => {
+  app.expected.push(/unavailable/);
+  await onServer(app, page);
+  const FILE = "lista.txt";
+  await app.writeOutside(FILE, "corda\n\ntocha\n");
+  await app.folderChanged([FILE], true);
+  await page.locator('#notes li[data-path="lista.txt"]').click();
+  const text = page.locator(".cm-content:visible");
+  await expect(text).toContainText("corda");
+  await text.click();
+  await app.key("Mod+End");
+  await down(app, page);
+  await page.keyboard.type("elmo");
+  await app.writeOutside(FILE, "corda de seda\n\ntocha\n");
+  await page.evaluate((n) => { window.__harness.rooms.forget(n); window.__harness.rooms.up = true; }, FILE);
+  await app.emit("server-back", { url: "http://casa" });
+  await expect.poll(() => page.evaluate((n) => window.__harness.rooms.text(n), FILE)).toBe("corda de seda\n\ntocha\nelmo");
+  await page.keyboard.type(" novo");
+  await expect.poll(() => page.evaluate((n) => window.__harness.rooms.text(n), FILE)).toBe("corda de seda\n\ntocha\nelmo novo");
+  expect(await app.calls("create_file")).toHaveLength(0);
+});

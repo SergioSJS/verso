@@ -41,6 +41,7 @@ await esbuild.build({
 });
 globalThis.window ??= globalThis;
 globalThis.addEventListener ??= () => {};
+globalThis.document ??= { documentElement: { lang: "pt-BR", style: {} }, getElementById: () => null };
 const b = await import("./.bundles/boardSession.test-bundle.mjs");
 
 const b64 = (u) => Buffer.from(u).toString("base64");

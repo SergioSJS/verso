@@ -273,13 +273,17 @@
   2026-12-22 — item 7, chosen in the code during the review the maintainer
   asked for that day, his to change: in a window on the server, text typed
   in a note while the server restarted (or while the room lapsed) goes over
-  the text of the room there is now when the file is as the old room left
-  it, or stopped in the middle of the words being typed: in the note's tab,
-  in its card on a board and in an embed, once however many of them hold the
-  note. Changed by another meanwhile, it still ends in a conflict copy
-  beside the note; where no copy may be made (a player's rights), it goes
-  over the changed text, never dropped (`roomHandover.ts`,
-  `leaves/note/live.ts`, `leaves/cardEditor.ts`).
+  the text of the room there is now, joined line by line with what others
+  changed there: in the note's tab, in its card on a board, in an embed and
+  in a text file's tab, once however many of them hold it, the caret kept
+  where it was in the words. The start of the words the old room had already
+  taken is not put twice; two texts at one place both stay, the room's
+  first. Only where both changed the same words does it still end in a
+  conflict copy beside the file, and what is typed after the copy goes on
+  where it was; where no copy may be made (a player's rights), it goes over
+  the changed text, never dropped, and nobody is told that they may not make
+  files (`roomHandover.ts`, `leaves/note/live.ts`, `leaves/cardEditor.ts`,
+  `leaves/textLive.ts`).
 
 ## Context
 

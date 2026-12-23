@@ -25,6 +25,7 @@ const stubbed = {
   "./liveWho": "export const paintMark = () => {}; export const paintWho = () => {};",
   "./livePeople": "export const peopleChanged = () => []; export const sayOf = () => {};",
   "./note/live": "export const bar = () => ({}); export const say = () => {};",
+  "../access": "export const may = () => globalThis.__may;",
   "../diff": "export const diffNode = () => ({});",
   "../looseStrings": "export const ls = {};",
 };
@@ -66,6 +67,7 @@ beforeEach(() => {
   steps = [];
   disk = "line one\n";
   refuseCreate = null;
+  globalThis.__may = true;
   globalThis.__failed = [];
   globalThis.__ui.status.textContent = "";
   globalThis.__read = async (path) => {
@@ -91,8 +93,10 @@ function tab(path, typed) {
     saving: Promise.resolve(),
     dirty: true,
     roomText: () => typed,
-    async load(p, force) {
+    editor: { state: { doc: typed } },
+    async load(p, force, _retry, over) {
       steps.push(`load ${p} ${force}`);
+      l.over = over ?? null;
       l.typed = disk;
     },
     async keepOutOfRoom() {
@@ -128,6 +132,23 @@ test("a copy that cannot be made: the text stays in the tab, the file is not rea
   assert.ok(steps.includes("kept out of the room"));
   assert.ok(!steps.some((s) => s.startsWith("load ")), steps.join(" | "));
   assert.equal(globalThis.__failed.length, 1, "the refusal is said");
+});
+
+test("who may make no file here is not told so: nothing is asked of the server, and the text stays in the tab", async () => {
+  globalThis.__may = false;
+  await roomClosed.call(tab("notes/log.txt", "line one\nmine\n"), "lost");
+  assert.ok(steps.includes("kept out of the room"));
+  assert.equal(steps.filter((s) => s.startsWith("create ")).length, 0);
+  assert.equal(globalThis.__failed.length, 0);
+});
+
+test("what can go over the text there is now goes over it, with no copy; after a copy, only what is typed since", async () => {
+  const l = tab("notes/log.txt", "line one\nmine\n"), held = { base: "line one\n", text: "line one\nmine\n", put: false };
+  await roomClosed.call(l, "typed", true, held);
+  assert.deepEqual(steps, ["read notes/log.txt", "load notes/log.txt true"]);
+  assert.equal(l.over, held);
+  await roomClosed.call(l, "lost", true, held);
+  assert.deepEqual(l.over, { base: "line one\nmine\n", text: "line one\nmine\n", put: false });
 });
 
 test("a board's tab copies nothing here; another close reads the file as before", async () => {
