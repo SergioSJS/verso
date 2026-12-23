@@ -325,11 +325,20 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   }, [editing]);
   useEffect(() => {
     if (!viewing) return;
+    // Heard first, wherever the focus is, and judged once everyone has: an
+    // Escape that closed the token's buttons or a menu (a phone's Back is
+    // one, too) was taken, and leaves the token picked with its view.
+    let after = 0;
     const key = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setDismissed(viewing.token);
+      if (e.key !== "Escape") return;
+      window.clearTimeout(after);
+      after = window.setTimeout(() => !e.defaultPrevented && setDismissed(viewing.token));
     };
     window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
+    return () => {
+      window.clearTimeout(after);
+      window.removeEventListener("keydown", key, true);
+    };
   }, [viewKey]);
 
   // The players' fog for the game master in fog mode, translucent: per

@@ -19,6 +19,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditBar } from "./editBar";
+import { finger } from "./finger";
 import { ICO } from "./tools";
 import { type BoardSound, addSound, moveSound, removeSound, setSound, setSoundSource, soundNear, soundOf } from "./sounds";
 import { SOUND_RADIUS, SPEAKER, type SoundLook } from "./soundDraw";
@@ -64,8 +65,6 @@ type Props = {
 
 /** A volume's or a reach's text: a number not below 0. */
 const volumeOf = numberAtLeast(0);
-
-const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
 /** The last file a source was put with, for the next. */
 let lastSrc: string | null = null;
@@ -365,7 +364,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-sound-said">
         {said}
       </span>
-      <EditBar icon={SPEAKER} title={target ? `${ss.tool} · ${target.name}` : ss.tool} count={ss.count(sounds.length)} countTestId="board-sound-count" more={null} doneLabel={ss.done} doneTestId="board-sound-done" onDone={onDone} hint={ss.hint(sel ? "picked" : "place", coarse())} chips={[]}>
+      <EditBar icon={SPEAKER} title={target ? `${ss.tool} · ${target.name}` : ss.tool} count={ss.count(sounds.length)} countTestId="board-sound-count" more={null} doneLabel={ss.done} doneTestId="board-sound-done" onDone={onDone} hint={ss.hint(sel ? "picked" : "place", finger())} chips={[]}>
         <SubPop id="board-sound-scene" label={ss.scene} title={rec ? `${ss.sceneTitle} · ${label(rec.src)}` : ss.sceneTitle} testId="board-sound-scene" popTestId="board-sound-scene-pop" pressed={playing} icon="music">
           {() => (
             <div className="board-sound-pop" data-playing={playing ? "1" : "0"}>

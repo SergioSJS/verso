@@ -311,6 +311,6 @@ pub(crate) async fn server_pair<R: tauri::Runtime>(
     .await
     .map_err(|e| failed(e.to_string()))??;
     // A sync that waited for this computer (paired again) goes on now.
-    crate::sync::signed_in(&app, &account.url);
+    crate::sync::accounts_changed(&app, &account.url);
     Ok(account)
 }

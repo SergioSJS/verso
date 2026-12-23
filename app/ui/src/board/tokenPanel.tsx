@@ -357,8 +357,21 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
       if (menuBox.current?.contains(t) || moreBtn.current?.contains(t)) return;
       setMenu("closed");
     };
+    // And on Escape wherever the focus is, before the board hears it: a
+    // finger leaves the focus on the map, and a phone's Back put away the
+    // token's buttons with the menu.
+    const esc = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu();
+    };
     document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", esc, true);
+    };
   }, [menu]);
   const focusMore = (): void => moreBtn.current?.querySelector<HTMLElement>('[data-testid="board-token-panel-menu"]')?.focus({ preventScroll: true });
   const closeMenu = (): void => {

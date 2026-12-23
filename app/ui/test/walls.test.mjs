@@ -272,6 +272,12 @@ describe("The words and the drawing", () => {
     }
     assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto, ou arraste de um canto a outro\. Esc termina a linha\.$/);
     assert.match(en.hint("draw", true), /^Tap /);
+    // A phone has no Esc key: a tap is what it says.
+    for (const k of ["draw", "drawMore", "half", "halfMore", "door", "doorMore", "select", "picked", "many", "toggle"]) {
+      for (const words of [pt, en]) assert.doesNotMatch(words.hint(k, true), /\bEsc\b/, k);
+    }
+    assert.match(pt.hint("drawMore", true), /^Toque no próximo ponto para continuar a linha, ou no último para terminar\.$/);
+    assert.match(en.hint("halfMore", false), /half wall\. Esc ends the line\.$/);
     assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (n) => `${n / 50} cells`), "door, shut, locked, 2 cells", "no coordinates: the kind, the state and the length");
   });
 

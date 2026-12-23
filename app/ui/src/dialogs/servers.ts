@@ -401,6 +401,8 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
             url.value = f.url;
             form.requestSubmit();
           },
+          undefined,
+          (at) => [...list.querySelectorAll<HTMLElement>("section.srv")].some((b) => !b.hasAttribute("data-ended") && sameServer(b.dataset["url"], at)),
         ),
       ]
     : [];
@@ -588,6 +590,7 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>, connectAgain
       // Asked again it would answer the same: the way on is to connect.
       instead: (e) => (signedOutOf(e) ? { label: a.paired ? s.pairAgain : s.connectAgain, run: () => connectAgain(a) } : null),
     }).then((r) => {
+      block.toggleAttribute("data-ended", r.status !== "ok" && signedOutOf(r.error));
       if (r.status !== "ok") {
         loading.replaceChildren(failure);
         return;
@@ -625,6 +628,10 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>, connectAgain
         ...theirs.map((f) => folderRow(a, f, () => load())),
       );
       if (focusId) folders.querySelector<HTMLElement>(`[data-folder="${CSS.escape(focusId)}"] button`)?.focus();
+      // The server just connected to, last on the page: there was nothing
+      // under its name to bring into view until its folders came. The focus
+      // still on the name says the person has not moved on.
+      else if (document.activeElement === title) block.scrollIntoView({ block: "start" });
     });
   load();
   block.dataset["url"] = a.url;
@@ -635,6 +642,9 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>, connectAgain
 /** The server whose block takes the focus when the list is drawn again
  *  (after "Sincronizar", the button that was pressed is gone). */
 let refocus: string | null = null;
+
+/** Two addresses of one server: a final slash and the capitals do not count. */
+const sameServer = (a: string | undefined, b: string): boolean => a?.replace(/\/+$/, "").toLowerCase() === b.replace(/\/+$/, "").toLowerCase();
 
 /** A folder of this computer open, not syncing: it may sync with one of
  *  a server's. */

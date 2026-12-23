@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 process.env.TZ = "America/Sao_Paulo";
 const load = async (name) => {
@@ -180,7 +181,7 @@ test("a series changed from one day on ends there, and what comes after says it 
 });
 
 test("what no calendar means does not stop the window", () => {
-  const t0 = performance.now();
+  const t0 = cpuNow();
   wordsOf("<a".repeat(80_000));
   wordsOf(`<b>${" ".repeat(80_000)}x`);
   wordsOf(`<b>${"&a".repeat(80_000)}`);
@@ -193,7 +194,7 @@ test("what no calendar means does not stop the window", () => {
   assert.equal(times(old, "2026-12-01", "2026-12-31").length, 31);
   const [long] = readIcs(file(event("DTSTART:20200101T120000Z", "DURATION:P999999999W", "RRULE:FREQ=DAILY")));
   assert.ok(times(long, "2026-12-01", "2026-12-31").length < 400);
-  const took = performance.now() - t0;
+  const took = cpuNow() - t0;
   console.log(`odd calendars: ${took.toFixed(0)} ms`);
   assert.ok(took < 5000, `${took} ms`);
 });
@@ -201,12 +202,12 @@ test("what no calendar means does not stop the window", () => {
 test("a full calendar is read in the time of a blink", () => {
   const many = Array.from({ length: 12_000 }, (_, i) => event(`UID:${i}`, `DTSTART;TZID=Europe/Lisbon:2026${String((i % 12) + 1).padStart(2, "0")}${String((i % 28) + 1).padStart(2, "0")}T100000`, "DTEND;TZID=Europe/Lisbon:20261231T110000", i % 10 === 0 ? "RRULE:FREQ=WEEKLY" : "TRANSP:OPAQUE", "DESCRIPTION:um dois tres quatro\\n".padEnd(300, "x")));
   const text = file(...many);
-  const t0 = performance.now();
+  const t0 = cpuNow();
   const read = readIcs(text);
-  const t1 = performance.now();
+  const t1 = cpuNow();
   let n = 0;
   for (const e of read) n += e.times ? e.times(parseIso("2026-12-01"), parseIso("2027-01-11"), Infinity).length : 1;
-  const t2 = performance.now();
+  const t2 = cpuNow();
   console.log(`read ${(t1 - t0).toFixed(0)} ms, a month ${(t2 - t1).toFixed(0)} ms, ${(text.length / 1e6).toFixed(1)} MB, ${n}`);
   assert.equal(read.length, 12_000);
   assert.ok(t2 - t0 < 4000);

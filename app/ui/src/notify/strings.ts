@@ -70,6 +70,8 @@ const pt = {
   // The kinds' notifications (item 7).
   syncFailed: "A sincronização falhou",
   syncOffline: "Sincronização sem conexão",
+  syncLeft: "A pasta não sincroniza mais",
+  syncLeftWhy: (folder: string, host: string) => `Este computador saiu ${/^o /.test(host) ? `do ${host.slice(2)}` : `de ${host}`}. Os arquivos de ${folder} continuam aqui; conecte de novo para voltar a sincronizar.`,
   syncBack: "A sincronização voltou",
   syncBackWhy: (folder: string) => `${folder} está sincronizando de novo.`,
   seeSync: "Ver a sincronização",
@@ -174,6 +176,8 @@ const en: typeof pt = {
     `The system may block them all the same: see ${os === "mac" ? "System Settings › Notifications › Verso" : os === "windows" ? "Settings › System › Notifications" : "the system's notification settings"}.`,
   syncFailed: "Sync failed",
   syncOffline: "Sync offline",
+  syncLeft: "The folder no longer syncs",
+  syncLeftWhy: (folder: string, host: string) => `This computer signed out of ${host}. The files of ${folder} stay here; connect again to sync them.`,
   syncBack: "Sync is back",
   syncBackWhy: (folder) => `${folder} is syncing again.`,
   seeSync: "See the sync",

@@ -157,7 +157,7 @@ pub(super) async fn follow<R: tauri::Runtime>(
                 Ok(()) => {
                     log::write("INFO", "host", &format!("signed in to {}", shown.url));
                     keep_key(&app, &shown.url, started.key.as_ref());
-                    crate::sync::signed_in(&app, &shown.url);
+                    crate::sync::accounts_changed(&app, &shown.url);
                     let _ = app.emit("server-signed-in", shown);
                     return;
                 }

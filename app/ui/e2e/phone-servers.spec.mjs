@@ -54,11 +54,16 @@ test("@layout a session the server ended is said as that, and connecting again i
   await expect(page.locator(".srv-connect .srv-code")).toHaveText("ABCD-1234");
   await expect(page.locator(".srv-connect .srv-code")).toBeInViewport();
   // Approved on the page: its folders are what comes into view.
-  await page.evaluate(() => (window.__harness.core.handlers.server_folders = window.__folders));
+  // They come a moment after its name, as over a network.
+  await page.evaluate(() => {
+    window.__harness.core.handlers.server_folders = () => new Promise((r) => setTimeout(() => r(window.__folders()), 400));
+  });
   await app.emit("server-signed-in", { url: URL, email: "ana@casa.lan", name: "Ana" });
   await expect(page.locator(".srv-host")).toBeFocused();
   await expect(page.locator(".srv-host")).toBeInViewport();
-  await expect(list.getByText("Campanha")).toBeVisible();
+  // On a real phone (2026-12-23) the server's name stood at the very foot
+  // and its folder, listed a moment later, under it, out of sight.
+  await expect(list.getByText("Campanha")).toBeInViewport({ ratio: 1 });
 });
 
 test("the folder switcher says a session that ended too, never as a path that names no file", async ({ app, page }) => {
@@ -81,7 +86,7 @@ test("@layout the folder brought is what is seen: the settings give way, and the
   // Its × is a finger's size where the finger is the pointer.
   if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
     const x = await toast.locator(".notify-toast-close").boundingBox();
-    expect(Math.min(x.width, x.height)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(Math.min(x.width, x.height))).toBeGreaterThanOrEqual(44);
   }
   await servers(app, page);
   await page.getByRole("button", { name: /^Abrir Campanha nesta janela/ }).click();

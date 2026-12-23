@@ -762,6 +762,10 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .btn.quiet:hover:not(:disabled) { color: var(--ink); background: var(--paper-3); border-color: transparent; }
 .btn.danger { color: var(--seal-ink); background: var(--seal); border-color: var(--seal); }
 .btn.danger:hover:not(:disabled) { background: color-mix(in oklch, var(--seal) 88%, var(--ink)); }
+/* What destroys, before it is asked: a word in red beside what is done every
+   day, never the loudest thing of the row; the full red is the answer's. */
+.btn.quiet.danger { color: var(--seal); background: none; border-color: transparent; }
+.btn.quiet.danger:hover:not(:disabled) { color: var(--seal); background: var(--seal-wash); }
 
 /* ---------- Servers (dialogs/servers.ts): connect, then each server with its folders ---------- */
 .srv-connect { padding: .3rem 0 1.4rem; border-bottom: 1px solid var(--hair); }
@@ -791,6 +795,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .srv-found-url { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .srv-found-how, .srv-found-version { font: 600 .68rem var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
 .srv-found-how[data-https="0"] { color: var(--seal); }
+.srv-found-mine { flex: none; font-size: .85rem; color: var(--brass-ink); }
 .srv { padding: 1.3rem 0 .4rem; border-bottom: 1px solid var(--hair); }
 .srv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .srv-host { margin: 0; font-family: var(--display); font-weight: 500; font-size: 1.15rem; color: var(--ink); overflow-wrap: anywhere; }

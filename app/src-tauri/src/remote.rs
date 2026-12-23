@@ -580,8 +580,12 @@ pub(crate) fn login_for(state: &State<'_, App>, url: &str) -> Result<ServerLogin
         .ok_or_else(|| refused("not signed in to that server"))
 }
 
-/// Sign out of a server: the device's session ends there when the server
-/// can be reached, and the token is forgotten here either way.
+/// Sign out of a server: the token is forgotten here, and the device's
+/// session ends there when the server can be reached. In that order: the
+/// server ends the connection of a folder that syncs with it at once, and
+/// with the sign-in still here the sync took that for a session the server
+/// ended, and said so as an error to who had just pressed Sign out (on a
+/// real phone, 2026-12-23).
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn server_sign_out<R: tauri::Runtime>(
@@ -590,20 +594,21 @@ pub(crate) async fn server_sign_out<R: tauri::Runtime>(
 ) -> Result<(), ContractError> {
     let state = app.state::<App>();
     let login = login_for(&state, &url)?;
-    let token = login.token.clone();
+    servers::forget(state.service.config(), &url).map_err(verso_service::convert)?;
     let _ = tauri::async_runtime::spawn_blocking(move || {
         crate::paired::http_to(&login.url).and_then(|c| {
             c.post(format!("{}/api/signout", login.url))
-                .bearer_auth(token)
+                .bearer_auth(login.token)
                 .json(&json!({}))
                 .send_retrying()
                 .map_err(|e| reach::unsent(&login.url, &e))
         })
     })
     .await;
-    servers::forget(state.service.config(), &url).map_err(verso_service::convert)?;
     crate::device_key::forget(&*state.secrets, &url);
     crate::paired::unload(&url);
+    // The folders that sync with it say so now, not at their next scan.
+    crate::sync::accounts_changed(&app, &url);
     Ok(())
 }
 

@@ -81,6 +81,29 @@ test("a sync that fails is said once, kept in the list, and its coming back take
   await expect(bell(page)).toHaveAccessibleName("Notificações");
 });
 
+test("signed out of the server by who uses this device: the folder says it stopped, never as a failure, and where to connect again", async ({ app, page }) => {
+  // On a real phone (2026-12-23) Sign out was answered by an error, "the
+  // server ended this phone's session", which stayed.
+  await app.open();
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "not_signed_in", message: "not signed in to that server" });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("A pasta não sincroniza mais");
+  await expect(toast).toContainText(/Este (computador|celular) saiu de notas\.casa\. Os arquivos de .+ continuam aqui; conecte de novo para voltar a sincronizar\./);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  if (!phone(page)) {
+    await expect(page.locator("#sync-state")).not.toContainText("Erro");
+    await expect(page.locator("#sync-state")).toContainText(/^Este computador não está conectado ao servidor/);
+  }
+  await toast.getByRole("button", { name: "Ir para Servidores" }).click();
+  await expect(page.locator(".settings-title")).toHaveText("Servidores");
+  await page.keyboard.press("Escape");
+  // Connected again: its coming back is said, as after a failure.
+  await say(app, SYNC);
+  await expect(toasts(page).first()).toContainText("A sincronização voltou");
+});
+
 test("the toasts: three at most, newest on top; information leaves after 6 s, a hover holds it; a warning stays; Escape closes the focused one", async ({ app, page }) => {
   await app.open();
   for (const n of [1, 2, 3, 4]) {

@@ -341,7 +341,8 @@ export function stateText(st: SyncStatus, short = false): string {
     // The status bar has room for a few words: the problem's short name;
     // the versions each side runs are said in the section and the notice.
     const said = short && st.problem && s.problems[st.problem] ? s.problems[st.problem] : problemText(st);
-    if (said) text = `${s.states["error"]}: ${said}`;
+    // Signed out of here: a state the person chose, not an error.
+    if (said) text = st.problem === "not_signed_in" ? `${said.charAt(0).toUpperCase()}${said.slice(1)}` : `${s.states["error"]}: ${said}`;
   }
   // Offline because the server, not the network, did not answer.
   if (st.state === "offline" && st.problem === "unreachable") text = isPairedUrl(st.server) ? s.homeAway : reachStrings().unreachableShort(addressOf(st.server));

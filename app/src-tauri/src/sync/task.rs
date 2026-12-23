@@ -138,7 +138,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                 s.set(&ctx, |st| {
                     st.state = if offline { "offline" } else { "error" }.to_owned();
                     st.message = Some(e.message.clone());
-                    let problem = problem_of(&e, s.cloud.is_some());
+                    let problem = problem_here(&ctx, &s, &e);
                     st.versions = if problem == "version" {
                         lock(&s.versions).clone()
                     } else {
@@ -198,7 +198,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                     s.set(&ctx, |st| {
                         st.state = "error".to_owned();
                         st.message = Some(e.message.clone());
-                        st.problem = Some(problem_of(&e, s.cloud.is_some()).to_owned());
+                        st.problem = Some(problem_here(&ctx, &s, &e).to_owned());
                     });
                 }
             }
@@ -300,10 +300,21 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
     }
 }
 
-/// The person signed in to the server at `url` again (Settings › Servers):
-/// each folder that syncs with it tries at once, its wait started over,
-/// instead of waiting for its next scan.
-pub(crate) fn signed_in<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &str) {
+/// What `e` is, as [`problem_of`] reads it, but a session refused by a server
+/// this device signed out of is not one the server ended.
+fn problem_here(ctx: &Ctx, s: &Syncer, e: &ContractError) -> &'static str {
+    let problem = problem_of(e, s.cloud.is_some());
+    let left = || servers::find(ctx.config.as_deref(), &s.url).is_ok_and(|l| l.is_none());
+    if problem == "signed_out" && left() {
+        return "not_signed_in";
+    }
+    problem
+}
+
+/// The person signed in to the server at `url` again, or out of it (Settings ›
+/// Servers): each folder that syncs with it tries at once, its wait started
+/// over, instead of waiting for its next scan.
+pub(crate) fn accounts_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &str) {
     let syncs: Vec<_> = lock(&app.state::<App>().syncs)
         .values()
         .filter(|s| s.of_server(url))

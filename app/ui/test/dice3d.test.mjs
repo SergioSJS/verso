@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   stdin: {
@@ -377,9 +378,9 @@ test("the headless fall: every die lands on a flat face, and the forced labels s
 
 test("twenty dice fall and rest in a bounded time", () => {
   const shapes = Array.from({ length: 20 }, (_, i) => m.SHAPES[i % m.SHAPES.length]);
-  const started = performance.now();
+  const started = cpuNow();
   const fall = m.simulate(shapes, { halfX: 9, halfZ: 5 }, seeded(42));
-  const took = performance.now() - started;
+  const took = cpuNow() - started;
   console.log(`# 20 dice: ${fall.frames} steps, rested=${fall.rested}, ${took.toFixed(0)} ms`);
   assert.ok(took < 5000, `simulated in ${took} ms`);
   fall.landed.forEach((item, i) => {

@@ -10,6 +10,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/board/vision.ts", "src/board/visionStrings.ts", "src/board/fog.ts"],
@@ -420,13 +421,13 @@ describe("the players' sight drawn smooth (2026-11-18)", () => {
     const times = [];
     let scene = sceneOf();
     let out = null;
-    const cold = performance.now();
+    const cold = cpuNow();
     out = sh.outlineOf({ rect: big, origin: [0, 0], scene, open: new Map(), tokens, sight, raster: ra });
-    const first = performance.now() - cold;
+    const first = cpuNow() - cold;
     for (let k = 0; k < 20; k++) {
-      const t0 = performance.now();
+      const t0 = cpuNow();
       out = sh.outlineOf({ rect: big, origin: [0, 0], scene, open: new Map(), tokens, sight, raster: ra });
-      times.push(performance.now() - t0);
+      times.push(cpuNow() - t0);
     }
     times.sort((a, b) => a - b);
     // One token moved a cell: only its sight swept again.
@@ -434,24 +435,24 @@ describe("the players' sight drawn smooth (2026-11-18)", () => {
     for (let k = 0; k < 20; k++) {
       const ts = tokens.map((t, i) => (i === 0 ? tok("p0", (2.5 + (k % 2)) * CELL, 6.5 * CELL, { range: 18 }) : t));
       const sightNow = served(w0, ra, at.map(([c, r], i) => ({ ox: (i === 0 ? c + (k % 2) : c) * CELL, oy: r * CELL, range: null })));
-      const t0 = performance.now();
+      const t0 = cpuNow();
       const o = sh.outlineOf({ rect: big, origin: [0, 0], scene, open: new Map(), tokens: ts, sight: sightNow, raster: ra });
-      moved.push(performance.now() - t0);
+      moved.push(cpuNow() - t0);
       assert.equal(o.tokens.length, 5);
     }
     moved.sort((a, b) => a - b);
     // A new scene object each time (nothing kept): every sight swept.
     const fresh = [];
     for (let k = 0; k < 10; k++) {
-      const t0 = performance.now();
+      const t0 = cpuNow();
       sh.outlineOf({ rect: big, origin: [0, 0], scene: sceneOf(), open: new Map(), tokens, sight, raster: ra });
-      fresh.push(performance.now() - t0);
+      fresh.push(cpuNow() - t0);
     }
     fresh.sort((a, b) => a - b);
     // The walls read again (a scene edited: a new object).
-    const r0 = performance.now();
+    const r0 = cpuNow();
     sh.wallsFrom(big, [0, 0], sceneOf());
-    const read = performance.now() - r0;
+    const read = cpuNow() - r0;
     assert.deepEqual(out.tokens, ["p0", "p1", "p2", "p3", "p4"], "the monster is not the players'");
     assert.equal(out.residual, null, "every served square is in a shape");
     const vertices = out.regions.reduce((n, r) => n + r.poly.length / 2, 0);
@@ -478,9 +479,9 @@ describe("the players' sight drawn smooth (2026-11-18)", () => {
     const fresh = [];
     let out = null;
     for (let k = 0; k < 10; k++) {
-      const t0 = performance.now();
+      const t0 = cpuNow();
       out = sh.outlineOf({ rect: big, origin: [0, 0], scene: sceneOf(), open: new Map(), tokens, sight, raster: ra });
-      fresh.push(performance.now() - t0);
+      fresh.push(cpuNow() - t0);
     }
     fresh.sort((a, b) => a - b);
     assert.deepEqual(out.tokens, ["p0", "p1", "p2"]);

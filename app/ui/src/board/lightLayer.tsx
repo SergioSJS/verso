@@ -18,6 +18,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditBar, Segmented } from "./editBar";
+import { finger } from "./finger";
 import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setHues, setLevel, setLight } from "./lights";
 import { type LightLook, FLAME, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
 import { huesOf } from "./lightLook";
@@ -51,8 +52,6 @@ type Props = {
   status: (text: string) => void;
   watch: (cb: (v: ViewNow) => void) => () => void;
 };
-
-const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
 export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint, edit, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
@@ -314,7 +313,7 @@ export function LightLayer({ ls, lang, api, scenes, lights, look, dragged, paint
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-light-said">
         {said}
       </span>
-      <EditBar icon={SUN} title={target ? `${ls.tool} · ${target.name}` : ls.tool} count={ls.count(lights.length)} countTestId="board-light-count" more={null} doneLabel={ls.done} doneTestId="board-light-done" onDone={onDone} hint={ls.hint(sel ? "picked" : "place", coarse(), level === "dark")} chips={[]}>
+      <EditBar icon={SUN} title={target ? `${ls.tool} · ${target.name}` : ls.tool} count={ls.count(lights.length)} countTestId="board-light-count" more={null} doneLabel={ls.done} doneTestId="board-light-done" onDone={onDone} hint={ls.hint(sel ? "picked" : "place", finger(), level === "dark")} chips={[]}>
         <Segmented label={ls.level} items={items.map(({ d, ...it }) => ({ ...it, icon: d }))} value={level} onPick={pick} className="board-light-level" />
       </EditBar>
       {sel && (

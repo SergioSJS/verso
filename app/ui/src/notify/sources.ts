@@ -18,6 +18,7 @@ import { currentFolder, folderName, popout } from "../folder";
 import { openNote } from "../layout/spaces";
 import { settingsDialog, updateController } from "../main";
 import { openFolderSwitcher } from "../panel/folderSwitcher";
+import { addressOf } from "../reach";
 import { settings } from "../settings";
 import { t } from "../strings";
 import { bytes } from "../web/strings";
@@ -67,7 +68,18 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
     });
   }
   const key = `sync:${next.key}`;
-  if (next.on && (next.state === "error" || next.state === "offline")) {
+  if (next.on && next.state === "error" && next.problem === "not_signed_in") {
+    // The person signed out here: nothing failed, and the files stay.
+    notify({
+      kind: "sync",
+      key,
+      state: "error:not_signed_in",
+      level: "warning",
+      title: s.syncLeft,
+      sentence: s.syncLeftWhy(name, addressOf(next.server)),
+      actions: can("local_folders") ? [{ label: s.toServers, act: "settings", arg: "servers" }] : [],
+    });
+  } else if (next.on && (next.state === "error" || next.state === "offline")) {
     notify({
       kind: "sync",
       key,

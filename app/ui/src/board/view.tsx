@@ -1146,8 +1146,9 @@ function Board({
   };
   // On a phone the card's tools stand over the map, and over a token near its
   // top: in Tokens mode a token's own buttons act on it (its ⋯ has the rest),
-  // and Desenho keeps the card's (the play test of 2026-12-22).
-  const tokenInPlay = phone && rail.mode === "tokens" && Boolean(tok.picked);
+  // and Desenho keeps the card's (the play test of 2026-12-22); while walls are
+  // drawn or a way is measured they are nobody's (2026-12-23, seven of them).
+  const tokenInPlay = phone && rail.mode !== "draw" && Boolean(tok.picked);
   const topRight = (
     <TopRightTools
       s={s}

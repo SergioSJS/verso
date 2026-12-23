@@ -33,7 +33,7 @@ mod transfer;
 pub(crate) mod universo;
 #[cfg(test)]
 pub(crate) use task::tell;
-pub(crate) use task::{run, signed_in};
+pub(crate) use task::{accounts_changed, run};
 pub(crate) use transfer::contract_of;
 use transfer::{Gate, Refusal, Side};
 
@@ -198,6 +198,13 @@ impl Syncer {
     pub(crate) fn rights_stale(&self) {
         self.rights_stale.store(true, Ordering::Relaxed);
         self.seat_stale.store(true, Ordering::Relaxed);
+    }
+
+    /// A connection was made: while there was none the access may have
+    /// changed, the server been updated, or another account signed in here.
+    fn linked(&self) {
+        self.rights_mode.store(RIGHTS_UNKNOWN, Ordering::Relaxed);
+        self.rights_stale();
     }
 
     /// What the person may do with each of `paths`, as the server last
@@ -941,6 +948,7 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .call("open_server_folder", json!({ "id": s.folder }))
         .await
         .map_err(|e| said(&e))?;
+    s.linked();
     // The rooms of the folder's live notes go over this link (ADR 0082
     // item 2).
     live::connected(ctx, s, Arc::clone(&remote));

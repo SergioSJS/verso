@@ -178,3 +178,55 @@ fn a_sign_in_kept_wakes_the_folders_that_sync_with_the_server() {
     let kept = servers::find(Some(config.path()), &url).unwrap().unwrap();
     assert_eq!(kept.token, "um token");
 }
+
+/// Signing out: when the server hears of it, the sign-in is already gone
+/// here — it ends the folder's connection at once, and the sync must find
+/// that the person left, not that the server ended the session (on a real
+/// phone, 2026-12-23) —, and the folder is woken to say so.
+#[test]
+fn signing_out_forgets_the_sign_in_before_the_server_hears_of_it() {
+    use std::io::{BufRead, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let (app, config, s, _heard) = app_hearing(&url, "nothing");
+    servers::keep(
+        Some(config.path()),
+        ServerLogin {
+            url: url.clone(),
+            token: "um token".into(),
+            email: "ana@casa.lan".into(),
+            name: "Ana".into(),
+        },
+    )
+    .unwrap();
+    let (at, asked) = (config.path().to_path_buf(), url.clone());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let kept = servers::find(Some(&at), &asked).unwrap().is_some();
+        let mut head = Vec::new();
+        for line in std::io::BufReader::new(stream.try_clone().unwrap()).lines() {
+            let line = line.unwrap().to_ascii_lowercase();
+            if line.is_empty() {
+                break;
+            }
+            head.push(line);
+        }
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull")
+            .unwrap();
+        (kept, head)
+    });
+    tauri::async_runtime::block_on(super::super::server_sign_out(
+        app.handle().clone(),
+        url.clone(),
+    ))
+    .unwrap();
+    let (kept, head) = server.join().unwrap();
+    assert!(!kept, "the sign-in was still here when the server heard");
+    assert!(head[0].starts_with("post /api/signout"), "{head:?}");
+    assert!(
+        head.iter().any(|l| l == "authorization: bearer um token"),
+        "{head:?}"
+    );
+    assert!(s.was_asked(), "the folder's sync was not woken");
+}

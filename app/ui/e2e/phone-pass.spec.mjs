@@ -313,3 +313,16 @@ test("the format bar over a note, under a finger, is one row of 44px marks that 
   await image.click();
   await expect(page.locator(".menu:visible")).toBeVisible();
 });
+
+test("a check box or a slider with no colour of its own has the theme's, never the browser's blue", async ({ app, page }) => {
+  await app.open();
+  const [root, box] = await page.evaluate(() => {
+    const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "color: var(--seal)" }));
+    const input = document.body.appendChild(Object.assign(document.createElement("input"), { type: "checkbox" }));
+    const said = [getComputedStyle(probe).color, getComputedStyle(input).accentColor];
+    probe.remove();
+    input.remove();
+    return said;
+  });
+  expect(box).toBe(root);
+});
