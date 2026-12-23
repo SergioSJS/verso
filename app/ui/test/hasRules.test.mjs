@@ -1,10 +1,15 @@
-// A rule with `:has()` ends on something named: a class, an id, an attribute
-// or an element's tag. The browser keeps ONE list of what any `:has()` may
-// touch; a rule that ends on "anything" (`… + *`, `… > :not(:last-child)`)
-// makes that list "every element under it", and then each press and each
-// menu restyles the whole page. Two such rules cost a phone 1.4 s for a press
-// on the tour's board (22 000 elements), measured on 2026-12-23; without them,
-// 0.15 s.
+// A rule with `:has()`, `+` or `~` ends on something named: a class, an id,
+// an attribute or an element's tag. The browser keeps ONE list of what any
+// `:has()` may touch, and one of what an element's coming or going does to
+// those after it; a rule that ends on "anything" (`… + *`, `… ~ *`,
+// `:has(…) > :not(:last-child)`) makes that list "every element under it",
+// and then each press, menu and label that comes or goes restyles the whole
+// page. On the tour's board (some 20 000 elements), 2026-12-23: a press took
+// a real phone 1.3 s, and 0.13 s with the :has() rules named; a stop's name
+// coming or going, 364 ms in Chromium on a test machine, and 92 ms with the
+// rest named. (Chromium's own style for formulas, `mmultiscripts >
+// mprescripts ~ :nth-child(2n)`, is of this kind: a page that has shown one
+// keeps the second cost. WebKit has neither.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -46,22 +51,36 @@ function named(compound) {
   return /[.#[]/.test(own) || /^[a-z]/i.test(own);
 }
 
+/** Why a selector reaches further than it says, or "". */
+function reach(one) {
+  const parts = split(one, /[\s>+~]/);
+  const last = parts.at(-1);
+  const after = /[+~]\s*$/.test(one.slice(0, one.lastIndexOf(last)));
+  if ((one.includes(":has(") || after) && !named(last)) return "ends on anything";
+  // Whatever comes or goes, what is after it is looked at for its left side:
+  // with only a tag there, every element of the right side's tag is touched.
+  if (after && /^[a-z]+\d?$/i.test(parts.at(-2)) && /^[a-z]+\d?$/i.test(last)) return "a tag after a tag";
+  return "";
+}
+
 function loose(text) {
   const out = [];
   for (const rule of text.replace(/\/\*[\s\S]*?\*\//g, " ").matchAll(/([^{}]+)\{/g))
-    for (const one of split(rule[1].trim(), /,/)) if (one.includes(":has(") && !named(split(one, /[\s>+~]/).at(-1))) out.push(one.replace(/\s+/g, " "));
+    for (const one of split(rule[1].trim(), /,/)) if (reach(one)) out.push(one.replace(/\s+/g, " "));
   return out;
 }
 
-test("the reading finds a rule that ends on anything, and lets the named ones be", () => {
+test("the reading finds a rule that reaches further than it says, and lets the others be", () => {
   assert.deepEqual(loose(".a:has(> .b) .c + * { margin: 0; }"), [".a:has(> .b) .c + *"]);
   assert.deepEqual(loose("@media print { .a:has(.b) > .c > :not(:last-child) { x: y; } }"), [".a:has(.b) > .c > :not(:last-child)"]);
   assert.deepEqual(loose(".a :has(.b) { x: y; }"), [".a :has(.b)"]);
   assert.deepEqual(loose(".a:has(.b) :is(.c, :not(.d)) { x: y; }"), [".a:has(.b) :is(.c, :not(.d))"]);
-  assert.deepEqual(loose(".a:has(.b), .a:has(> p) > ul, .a:has(.b) :is(.c, .d .e):not(:last-child), .a:has(i) [hidden], .c + * { x: y; }"), []);
+  assert.deepEqual(loose(".a:has(.b), .a:has(> p) > ul, .a:has(.b) :is(.c, .d .e):not(:last-child), .a:has(i) [hidden], .c > *, .c + .d, .c + p, .c ~ :where(.d, p) { x: y; }"), []);
+  assert.deepEqual(loose(".c + *, .c ~ :not(.d) { x: y; }"), [".c + *", ".c ~ :not(.d)"]);
+  assert.deepEqual(loose(".c p + p, .c tr ~ tr, .c > p:not(:first-child) { x: y; }"), [".c p + p", ".c tr ~ tr"]);
 });
 
-test("no rule of the window with :has() ends on anything", () => {
+test("no rule of the window with :has(), + or ~ reaches the whole page", () => {
   const found = [];
   let seen = 0;
   for (const name of readdirSync(css).filter((n) => n.endsWith(".css"))) {

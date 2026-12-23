@@ -236,8 +236,12 @@ test("the folder page of a folder received from a server says why it cannot be s
     window.__harness.core.handlers.local_server_folder = () =>
       ({ key: "harness", name: "Vault", place: "", ticked: false, parts: [], missing: [], attachments: null, received_from: "http://192.168.3.148:7401", tables: 0 });
   });
+  // The list of files: a phone's bottom bar (its drawer waits past the edge,
+  // "visible"), a tablet's button when it is held upright.
+  const folder = page.locator("#notes summary").first();
   if (await app.isPhone()) await page.locator(".bottom-bar .bar-files").click();
-  await page.locator("#notes summary").first().locator("button.folder-page").click();
+  else if (!(await folder.isVisible())) await page.getByRole("button", { name: "Mostrar arquivos" }).click();
+  await folder.locator("button.folder-page").click();
   const why = page.locator(".table-card-received .table-strip-meta");
   await expect(why).toContainText("só quem é dona dela pode servi-la");
   const over = await why.evaluate((e) => {

@@ -37,7 +37,7 @@
 @media (pointer: coarse) { .board-sub { --sub-btn: var(--touch); --rail-w: calc(44px + 10px); padding-inline: 1px; } }
 .board-sub-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .board-sub-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.board-sub-col > * + .board-sub-group, .board-sub-group + * { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
+.board-sub-col > * + .board-sub-group, .board-sub-group + :where(.board-sub-btn) { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
 .board-sub-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--sub-btn); height: var(--sub-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
 .board-sub-btn .vtt-ico { width: 17px; height: 17px; }
 .board-sub-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }

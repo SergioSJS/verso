@@ -26,7 +26,7 @@
 /* The folder switcher (item 5): the side bar's folder button opens it. */
 .folder-switcher { position: fixed; z-index: 60; min-width: 16rem; max-width: min(24rem, calc(100vw - 32px)); max-height: min(70vh, 32rem); overflow: auto; padding: .4rem; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); border-radius: 10px; box-shadow: 0 20px 50px -20px oklch(0% 0 0 / .4); }
 .folder-switcher section { padding: .2rem 0; }
-.folder-switcher section + section { border-top: 1px solid var(--hair); }
+.folder-switcher [role="region"] + [role="region"] { border-top: 1px solid var(--hair); }
 .folder-switcher h3 { font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: .35rem .5rem .2rem; font-weight: 600; }
 .folder-switcher ul { list-style: none; margin: 0; padding: 0; }
 .folder-switcher button { width: 100%; display: flex; align-items: baseline; gap: .5rem; text-align: left; padding: .4rem .5rem; border-radius: 6px; font-size: .9rem; color: var(--ink); }

@@ -46,7 +46,7 @@
 .quick-box > input:focus { outline: none; }
 .quick-list { list-style: none; margin: 0; padding: .35rem; flex: 1; min-height: 0; overflow: auto; }
 .quick-list:empty { display: none; }
-.quick-list:empty ~ *, .quick-box:has(.quick-list:empty) > input { border-bottom: 0; }
+.quick-box:has(.quick-list:empty) > input { border-bottom: 0; }
 .quick-none { margin: 0; padding: .1rem 1.15rem .8rem; font-size: .88rem; color: var(--ink-2); }
 .quick-none[hidden] { display: none; }
 .quick-list li > button { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; text-align: left; padding: .45rem .8rem; border-radius: 6px; }
@@ -285,7 +285,7 @@ html.block-handles :is(.note-sheet, .note-head) { padding-left: calc(clamp(.7rem
    (the real-Mac review of 2026-11-23: the tools fell under the title, the
    pane's ⋯ on a line of its own). */
 .note-head > .modes { margin-left: auto; }
-.note-head > .modes ~ * { flex: none; }
+.note-head > .modes ~ :where(.pane-tools) { flex: none; }
 .note-head.stuck { box-shadow: 0 1px 0 var(--hair); }
 /* Stuck, the title is one line cut short: it gives way, never the row. */
 .note-head.stuck > .title-row { min-width: 0; flex-wrap: nowrap; }

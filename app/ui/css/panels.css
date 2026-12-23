@@ -1041,7 +1041,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .trash-list { container-type: inline-size; }
 .trash-table, .trash-table > :is(thead, tbody) { display: block; }
 .trash-table tr { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 2fr) minmax(0, 1.4fr); }
-.trash-table tbody tr + tr { border-top: 1px solid var(--hair); }
+.trash-table tbody tr:not(:first-child) { border-top: 1px solid var(--hair); }
 .trash-table thead tr { border-bottom: 1px solid var(--hair); background: var(--paper-2); }
 .trash-table tr > :is(th, td) { border-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
 .trash-table tr > th:last-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }

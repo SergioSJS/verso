@@ -243,7 +243,10 @@ export class App {
     // busy machine (WebKit in Docker under the full battery) can hold the
     // frames back for longer than the whole 450 ms — read on the clock
     // alone, a slide stalled half way read as still, off the middle.
-    if (from) await expect.poll(async () => JSON.stringify(await this.view())).not.toBe(JSON.stringify(from));
+    // 30 s for the slide's first frame: WebKit in the container paints the
+    // tour's 70 cards without a graphics card, 0.7 to 2.3 s a frame with the
+    // machine to itself (2026-12-23).
+    if (from) await expect.poll(async () => JSON.stringify(await this.view()), { timeout: 30_000 }).not.toBe(JSON.stringify(from));
     const drawn = () => this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     let was = JSON.stringify(await this.view());
     let still = 0;
