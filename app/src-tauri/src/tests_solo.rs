@@ -212,6 +212,10 @@ fn solo_sight_is_refused_on_a_window_on_a_servers_folder() {
             "board_solo_clear",
             json!({ "path": "Cena.canvas", "scene": "cena", "clear": { "kind": "reset" } }),
         ),
+        (
+            "board_solo_route",
+            json!({ "elements": elements((0.0, 0.0)), "token": "ana", "x": 40.0, "y": 0.0 }),
+        ),
     ] {
         let e = call(&main, cmd, args).unwrap_err();
         assert_eq!(e["kind"], "refused", "{cmd}: {e}");
@@ -221,7 +225,7 @@ fn solo_sight_is_refused_on_a_window_on_a_servers_folder() {
         );
     }
     // Neither goes to a server, nor over a synced folder's link.
-    for cmd in ["board_solo_sight", "board_solo_clear"] {
+    for cmd in ["board_solo_sight", "board_solo_clear", "board_solo_route"] {
         assert!(!remote::forwards(cmd), "{cmd}");
         assert!(!sync_commands::over_the_link(cmd), "{cmd}");
     }
