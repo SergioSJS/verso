@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { embeddedHtml, fragmentOf } from "../blockEmbed";
 import { listen } from "@tauri-apps/api/event";
 import { boardDoors } from "../play/doors";
 import { boardNoTable } from "../play/noTableHost";
@@ -52,7 +53,7 @@ import { fetchFirst, opening } from "../opening";
 import { dirOf, Kind, kindOf, name } from "../paths";
 import { parsePdfSpec, PdfView } from "../pdf";
 import { keyLinks, typeset, wireCallouts } from "../render";
-import { resolveNoteByName, withNoteLinks } from "../resolve";
+import { resolveNoteByName, sliceHeading, withNoteLinks } from "../resolve";
 import { boardTokens } from "./boardTokens";
 import { approveOrigin, frameWarning, localHost, pictureGate, setHtml } from "../sanitize";
 import { frameable } from "../screen/framed";
@@ -63,6 +64,7 @@ import { boardText, LANG, t } from "../strings";
 import { boardSection } from "./boardSheet";
 import { flashSaved } from "../quietStatus";
 import { pdfHost } from "./pdf";
+import { toPart } from "./toPart";
 import { TextLeaf } from "./textfile";
 import { dataHost, fileText, openData, renderCode } from "./boardData";
 import { asset, fromRoot } from "../version";
@@ -362,18 +364,18 @@ export class BoardLeaf extends TextLeaf {
       settled: () => {
         if (this.pendingBoard === null && this.cards.size === 0) this.setDirty(false);
       },
-      openFile: (path, aside, view) => {
+      openFile: (path, aside, view, part = "") => {
         openData(listed(path), view);
-        if (aside) openBeside(this, listed(path));
-        else void openNote(listed(path), false);
+        const leaf = aside ? openBeside(this, listed(path)) : openNote(listed(path), false);
+        if (part) toPart(leaf, part);
       },
       fileText: (path) => fileText(listed(path)),
       renderCode: (el, text, path) => renderCode(el, text, listed(path)),
       data: dataHost(listed),
-      renderNote: async (el, path) => {
+      renderNote: async (el, path, part = "") => {
         const r = await opening.readNote(listed(path));
         if (r.status === "ok") {
-          await drawCard(el, r.data.html, listed(path));
+          await drawCard(el, await embeddedHtml(`#${part}`, r.data), listed(path), part);
           // The note's `dice:` codes are dice here as in its own tab; the
           // roll is the board's, the note is not written (ADR 0088).
           const dice = { path: () => listed(path), follow: (target: string, from: string) => this.followDice(target, from) };
@@ -415,12 +417,12 @@ export class BoardLeaf extends TextLeaf {
         await afterFileChange();
         return r.data.path;
       },
-      renderPdf: (el, path) => {
+      renderPdf: (el, path, part = "") => {
         const rel = listed(path);
         const view = new PdfView(pdfHost(() => rel));
         view.container.setAttribute("aria-label", name(rel));
         el.replaceChildren(view.el);
-        void fetchFirst(rel).then(() => view.load(convertFileSrc(rel, "verso")));
+        void fetchFirst(rel).then(() => view.load(convertFileSrc(rel, "verso"), part ? parsePdfSpec(`#${part}`).page : undefined));
         return () => {
           view.destroy();
           el.replaceChildren();
@@ -880,17 +882,18 @@ export const cardDrawn = new WeakMap<HTMLElement, string>();
 /** A board's card drawn again (the folder changed, ADR 0057): not at all
  *  when its note says the same and embeds nothing, and otherwise drawn
  *  aside and swapped in once its pictures are decoded — the card never
- *  shows blank while it is redrawn. */
-export async function drawCard(el: HTMLElement, html: string, source: string): Promise<void> {
-  const key = `${source}\n${html}`;
+ *  shows blank while it is redrawn. `part`: the heading whose section alone
+ *  it shows. */
+export async function drawCard(el: HTMLElement, html: string, source: string, part = ""): Promise<void> {
+  const key = `${source}#${part}\n${html}`;
   // A note it embeds may have changed while it did not; a picture it
   // embeds is the same address, served as it was.
   const embedsNote = Array.from(html.matchAll(/<span class="embed" data-target="([^"]*)"/g)).some((m) => !/\.(png|jpe?g|gif|webp|svg|bmp|avif|pdf)(#[^"]*)?$/i.test(m[1] ?? "") && !audioTarget(m[1] ?? ""));
   if (cardDrawn.get(el) === key && !embedsNote) return;
   cardDrawn.set(el, key);
-  if (!el.firstChild) return renderReading(el, html, source);
+  if (!el.firstChild) return renderReading(el, html, source, 0, false, part);
   const fresh = h("div");
-  await renderReading(fresh, html, source);
+  await renderReading(fresh, html, source, 0, false, part);
   await Promise.all(Array.from(fresh.querySelectorAll("img"), (img) => img.decode().catch(() => undefined)));
   if (cardDrawn.get(el) !== key) return;
   el.replaceChildren(...Array.from(fresh.childNodes));
@@ -908,8 +911,9 @@ export function readingClicks(el: HTMLElement, source: string): void {
     if (!a || !el.contains(a)) return;
     if (a.classList.contains("wikilink")) {
       ev.preventDefault();
-      const to = resolveNoteByName((a.dataset["target"] ?? "").split(/[#^]/)[0] ?? "", el.dataset["source"] ?? source);
-      if (to) openNote(to, ev.metaKey || ev.ctrlKey);
+      const target = a.dataset["target"] ?? "";
+      const to = resolveNoteByName(target.split(/[#^]/)[0] ?? "", el.dataset["source"] ?? source);
+      if (to) toPart(openNote(to, ev.metaKey || ev.ctrlKey), fragmentOf(target));
       else ui.status.textContent = t.unresolved(a.dataset["target"] ?? "");
     } else if (a.classList.contains("tag")) {
       ev.preventDefault();
@@ -921,9 +925,11 @@ export function readingClicks(el: HTMLElement, source: string): void {
 }
 
 /** `quiet`: what it embeds is read without bringing a file down from
- *  iCloud (a hover preview is not an opening, ADR 0085). */
-export async function renderReading(el: HTMLElement, html: string, source: string, depth = 0, quiet = false): Promise<void> {
+ *  iCloud (a hover preview is not an opening, ADR 0085). `part`: the
+ *  heading whose section alone is shown (a block's `^id` is `embeddedHtml`'s). */
+export async function renderReading(el: HTMLElement, html: string, source: string, depth = 0, quiet = false, part = ""): Promise<void> {
   setHtml(el, withNoteLinks(html, source));
+  if (part) sliceHeading(el, part);
   wireCallouts(el);
   keyLinks(el);
   typeset(el);
@@ -943,17 +949,19 @@ export async function renderReading(el: HTMLElement, html: string, source: strin
       if (note && note.endsWith(".md") && depth < 1) {
         const r = await opening.readNote(note, quiet);
         if (r.status !== "ok") return;
+        const target = span.dataset["target"] ?? "";
+        const at = fragmentOf(target);
         const box = h("section", "embed-note");
-        const head = h("a", "embed-note-title", name(note));
+        const head = h("a", "embed-note-title", at && !at.startsWith("^") ? `${name(note)} › ${at}` : name(note));
         head.href = "#";
         head.addEventListener("click", (e) => {
           e.preventDefault();
-          openNote(note, false);
+          toPart(openNote(note, false), at);
         });
         const body = h("div", "embed-note-body");
         box.append(head, body);
         span.replaceWith(box);
-        await renderReading(body, r.data.html, note, depth + 1, quiet);
+        await renderReading(body, await embeddedHtml(target, r.data), note, depth + 1, quiet, at);
         return;
       }
       const found = await commands.resolveAttachment(source, spec.file);

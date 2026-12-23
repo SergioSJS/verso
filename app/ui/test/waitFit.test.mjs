@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({ entryPoints: ["src/board/waitFit.ts"], bundle: true, format: "esm", platform: "node", outdir: "test/.bundles/waitFit", outExtension: { ".js": ".mjs" }, logLevel: "error" });
-const { waitFit } = await import("./.bundles/waitFit/waitFit.mjs");
+const { waitDown, waitFit } = await import("./.bundles/waitFit/waitFit.mjs");
 
 /** The words' right edge on the screen. */
 const end = (bx, f) => bx + f.x + f.w;
@@ -37,4 +37,13 @@ test("a scene whose corner is left of the view: the words start at the view's ed
 test("a scene wholly out of the view: left as it is", () => {
   assert.deepEqual(waitFit(1500, 600, 1400), { x: 8, w: 384 });
   assert.deepEqual(waitFit(-700, 600, 1400), { x: 8, w: 384 });
+});
+
+test("the words come down with the view, and under the board's menu button in the corner (2026-12-23)", () => {
+  assert.equal(waitDown(300, 400, false), 8); // the edge in the view: just under it
+  assert.equal(waitDown(-500, 400, false), 508); // above it: at the view's top
+  assert.equal(waitDown(-500, 8, false), 560); // where the button stands: under it
+  assert.equal(waitDown(20, 8, false), 40);
+  assert.equal(waitDown(300, 8, false), 8); // the edge is under the button already
+  assert.equal(waitDown(-500, 8, true), 508); // a phone's canvas has no button there
 });

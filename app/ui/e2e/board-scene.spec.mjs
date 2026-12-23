@@ -141,6 +141,39 @@ test("a scene whose map moved inside it says so, and follows the map when asked"
   await expect(needs).toHaveCount(0);
 });
 
+// Its words stayed at the scene's corner: with the corner out of the view a
+// player read "…da de novo por", on top of the board's menu button (the live
+// round of 2026-12-23).
+test("@layout a scene's words are whole in the view wherever its corner is, and never on the menu button", async ({ app, page }) => {
+  const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
+  const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
+  await openBoard(app, [group, { ...MAP, x: 40, y: 20 }]);
+  const needs = page.getByTestId("board-scene-needs");
+  await expect(needs).toBeVisible();
+  const menu = page.locator(".excalidraw .main-menu-trigger");
+  // The corner in the view, left of it, above it, both, and at its right edge.
+  for (const [left, top] of [[120, 90], [-400, 90], [120, -300], [-400, -300], [-1, -1], ["right", 90]]) {
+    await page.evaluate(([left, top]) => {
+      const a = window.__VERSO_TEST__.board;
+      const x = left === "right" ? a.getAppState().width - 60 : left;
+      a.updateScene({ appState: { zoom: { value: 1 }, scrollX: x, scrollY: top } });
+    }, [left, top]);
+    const where = `${left}, ${top}`;
+    await expect
+      .poll(async () => {
+        const c = await page.locator(".board-canvas").boundingBox();
+        const b = await needs.boundingBox();
+        return b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height;
+      }, { message: `whole in the view with the corner at ${where}` })
+      .toBe(true);
+    if (await menu.isVisible()) {
+      const m = await menu.boundingBox();
+      const b = await needs.boundingBox();
+      expect(b.x < m.x + m.width && m.x < b.x + b.width && b.y < m.y + m.height && m.y < b.y + b.height, `on the menu button with the corner at ${where}`).toBe(false);
+    }
+  }
+});
+
 // Grade… is the scene chip's since ADR 0124 R3.
 const grade = async (page) => {
   await page.getByTestId("board-scene-bar-scene").click();

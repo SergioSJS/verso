@@ -305,6 +305,26 @@ describe("the server's music", () => {
     assert.deepEqual(f.calls.at(-1), ["cannot", 3]);
     s.close();
   });
+  test("quick steps of the volume go one at a time, each over the answer to the last, and only the newest waits (2026-12-23)", async () => {
+    // The server as it judges: a change made on another revision is refused.
+    let rev = 1;
+    const sent = [];
+    const f = fakeApi();
+    f.api.change = async (wish, revision, value) => {
+      sent.push([wish, value]);
+      await new Promise((r) => setTimeout(r, 5));
+      return revision === rev ? { status: "ok", data: wire({ revision: ++rev, master: wish === "master" ? value : 100 }) } : { status: "error", error: { message: "the music changed meanwhile" } };
+    };
+    const s = await m.serverSound({ api: f.api, table: "", controls: true, playback: [wire()], explain: (e) => e.message, now: () => 0 });
+    const said = await Promise.all([95, 90, 85, 80, 75].map((v) => s.change("master", v)));
+    assert.deepEqual(said, [null, null, null, null, null], "none refused");
+    assert.deepEqual(sent, [["master", 95], ["master", 75]].slice(-sent.length), "the ones between are never sent");
+    assert.equal(s.music().master, 75);
+    // Another wish waits its turn too, and is never let go of.
+    assert.deepEqual(await Promise.all([s.change("master", 60), s.change("pause")]), [null, null]);
+    assert.deepEqual(sent.slice(-2).map((x) => x[0]), ["master", "pause"]);
+    s.close();
+  });
 });
 
 describe("a scene's sound that ends, and one that cannot be played (Fable 2026-11-21 sound-web I1, I2)", () => {

@@ -695,6 +695,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
       notMine={kind === "tokens" ? () => d.mv.tell(host.looks?.said ?? d.mv.ms.notYours) : undefined}
+      under={kind === "tokens" ? (n, touch) => d.mv.tell(d.mv.ms.under(n, touch)) : undefined}
       emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}

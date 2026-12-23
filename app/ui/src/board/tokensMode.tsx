@@ -36,7 +36,7 @@ import { flushSync } from "react-dom";
 import { type El, nodeData } from "./model";
 import { elementsStamp } from "./lightCache";
 import { type PlayScene, pressHeld } from "./play";
-import { DOUBLE, DRAG_FROM, type HitDoor, hitPlay } from "./playHit";
+import { DOUBLE, DRAG_FROM, type HitDoor, hitPile, hitPlay, pileNext, pileTakes } from "./playHit";
 import { cardAt, notesIn } from "./playCards";
 import { DOOR_MENU } from "./doorButtons";
 import { PING, holdState } from "./ping";
@@ -63,6 +63,9 @@ type Props = {
   /** A drag began on a token this person does not move: said (UX 1 of
    *  2026-11-21), the map panned as before. */
   notMine?: (() => void) | undefined;
+  /** A token taken with `n` more at the same place: another press takes the
+   *  next. Said. */
+  under?: ((n: number, finger: boolean) => void) | undefined;
   /** A right click on the empty board: a few acts for who runs the scenes
    *  (UX 6 of 2026-11-21); none, no menu. */
   emptyItems?: ((at: { x: number; y: number }, client: { x: number; y: number }) => readonly EmptyItem[]) | undefined;
@@ -114,6 +117,8 @@ type Grab = {
   at: number;
   /** The token pressed, the door, the note's card (its file). */
   token: string | null;
+  /** The tokens at the place pressed, the one it takes first (playHit.ts). */
+  pile: readonly string[];
   door: HitDoor | null;
   card: string | null;
   cardId: string | null;
@@ -303,15 +308,11 @@ export function TokensMode(p: Props): JSX.Element {
     const toks = tokenList();
     const zoom = st.zoom.value;
     const touch = e.pointerType === "touch" || coarse();
-    const hit = hitPlay(
-      toks.map((x) => ({ id: x.t.el.id, ...x.box })),
-      p.doors(),
-      at.x,
-      at.y,
-      zoom,
-      touch,
-    );
-    const token = hit && "token" in hit ? hit.token : null;
+    const boxes = toks.map((x) => ({ id: x.t.el.id, ...x.box }));
+    const hit = hitPlay(boxes, p.doors(), at.x, at.y, zoom, touch);
+    const mine = new Set(toks.filter((x) => live.current.movable(x.t.el)).map((x) => x.t.el.id));
+    const pile = hit && "token" in hit ? hitPile(boxes, at.x, at.y, zoom, touch, (id) => mine.has(id)) : [];
+    const token = pileTakes(pile, p.selected ? [p.selected] : picked(), e.shiftKey && !!p.selectMany);
     // The right button: the token's floating buttons, or none. On a Mac,
     // Ctrl+click is the right click (WebKit gives it as the left button).
     if (contextClick(e, MAC)) {
@@ -343,6 +344,7 @@ export function TokensMode(p: Props): JSX.Element {
       y: e.clientY,
       at: performance.now(),
       token,
+      pile,
       door: hit && "door" in hit ? hit.door : null,
       card: cardId ? (notes.find((c) => c.el.id === cardId)?.file ?? null) : null,
       cardId,
@@ -545,13 +547,18 @@ export function TokensMode(p: Props): JSX.Element {
         if (p.walkOff?.()) return;
         const open = p.hud === g.token;
         p.setHud(open ? null : g.token);
-        if (open) p.select(null);
+        // The next one at the same place, if there is one, before none.
+        if (open) p.select(pileNext(g.pile, g.token));
         return;
       }
       p.walkOff?.();
-      if (p.hud !== g.token) p.setHud(null);
-      p.select(g.token);
-      tellHand(p.api, { kind: "click", id: g.token });
+      // The one already selected pressed again: the one under it.
+      const id = p.selected === g.token && g.pile.length > 1 ? (pileNext(g.pile, g.token) ?? g.pile[0]!) : g.token;
+      lastTap.current = { id, at: t, x: e.clientX, y: e.clientY };
+      if (p.hud !== id) p.setHud(null);
+      p.select(id);
+      if (g.pile.length > 1) p.under?.(g.pile.length - 1, e.pointerType !== "mouse");
+      tellHand(p.api, { kind: "click", id });
       return;
     }
     if (g.door && p.flip) {

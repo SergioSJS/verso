@@ -37,6 +37,7 @@ import { type Player } from "./player";
 import { type Music, readPlayback } from "./source";
 import { builtinUrl, isTrack } from "./builtin";
 import { onSound, ownSound, setAmbienceWaiting, sound, soundOn, watchAmbienceAudible } from "./run";
+import { InLine } from "./inLine";
 import { gain } from "./sync";
 import { soundError } from "./words";
 import { UNOWNED_MS, afterFailure } from "./endWatch";
@@ -256,13 +257,36 @@ async function playTrackAt(at: At, path: string, looping: boolean, volume: numbe
   return null;
 }
 
+type Wish = "stop" | "pause" | "resume" | "master" | "loop" | "duration";
+
+/** *Repeat* turned on or off while the scene's sound plays: a note's
+ *  playlist goes round, or ends, from the track it is at (it kept the
+ *  answer it was started with until played again, 2026-12-23). */
+export async function loopAmbience(at: At, on: boolean): Promise<string | null> {
+  const list = lists.get(keyOf(at));
+  if (list) list.loop = on;
+  // Of several tracks each plays once: the list is what repeats.
+  return list && list.tracks.length > 1 ? null : changeAmbience(at, "loop", null, on);
+}
+
 /** A change of a scene's ambience (stop, the volume, loop...): the
  *  refusal's words, or null. */
-export async function changeAmbience(at: At, wish: "stop" | "pause" | "resume" | "master" | "loop" | "duration", value: number | null = null, looping?: boolean): Promise<string | null> {
+export async function changeAmbience(at: At, wish: Wish, value: number | null = null, looping?: boolean): Promise<string | null> {
+  const key = keyOf(at);
+  if (!states.has(key)) return null;
+  if (wish === "stop") lists.delete(key);
+  let line = lines.get(key);
+  if (!line) lines.set(key, (line = new InLine()));
+  return line.run(wish === "master", () => changeNow(at, wish, value, looping));
+}
+
+/** This window's changes of each scene's sound, one after the other. */
+const lines = new Map<string, InLine>();
+
+async function changeNow(at: At, wish: Wish, value: number | null, looping?: boolean): Promise<string | null> {
   const key = keyOf(at);
   const m = states.get(key);
   if (!m) return null;
-  if (wish === "stop") lists.delete(key);
   if (!table) {
     const next: Music = { ...m, revision: m.revision + 1 };
     if (wish === "stop") Object.assign(next, { state: "stopped", positionMs: 0 });

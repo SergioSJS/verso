@@ -145,11 +145,13 @@ export type BoardHost = {
    *  last sent, and the tab has nothing unsaved of the board's. */
   settled?: () => void;
   /** Open a file in a tab; `view` is the way a data file's card shows it
-   *  (text or diagram), which the tab then opens in. */
-  openFile: (path: string, aside: boolean, view?: "text" | "diagram") => void;
+   *  (text or diagram), which the tab then opens in; `part` is the part of
+   *  it to go to (a heading, `^id`, a PDF's `page=3`). */
+  openFile: (path: string, aside: boolean, view?: "text" | "diagram", part?: string) => void;
   /** Draw a note into `el` as the reading view draws it (sanitized, its
-   *  images and embeds resolved, its links live). */
-  renderNote: (el: HTMLElement, path: string) => Promise<void>;
+   *  images and embeds resolved, its links live); `part`: that heading's
+   *  section, or that `^id`'s block, alone. */
+  renderNote: (el: HTMLElement, path: string, part?: string) => Promise<void>;
   /** Draw a text card's Markdown the same way, from the board's folder. */
   renderText: (el: HTMLElement, text: string) => Promise<void>;
   /** A text file's whole text, as the window holds it (an open tab's first,
@@ -178,9 +180,9 @@ export type BoardHost = {
    *  outside a table): whether a note is one, releasing it, and hearing any
    *  released or hidden. */
   unreleased?: { is: (path: string) => boolean; release: (path: string) => Promise<boolean>; changed: (then: () => void) => () => void } | undefined;
-  /** Show the PDF at `path` inside `el` (ADR 0057 point 3); the function
-   *  returned takes it down. */
-  renderPdf: (el: HTMLElement, path: string) => () => void;
+  /** Show the PDF at `path` inside `el` (ADR 0057 point 3), at the page
+   *  `part` names; the function returned takes it down. */
+  renderPdf: (el: HTMLElement, path: string, part?: string) => () => void;
   /** The player of the sound file at `path` inside `el` (ADR 0116,
    *  amendment of 2026-11-01); the function returned takes it down. */
   renderAudio?: (el: HTMLElement, path: string) => () => void;

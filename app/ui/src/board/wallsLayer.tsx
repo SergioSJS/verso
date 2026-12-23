@@ -19,6 +19,7 @@
 // While the editor is open the walls are drawn on the grid's canvas
 // (`wallsDraw.ts`); the board (`sceneLayer.tsx`) only places what this returns.
 
+import { digitOf } from "./keyRead";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { PickedButton, PickedCheck, PickedField, PickedMenu, PickedNote, PickedSep, placePicked } from "./pickedMenu";
@@ -526,10 +527,9 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       return railedNow.on ? undefined : onDone();
     }
     // 1 to 5: the tools, in the sub-rail's order (as Medir's Área takes 1 to 4).
-    const n = !e.altKey && !e.shiftKey ? ["1", "2", "3", "4", "5"].indexOf(k) : -1;
-    if (n >= 0) {
+    const m = e.altKey ? undefined : MODES[(digitOf(e) ?? 0) - 1];
+    if (m) {
       stop();
-      const m = MODES[n]!;
       setMode(m);
       return say(modeName(m));
     }

@@ -26,6 +26,7 @@
 // Only the pause stops it (answer 6); the server judges every put
 // (`board_annotate::judge_area`).
 
+import { digitOf } from "./keyRead";
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
@@ -568,10 +569,9 @@ function AreaLayer({ s, lang, api, scenes, items, may, places, runs, picked, set
       if (!picked) placeAtMiddle();
       return;
     }
-    const n = ["1", "2", "3", "4"].indexOf(e.key);
-    if (n >= 0) {
+    const shape = SHAPES[(digitOf(e) ?? 0) - 1];
+    if (shape) {
       done();
-      const shape = SHAPES[n]!;
       setKit((k) => ({ ...k, shape }));
       setSaid(s.shape[shape]);
       return;

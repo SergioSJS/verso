@@ -10,7 +10,7 @@
 // words. Nothing in it writes: its checkboxes are shown, not ticked.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { blockOfTarget, embeddedHtml } from "../blockEmbed";
+import { blockOfTarget, embeddedHtml, fragmentOf } from "../blockEmbed";
 import { errorSentence } from "../errors";
 import { renderReading } from "../leaves/board";
 import { pdfHost } from "../leaves/pdf";
@@ -29,16 +29,6 @@ import { pv } from "./strings";
 export function previewable(path: string): boolean {
   const k = kindOf(path);
   return k === "note" || k === "image" || k === "pdf";
-}
-
-/** The part of a target after its note: `Título`, `^id`, or "". With
- *  nested headings (`Nota#A#B`), the last. */
-export function fragmentOf(target: string): string {
-  const bare = target.split("|")[0] ?? "";
-  const i = bare.indexOf("#");
-  if (i < 0) return "";
-  const parts = bare.slice(i + 1).split("#").filter((p) => p.trim() !== "");
-  return (parts[parts.length - 1] ?? "").trim();
 }
 
 /** The title and path a card opens with. */

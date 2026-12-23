@@ -15,9 +15,18 @@
  *  pixels are left there. */
 export function waitFit(bx: number, sw: number, vw: number, right = 8, least = 240, most = 384, pad = 8): { x: number; w: number } {
   const end = vw - right;
-  if (bx >= end || bx + sw <= 0 || end <= pad) return { x: pad, w: most };
+  if (bx >= vw || bx + sw <= 0 || end <= pad) return { x: pad, w: most };
   const room = Math.min(most, end - pad);
   let x = Math.max(pad, pad - bx);
   if (end - (bx + x) < Math.min(least, room)) x = Math.max(pad - bx, end - Math.min(least, room) - bx);
   return { x, w: Math.max(0, Math.min(room, end - (bx + x))) };
+}
+
+/** How far under the scene's top edge (`by` on the screen) its words begin:
+ *  in the view while the edge is above it, and under the board's ☰, in the
+ *  view's corner, when they start (`x`) where it stands. A phone has no ☰
+ *  on its canvas. */
+export function waitDown(by: number, x: number, phone: boolean, pad = 8): number {
+  const top = !phone && x < 60 ? 60 : pad;
+  return Math.max(pad, top - by);
 }

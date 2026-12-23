@@ -116,7 +116,9 @@ async function checkRow(page, info, label) {
     await expect(m).toBeVisible();
     const items = await m.locator(".vtt-menu-item").all();
     expect(items.length).toBeGreaterThan(0);
-    for (const it of items) expect(inside(await it.boundingBox(), { x: 0, y: 0, width: view.width, height: view.height }), "the item in the window").toBe(true);
+    // Every row in the window at once at the sizes tested (a phone's sheet
+    // takes the height it needs; with more scenes than fit it scrolls).
+    for (const it of items) expect(inside(await it.boundingBox(), { x: 0, y: 0, width: view.width, height: view.height }), `${await it.textContent()} in the window`).toBe(true);
     await painted(page, items);
     if (OUT && info.project.name === "chromium") await page.screenshot({ path: `${OUT}/head-${label}-${btn.replace("board-scene-bar-", "")}-${info.project.name}.png` });
     await page.keyboard.press("Escape");

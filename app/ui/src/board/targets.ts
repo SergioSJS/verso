@@ -11,6 +11,8 @@
 // `for_player`). Each target is drawn as a small mark in its person's colour
 // on the token (`tokenMarks.tsx`), several people's side by side.
 
+import { letterOf } from "./keyRead";
+
 /** The most tokens one person targets (the server's `TARGETS_MOST`). */
 export const TARGETS_MOST = 32;
 
@@ -40,9 +42,7 @@ type KeyLike = { key: string; code?: string; altKey: boolean; ctrlKey: boolean; 
  *  alone, or added (Shift); never with ⌘, Ctrl or Alt. */
 export function targetForKey(e: KeyLike, mode: string): "alone" | "add" | null {
   if (mode !== "tokens" || e.ctrlKey || e.metaKey || e.altKey) return null;
-  const m = /^Key([A-Z])$/.exec(e.code ?? "");
-  const l = m ? m[1]!.toLowerCase() : e.key.length === 1 ? e.key.toLowerCase() : "";
-  return l === "t" ? (e.shiftKey ? "add" : "alone") : null;
+  return letterOf(e) === "t" ? (e.shiftKey ? "add" : "alone") : null;
 }
 
 /** Someone's targets as a presence tells them, or null: a list of ids. */

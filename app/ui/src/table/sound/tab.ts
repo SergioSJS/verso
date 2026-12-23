@@ -115,6 +115,8 @@ class MusicView {
   private readonly playlists = h("section", "music-section music-playlists");
   private readonly none = h("p", "music-empty");
   private seeking = false;
+  /** The volume asked for and not answered yet. */
+  private wanted: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private libraryKey = "";
   private open = new Map<string, boolean>();
@@ -174,7 +176,15 @@ class MusicView {
       const m = sound().music();
       if (m?.durationMs) void control("seek", (Number(this.bar.value) / 1000) * m.durationMs).then(said);
     });
-    this.master.addEventListener("change", () => void control("master", Number(this.master.value)).then(said));
+    this.master.addEventListener("change", () => {
+      const to = Number(this.master.value);
+      this.wanted = to;
+      void control("master", to).then((e) => {
+        if (this.wanted === to) this.wanted = null;
+        said(e);
+        this.render();
+      });
+    });
     this.master.addEventListener("input", () => this.master.setAttribute("aria-valuetext", st.volumeText(Number(this.master.value))));
     // The person's own.
     this.mine.addEventListener("input", () => setOwn({ volume: Number(this.mine.value), muted: false }));
@@ -262,8 +272,10 @@ class MusicView {
       const mode = loopMode();
       relabel(this.loop, mode === "track" ? st.loopTrack : mode === "scene" ? st.loopScene : st.loopOff, mode === "track" ? "repeatOne" : "repeat");
       this.loop.setAttribute("aria-pressed", mode === "off" ? "false" : "true");
-      this.master.value = String(m.master);
-      this.master.setAttribute("aria-valuetext", st.volumeText(m.master));
+      // Not put back at the answer to an earlier step while a later is on its way.
+      const level = this.wanted ?? m.master;
+      this.master.value = String(level);
+      this.master.setAttribute("aria-valuetext", st.volumeText(level));
       this.bar.disabled = !master || !m.durationMs;
     }
     if ((playing && m) || hearsShare || ambient) {

@@ -1011,6 +1011,19 @@ export function nodeName(n: CanvasNode, strings: { textCard: string; linkCard: s
   return n.id;
 }
 
+/** The part of its file a card or a pin shows (JSON Canvas `subpath`): a
+ *  heading, a block's `^id` or a PDF's `page=3`, with no `#`; "" for all of
+ *  it. */
+export function nodePart(n: CanvasNode): string {
+  return n.type === "file" && typeof n.subpath === "string" ? (n.subpath.split("#").filter((p) => p.trim() !== "").pop() ?? "").trim() : "";
+}
+
+/** Its name with the heading it shows beside it. */
+export function partName(n: CanvasNode, name: string): string {
+  const part = nodePart(n);
+  return part === "" || part.startsWith("^") || part.includes("=") ? name : `${name} › ${part}`;
+}
+
 export type OutlineItem = { id: string; label: string; node?: CanvasNode };
 export type Outline = {
   groups: { group: OutlineItem; items: OutlineItem[] }[];

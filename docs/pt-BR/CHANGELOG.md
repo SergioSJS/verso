@@ -582,6 +582,12 @@ versão de teste.
 - **Os botões de todos os diálogos têm a mesma altura:** **Cancelar** tinha outro tamanho, outra letra e nenhuma linha, ao lado do botão que faz.
 - **Corrigido: um cartão arrastado numa base podia voltar para onde estava** quando uma nota mudava durante o arraste, como acontece com várias pessoas na mesma pasta. A visão agora espera o cartão ser solto.
 - **O que esconde dos jogadores só aparece para quem conduz a mesa:** o jogador que edita o board via **Escondido dos jogadores** e **Novos itens escondidos**, e o servidor recusava cada toque.
+- **Tokens no mesmo lugar podem ser escolhidos um a um:** o desenhado por cima vem primeiro, e mais um clique, ou toque, pega o que está embaixo. A linha de ajuda avisa quando há mais de um. O de baixo ficava fora de alcance, e podia responder no lugar do que você via.
+- **Os pontos de vida aceitam conta:** `-9/2` tira metade do dano, arredondada para baixo, e `-9*2` tira o dobro.
+- **Corrigido: teclados diferentes do QWERTY e do ABNT:** em AZERTY, Dvorak e outros, as letras e os números dos modos, das paredes e das áreas do board agora são os que estão impressos nas teclas.
+- **Corrigido: Repetir, apertado com uma lista tocando, podia ser desfeito,** e toques rápidos no volume da cena perdiam passos: cada mudança agora espera a anterior.
+- **Corrigido: os avisos de uma cena podiam ser cortados pela borda do board** quando parte dela estava fora da vista. O jogador não tem mais o botão que alinha a grade, que só o mestre usa, e no celular se chega a todas as linhas do menu da cena.
+- **Corrigido: um cartão feito no Obsidian para um título, um bloco ou uma página de PDF mostrava o arquivo inteiro:** ele mostra só aquela parte e abre o arquivo nela, e um alfinete também. Um trecho incorporado numa nota, visto no cartão dela, é só o trecho, não a nota inteira.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

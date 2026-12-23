@@ -14,6 +14,16 @@ export function blockOfTarget(target: string): string | null {
   return m?.[1] ?? null;
 }
 
+/** What follows the last `#` of a target ("" for none): a heading, `^id`
+ *  or a PDF's `page=3`. `[[Nota#Um#Dois]]` names `Dois`. */
+export function fragmentOf(target: string): string {
+  const bare = target.split("|")[0] ?? "";
+  const i = bare.indexOf("#");
+  if (i < 0) return "";
+  const parts = bare.slice(i + 1).split("#").filter((p) => p.trim() !== "");
+  return (parts[parts.length - 1] ?? "").trim();
+}
+
 /** The HTML an embed of `note` shows for `target`. */
 export async function embeddedHtml(target: string, note: NoteText): Promise<string> {
   const id = blockOfTarget(target);

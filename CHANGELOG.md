@@ -582,6 +582,12 @@ test release.
 - **The buttons of every dialog have one height:** **Cancel** was another size, with another letter and no line, beside the button that does it.
 - **Fixed: a card dragged in a base could go back to where it was** when a note changed during the drag, as happens with several people in one folder. The view now waits until the card is let go.
 - **What hides from the players is offered only to who runs the table:** a player who may edit the board saw **Hidden from the players** and **New items hidden**, and the server refused each press.
+- **Tokens standing in one place can each be picked:** the one drawn on top is taken first, and one more click, or tap, takes the one under it. The line of help says when there is more than one. The lower one used to be out of reach, and could answer for the one you saw.
+- **Hit points take a sum:** `-9/2` takes half the damage, rounded down, and `-9*2` takes double.
+- **Fixed: keyboards other than QWERTY and ABNT:** on AZERTY, Dvorak and the like, the letters and numbers of the board's modes, walls and areas are now the ones printed on the keys.
+- **Fixed: Repeat pressed while a list played could be undone,** and quick presses on the scene's volume lost steps: each change now waits for the one before it.
+- **Fixed: a scene's notices could be cut by the edge of the board** when part of the scene was out of view. A player no longer has the button that aligns the grid, which only the game master can use, and on a phone every line of the scene's menu can be reached.
+- **Fixed: a card made in Obsidian for one heading, one block or one page of a PDF showed the whole file:** it shows that part alone and opens the file there, and so does a pin. A section embedded in a note's card is that section, not the whole note.
 
 ## 0.9.0-beta.4 — 2026-11-16
 

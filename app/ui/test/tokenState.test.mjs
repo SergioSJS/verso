@@ -53,5 +53,11 @@ test("the number written in a bar", () => {
   assert.deepEqual(st.amountOf(" − 9 "), { by: -9 });
   assert.deepEqual(st.amountOf("+3"), { by: 3 });
   assert.deepEqual(st.amountOf("12"), { to: 12 });
-  for (const bad of ["", "-", "9-", "abc", "1.5", "12/20", "9999999"]) assert.equal(st.amountOf(bad), null, bad);
+  // Half the damage, rounded down, and twice (2026-12-23).
+  assert.deepEqual(st.amountOf("-9/2"), { by: -4 });
+  assert.deepEqual(st.amountOf("− 9 / 2"), { by: -4 });
+  assert.deepEqual(st.amountOf("-9*2"), { by: -18 });
+  assert.deepEqual(st.amountOf("+7x2"), { by: 14 });
+  assert.equal(st.amountOf("-1/2").by === 0, true, "half of one is none");
+  for (const bad of ["", "-", "9-", "abc", "1.5", "12/20", "9999999", "-9/0", "-9/", "-999999*9", "12*2"]) assert.equal(st.amountOf(bad), null, bad);
 });

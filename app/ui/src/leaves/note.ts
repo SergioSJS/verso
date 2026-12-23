@@ -75,7 +75,7 @@ import * as live from "./note/live";
 import * as web from "./note/web";
 import { cleanCopy } from "./note/copyClean";
 import { jumpToFootnote } from "./note/footnote";
-import { PdfLeaf } from "./pdf";
+import { toPart } from "./toPart";
 import { fromDisk, lineSeparator } from "./text";
 import { type ClosedWhy, closedLine, type CollabHandlers, type CollabSession, joinBusy, joinCollab, joinGiveUp, type JoinAnswer, joinPending, onJoinRetry, sideCan } from "../collab";
 import { applyToRoom, carried } from "../roomHandover";
@@ -670,42 +670,8 @@ export class NoteLeaf extends Leaf {
     const notePart = hashIdx >= 0 ? rawTarget.slice(0, hashIdx).trim() : rawTarget;
     const headingPart = hashIdx >= 0 ? rawTarget.slice(hashIdx + 1).trim() : "";
 
-    const jumpToHeading = (leaf: Leaf, heading: string) => {
-      // Of a PDF, the page and the passage the link names.
-      if (leaf instanceof PdfLeaf) return void leaf.loading.then(() => leaf.goToFragment(heading));
-      if (!heading || !(leaf instanceof NoteLeaf)) return;
-      void leaf.loading.then(() => {
-        // `#^id`: the block the id names, from its first line (spec Q3,
-        // Q21); with the id twice, the last (Q4).
-        if (heading.startsWith("^")) {
-          const id = heading.slice(1);
-          const block = [...(leaf.note?.blocks ?? [])].reverse().find((b) => b.id === id);
-          if (block) leaf.jumpTo(block.first_line);
-          return;
-        }
-        const cleanHd = heading.toLowerCase().replace(/^#+\s*/, "");
-        const hds = leaf.headings();
-        const match = hds.find((h) => {
-          const t = h.text.trim().toLowerCase();
-          return t === cleanHd || t.replace(/\s+/g, "-") === cleanHd;
-        });
-        if (match) {
-          leaf.jumpTo(match.line);
-          return;
-        }
-        const doc = leaf.editor.state.doc;
-        for (let i = 1; i <= doc.lines; i++) {
-          const lineText = doc.line(i).text.trim();
-          if (lineText.startsWith("#") && lineText.replace(/^#+\s*/, "").toLowerCase() === cleanHd) {
-            leaf.jumpTo(i);
-            return;
-          }
-        }
-      });
-    };
-
     if (!notePart) {
-      if (headingPart) jumpToHeading(this, headingPart);
+      if (headingPart) toPart(this, headingPart);
       return;
     }
 
@@ -717,18 +683,18 @@ export class NoteLeaf extends Leaf {
         const name = to ? await openSiblingFrom(this.path, to) : null;
         if (name) {
           const leaf = openIn(this.pane, name);
-          if (headingPart && leaf) jumpToHeading(leaf, headingPart);
+          if (headingPart && leaf) toPart(leaf, headingPart);
           return;
         }
         const r = await commands.resolveAttachment(this.path, notePart);
-        if (r.status === "ok" && r.data) jumpToHeading(openIn(this.pane, r.data), headingPart);
+        if (r.status === "ok" && r.data) toPart(openIn(this.pane, r.data), headingPart);
         else ui.status.textContent = ls.noSibling;
       })();
       return;
     }
     if (to) {
       const leaf = openIn(this.pane, to);
-      if (headingPart && leaf) jumpToHeading(leaf, headingPart);
+      if (headingPart && leaf) toPart(leaf, headingPart);
       return;
     }
     // Not in what was shared with the person: said, and no note is made
@@ -743,13 +709,13 @@ export class NoteLeaf extends Leaf {
     void commands.resolveAttachment(this.path, key).then((r) => {
       if (r.status === "ok" && r.data) {
         const leaf = openIn(this.pane, r.data);
-        jumpToHeading(leaf, headingPart);
+        toPart(leaf, headingPart);
         return;
       }
       // Note does not exist: auto-create note like Obsidian
       void createNote(dirOf(this.path), notePart, this.pane, false, false, this.path).then(() => {
         if (headingPart && this.pane.active instanceof NoteLeaf) {
-          jumpToHeading(this.pane.active, headingPart);
+          toPart(this.pane.active, headingPart);
         }
       });
     });

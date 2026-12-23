@@ -236,13 +236,13 @@ const besides = new WeakMap<Leaf, Pane>();
  *  token): where it already shows, or in the pane the last one went to, as
  *  a preview. A click on each clue of a map made one split more each time
  *  (2026-12-22). */
-export function openBeside(from: Leaf, path: string): void {
-  if (afterRestore(() => openBeside(from, path))) return;
+export function openBeside(from: Leaf, path: string): Leaf | null {
+  if (afterRestore(() => void openBeside(from, path))) return null;
   document.body.classList.remove("side-open");
   const others = layout().panes().filter((p) => p !== from.pane);
   const pane = others.find((p) => p.leaves.some((l) => l.path === path)) ?? others.find((p) => p === besides.get(from) || p.leaves.length === 0) ?? layout().split(from.pane, "row");
   besides.set(from, pane);
-  pane.open(path, false, false, true);
+  return pane.open(path, false, false, true);
 }
 export function openFolder(path: string, preview = false): void {
   if (afterRestore(() => openFolder(path, preview))) return;

@@ -246,6 +246,13 @@ test("W A S D step a token as the arrows in Tokens; in Desenho the letters are E
 // DECIDED 2026-11-21): W+D the north-east, S+D the south-east, the arrows
 // alike, on a flat-top and a pointy-top grid; the first key never steps
 // alone as well.
+/** Keys pressed and let go together, in one turn of the page: sent one by
+ *  one they reach a slow WebKit 300 to 600 ms apart (measured 2026-12-23),
+ *  and the window waits 90 ms for the second. */
+const together = (page, keys) =>
+  page.evaluate((ks) => {
+    for (const kind of ["keydown", "keyup"]) for (const [key, code] of ks) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(kind, { key, code, bubbles: true, cancelable: true, composed: true }));
+  }, keys);
 for (const type of ["hex-flat", "hex-pointy"]) {
   test(`on a ${type} grid two keys together step to the slanted neighbour`, async ({ app, page }) => {
     await app.open("");
@@ -274,17 +281,11 @@ for (const type of ["hex-flat", "hex-pointy"]) {
     let at = await centre();
     await page.keyboard.press("s");
     at = await settle(at);
-    await page.keyboard.down("w");
-    await page.keyboard.down("d");
-    await page.keyboard.up("w");
-    await page.keyboard.up("d");
+    await together(page, [["w", "KeyW"], ["d", "KeyD"]]);
     let next = await settle(at);
     near(at, next, ne);
     at = next;
-    await page.keyboard.down("ArrowDown");
-    await page.keyboard.down("ArrowRight");
-    await page.keyboard.up("ArrowDown");
-    await page.keyboard.up("ArrowRight");
+    await together(page, [["ArrowDown", "ArrowDown"], ["ArrowRight", "ArrowRight"]]);
     next = await settle(at);
     near(at, next, se);
   });

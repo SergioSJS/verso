@@ -36,10 +36,10 @@ import { numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
 import { allFiles } from "../folder";
 import { askUnheard, pickSound } from "../table/sound/ask";
-import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience, soundingAt, whenAmbienceStarts } from "../table/sound/ambience";
+import { ambienceAt, changeAmbience, loopAmbience, onAmbience, playAmbience, runsAmbience, soundingAt, whenAmbienceStarts } from "../table/sound/ambience";
 import { isAudio } from "../table/sound/scene";
 import { tryout } from "../table/sound/tryout";
-import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builtin";
+import { builtinOf, isBuiltin, soundLabel } from "../table/sound/builtin";
 import { LANG } from "../strings";
 import { onSound, ownSound, setOwn } from "../table/sound/run";
 
@@ -335,7 +335,7 @@ export function SoundLayer({ ss, lang, api, board, scenes, sounds, look, dragged
   };
   const loop = (on: boolean): void => {
     setRec({ loop: on });
-    if (where && playing && rec && isTrack(rec.src)) void changeAmbience(where, "loop", null, on);
+    if (where && playing && rec) void loopAmbience(where, on).then((e) => e && say(e));
   };
   const unit = sel ? unitOf(sel.scene) : "";
 

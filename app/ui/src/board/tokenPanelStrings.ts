@@ -21,7 +21,7 @@ const pt = {
   barOff: "Sem barra: desligada nos Ajustes do token.",
   hpToken: "PV deste token",
   /** How the number of a bar is written (tokenHpField.tsx). */
-  amountHint: "Digite -9 para tirar, +3 para dar ou 12 para pôr, e Enter",
+  amountHint: "Digite -9 para tirar, -9/2 para tirar metade, +3 para dar ou 12 para pôr, e Enter",
   lessBy: (label: string, n: number) => `${label}: menos ${n}`,
   moreBy: (label: string, n: number) => `${label}: mais ${n}`,
   states: "Estados",
@@ -86,7 +86,7 @@ const en: typeof pt = {
   hpShort: "HP",
   barOff: "No bar: turned off in the token's settings.",
   hpToken: "HP (this token)",
-  amountHint: "Type -9 to take, +3 to give or 12 to set, then Enter",
+  amountHint: "Type -9 to take, -9/2 to take half, +3 to give or 12 to set, then Enter",
   lessBy: (label, n) => `${label}: ${n} less`,
   moreBy: (label, n) => `${label}: ${n} more`,
   states: "States",

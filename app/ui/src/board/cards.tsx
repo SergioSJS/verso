@@ -11,7 +11,7 @@ import { mapStrings } from "./mapStrings";
 import { MapTiles, SecretBadge, useMapInfo } from "./mapsView";
 import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./dataCard";
 import { isHidden } from "./hidden";
-import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, type Outline } from "./model";
+import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, nodePart, type Outline, partName } from "./model";
 import { PageCard } from "./page";
 import { boardNumbering, isToken, labelsOf, tokenOf } from "./token";
 import { TokenCard } from "./tokenCard";
@@ -126,6 +126,8 @@ export function Card({
   const [open, setOpen] = useState(false);
   const s = host.strings;
   const file = typeof node.file === "string" ? node.file : "";
+  // A heading, a block or a page alone, when the card names one.
+  const part = nodePart(node);
   const text = typeof node.text === "string" ? node.text : "";
   const url = typeof node.url === "string" ? node.url : "";
   const missing = node.type === "file" && !host.exists(file);
@@ -218,14 +220,14 @@ export function Card({
     let stop: (() => void) | null = null;
     let gone = false;
     const cancel = draw(id, async () => {
-      if (!gone) stop = host.renderPdf(el, file);
+      if (!gone) stop = host.renderPdf(el, file, part);
     });
     return () => {
       gone = true;
       cancel();
       stop?.();
     };
-  }, [pdf, id, file, host, draw]);
+  }, [pdf, id, file, part, host, draw]);
   // A picture card draws the picture's copy, in its turn, and the original
   // over it for a close view (`cardPicture`): undefined while it waits.
   const [copy, setCopy] = useState<string | null | undefined>(undefined);
@@ -309,8 +311,8 @@ export function Card({
       el.replaceChildren();
       return;
     }
-    return draw(id, () => (note ? host.renderNote(el, file) : host.renderText(el, text)));
-  }, [id, node.type, note, file, text, host, tick, open, draw]);
+    return draw(id, () => (note ? host.renderNote(el, file, part) : host.renderText(el, text)));
+  }, [id, node.type, note, file, part, text, host, tick, open, draw]);
   useEffect(() => {
     if (editing && note && !open) setOpen(true);
     if (!editing && open) {
@@ -380,7 +382,7 @@ export function Card({
     >
       {node.type === "file" && !bare && (
         <div className="board-card-head" onKeyDown={(e) => { if (e.key === "Escape" && interacting && textFile && view === "diagram") { e.stopPropagation(); e.preventDefault(); interact(id, false); } }}>
-          <span className="board-card-title" data-preview-path={note ? file : undefined}>{nodeName(node, s)}</span>
+          <span className="board-card-title" data-preview-path={note ? file : undefined} data-preview-target={note && part ? `${file}#${part}` : undefined}>{partName(node, nodeName(node, s))}</span>
           {textFile && diagramOk && (
             <DataControls id={id} file={file} view={view} setView={(v) => (readOnly ? setLocalView(v) : setView(id, v))} interacting={interacting} interact={interact} host={host} />
           )}
@@ -388,7 +390,7 @@ export function Card({
             <SwapIcon />
           </button>
           {!missing && (
-            <button type="button" className="board-card-open" title={s.openTitle} aria-label={`${s.open}: ${nodeName(node, s)}`} onClick={(e) => host.openFile(file, e.metaKey || e.ctrlKey, textFile && diagramOk ? view : undefined)}>
+            <button type="button" className="board-card-open" title={s.openTitle} aria-label={`${s.open}: ${nodeName(node, s)}`} onClick={(e) => host.openFile(file, e.metaKey || e.ctrlKey, textFile && diagramOk ? view : undefined, part)}>
               <OpenIcon />
             </button>
           )}

@@ -85,7 +85,7 @@ import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
-import { waitFit } from "./waitFit";
+import { waitDown, waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
 import { type Lights_, useLights } from "./useLights";
 import { useLightGlow } from "./useLightGlow";
@@ -372,12 +372,21 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           let n = 0;
           const art = memory.current?.tokens.current;
           art?.begin();
-          for (const [id, face] of faces.current) {
-            const e = elsById.current.get(id);
-            if (!e || e.isDeleted || !art) continue;
+          // In the board's order, as a press takes them, the ones selected
+          // over the others: of two in one cell, the one taken is seen.
+          const over: string[] = [];
+          const draw = (id: string, face: TokenFace, e: El): void => {
+            if (!art || !inkRef.current) return;
             drawToken(tctx, face, e, v, dpr, inkRef.current.ink, (p) => host.fileSrc(p), () => paint(), art);
             n++;
+          };
+          for (const [id, e] of elsById.current) {
+            const face = faces.current.get(id);
+            if (!face || e.isDeleted) continue;
+            if (face.selected) over.push(id);
+            else draw(id, face, e);
           }
+          for (const id of over) draw(id, faces.current.get(id)!, elsById.current.get(id)!);
           tc.dataset["tokens"] = String(n);
         }
       }
@@ -436,14 +445,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         const fit = waitFit(bx, Math.round(s.box.width * v.zoom), v.width, railedNow.on && !phoneNow.current ? 60 : 8);
         b.style.setProperty("--wait-x", `${fit.x}px`);
         b.style.setProperty("--wait-w", `${fit.w}px`);
-        // The scene's top edge out of the view: its warnings come down with it.
-        if (by < 0) {
-          b.dataset["inside"] = "";
-          b.style.setProperty("--down", `${-by}px`);
-        } else {
-          delete b.dataset["inside"];
-          b.style.removeProperty("--down");
-        }
+        // The scene's top edge out of the view: its words come down with it,
+        // under the board's ☰ when they would lie on it (2026-12-23).
+        b.style.setProperty("--wait-y", `${waitDown(by, bx + fit.x, phoneNow.current)}px`);
       }
     });
   }, [live, host]);
@@ -1117,31 +1121,33 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
             {weathers.find((w) => w.id === s.id)?.weather && <span className="sr-only" data-testid="board-scene-weather-said">{weatherSaid(s.name, weathers.find((w) => w.id === s.id)?.weather ?? null)}</span>}
-            {mem.unread.has(s.id) && (
-              <div className="board-fog-wait" role="status" data-testid="board-map-unread">
-                {ss.mapUnread}
-              </div>
-            )}
-            {fogMaps.get(s.id)?.state === "missing" && (
-              <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
-                {fogScenes.find((f) => f.id === s.id)?.squares ? fogStrings(host.lang).waiting : fogStrings(host.lang).waitingOpen}
-              </div>
-            )}
-            {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
-              <div className="board-fog-wait" role="status" data-testid="board-fog-map-pending">
-                {fogStrings(host.lang).loading}
-              </div>
-            )}
-            {s.drift !== "ok" &&
-              (writable ? (
-                <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => align.open(s.id, "drift")} data-testid="board-scene-needs">
-                  {ss.needsAlign}
-                </button>
-              ) : (
-                <span className="board-scene-needs" role="status" data-testid="board-scene-needs">
-                  {ss.needsAlignReader}
-                </span>
-              ))}
+            <div className="board-scene-said">
+              {mem.unread.has(s.id) && (
+                <div className="board-fog-wait" role="status" data-testid="board-map-unread">
+                  {ss.mapUnread}
+                </div>
+              )}
+              {fogMaps.get(s.id)?.state === "missing" && (
+                <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
+                  {fogScenes.find((f) => f.id === s.id)?.squares ? fogStrings(host.lang).waiting : fogStrings(host.lang).waitingOpen}
+                </div>
+              )}
+              {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
+                <div className="board-fog-wait" role="status" data-testid="board-fog-map-pending">
+                  {fogStrings(host.lang).loading}
+                </div>
+              )}
+              {s.drift !== "ok" &&
+                (runs ? (
+                  <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => align.open(s.id, "drift")} data-testid="board-scene-needs">
+                    {ss.needsAlign}
+                  </button>
+                ) : (
+                  <span className="board-scene-needs" role="status" data-testid="board-scene-needs">
+                    {ss.needsAlignReader}
+                  </span>
+                ))}
+            </div>
           </div>
         ))}
       </div>

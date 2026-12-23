@@ -43,6 +43,24 @@ describe("A press in Play", () => {
     assert.equal(h.hitToken(ts, 62, 25, 1, false), "b");
     assert.equal(h.hitToken([tok("a", 0, 0), tok("b", 0, 0)], 25, 25, 1, false), "b");
   });
+  test("two in one cell: the one she moves first, then from the top down; a press again takes the next", () => {
+    const ts = [tok("hers", 0, 0), tok("orc", 0, 0), tok("wolf", 0, 0)];
+    assert.deepEqual(h.hitPile(ts, 25, 25, 1, false), ["wolf", "orc", "hers"]);
+    const pile = h.hitPile(ts, 25, 25, 1, false, (id) => id === "hers");
+    assert.deepEqual(pile, ["hers", "wolf", "orc"]);
+    assert.equal(h.pileTakes(pile, [], false), "hers");
+    assert.equal(h.pileTakes(pile, ["orc"], false), "orc", "the one selected is the one dragged");
+    assert.equal(h.pileTakes(pile, ["hers"], true), "wolf", "Shift adds one not selected yet");
+    assert.equal(h.pileTakes([], ["hers"], false), null);
+    assert.equal(h.pileNext(pile, "hers"), "wolf");
+    assert.equal(h.pileNext(pile, "orc"), null);
+  });
+  test("a figure in the middle cell of a large creature is reached, one at its side is not of the pile", () => {
+    const ts = [tok("hers", 50, 50), tok("ogre", 0, 0, 150)];
+    assert.deepEqual(h.hitPile(ts, 75, 75, 1, false, (id) => id === "hers"), ["hers", "ogre"]);
+    // Two side by side far out: the padded circles overlap, the places do not.
+    assert.deepEqual(h.hitPile([tok("a", 0, 0), tok("b", 50, 0)], 45, 25, 0.2, true), ["a"]);
+  });
   test("is the map's past every token, and never with no zoom", () => {
     assert.equal(h.hitToken([tok("a", 0, 0)], 300, 300, 1, true), null);
     assert.equal(h.hitToken([tok("a", 0, 0)], 25, 25, 0, false), null);

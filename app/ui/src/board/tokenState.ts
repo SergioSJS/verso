@@ -114,11 +114,19 @@ export function drawMarks(ctx: CanvasRenderingContext2D, marks: readonly string[
   });
 }
 
-/** What a bar's field says: `-9` and `+3` take and give, `12` sets; null
- *  when it says none of them. */
+/** What a bar's field says: `-9` and `+3` take and give, `12` sets, and
+ *  what is taken or given may be a part or a multiple of what was rolled:
+ *  `-9/2` takes 4 (rounded down), `-9*2` takes 18. Null when it says none
+ *  of them; `12/20` with no sign is no sum: it reads as 12 of 20. */
 export function amountOf(text: string): { by: number } | { to: number } | null {
-  const m = /^\s*([-−–+]?)\s*(\d{1,6})\s*$/.exec(text);
+  const m = /^\s*([-−–+]?)\s*(\d{1,6})\s*(?:([/÷*×x])\s*(\d{1,3})\s*)?$/i.exec(text);
   if (!m) return null;
-  const n = Number(m[2]);
+  let n = Number(m[2]);
+  if (m[3]) {
+    const by = Number(m[4]);
+    if (m[1] === "" || by === 0) return null;
+    n = m[3] === "/" || m[3] === "÷" ? Math.floor(n / by) : n * by;
+    if (n > 999_999) return null;
+  }
   return m[1] === "" ? { to: n } : { by: m[1] === "+" ? n : -n };
 }

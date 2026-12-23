@@ -15,7 +15,7 @@ import { type View } from "./cards";
 import { fitted, levelFor, nearestFirst, pinPoint, TILE, tilesIn, TileCache, type TileRef } from "./maps";
 import { coarseLevel } from "./pictureCut";
 import { type MapStrings } from "./mapStrings";
-import { type CanvasNode, type El, isLockedPin, isSecret, nodeData, nodeName, pinKey } from "./model";
+import { type CanvasNode, type El, isLockedPin, isSecret, nodeData, nodeName, nodePart, partName, pinKey } from "./model";
 import { BoardHost } from "./types";
 import { spaceHeld } from "./boardNav";
 import { pathOf } from "../icons";
@@ -278,7 +278,8 @@ export function PinLayer({
         // Its note is not served to this window: a lock, and that alone.
         const locked = isLockedPin(node);
         const missing = !locked && !host.exists(file);
-        const name = locked ? strings.lockedPin : nodeName(node, host.strings);
+        const part = nodePart(node);
+        const name = locked ? strings.lockedPin : partName(node, nodeName(node, host.strings));
         const sticker = host.sticker !== undefined && !missing && !locked;
         const secret = isSecret(node);
         // A room's key of an imported map (ADR 0120): its number, on the
@@ -291,6 +292,7 @@ export function PinLayer({
             className={`board-pin${key !== null ? " is-key" : ""}${selected.includes(p.id) ? " is-selected" : ""}${secret ? " is-secret" : ""}${missing ? " is-missing" : ""}${locked ? " is-locked" : ""}`}
             data-pin={p.id}
             data-preview-path={missing || locked ? undefined : file}
+            data-preview-target={missing || locked || !part ? undefined : `${file}#${part}`}
             aria-label={(locked ? strings.lockedPinOpen : key !== null ? strings.pinKey(name, key) : strings.pinOpen(name)) + (secret ? ` (${strings.secretCard})` : "")}
             onClick={(e) => open(p.id, e.metaKey || e.ctrlKey)}
             onKeyDown={(e) => {

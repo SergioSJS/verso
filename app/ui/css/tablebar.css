@@ -48,7 +48,11 @@
    and its bell; the player's window lies at 9999 (sceneplay.css). */
 html[data-play-window] .tbar-sheet-veil { z-index: 10000; }
 html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
-.tbar-menu.is-sheet { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 70vh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
+/* As tall as the other sheets, and a shadow at the edge that hides more
+   rows: "Ajustes da cena…" lay under a phone's edge with nothing to say so
+   (2026-12-23). */
+.tbar-menu.is-sheet { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 86dvh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
+.tbar-menu.is-sheet { background: linear-gradient(var(--paper) 40%, transparent) top / 100% 2.5rem no-repeat local, linear-gradient(transparent, var(--paper) 60%) bottom / 100% 2.5rem no-repeat local, linear-gradient(oklch(0% 0 0 / .16), transparent) top / 100% .8rem no-repeat scroll, linear-gradient(transparent, oklch(0% 0 0 / .16)) bottom / 100% .8rem no-repeat scroll, var(--paper); }
 .tbar-menu.is-sheet .vtt-menu-item { min-height: var(--touch); font-size: .95rem; }
 
 /* The tooltip: the name, its state, and a line of what it does. */

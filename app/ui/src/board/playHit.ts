@@ -33,6 +33,36 @@ export function hitToken(tokens: readonly HitToken[], x: number, y: number, zoom
   return best;
 }
 
+/** The tokens a press at (x, y) means, the one it takes first: what
+ *  `hitToken` hits, and those that stand at the same place (their middles
+ *  within a quarter of the smaller side: two in one cell, a figure in the
+ *  middle of a 3 × 3 creature), which no point of the cell reaches. Those
+ *  `first` says (the ones this person moves) come before the others, then
+ *  the ones above (2026-12-23: a player's own token under an orc's was
+ *  "not hers", and a token dropped on another could not be taken back). */
+export function hitPile(tokens: readonly HitToken[], x: number, y: number, zoom: number, touch: boolean, first: (id: string) => boolean = () => false): string[] {
+  const top = hitToken(tokens, x, y, zoom, touch);
+  const t = top === null ? undefined : tokens.find((k) => k.id === top);
+  if (!t) return [];
+  const side = (k: HitToken): number => Math.min(k.width, k.height);
+  const near = (k: HitToken): boolean => Math.hypot(k.x + k.width / 2 - t.x - t.width / 2, k.y + k.height / 2 - t.y - t.height / 2) <= Math.min(side(k), side(t)) / 4;
+  const pile = tokens.filter((k) => k.id === t.id || near(k)).map((k) => k.id).reverse();
+  // The one hit leads; the rest follow from the top down.
+  pile.splice(pile.indexOf(t.id), 1);
+  pile.unshift(t.id);
+  return [...pile.filter(first), ...pile.filter((id) => !first(id))];
+}
+
+/** Which of `pile` a press takes: with Shift one not selected yet; else the
+ *  one already selected (it is dragged, not the one over it), or the first. */
+export function pileTakes(pile: readonly string[], selected: readonly string[], shift: boolean): string | null {
+  const at = shift ? pile.find((id) => !selected.includes(id)) : pile.find((id) => selected.includes(id));
+  return at ?? pile[0] ?? null;
+}
+
+/** The one of `pile` after `id`, or null after the last. */
+export const pileNext = (pile: readonly string[], id: string): string | null => pile[pile.indexOf(id) + 1] ?? null;
+
 /** A door's button for the pointer: its middle, in board units. */
 export type HitDoor = { scene: string; wall: string; x: number; y: number };
 

@@ -73,6 +73,7 @@ import {
   newNode,
   nodeData,
   nodeName,
+  nodePart,
   outlineOf,
   parseCanvas,
   relationEnds,
@@ -759,7 +760,7 @@ function Board({
       host.status(ms.lockedPinSaid);
       blinkPin(container.current, e.id);
     }
-    else if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside);
+    else if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside, undefined, nodePart(n));
     else if (n.type === "link" && typeof n.url === "string") host.openUrl(n.url);
     else if (n.type === "text" && !readOnly && asReader === null) void editText(e, n);
     else return false;
@@ -777,8 +778,11 @@ function Board({
     if (!chosen || chosen === was) return;
     touched.current = true;
     const now = a.getSceneElementsIncludingDeleted();
+    // The heading or the page it showed was the other file's.
+    const next: CanvasNode = { ...n, file: chosen };
+    delete next.subpath;
     a.updateScene({
-      elements: now.map((x) => (x.id === e.id ? newElementWith(x, { customData: { ...(x.customData ?? {}), canvas: { ...n, file: chosen } } }) : x)),
+      elements: now.map((x) => (x.id === e.id ? newElementWith(x, { customData: { ...(x.customData ?? {}), canvas: next } }) : x)),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     host.status(s.relinked(chosen));

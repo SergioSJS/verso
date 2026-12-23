@@ -118,30 +118,12 @@ export async function reloadWindow(): Promise<boolean> {
   window.location.reload();
   return true;
 }
-export const UNSHIFT: Record<string, string> = { "{": "[", "}": "]", "|": "\\", "<": ",", ">": ".", "?": "/", ":": ";", '"': "'", "~": "`", "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0", "_": "-", "+": "=" };
+import { comboOf } from "./chord";
 import { MAC } from "./platform";
 import { prettyKeys, withKeys } from "./keyNames";
 
 export { MAC };
-/** The combination a key event is, as `Mod-Shift-x`; empty when it is only
- *  modifiers. Mod is ⌘ on macOS and Ctrl elsewhere; the other one is a
- *  modifier of its own (on macOS ⌃N moves the caret, it is not ⌘N). */
-export function comboOf(e: KeyboardEvent): string {
-  let key = e.key;
-  // ⌥ changes the character on macOS (⌥T types †): the key's own letter.
-  if (e.altKey && e.keyCode >= 65 && e.keyCode <= 90) key = String.fromCharCode(e.keyCode + 32);
-  else if (e.altKey && e.keyCode >= 48 && e.keyCode <= 57) key = String.fromCharCode(e.keyCode);
-  if (key === " ") key = "Space";
-  else if (key.length === 1) key = (UNSHIFT[key] ?? key).toLowerCase();
-  if (["Meta", "Control", "Shift", "Alt", "Dead"].includes(key)) return "";
-  const parts: string[] = [];
-  if (MAC ? e.metaKey : e.ctrlKey) parts.push("Mod");
-  if (MAC ? e.ctrlKey : e.metaKey) parts.push(MAC ? "Ctrl" : "Meta");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  parts.push(key);
-  return parts.join("-");
-}
+export { comboOf };
 // How a chord is written (⌘⇧P, Ctrl+Shift+P) lives in keyNames.ts, where
 // the string catalogs can reach it too.
 export { prettyKeys, withKeys };
