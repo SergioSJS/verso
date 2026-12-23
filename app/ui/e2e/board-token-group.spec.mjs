@@ -98,6 +98,44 @@ test.describe("several tokens at once", () => {
     await expect(page.getByTestId("board-token-panel")).toBeVisible();
   });
 
+  const select = (page, ...ids) => page.evaluate((l) => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: Object.fromEntries(l.map((id) => [id, true])) } }), ids);
+
+  // It opened by a mouse's right click alone: a finger, which can pick
+  // several by holding each, and the keyboard had no way to it.
+  test("@layout a finger's tap on one of them, or the menu key, opens the same menu", async ({ app, page }, info) => {
+    const touch = Boolean(info.project.use.hasTouch);
+    await furnish(app, { board: three() });
+    await select(page, "t1", "t3");
+    const picked = page.locator('[data-testid="board-token"].is-selected');
+    await expect(picked).toHaveCount(2);
+    const menu = page.getByRole("menu", { name: "Tokens selecionados" });
+    const a = await middle(page, "t3");
+    if (touch) await page.touchscreen.tap(a.x, a.y);
+    else {
+      await page.locator('[data-testid="board-tokens-mode"]').first().focus();
+      await page.keyboard.press("Shift+F10");
+    }
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(menu, "its own lift does not close it, nor press a line").toBeVisible();
+    await shoot(page, info, "group-menu-other-ways");
+    await expect(picked).toHaveCount(2);
+    if (touch) for (const b of await menu.getByRole("menuitem").all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const line = page.getByTestId("board-empty-menu-group-hide");
+    if (touch) await line.tap();
+    else await line.click();
+    await expect.poll(async () => (await read(app)).filter((n) => n.verso?.token && n.verso.secret === true).map((n) => n.id)).toEqual(["t1", "t3"]);
+    // One alone: its own buttons, as before.
+    await select(page, "t3");
+    await expect(picked).toHaveCount(1);
+    if (touch) await page.touchscreen.tap(a.x, a.y);
+    else {
+      await page.locator('[data-testid="board-tokens-mode"]').first().focus();
+      await page.keyboard.press("Shift+F10");
+    }
+    await expect(page.getByTestId("board-token-panel")).toBeVisible();
+  });
+
   test("tokens pasted stand under the pointer, each on a free cell, one undo away", async ({ app, page }, info) => {
     mouse(info);
     await furnish(app, { solo: true, board: three() });
@@ -114,6 +152,36 @@ test.describe("several tokens at once", () => {
     await expect.poll(others).toEqual([[280, 140]]);
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(others).toEqual([]);
+  });
+
+  test("two boards side by side, the keyboard on neither: tokens pasted go to the one under the pointer alone", async ({ app, page }, info) => {
+    mouse(info);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await furnish(app, { solo: true, board: three() });
+    const text = await page.evaluate(() => JSON.stringify({ type: "excalidraw/clipboard", elements: window.__VERSO_TEST__.board.getSceneElements().filter((e) => e.id === "t1"), files: {} }));
+    const OTHER = "Mundo/Outra.canvas";
+    await app.writeOutside(OTHER, await app.file(PATH));
+    await app.folderChanged([OTHER], true);
+    await app.command("Dividir à direita");
+    await expect(page.locator(".pane")).toHaveCount(2);
+    await app.quickOpen("Outra");
+    await expect(page.locator(".board-canvas:visible")).toHaveCount(2);
+    await expect(page.getByTestId("board-rail").filter({ visible: true })).toHaveCount(2);
+    await app.settledView();
+    const count = async (path) => JSON.parse(await app.file(path)).nodes.filter((n) => n.verso?.token).length;
+    for (const [i, want] of [[1, [3, 4]], [0, [4, 4]]]) {
+      const b = await page.locator(".pane").nth(i).locator(".board-canvas").boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.evaluate((t) => {
+        document.activeElement?.blur?.();
+        const d = new DataTransfer();
+        d.setData("text/plain", t);
+        document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+      }, text);
+      await expect.poll(async () => [await count(PATH), await count(OTHER)]).toEqual(want);
+      await page.waitForTimeout(1500);
+      expect([await count(PATH), await count(OTHER)]).toEqual(want);
+    }
   });
 });
 

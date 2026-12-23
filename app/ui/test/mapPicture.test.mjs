@@ -53,6 +53,22 @@ describe("The map picture's guard", () => {
     assert.deepEqual(m.unshownOf(plain, new Map([["Mapas/Vila.png", false]])), []);
     assert.deepEqual(m.unshownOf(plain, new Map()), []);
   });
+  // A scene he keeps from the players while he prepares it was named too,
+  // and one press put its map in their files.
+  test("unshown: never a scene kept from the players, by its own mark or by the hidden group it stands in", () => {
+    const at = (x, y, width, height) => ({ box: { x, y, width, height } });
+    const all = [
+      { ...scenes[0], ...at(0, 0, 100, 100) },
+      { ...scenes[1], ...at(500, 500, 100, 100) },
+      { ...scenes[3], ...at(900, 0, 100, 100) },
+    ];
+    const frame = (id, b, hidden, scene = true) => ({ id, type: "frame", ...b.box, isDeleted: false, customData: { canvas: { type: "group", verso: { ...(scene ? { scene: {} } : {}), ...(hidden ? { secret: true } : {}) } } } });
+    const els = [frame("cripta", all[0], true), frame("torre", all[1], false), frame("vila", all[2], false), frame("g", at(450, 450, 300, 300), true, false)];
+    assert.deepEqual(m.shownScenes(all, els).map((s) => s.id), ["vila"]);
+    // A hidden group that only touches the scene hides it no more than the server does.
+    assert.deepEqual(m.shownScenes(all, [...els.slice(0, 3), frame("g", at(550, 550, 300, 300), true, false)]).map((s) => s.id), ["torre", "vila"]);
+    assert.deepEqual(m.shownScenes(all, [...els.slice(0, 3), { ...els[3], isDeleted: true }]).map((s) => s.id), ["torre", "vila"]);
+  });
   test("vision just turned on: a scene there before without it; none on the first look, none for a scene new to the board", () => {
     const was = (scenes, vision) => ({ scenes: new Set(scenes), vision: new Set(vision) });
     assert.deepEqual(m.turnedOn(null, new Set(["cripta"])), []);

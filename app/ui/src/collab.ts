@@ -30,7 +30,7 @@ import * as Y from "yjs";
 import { commands, type Capabilities, type CollabJoin, type CollabOracle, type CollabRoll, type CollabState, type CollabUpdate } from "./bindings";
 import { ValueWrites } from "./collabValue";
 import { valueWritten } from "./live/valueWritten";
-import { baseOf } from "./roomHandover";
+import { baseOf, type Held } from "./roomHandover";
 import type { RoomSide, TextChange, VisitedRoom } from "./roomWrites";
 import { timed } from "./slowOps";
 import { UpdateQueue } from "./updateQueue";
@@ -217,8 +217,9 @@ export type CollabHandlers = {
    *  typed while the connection was down could not go along, `rejected`
    *  when the room refused an edit (the connection never dropped),
    *  `typed` when what was typed goes over the text of the room there is
-   *  now, `base`. With `lost`, `base` is the last text the old room had. */
-  closed: (why?: ClosedWhy, base?: string) => void;
+   *  now. `held`: what was typed, and over which text (roomHandover.ts);
+   *  with `lost`, over the last text the old room had. */
+  closed: (why?: ClosedWhy, held?: Held) => void;
   /** Someone else's edit arrived: the reading view may be stale. */
   remote: () => void;
   /** Heard just before `closed`: a table was made in the folder, and this
@@ -307,7 +308,7 @@ function fanOut(holders: Set<CollabHandlers>): CollabHandlers {
   return {
     saved: (revision) => all().forEach((h) => h.saved(revision)),
     conflict: () => all().forEach((h) => h.conflict()),
-    closed: (why, base) => all().forEach((h) => h.closed(why, base)),
+    closed: (why, held) => all().forEach((h) => h.closed(why, held)),
     remote: () => all().forEach((h) => h.remote()),
     get local() {
       const hs = some("local");
@@ -753,14 +754,19 @@ export abstract class RoomSession {
     const typed = same ? null : this.typedOver(fresh);
     fresh.destroy();
     this.leave();
-    if (typed) this.handlers.closed(typed.why, typed.base);
+    if (typed) this.handlers.closed(typed.why, typed.held);
     else this.handlers.closed(same ? undefined : why);
   }
 
   /** What a holder that typed text needs to keep it in the room `fresh`;
    *  null for what is no text (a board). */
-  protected typedOver(_fresh: Y.Doc): { why: ClosedWhy; base: string } | null {
+  protected typedOver(_fresh: Y.Doc): { why: ClosedWhy; held: Held } | null {
     return null;
+  }
+  /** What was typed here over the text the room last had, with no other
+   *  room to compare it with; none for a board. */
+  protected heldNow(): Held | undefined {
+    return undefined;
   }
 
   private retries = 0;
@@ -866,8 +872,9 @@ export abstract class RoomSession {
     this.rejoining = false;
     if (this.closedLocally) return;
     if (!r || r.status !== "ok" || joinsNothing(r.data)) {
+      const held = this.heldNow();
       this.leave();
-      this.handlers.closed(r?.status === "error" && r.error.kind !== "unavailable" ? "rejected" : "lost");
+      this.handlers.closed(r?.status === "error" && r.error.kind !== "unavailable" ? "rejected" : "lost", held);
       return;
     }
     if (r.data.epoch !== this.epoch || (this.reader && this.readerTouched)) return this.another(r.data.update, "rejected");
@@ -954,11 +961,15 @@ export class CollabSession extends RoomSession {
    *  saw there, so what was typed since goes over it as it is. Read again
    *  instead, the note lost it: all of it to a player, who may make no
    *  copy beside it (the review of 2026-12-22, 24 words of 24). */
-  protected override typedOver(fresh: Y.Doc): { why: ClosedWhy; base: string } | null {
+  protected override typedOver(fresh: Y.Doc): { why: ClosedWhy; held: Held } | null {
     if (this.reader) return null;
     const now = fresh.getText("verso").toString();
+    const held = this.heldNow();
     // Or the file stopped in the middle of the words being typed.
-    return baseOf(now, this.text.toString(), this.hadTexts()) === now ? { why: "typed", base: now } : { why: "lost", base: this.taken_ };
+    return baseOf(now, held.text, this.hadTexts()) === now ? { why: "typed", held: { ...held, base: now } } : { why: "lost", held };
+  }
+  protected override heldNow(): Held {
+    return { base: this.taken_, text: this.text.toString(), put: false };
   }
 
   /** The editor's binding: the text kept in step with the room, the

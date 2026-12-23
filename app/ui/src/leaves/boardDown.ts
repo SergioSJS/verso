@@ -48,7 +48,7 @@ export function editKey(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "
 }
 
 /** A field that types, or a note card's own editor (its note keeps what is
- *  typed in a copy if its room comes back another, board.ts `cardEditor`). */
+ *  typed in a copy if its room comes back another, cardEditor.ts). */
 function typedIn(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.closest(".board-card-slot.is-active, .cm-editor")) return true;

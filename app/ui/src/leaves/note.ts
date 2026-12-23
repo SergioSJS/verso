@@ -63,7 +63,7 @@ import { boardText, LOCALE, t, typedText } from "../strings";
 import { flashSaved } from "../quietStatus";
 import { writeOverSeen } from "./overSeen";
 import { markCurrent } from "../tree/tree";
-import { KeptCard } from "./board";
+import { type KeptCard } from "./cardEditor";
 import { ConflictBanner, GoneBanner, keepCopy } from "./conflict";
 import { askDiscard, Leaf } from "./leaf";
 import * as cover from "./note/cover";
@@ -1093,10 +1093,10 @@ export class NoteLeaf extends Leaf {
         });
       },
       conflict: () => void this.collabConflict(),
-      closed: (why, base) => {
+      closed: (why, held) => {
         this.roomSeen = why === undefined || why === "typed" ? (this.collab?.hadTexts() ?? null) : null;
         this.collab = null;
-        void this.roomClosed(why, base);
+        void this.roomClosed(why, held);
       },
       remote: () => {
         this.previewStale = true;

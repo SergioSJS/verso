@@ -7,6 +7,21 @@
 // the players, which of them they can still read, and which scenes were
 // just given vision.
 
+import { isHidden } from "./hidden";
+import { type El, nodeData } from "./model";
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The scenes the players are served: not one hidden by its own mark, nor
+ *  one that lies whole in a hidden group (the server's rule,
+ *  `secret_scene.rs` `SecretBoxes`). */
+export function shownScenes<T extends { id: string; box: Box }>(scenes: readonly T[], els: readonly El[]): T[] {
+  const shut = els.filter((e) => e.type === "frame" && !e.isDeleted && nodeData(e) !== null && isHidden(e));
+  const ids = new Set(shut.map((e) => e.id));
+  const inside = (b: Box, g: Box): boolean => b.x >= g.x && b.y >= g.y && b.x + b.width <= g.x + g.width && b.y + b.height <= g.y + g.height;
+  return scenes.filter((s) => !ids.has(s.id) && !shut.some((g) => inside(s.box, g)));
+}
+
 /** A scene whose map picture the players must not open: its pictures. */
 export type Guarded = { id: string; name: string; paths: readonly string[] };
 

@@ -452,6 +452,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       id = null;
     };
     const off = onHand(api, (n) => {
+      // A click right after the drop is no hand on the token: the end stays
+      // on its way, or her sight stood for good where she let go.
+      if (n.kind === "click") return;
       window.clearTimeout(ending);
       // A moment after the drop: the move itself reaches the server first,
       // and her sight never goes back to where she came from in between.

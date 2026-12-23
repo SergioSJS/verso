@@ -734,3 +734,41 @@ test("an edit the room refused for its own reasons: the board is read anew, said
     s.leave();
   }
 });
+
+// A token hidden from a player while she holds it leaves her board when she
+// lets go. Any other change of the room within those moments forgot it, and
+// it stayed drawn there, to be picked and copied (2026-12-22).
+test("an element the room took from her while she held it goes when she lets go, whatever else changes meanwhile", async () => {
+  const r = room();
+  const s = r.join(0);
+  const p = pane(s, r);
+  const told = (change) => {
+    const before = Y.encodeStateVector(r.doc);
+    r.doc.transact(() => change(r.doc.getMap("elements")));
+    s.applyRemote(Buffer.from(Y.encodeStateAsUpdate(r.doc, before)).toString("base64"));
+  };
+  const put = (e) => told((m) => m.set(b.entryKey(e.id, { version: e.version, nonce: e.versionNonce }), JSON.stringify(e)));
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  try {
+    const t = el("t", "a1", 3);
+    put(t);
+    put(el("o", "a2", 4));
+    await wait(30);
+    assert.deepEqual(p.scene.map((e) => e.id), ["t", "o"]);
+    p.held.add("t");
+    told((m) => [...m.keys()].filter((k) => k.startsWith("t\n")).forEach((k) => m.delete(k)));
+    await wait(30);
+    assert.equal(p.scene.find((e) => e.id === "t").isDeleted, false, "in her hand");
+    // Another thing moves, twice, within the 300 ms.
+    put({ ...el("o", "a2", 5), version: 2, x: 9 });
+    await wait(30);
+    put({ ...el("o", "a2", 6), version: 3, x: 19 });
+    await wait(30);
+    p.held.clear();
+    await wait(700);
+    assert.ok(p.scene.find((e) => e.id === "t")?.isDeleted ?? true, "gone once let go");
+    assert.equal(p.scene.find((e) => e.id === "o").x, 19);
+  } finally {
+    s.leave();
+  }
+});

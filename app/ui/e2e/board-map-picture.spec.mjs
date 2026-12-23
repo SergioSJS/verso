@@ -166,6 +166,25 @@ test.describe("the map picture of a scene with vision", () => {
     await expect(page.locator("#status")).toContainText("Os jogadores agora veem o mapa de Cripta.");
   });
 
+  test("a scene kept from the players is not named: showing its map would hand it over", async ({ app, page }) => {
+    const hidden = scene();
+    hidden.verso.secret = true;
+    const open = { ...scene({ map: "mapa2" }), id: "vila", label: "Vila", x: 800 };
+    const map2 = { ...MAP, id: "mapa2", x: 800, file: "Mundo/Mapas/Vila.png" };
+    await openBoard(app, [hidden, MAP, open, map2]);
+    await page.evaluate(([a, b]) => {
+      const { core } = window.__harness;
+      core.put(b, core.files?.get?.(a)?.bytes ?? new Uint8Array([1]));
+      for (const p of [a, b]) core.handlers.access_set({ paths: [p], change: { kind: "set", set: { whole: "none", rows: [] }, secret_name: null } });
+    }, [PIC, map2.file]);
+    await app.folderChanged([map2.file], true);
+    const chip = page.getByTestId("board-map-unshown-chip");
+    await expect(chip).toContainText("Os jogadores não veem o mapa de Vila:");
+    await chip.getByTestId("board-map-unshown-show").click();
+    await expect(chip).toHaveCount(0);
+    expect(await whole(page)).toBe("none");
+  });
+
   test("the hidden map's chip goes when vision is turned on: they see it part by part", async ({ app, page }) => {
     await openBoard(app, [scene(), MAP, ANA]);
     await page.evaluate((p) => window.__harness.core.handlers.access_set({ paths: [p], change: { kind: "set", set: { whole: "none", rows: [] }, secret_name: null } }), PIC);

@@ -29,7 +29,8 @@ export class UpdateQueue {
     private readonly refused: () => void,
     /** Whether the session still sends. */
     private readonly alive: () => boolean = () => true,
-    /** Everything sent has been answered: nothing waits, nothing is in flight. */
+    /** Everything sent was taken: nothing waits, nothing is in flight. Not
+     *  with the link down, when an update leaves the queue untaken. */
     private readonly idle: () => void = () => {},
   ) {}
 
@@ -48,12 +49,13 @@ export class UpdateQueue {
 
   private async drain(): Promise<void> {
     this.busy = true;
+    let last: Sent = "ok";
     try {
       while (this.waiting.length > 0 && this.alive()) {
         const batch = this.waiting.length === 1 ? this.waiting[0]! : Y.mergeUpdates(this.waiting);
         this.waiting = [];
-        const r = await this.send(batch).catch((): Sent => "unavailable");
-        if (r === "refused") {
+        last = await this.send(batch).catch((): Sent => "unavailable");
+        if (last === "refused") {
           this.waiting = [];
           this.refused();
           return;
@@ -63,6 +65,6 @@ export class UpdateQueue {
       this.busy = false;
       for (const done of this.resting.splice(0)) done();
     }
-    if (this.waiting.length === 0 && this.alive()) this.idle();
+    if (last === "ok" && this.waiting.length === 0 && this.alive()) this.idle();
   }
 }

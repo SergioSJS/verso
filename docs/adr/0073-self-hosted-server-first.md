@@ -270,6 +270,16 @@
   still ask for the server's exact build, so from 0.8.4 to 0.8.5 the
   apps go first and the servers after; from 0.8.5 on, the server first
   and the clients after, as is usual.
+  2026-12-22 — item 7, chosen in the code during the review the maintainer
+  asked for that day, his to change: in a window on the server, text typed
+  in a note while the server restarted (or while the room lapsed) goes over
+  the text of the room there is now when the file is as the old room left
+  it, or stopped in the middle of the words being typed: in the note's tab,
+  in its card on a board and in an embed, once however many of them hold the
+  note. Changed by another meanwhile, it still ends in a conflict copy
+  beside the note; where no copy may be made (a player's rights), it goes
+  over the changed text, never dropped (`roomHandover.ts`,
+  `leaves/note/live.ts`, `leaves/cardEditor.ts`).
 
 ## Context
 

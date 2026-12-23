@@ -41,6 +41,17 @@ export function baseOf(now: string, typed: string, seen: readonly string[]): str
   return last;
 }
 
+/** What a text's room that closed had of what this window typed, one for
+ *  every holder of it — two tabs of a note, a tab and a board's card: the
+ *  text on their screens then (`text`), typed over `base`, and whether one
+ *  of them has `put` it into the room there is now. Each put it there on
+ *  its own, and the words were in the note twice (2026-12-22). */
+export type Held = { readonly base: string; readonly text: string; put: boolean };
+
+/** The text a holder's own was typed over, as the room there is now stands:
+ *  once another put what they shared, only what it typed since is its own. */
+export const heldBase = (h: Held): string => (h.put ? h.text : h.base);
+
 /** Put `edit` (over `base`) into the room's `text`. Where the room holds
  *  the base text as it was, the edit lands as made. Where others changed it
  *  meanwhile, the deleted part is looked for in the room's text, near where

@@ -132,7 +132,7 @@ test("a writer's visit still works and leaves once", async () => {
 test("typed while the server restarted: it goes over the file as the old room left it", async () => {
   readOnly = false;
   const log = [];
-  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
   // Nothing written since it joined.
   const s = await c.joinCollab("r1.md", hs);
   s.doc.getText("verso").insert(0, "zero ");
@@ -161,7 +161,7 @@ test("typed while the server restarted: it goes over the file as the old room le
 test("the room gone as the link comes back is asked for by two at once: it closes once", async () => {
   readOnly = false;
   const log = [];
-  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
   const plain = globalThis.__invoke;
   const s = await c.joinCollab("r4.md", hs);
   globalThis.__invoke = async (cmd, args) => {
@@ -182,7 +182,7 @@ test("the room gone as the link comes back is asked for by two at once: it close
 test("the file stopped in the middle of the words being typed: they go over it, no copy", async () => {
   readOnly = false;
   const log = [];
-  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
   const plain = globalThis.__invoke;
   const s = await c.joinCollab("r5.md", hs);
   const t = s.doc.getText("verso");
@@ -202,7 +202,7 @@ test("the file stopped in the middle of the words being typed: they go over it, 
 test("typed while the server restarted, the file changed meanwhile: what the old room had is said with it", async () => {
   readOnly = false;
   const log = [];
-  const hs = { ...handlers(log), closed: (why, base) => log.push([why, base]) };
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
   const s = await c.joinCollab("r3.md", hs);
   s.doc.getText("verso").insert(0, "zero ");
   await settle();
@@ -215,6 +215,9 @@ test("typed while the server restarted, the file changed meanwhile: what the old
     return plain(cmd, args);
   };
   s.doc.getText("verso").insert(0, "mais ");
+  // The update given up on its way, long before the link is back: what it
+  // held is still what the room never had.
+  await settle();
   dispatchEvent(new CustomEvent("verso:reconnected"));
   await settle();
   assert.deepEqual(log, [["lost", "zero um\n"]]);

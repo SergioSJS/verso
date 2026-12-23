@@ -6922,6 +6922,11 @@ waits for his word is at the end.
   wall between (`board_vision::faces`): with small cells the squares round a door
   reached the next room. A window that sees a door is told that its doors
   changed, never which.
+- **What a scene in a hidden group has** is told to nobody, as the scene's own
+  mark does: neither its doors nor the event that its map's tiles came. Both
+  asked for the scene's mark alone (`table_scene_seen::served_kept` answers for
+  the two now). The game master's chip *Mostrar o mapa* names no such scene, for
+  its one press gives the players the map's picture.
 - **See as player** (item 13's window and 0110 item 13's): both follow the rooms
   of the boards that player sees, read only, with her own projection.
 
@@ -6989,6 +6994,8 @@ waits for his word is at the end.
 - **A scene that leaves the board** (cut, deleted) is what the line says, and its
   *Desfazer* puts back every element that went in that change.
 - **A door drawn over a wall** takes the wall's place there.
+- **Several tokens picked** have one menu, for who runs the scene: the right
+  button, the menu key, or a finger's tap on one of them.
 - **A door's menu in Tokens mode**, for who runs the scene (a right click, a
   finger held, the menu key on its button): open or shut, lock or unlock (an open
   one is shut and locked in one act), and a secret one shown to the players,
@@ -7065,3 +7072,7 @@ waits for his word is at the end.
    file then says. Should it ask first, as *Deixar de ser cena* does?
 4. While a map moved outside Verso is stale, a player still sees the old grid:
    her window cannot know, and telling it needs one more public key.
+5. A player who may edit the board and drops a card where a hidden group stands
+   is refused, so by trying she can find the group's outline. Taking the card
+   instead would make it vanish from her board, which tells her the same. Should
+   the card be put, shown to her, and left out of the hidden group?

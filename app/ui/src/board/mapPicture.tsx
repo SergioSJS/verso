@@ -28,7 +28,7 @@ import { type MapGuardStrings, mapGuardStrings } from "./mapPictureStrings";
 import { Ico, VttButton } from "./vttUi";
 import { type Guarded, readableOf, turnedOn, unshownOf } from "./mapPictureModel";
 
-export { type Guarded, guardedOf, plainOf } from "./mapPictureModel";
+export { type Guarded, guardedOf, plainOf, shownScenes } from "./mapPictureModel";
 
 type Deps = {
   host: BoardHost;

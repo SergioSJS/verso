@@ -94,3 +94,29 @@ test("a finger held on a door opens its menu @layout", async ({ app, page }, inf
   await act(page, "lock");
   await expect(d1).toHaveAttribute("data-state", "locked");
 });
+
+test("a wall another window draws while the menu stands open is kept, and a line does what it says", async ({ app, page }, info) => {
+  test.skip(!/chromium/.test(info.project.name) || Boolean(info.project.use.hasTouch), "a mouse's");
+  await furnish(app, { seat: "owner", board: doors() });
+  const d1 = door(page, "d1");
+  await expect(d1).toHaveAttribute("data-state", "shut");
+  const at = await middle(d1);
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  await expect(page.getByRole("menu", { name: "Porta" })).toBeVisible();
+  const walls = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "cena").customData.canvas.verso.scene.walls.segments.map((s) => s.id));
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => {
+        if (e.id !== "cena") return e;
+        const customData = structuredClone(e.customData);
+        customData.canvas.verso.scene.walls.segments.push({ id: "w9", line: [300, 300, 400, 300] });
+        return { ...e, customData, version: e.version + 1, versionNonce: 7 };
+      }),
+    });
+  });
+  await expect.poll(walls).toEqual(["d1", "d2", "w9"]);
+  await act(page, "lock");
+  await expect(d1).toHaveAttribute("data-state", "locked");
+  expect(await walls()).toEqual(["d1", "d2", "w9"]);
+});

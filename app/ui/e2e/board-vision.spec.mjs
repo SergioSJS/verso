@@ -330,6 +330,19 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect((await told()).some(([, , , end]) => end)).toBe(false);
       await page.mouse.up();
       await expect.poll(async () => (await told()).filter(([, , , end]) => end).length, { timeout: 4000 }).toBe(1);
+      // Dropped, and the token clicked at once: the end is told all the
+      // same. The click put it off for good, and her sight stood there.
+      const now = await app.centerOf("t1");
+      await page.mouse.move(now.x, now.y);
+      await page.mouse.down();
+      await page.mouse.move(now.x + cell, now.y, { steps: 4 });
+      await page.mouse.up();
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect.poll(async () => (await told()).filter(([, , , end]) => end).length, { timeout: 4000 }).toBe(2);
+      const all = (await told()).length;
+      await page.waitForTimeout(2500);
+      expect((await told()).length, "nothing said after the end").toBe(all);
     });
 
     test("a player's token that sees nothing in a dark scene says why, once, and a lit place does not (2026-12-22)", async ({ app, page }) => {

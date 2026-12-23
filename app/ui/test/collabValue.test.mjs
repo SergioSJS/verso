@@ -107,3 +107,59 @@ test("one after the other, and a digit typed beside it, are no conflict", async 
   for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 140\n");
   r.close();
 });
+
+// One person's −1 pressed twice before the other's −1 is heard: her second
+// value stands where her first did, which stood where the other's does. It
+// was taken for text of its own, and the sheet kept "1415" (2026-12-22).
+test("two blows of one person against one of another: all three counted, whoever the room puts first", async () => {
+  for (const ids of [[1, 2], [2, 1]]) {
+    const r = room("hp_current: 16\n", ids, 40);
+    const [a, b] = r.wins;
+    r.write(a, "16", "15");
+    r.write(a, "15", "14");
+    r.write(b, "16", "15");
+    r.mix();
+    await later(10);
+    r.mix();
+    await later(80);
+    r.mix();
+    for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 13\n", `ids ${ids}`);
+    assert.equal(a.said.length + b.said.length, 1);
+    r.close();
+  }
+});
+
+test("three blows against two, and one over a value the other had seen", async () => {
+  for (const ids of [[1, 2], [2, 1]]) {
+    const r = room("hp_current: 16\n", ids, 40);
+    const [a, b] = r.wins;
+    r.write(a, "16", "15");
+    r.mix();
+    r.write(a, "15", "14");
+    r.write(a, "14", "13");
+    r.write(a, "13", "12");
+    r.write(b, "15", "14");
+    r.write(b, "14", "13");
+    r.mix();
+    await later(10);
+    r.mix();
+    await later(80);
+    r.mix();
+    for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 10\n", `ids ${ids}`);
+    r.close();
+  }
+});
+
+test("the window that wrote twice is gone: the other settles it all the same", async () => {
+  const r = room("hp_current: 16\n", [1, 2], 40);
+  const [a, b] = r.wins;
+  r.write(a, "16", "15");
+  r.write(a, "15", "14");
+  r.write(b, "16", "15");
+  a.values.close();
+  r.mix();
+  await later(80);
+  r.mix();
+  for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 13\n");
+  r.close();
+});

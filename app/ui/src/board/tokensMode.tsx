@@ -162,6 +162,17 @@ export function TokensMode(p: Props): JSX.Element {
     setMenu({ x: client.x - r.left, y: client.y - r.top, items, label: of.label });
     return true;
   };
+  /** The menu of the several tokens selected, `token` among them, at a point
+   *  of the window. False: one at most, or nothing to do to them. */
+  const manyMenu = (token: string, client: { x: number; y: number }): boolean => {
+    const several = picked();
+    const items = several.length > 1 && several.includes(token) ? (live.current.groupItems?.(several) ?? []) : [];
+    const r = root.current?.getBoundingClientRect();
+    if (items.length === 0 || !r) return false;
+    live.current.setHud(null);
+    setMenu({ x: client.x - r.left, y: client.y - r.top, items, label: live.current.rs.groupMenu });
+    return true;
+  };
   useEffect(() => {
     const stage = root.current?.parentElement;
     if (!stage) return;
@@ -305,12 +316,8 @@ export function TokensMode(p: Props): JSX.Element {
     // Ctrl+click is the right click (WebKit gives it as the left button).
     if (contextClick(e, MAC)) {
       e.preventDefault();
-      const several = token ? picked() : [];
-      const many = token && several.length > 1 && several.includes(token) ? (p.groupItems?.(several) ?? []) : [];
-      if (many.length > 0) {
-        const r = root.current?.getBoundingClientRect();
-        p.setHud(null);
-        if (r) setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, items: many });
+      if (token && manyMenu(token, { x: e.clientX, y: e.clientY })) {
+        // Theirs is open.
       } else if (token) {
         p.select(token);
         p.setHud(token);
@@ -528,7 +535,12 @@ export function TokensMode(p: Props): JSX.Element {
       }
       lastTap.current = { id: g.token, at: t, x: e.clientX, y: e.clientY };
       // A finger has no right button: a tap on the token already selected
-      // opens its buttons, a third lets it go (with the arrows round it).
+      // opens its buttons, a third lets it go (with the arrows round it);
+      // on one of several, the menu of them all.
+      if (e.pointerType !== "mouse" && manyMenu(g.token, { x: e.clientX, y: e.clientY })) {
+        heldMenu.current = e.pointerType === "touch";
+        return;
+      }
       if (e.pointerType !== "mouse" && p.selected === g.token) {
         if (p.walkOff?.()) return;
         const open = p.hud === g.token;
@@ -599,9 +611,17 @@ export function TokensMode(p: Props): JSX.Element {
       return;
     }
     if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
-      if (!p.selected) return;
-      e.preventDefault();
-      p.setHud(p.selected);
+      if (p.selected) {
+        e.preventDefault();
+        return p.setHud(p.selected);
+      }
+      const last = tokenList().filter((x) => picked().includes(x.t.el.id)).pop();
+      const st = appState();
+      const r = root.current?.getBoundingClientRect();
+      if (!last || !st || !r) return;
+      const z = st.zoom.value;
+      const client = { x: r.left + (last.box.x + last.box.width + st.scrollX) * z, y: r.top + (last.box.y + st.scrollY) * z };
+      if (manyMenu(last.t.el.id, client)) e.preventDefault();
     }
   };
 

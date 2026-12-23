@@ -29,7 +29,7 @@ import { type RowIcon } from "../icons";
 import { EDIT_ICO } from "./editBar";
 import { type MenuAct } from "./vttUi";
 import { type BoardHost } from "./types";
-import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, lockDoor, unlockDoor, edit, wallsOf, withPlay } from "./walls";
+import { type Door, type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, lockDoor, unlockDoor, edit, wallsOf, withPlay } from "./walls";
 import { type EditorLook, NO_LOOK, drawWalls, drawWallsSeen } from "./wallsDraw";
 import { DoorButtons } from "./doorButtons";
 import { type WallScene, WallsLayer } from "./wallsLayer";
@@ -147,7 +147,9 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     const scene = el ? sceneOf(nodeData(el as unknown as El), host.lang) : null;
     return scene && readable(scene.rest["walls"]) ? { scene, walls: wallsOf(scene.rest["walls"]) } : null;
   };
-  const playedOf = (scene: string, from: ReadonlyMap<string, DoorPlay> = played): Played => {
+  const playedNow = useRef(played);
+  playedNow.current = played;
+  const playedOf = (scene: string, from: ReadonlyMap<string, DoorPlay> = playedNow.current): Played => {
     const m = new Map<string, { open: boolean; locked: boolean }>();
     for (const d of from.values()) if (d.scene === scene) m.set(d.wall, d);
     return m;
@@ -236,17 +238,33 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     sayDone(host.status, w.door.open ? ws.doorShut : ws.doorOpened);
   };
   /** What a right click (or a finger held) on a door offers in Tokens mode:
-   *  play needs a door locked without the wall editor (2026-12-22). */
+   *  play needs a door locked without the wall editor (2026-12-22). Each act
+   *  is done to the walls as they are when it is pressed: a wall another
+   *  window drew while the menu stood open was undone. */
   const doorMenu = (scene: string, wall: string): DoorItem[] => {
     const s = sceneWalls.find((x) => x.id === scene);
     const door = s?.list.find((x) => x.id === wall)?.door;
     if (!s || !door) return [];
-    const does = (id: string, look: RowIcon, label: string, to: Walls, said: string, title?: string): DoorItem => ({ ...look, id: `door-${id}`, label, title: title ?? label, run: () => { commit(scene, to); sayDone(host.status, said); } });
-    const lock = does("lock", { icon: "lock" }, door.open ? ws.shutAndLock : ws.lockAction, lockDoor(s.walls, wall), ws.doorLocked, ws.lockTitle);
+    const does = (id: string, look: RowIcon, label: string, to: (w: Walls, d: Door) => Walls, said: string, title?: string): DoorItem => ({
+      ...look,
+      id: `door-${id}`,
+      label,
+      title: title ?? label,
+      run: () => {
+        const now = drawn.current.find((x) => x.id === scene);
+        const d = now?.list.find((x) => x.id === wall)?.door;
+        if (!now || !d) return;
+        commit(scene, to(now.walls, d));
+        sayDone(host.status, said);
+      },
+    });
+    const lock = does("lock", { icon: "lock" }, door.open ? ws.shutAndLock : ws.lockAction, (w) => lockDoor(w, wall), ws.doorLocked, ws.lockTitle);
+    // Opened or shut meanwhile by another: it is as the line says already.
+    const turn = (w: Walls, d: Door): Walls => (d.open === door.open ? toggleDoor(w, wall) : w);
     return [
-      does(door.open ? "shut" : "open", { d: door.open ? EDIT_ICO.door : EDIT_ICO.toggle }, door.open ? ws.shutAction : ws.openAction, toggleDoor(s.walls, wall), door.open ? ws.doorShut : ws.doorOpened),
-      door.locked ? does("unlock", { icon: "unlock" }, ws.unlockAction, unlockDoor(s.walls, wall), ws.doorUnlocked) : lock,
-      ...(door.secret ? [does("reveal", { icon: "eye" }, ws.revealAction, edit(s.walls, wall, { door: { ...door, secret: false } }), ws.doorRevealed, ws.revealTitle)] : []),
+      does(door.open ? "shut" : "open", { d: door.open ? EDIT_ICO.door : EDIT_ICO.toggle }, door.open ? ws.shutAction : ws.openAction, turn, door.open ? ws.doorShut : ws.doorOpened),
+      door.locked ? does("unlock", { icon: "unlock" }, ws.unlockAction, (w) => unlockDoor(w, wall), ws.doorUnlocked) : lock,
+      ...(door.secret ? [does("reveal", { icon: "eye" }, ws.revealAction, (w, d) => edit(w, wall, { door: { ...d, secret: false } }), ws.doorRevealed, ws.revealTitle)] : []),
     ];
   };
   const doors = seeing ? <DoorButtons ws={ws} scenes={sceneWalls} watch={watch} onToggle={flip} /> : null;

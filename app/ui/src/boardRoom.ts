@@ -777,9 +777,14 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   private pullBackground: string | null | undefined = undefined;
   private pullQueued = false;
   private heldTimer: number | undefined;
+  /** What the room took from her while her board was busy with it, until a
+   *  pull that names it is taken: another change of the room in between
+   *  forgot it, and the token stayed on her board. */
+  private readonly held = new Set<string>();
 
   /** [`pull`], now. */
   private pullNow(ids: ReadonlySet<string>, background: string | null | undefined): void {
+    for (const id of ids) this.held.delete(id);
     const all = this.resolved();
     // An element the room no longer holds at all (every entry of it gone,
     // as a player's shadow loses what she is not served now): deleted on
@@ -817,9 +822,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // What the room took from her sight while she had it in her hand (a
     // token hidden as she drags it) goes once she lets go: no change of the
     // room says it again.
-    const held = [...gone.keys()].filter((id) => !taken.has(id));
+    for (const id of gone.keys()) if (!taken.has(id)) this.held.add(id);
     window.clearTimeout(this.heldTimer);
-    if (held.length > 0) this.heldTimer = window.setTimeout(() => this.pull(new Set(held), undefined), HELD_AGAIN_MS);
+    if (this.held.size > 0) this.heldTimer = window.setTimeout(() => this.pull(this.held, undefined), HELD_AGAIN_MS);
     let own = false;
     const again = new Set<string>();
     for (const e of remote) {

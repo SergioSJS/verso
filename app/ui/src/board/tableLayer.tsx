@@ -58,7 +58,7 @@ import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { useTeleportShut } from "./teleportShut";
 import { addTokenFromPicker } from "./playAdd";
-import { guardedOf, plainOf, useMapGuard } from "./mapPicture";
+import { guardedOf, plainOf, shownScenes, useMapGuard } from "./mapPicture";
 import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
@@ -487,7 +487,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       const p = restOf(id)?.[PLAYERS];
       return typeof p === "string" ? p : null;
     };
-    return [guardedOf(scenes, covers, players), plainOf(scenes, covers, players)] as const;
+    return [guardedOf(scenes, covers, players), plainOf(shownScenes(scenes, elements as unknown as El[]), covers, players)] as const;
   }, [scenes, elements, visionIds, sp?.fog]);
   const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, plain, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
   const unseen = useBoardUnseen(host, master && scenes.length > 0 && !tv && host.sight?.there() === true);

@@ -36,7 +36,7 @@ import { linkText, resolveNoteByName, sliceHeading, withNoteLinks } from "../../
 import { setHtml, webFrame } from "../../sanitize";
 import { settings } from "../../settings";
 import { baseStrings, t } from "../../strings";
-import { cardEditor } from "../board";
+import { cardEditor } from "../cardEditor";
 import { byFocusKey, focusKey } from "../focus";
 import { NoteLeaf } from "../note";
 import { pdfHost } from "../pdf";

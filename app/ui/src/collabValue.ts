@@ -54,8 +54,14 @@ export function settled(was: string, runs: readonly string[]): string | null {
   return `${head}${total}${tail}`;
 }
 
-type Written = { clock: number; was: string; now: string; at: number };
+/** `over`: the character of the room's text it was written after, the last
+ *  one of the value it replaced. */
+type Written = { clock: number; was: string; now: string; at: number; over: Y.ID | null };
 type Run = { client: number; from: number; text: string };
+/** The runs met, and the value both sides had before them. */
+type Met = { was: string; runs: Run[] };
+/** Characters of one writer, `from`..`to`; null: the text's very start. */
+type Span = { client: number; from: number; to: number } | null;
 
 const sameId = (a: Y.ID | null, b: Y.ID | null): boolean => (a === null ? b === null : b !== null && a.client === b.client && a.clock === b.clock);
 
@@ -82,9 +88,8 @@ export class ValueWrites {
    *  shared text too. */
   wrote(at: number, was: string, now: string): void {
     const mine = this.items().find((i) => i.from === at && i.item.id.client === this.me && textOf(i.item) === now);
-    const clock = mine?.item.id.clock;
     this.written = this.written.filter((w) => Date.now() - w.at < KEPT_FOR);
-    if (clock !== undefined) this.written.push({ clock, was, now, at: Date.now() });
+    if (mine) this.written.push({ clock: mine.item.id.clock, was, now, at: Date.now(), over: mine.item.origin });
   }
 
   close(): void {
@@ -117,30 +122,66 @@ export class ValueWrites {
     return out;
   }
 
-  /** The runs written in the place of the value `w` replaced, in the room's
-   *  order; empty when this window's own does not stand whole. */
-  private met(w: Written): Run[] {
+  /** What this window's value `w` was written over, the last first: a −1
+   *  pressed twice stands over its own first one, which stood over the
+   *  value everybody had. */
+  private levels(w: Written): { over: Y.ID | null; was: string }[] {
+    const out: { over: Y.ID | null; was: string }[] = [];
+    for (let e: Written | undefined = w; e && out.length <= this.written.length; ) {
+      out.push({ over: e.over, was: e.was });
+      const id: Y.ID | null = e.over;
+      e = id?.client === this.me ? this.written.find((x) => id.clock >= x.clock && id.clock < x.clock + x.now.length) : undefined;
+    }
+    return out;
+  }
+
+  /** What `item` was written after, through all that is deleted now. */
+  private behind(item: Y.Item): Span[] {
+    const out: Span[] = [];
+    for (let id = item.origin; ; ) {
+      if (id === null) return [...out, null];
+      const { client, clock } = id;
+      let gone: Y.Item | null = this.text._start;
+      while (gone !== null && !(gone.deleted && gone.id.client === client && clock >= gone.id.clock && clock < gone.id.clock + gone.length)) gone = gone.right;
+      out.push({ client, from: gone?.id.clock ?? clock, to: clock });
+      if (gone === null) return out;
+      id = gone.origin;
+    }
+  }
+
+  /** The runs written in the place of a value this window's `w` replaced
+   *  too, in the room's order; null when its own does not stand whole. */
+  private met(w: Written): Met | null {
     const all = this.items();
     const at = all.findIndex((i) => i.item.id.client === this.me && i.item.id.clock === w.clock);
     const mine = all[at];
-    if (!mine || textOf(mine.item) !== w.now) return [];
-    // Written over the same characters at the same time: between the same
-    // two as this window's. What is typed beside it later is not.
+    if (!mine || textOf(mine.item) !== w.now) return null;
+    const levels = this.levels(w);
+    let deep = 0;
+    // Written over the same characters at the same time: after the same
+    // one as this window's, or as one its own replaced, and before the same
+    // one. What is typed beside it later is not.
     const beside = (i: number): boolean => {
       const o = all[i]?.item;
-      return o !== undefined && o.id.client !== this.me && sameId(o.origin, mine.item.origin) && sameId(o.rightOrigin, mine.item.rightOrigin);
+      if (o === undefined || o.id.client === this.me || !sameId(o.rightOrigin, mine.item.rightOrigin)) return false;
+      const spans = this.behind(o);
+      const level = levels.findIndex(({ over }) => spans.some((s) => (s === null || over === null ? s === over : s.client === over.client && over.clock >= s.from && over.clock <= s.to)));
+      deep = Math.max(deep, level);
+      return level >= 0;
     };
     let first = at;
     let last = at;
     while (beside(first - 1)) first--;
     while (beside(last + 1)) last++;
-    return all.slice(first, last + 1).map((i) => ({ client: i.item.id.client, from: i.from, text: textOf(i.item) }));
+    return { was: levels[deep]?.was ?? w.was, runs: all.slice(first, last + 1).map((i) => ({ client: i.item.id.client, from: i.from, text: textOf(i.item) })) };
   }
 
   private settle(waited: boolean): void {
     for (const w of [...this.written]) {
-      const runs = this.met(w);
-      const value = settled(w.was, runs.map((r) => r.text));
+      const met = this.met(w);
+      if (!met) continue;
+      const { was, runs } = met;
+      const value = settled(was, runs.map((r) => r.text));
       const first = runs[0];
       if (value === null || !first) continue;
       if (first.client !== this.me && !waited) {

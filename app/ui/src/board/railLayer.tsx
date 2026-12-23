@@ -521,6 +521,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const onPaste = (e: ClipboardEvent): void => {
       if (!root || typing(e.target) || !(e.target === document.body || (e.target instanceof Node && root.contains(e.target)))) return;
       if (root.offsetParent === null) return;
+      // Two boards side by side and the keyboard on neither: one alone
+      // takes it, the one under the pointer when there is one.
+      const over = e.target === document.body ? document.querySelector(".board-canvas:hover") : null;
+      if (e.defaultPrevented || (over && over !== root && !root.contains(over) && !over.contains(root))) return;
       if (mode !== "tokens" || !pasteRef.current(e.clipboardData?.getData("text/plain") ?? "")) {
         // Anything else is Excalidraw's own paste, in every mode (another
         // board in sight beside this one: the pointer's).

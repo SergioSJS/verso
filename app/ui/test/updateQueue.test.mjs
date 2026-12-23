@@ -142,4 +142,22 @@ describe("A room's updates, one at a time", () => {
       assert.equal(rested, true, answer);
     }
   });
+
+  // With the link down an update leaves the queue without being taken: the
+  // room has not "all this window sent", and a window that thought so threw
+  // away what a player typed meanwhile (2026-12-22).
+  test("everything is taken only once the last answer is: never with the link down", async () => {
+    const s = server();
+    let idle = 0;
+    const q = new UpdateQueue(s.send, () => assert.fail("not refused"), () => true, () => idle++);
+    const { updates } = typed();
+    q.push(updates[0]);
+    s.answer("unavailable");
+    await tick();
+    assert.equal(idle, 0, "the link is down: nothing was taken");
+    q.push(updates[1]);
+    s.answer("ok");
+    await tick();
+    assert.equal(idle, 1);
+  });
 });

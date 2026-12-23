@@ -20,7 +20,7 @@ import { h, ui } from "../../dom";
 import { paintMark, paintWho } from "../liveWho";
 import { peopleChanged, sayOf } from "../livePeople";
 import { layout, spaces } from "../../layout/spaces";
-import { baseOf, edited, placed } from "../../roomHandover";
+import { baseOf, edited, placed, type Held, heldBase } from "../../roomHandover";
 import type { LiveHolder } from "../../roomWrites";
 import type { NoteLeaf } from "../note";
 import { fileMade, typedCopy } from "../conflict";
@@ -200,14 +200,14 @@ export async function keepTyped(this: NoteLeaf, path: string, disk: string | nul
  *  ("lost", `keepTyped`); where no copy may be made — a player's rights —
  *  over the new room after all, the words typed never dropped. Gone from
  *  the disk, or out of every room, the tab keeps its text, said in words —
- *  never the system's text of a failed read. `base`: `CollabHandlers.closed`. */
-export async function roomClosed(this: NoteLeaf, why?: ClosedWhy, base = ""): Promise<void> {
+ *  never the system's text of a failed read. `held`: `CollabHandlers.closed`. */
+export async function roomClosed(this: NoteLeaf, why?: ClosedWhy, held?: Held): Promise<void> {
   const path = this.path;
   await this.loading;
   if (this.destroyed || path !== this.path) return;
   const load = this.loads;
   const moved = (): boolean => this.destroyed || load !== this.loads || path !== this.path || movingNow(path);
-  if (why === "typed" && (await this.typedAgain(path, base))) return;
+  if (why === "typed" && (await this.typedAgain(path, held))) return;
   if (moved()) return;
   const note = await commands.readNote(path);
   if (moved()) return;
@@ -216,7 +216,7 @@ export async function roomClosed(this: NoteLeaf, why?: ClosedWhy, base = ""): Pr
   if (moved()) return;
   if (gone) return this.keptOut(true);
   if (copy === null) {
-    if (await this.typedAgain(path, base)) return;
+    if (await this.typedAgain(path, held)) return;
     return moved() ? undefined : this.keptOut(false);
   }
   await this.load(path, true, false, why === undefined ? this.textsSeen() : null);
@@ -253,10 +253,13 @@ export function typedKept(this: NoteLeaf, seen: readonly string[]): () => void {
   };
 }
 
-/** Into the room there is now with the tab's text as it is: what differs
- *  from `base` goes into it as one edit (`takeRoom`), the cursor kept.
- *  False: in no room, or one this person only reads. */
-export async function typedAgain(this: NoteLeaf, path: string, base: string): Promise<boolean> {
+/** Into the room there is now with the tab's text as it is: what was typed
+ *  over what the old room had (`held`) goes into it as one edit
+ *  (`takeRoom`), the cursor kept; what another holder of the old room put
+ *  there already, not again. False: in no room, or one this person only
+ *  reads. */
+export async function typedAgain(this: NoteLeaf, path: string, held: Held | undefined): Promise<boolean> {
+  if (!held) return false;
   const load = this.loads;
   // What is typed meanwhile is the room's to take, not the file's.
   this.joiningRoom = true;
@@ -268,7 +271,8 @@ export async function typedAgain(this: NoteLeaf, path: string, base: string): Pr
       room.release(this.roomHandlers);
       return false;
     }
-    this.takeRoom(room, note.data, base);
+    this.takeRoom(room, note.data, heldBase(held));
+    held.put = true;
     this.revision = room.revision;
     this.previewStale = true;
   } finally {
