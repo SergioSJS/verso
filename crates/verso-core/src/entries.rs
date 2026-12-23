@@ -330,11 +330,12 @@ impl Workspace {
     pub(crate) fn missing_of(&self, links: Vec<verso_index::VaultLink>) -> Vec<(String, String)> {
         let mut spelling: std::collections::BTreeMap<String, String> = Default::default();
         let mut pairs: std::collections::BTreeSet<(String, String)> = Default::default();
+        let file = self.file_resolver();
         for l in links {
             let Some(key) = verso_index::target_key(&l.target).filter(|k| !k.is_empty()) else {
                 continue;
             };
-            if l.resolved.is_some() || self.resolve_file(&l.from, &l.target).is_some() {
+            if l.resolved.is_some() || file(&l.from, &l.target).is_some() {
                 continue;
             }
             let shown = spelling
@@ -390,27 +391,67 @@ impl Workspace {
     /// unavailable.
     #[must_use]
     pub fn resolve_file(&self, source: &str, target: &str) -> Option<String> {
+        self.resolve_named(source, target, |name| {
+            let stem = |n: &str| n.rsplit_once('.').is_some_and(|(stem, _)| stem == name);
+            self.files
+                .iter()
+                .filter(|(n, _)| **n == name || stem(n))
+                .flat_map(|(_, paths)| paths)
+                .collect()
+        })
+    }
+
+    /// [`Self::resolve_file`] for the links of the whole folder, one after
+    /// the other: the names without their extensions are found once, not
+    /// once per link. A folder of 5,000 notes and 4,000 pictures took 39 s
+    /// to say which of its links lead nowhere (2026-12-23).
+    pub fn file_resolver(&self) -> impl Fn(&str, &str) -> Option<String> + '_ {
+        let mut stems: HashMap<&str, Vec<&String>> = HashMap::new();
+        for (name, paths) in &self.files {
+            if let Some((stem, _)) = name.rsplit_once('.') {
+                stems.entry(stem).or_default().extend(paths);
+            }
+        }
+        move |source, target| {
+            self.resolve_named(source, target, |name| {
+                let whole = self.files.get(name).into_iter().flatten();
+                let stem = stems.get(name).into_iter().flatten().copied();
+                whole.chain(stem).collect()
+            })
+        }
+    }
+
+    /// The file a link names, `named` giving the files whose name, with its
+    /// extension or without, is a key.
+    fn resolve_named<'a>(
+        &'a self,
+        source: &str,
+        target: &str,
+        named: impl Fn(&str) -> Vec<&'a String>,
+    ) -> Option<String> {
         let target = target.split(['#', '|']).next().unwrap_or_default().trim();
         let wanted = verso_index::file_key(target);
         if wanted.is_empty() || target.ends_with('/') {
             return None;
         }
-        let matches = |path: &str, key: &str| {
-            let folded = verso_index::file_key(path);
-            folded == key
-                || folded
-                    .rsplit_once('.')
-                    .is_some_and(|(stem, _)| stem == key && !stem.ends_with('/'))
+        // The file whose whole path is `key`, its extension left out or not.
+        let at = |key: &str| {
+            named(key.rsplit('/').next().unwrap_or(key))
+                .into_iter()
+                .filter(|path| {
+                    let folded = verso_index::file_key(path);
+                    folded == key || folded.rsplit_once('.').is_some_and(|(stem, _)| stem == key)
+                })
+                .min()
         };
-        let all = || self.files.values().flatten();
         // As a path from the root, then from the source's folder.
-        if let Some(found) = all().filter(|p| matches(p, &wanted)).min() {
+        if let Some(found) = at(&wanted) {
             return Some(found.clone());
         }
         let dir = source.rsplit_once('/').map_or("", |(dir, _)| dir);
         if let Some(from_dir) = joined(dir, target).map(|p| verso_index::file_key(&p))
             && from_dir != wanted
-            && let Some(found) = all().filter(|p| matches(p, &from_dir)).min()
+            && let Some(found) = at(&from_dir)
         {
             return Some(found.clone());
         }
@@ -418,23 +459,14 @@ impl Workspace {
         if target.contains('/') {
             return None;
         }
-        let mut candidates: Vec<&String> = self
-            .files
-            .iter()
-            .filter(|(name, _)| {
-                **name == wanted
-                    || name
-                        .rsplit_once('.')
-                        .is_some_and(|(stem, _)| stem == wanted)
-            })
-            .flat_map(|(_, paths)| paths)
-            .collect();
         // Q12 point 3, amended by the maintainer on 2026-09-23: a candidate
         // anywhere under the note's own folder comes first, as the index
         // ranks notes (a note at the root has every file under it).
         let under_source_dir = |p: &str| dir.is_empty() || p.starts_with(&format!("{dir}/"));
-        candidates.sort_by_key(|p| (!under_source_dir(p), p.matches('/').count(), (*p).clone()));
-        candidates.first().map(|p| (*p).clone())
+        named(&wanted)
+            .into_iter()
+            .min_by_key(|p| (!under_source_dir(p), p.matches('/').count(), *p))
+            .cloned()
     }
 
     /// The file `relative` names, when its content is only in the cloud,
@@ -482,8 +514,39 @@ impl Workspace {
         Ok(bytes)
     }
 
+    /// The targets neither a note nor a file of the folder answers to, with
+    /// how many links name each, by target. The index knows the notes alone:
+    /// a picture, a PDF or a base that is there answers its links, as it
+    /// does in the window's graph ([`Self::graph_unresolved`]), so this is
+    /// asked after a walk ([`Self::index`]). One row per name, a name
+    /// spelled several ways shown under its smallest spelling; one that can
+    /// name nothing (`[[nota/]]`) is a row of its own, an empty one
+    /// (`[[#Heading]]`) none.
     pub fn unresolved(&self) -> Result<Vec<Unresolved>, CoreError> {
-        self.index.unresolved().map_err(CoreError::Index)
+        let mut by_key: std::collections::BTreeMap<String, Unresolved> = Default::default();
+        let file = self.file_resolver();
+        for l in self.index.all_links().map_err(CoreError::Index)? {
+            let key = verso_index::target_key(&l.target);
+            if l.resolved.is_some()
+                || key.as_deref() == Some("")
+                || file(&l.from, &l.target).is_some()
+            {
+                continue;
+            }
+            let row = by_key
+                .entry(key.unwrap_or_else(|| l.target.clone()))
+                .or_insert_with(|| Unresolved {
+                    target: l.target.clone(),
+                    count: 0,
+                });
+            row.count += 1;
+            if l.target < row.target {
+                row.target = l.target;
+            }
+        }
+        let mut rows: Vec<Unresolved> = by_key.into_values().collect();
+        rows.sort_by(|a, b| a.target.cmp(&b.target));
+        Ok(rows)
     }
 
     pub fn notes(&self) -> Result<Vec<String>, CoreError> {

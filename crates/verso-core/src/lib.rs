@@ -45,6 +45,8 @@ use verso_index::{Backlink, Block, Heading, Hit, Index, Link, NoteStamp, Unresol
 pub mod agents;
 pub mod bases;
 pub mod board;
+mod dated;
+pub use dated::{Dated, is_day};
 pub mod board_area;
 pub mod board_fog;
 pub mod board_landing;
@@ -995,6 +997,24 @@ impl Workspace {
         // walk's rules may be the folder's (ADR 0070). Read only.
         let _ = workspace.refresh_layer();
         Ok(workspace)
+    }
+
+    /// Whether the folder's index was written by a newer Verso than this
+    /// one. Opening it would make it anew in this version's shape, under
+    /// the newer app that is using it — and lose what it alone holds, the
+    /// last text of a note iCloud took away (ADR 0043). The command line and
+    /// an agent's server, which a client may keep running through an
+    /// update, ask before they open; the app does not (a version put back
+    /// on purpose has to work).
+    pub fn index_is_newer(folder: &Path, config: Option<&Path>) -> Result<bool, CoreError> {
+        let folder = normalized(folder).map_err(CoreError::Folder)?;
+        let config = match config {
+            Some(dir) => dir.to_path_buf(),
+            None => config_dir()?,
+        };
+        Ok(Index::is_newer(
+            &config.join("index").join(Index::file_name_for(&folder)),
+        ))
     }
 
     /// Open again a folder opened (and indexed) before, by its

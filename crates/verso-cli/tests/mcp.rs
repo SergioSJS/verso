@@ -251,6 +251,7 @@ fn a_client_initializes_lists_the_tools_and_walks_the_graph() {
             "backlinks",
             "index",
             "links",
+            "list_dates",
             "list_folders",
             "list_notes",
             "query_base",
@@ -981,5 +982,151 @@ fn two_visible_folders_of_one_name_are_named_by_key() {
         structured(&by_key)["hits"].as_array().unwrap().len(),
         1,
         "{by_key}"
+    );
+}
+
+/// What the MCP says since 2026-12-23 (ADR 0066): which lines of a note and
+/// which things of a board are kept from the players, what a scene and a
+/// token are, what has a date, which links really lead nowhere, and that
+/// every tool but `index` only reads.
+#[test]
+fn an_agent_is_told_of_secrets_scenes_tokens_dates_and_only_links_that_lead_nowhere() {
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let _n = note(
+        vault.path(),
+        "Vila.md",
+        "---\ndate: 2026-12-26T19:30\nrepeat: weekly\n---\n# Vila\n\n> [!secret] O prefeito\n> é um vampiro.\n\n![[mapa.png]] e [[Ninguém]] e [[Lista.base]]\n",
+    );
+    let _d = note(vault.path(), "Prazo.md", "---\nprazo: 2026-11-30\n---\n");
+    let _i = note(vault.path(), "mapa.png", "png");
+    let _l = note(vault.path(), "Lista.base", "views: []\n");
+    let _b = note(
+        vault.path(),
+        "Mesa.canvas",
+        r#"{"nodes":[
+{"id":"s","type":"group","x":0,"y":0,"width":700,"height":700,"label":"Cripta","verso":{"secret":true,"scene":{"version":1,"grid":{"type":"square","size":70,"unit":"m","distance":1.5},"light":"dim","walls":{"version":1,"segments":[{"id":"p","line":[0,0,70,0],"door":{"locked":true}}]}}}},
+{"id":"g","type":"file","file":"Vila.md","x":70,"y":70,"width":70,"height":70,"verso":{"token":{"size":1,"hp":{"current":4}}}},
+{"id":"t","type":"text","text":"praça","x":2000,"y":0,"width":70,"height":70}
+],"edges":[]}"#,
+    );
+    let mut session = Session::start(vault.path(), config.path());
+    let mut requests = initialize("2025-06-18");
+    requests.extend([
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        call(3, "read_note", json!({"path":"Vila"})),
+        call(4, "read_board", json!({"path":"Mesa.canvas"})),
+        call(
+            5,
+            "list_dates",
+            json!({"from":"2027-01-01","to":"2027-01-31"}),
+        ),
+        call(
+            6,
+            "list_dates",
+            json!({"from":"2026-11-01","to":"2026-12-31"}),
+        ),
+        call(
+            7,
+            "list_dates",
+            json!({"from":"2026-12-31","to":"2026-12-01"}),
+        ),
+        call(8, "unresolved", json!({})),
+        call(9, "list_folders", json!({})),
+    ]);
+    let r = session.requests(&requests);
+    session.close();
+
+    let tools = r[1]["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 11);
+    for t in tools {
+        assert_eq!(
+            t["annotations"]["readOnlyHint"],
+            t["name"] != "index",
+            "{t}"
+        );
+        assert_eq!(t["annotations"]["openWorldHint"], false, "{t}");
+        assert!(t["annotations"]["title"].is_string(), "{t}");
+    }
+    for (i, tool) in [
+        (2, "read_note"),
+        (3, "read_board"),
+        (4, "list_dates"),
+        (5, "list_dates"),
+        (6, "list_dates"),
+        (7, "unresolved"),
+        (8, "list_folders"),
+    ] {
+        let schema = &tools.iter().find(|t| t["name"] == tool).unwrap()["outputSchema"];
+        assert!(
+            describes(schema, schema, structured(&r[i])),
+            "{tool}: {} is not described by {schema}",
+            structured(&r[i])
+        );
+    }
+
+    assert_eq!(
+        structured(&r[2])["secrets"],
+        json!([{"first_line":7,"last_line":8}])
+    );
+
+    let cards = structured(&r[3])["cards"].as_array().unwrap();
+    let scene = &cards[0]["scene"];
+    assert_eq!(
+        (
+            &scene["light"],
+            &scene["cell"],
+            &scene["doors"][0]["locked"]
+        ),
+        (&json!("dim"), &json!(70.0), &json!(true))
+    );
+    assert_eq!(cards[0]["hidden"], true);
+    assert_eq!(cards[1]["hidden"], true, "it stands in a hidden scene");
+    assert_eq!(cards[1]["token"]["hp"], 4.0);
+    assert_eq!(
+        cards[2],
+        json!({"id":"t","kind":"text","text":"praça","x":2000.0,"y":0.0,"width":70.0,"height":70.0}),
+        "what a card does not have is not written"
+    );
+
+    let dates = structured(&r[4])["dates"].as_array().unwrap();
+    assert_eq!(dates.len(), 1);
+    assert_eq!(
+        dates[0],
+        json!({"path":"Vila.md","property":"date","start":"2026-12-26T19:30","repeat":"weekly"})
+    );
+    let dates = structured(&r[5])["dates"].as_array().unwrap();
+    assert_eq!(
+        dates.iter().map(|d| &d["path"]).collect::<Vec<_>>(),
+        ["Prazo.md", "Vila.md"]
+    );
+    assert_eq!(structured(&r[6])["kind"], "bad_dates");
+
+    assert_eq!(
+        structured(&r[7])["unresolved"],
+        json!([{"target":"Ninguém","count":1}]),
+        "a picture and a base that are there are no missing note"
+    );
+    assert!(structured(&r[8]).get("hint").is_none());
+}
+
+/// With no folder visible, the server for all of Verso says what the person
+/// can do about it, instead of an empty list nobody can explain.
+#[test]
+fn the_server_for_all_of_verso_with_no_folder_visible_says_what_to_do() {
+    let config = tempfile::tempdir().unwrap();
+    let mut session = Session::start_with(&["--all".as_ref()], config.path());
+    let mut requests = initialize("2025-06-18");
+    requests.push(call(2, "list_folders", json!({})));
+    let r = session.requests(&requests);
+    session.close();
+    let said = structured(&r[1]);
+    assert_eq!(said["folders"], json!([]));
+    assert!(
+        said["hint"]
+            .as_str()
+            .unwrap()
+            .contains("This folder is visible to agents"),
+        "{said}"
     );
 }

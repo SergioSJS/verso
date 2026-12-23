@@ -68,6 +68,53 @@ it (Status). Every tool stays read-only: nothing here writes the folder.
    a diff, still have no phase ([0018](0018-llm-native-mcp-in-core.md));
    the transport, the protocol version and the path as identifier stand.
 
+## Amended 2026-12-23: the table, the calendar and the secrets
+
+The maintainer asked for it in the review round of 2026-12-22 (*"tem que ver se
+nao precisa atualizar nada no cli e mcp, ja que tem tempo que nao mexemos"*:
+see whether anything in the CLI and the MCP needs updating, since it has been a
+while). What was found stale, and how it is answered, is the author's, not yet
+read by the maintainer. The tools stay read-only and none was removed.
+
+7. **What is secret is said.** The MCP reads the folder of its owner, so it
+   hands over secret blocks ([0087](0087-secret-blocks-hidden-from-readers.md))
+   and the hidden things of a board
+   ([0121](0121-a-virtual-tabletop-layer-on-the-board.md)), as it did; nothing
+   in the answer told them apart, and an agent asked for a summary for the
+   players could not know. `read_note` gives `secrets`, the lines of the secret
+   blocks; `read_board` marks a card `hidden`, one that stands in a hidden
+   scene too, and gives the drawn texts kept from the players apart, in
+   `hidden_annotations`. The server's instructions say what the marks mean. It
+   is information, not a guard: the folder's copy on a player's device never
+   held them.
+8. **A scene and a token are more than a group and a card.** `read_board`
+   gives a scene's grid, light, weather, map, doors, teleports and sounds, and
+   how many walls and lights it has; a token's number, size, marks, its own hit
+   points and whether its light is lit; and of every card its colour and the
+   part of the file it shows. As the file starts them: what the table keeps
+   while it is played (a door opened, what a player explored) is on the server
+   and not here. A field a card does not have is left out of the answer, which
+   is shorter for it.
+9. **What has a date.** `list_dates` answers the dates of the notes between
+   two days, by the names [0127](0127-the-calendar.md) item 2 reads. A repeated
+   thing comes with its rule as written, never worked out: the calendar has
+   the one reading of it. The calendars of other services are not in it: their
+   address is the person's, in the keychain (0127 item 8).
+10. **A link to a file that is there is not unresolved.** `unresolved`, and
+    `verso backlinks --unresolved`, asked the index, which knows notes alone;
+    a picture, a PDF or a base was listed as missing. They follow the graph's
+    rule now.
+11. **Every tool says that it only reads** (the protocol's `readOnlyHint`),
+    but `index`, which writes the index file outside the folder; and
+    `list_folders` with no folder visible says where the person marks one.
+12. **The command line looks before it answers:** `search` and `backlinks`
+    make the incremental pass `mcp` makes at its start.
+13. **An index of a newer Verso is not opened** by the command line nor by an
+    agent's server, which a client may keep running through an update: opening
+    it would make it anew in the old shape under the running app. It says so
+    and touches nothing. The app itself opens it, so that a version put back
+    on purpose works.
+
 ## Consequences
 
 - `verso-index`: a link and a backlink read their `relation`.
@@ -94,4 +141,5 @@ None recorded: the four options were chosen together.
 ## Status
 
 Accepted (2026-10-07): the maintainer, in session, choosing all four
-options put to them.
+options put to them. The amendment of 2026-12-23 was asked for by the
+maintainer and built; its points 7 to 13 are `PROPOSED` until they read them.

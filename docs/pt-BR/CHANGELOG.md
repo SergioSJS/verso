@@ -595,6 +595,11 @@ versão de teste.
 - **Corrigido: o primeiro toque de um jogador num board podia errar o token no celular:** "Você só lê esta pasta" aparecia por um instante acima do board e o empurrava para baixo. A frase não aparece mais num board com cena, onde ele move o token.
 - **Corrigido: num aparelho lento, as portas que o jogador vê podiam aparecer uma em cima da outra no canto do board** por um instante, logo depois de ele abrir. Agora são desenhadas no lugar desde o primeiro quadro.
 - **Apoie o Verso no Ko-fi:** uma linha no pé da lista dos ajustes, e o primeiro item de **Créditos**, abrem a página no seu navegador.
+- **Agentes de IA enxergam a mesa e o calendário:** um agente ligado ao Verso agora lê a grade, a luz, as portas, os teleportes e os tokens de uma cena (os estados e os pontos de vida próprios deles), pergunta o que tem data entre dois dias e fica sabendo quais linhas e cartões estão escondidos dos jogadores, para um resumo feito para eles deixar os segredos de fora. Sem nenhuma pasta marcada como visível, ele diz onde marcar, e um programa que pede licença antes de uma ferramenta que escreve sabe que estas só leem.
+- **Corrigido: `verso search` respondia “nenhuma nota encontrada” numa pasta nunca indexada,** e o texto de ontem numa que mudou. Ele e o `verso backlinks` olham antes o que mudou.
+- **Corrigido: links para arquivos que existem apareciam como sem destino,** no `verso backlinks --unresolved` e para um agente: uma imagem, um PDF ou uma base que está na pasta não aparece mais ali.
+- **Bem mais rápido em pastas com muitas imagens:** o grafo com as notas que ainda não existem, as bases e o calendário procuravam em todos os arquivos a cada link; numa pasta de 5.000 notas e 4.000 imagens isso levava mais de meio minuto.
+- **Corrigido: o programa de um agente deixado aberto durante uma atualização do Verso podia refazer o índice da pasta no formato antigo.** Agora ele não toca no índice e pede para ser aberto de novo. Na primeira vez, depois desta atualização, feche e abra o programa você mesmo (o Claude Desktop, por exemplo).
 
 ## 0.9.0-beta.4 — 2026-11-16
 

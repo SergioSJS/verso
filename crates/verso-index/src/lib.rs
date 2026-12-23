@@ -37,7 +37,7 @@ mod trash;
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 pub use block_list::{BLOCKS_MOST, BlockKind, BlockList, BlockRef};
 pub use keys::{file_key, note_keys, target_key, type_key};
@@ -120,6 +120,22 @@ impl std::fmt::Debug for Index {
 }
 
 impl Index {
+    /// Whether the index at `path` has a schema newer than this build's:
+    /// [`Index::open`] would make it anew. Read only, and `false` for a file
+    /// that is not there or does not read as an index.
+    #[must_use]
+    pub fn is_newer(path: &std::path::Path) -> bool {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let Ok(conn) = Connection::open_with_flags(path, flags) else {
+            return false;
+        };
+        let _ = conn.busy_timeout(BUSY_TIMEOUT);
+        conn.query_row("SELECT value FROM meta WHERE key = 'schema'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .is_ok_and(|v| v.parse::<i64>().is_ok_and(|v| v > schema::VERSION))
+    }
+
     /// Open or create the index file at `path`, creating its directory
     /// (mode `0700`) and setting the file to `0600`; the file is excluded
     /// from Time Machine. An index whose schema is not the current one is
