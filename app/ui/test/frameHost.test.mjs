@@ -16,7 +16,7 @@ import * as esbuild from "esbuild";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "tauri://localhost/index.html" });
-for (const name of ["window", "document", "HTMLElement", "Node", "Element", "localStorage", "addEventListener", "removeEventListener", "dispatchEvent", "Event", "CustomEvent", "getComputedStyle", "location", "ResizeObserver", "MutationObserver"]) {
+for (const name of ["window", "document", "HTMLElement", "Node", "Element", "localStorage", "addEventListener", "removeEventListener", "dispatchEvent", "Event", "CustomEvent", "getComputedStyle", "location", "screen", "ResizeObserver", "MutationObserver"]) {
   globalThis[name] = name === "window" ? win : typeof win[name] === "function" && !/^[A-Z]/.test(name) ? win[name].bind(win) : win[name];
 }
 // An Android phone's web view.

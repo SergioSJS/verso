@@ -6,6 +6,7 @@
 // languages (ADR 0035): the share dialog, the tree's mark, a link out of
 // what was shared, the lists of folders and the folder switcher.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -164,7 +165,7 @@ const en: typeof pt = {
   current: "open",
 };
 
-export const sh = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const sh = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);
 
 /** Both languages, for the tests that check they say the same thing. */
 export const shareWords = { pt, en };

@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { phoneText } from "../screen/phoneWords";
 import { may } from "../access";
 import { can, host } from "../can";
 import { narrow } from "../chrome";
@@ -250,7 +251,7 @@ export class SettingsDialog {
     let scopeId = "";
     if (scope) {
       const tag = h("span", `setting-scope ${scope}`, scope === "folder" ? t.scopeFolder : t.scopeMachine);
-      tag.title = scope === "folder" ? t.scopeFolderTip : t.scopeMachineTip;
+      tag.title = scope === "folder" ? t.scopeFolderTip : phoneText(t.scopeMachineTip);
       scopeId = tag.id = `${id}-scope`;
       text.append(tag);
     }

@@ -11,7 +11,7 @@ import * as esbuild from "esbuild";
 
 const src = readFileSync(new URL("../src/screen/phoneWords.ts", import.meta.url), "utf8");
 const { code } = await esbuild.transform(src, { loader: "ts", format: "esm" });
-const { phoneText, onPhone, setPhoneHost } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+const { phoneText, onPhone, phoneAware, setPhoneHost } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 
 test("this computer becomes this phone, in both languages", () => {
   assert.equal(phoneText("Nome deste computador"), "Nome deste celular");
@@ -42,4 +42,16 @@ test("a tablet is no phone: this device, whichever way it is held", () => {
   assert.equal(phoneText("permitir este computador"), "permitir este celular");
   setPhoneHost(false, 970);
   assert.equal(phoneText("Neste celular"), "Neste celular");
+});
+
+test("a table read by name says the host's word, also when it was made before the host answered", () => {
+  const w = phoneAware({ here: "Só neste computador", of: (n) => `${n} deste computador`, deep: { a: ["este computador"] } });
+  setPhoneHost(false);
+  assert.equal(w.here, "Só neste computador");
+  setPhoneHost(true, 390);
+  assert.equal(w.here, "Só neste celular");
+  assert.equal(w.of("Pasta"), "Pasta deste celular");
+  assert.deepEqual(w.deep.a, ["este celular"]);
+  setPhoneHost(false);
+  assert.equal(w.here, "Só neste computador");
 });

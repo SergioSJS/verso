@@ -67,3 +67,10 @@ export function onPhone<T extends object>(words: T, phone = phoneHost): T {
   }
   return out as T;
 }
+
+/** `words` for a table that is read by name wherever it is used (`sh.here`):
+ *  each read says it as this host does, also one made before the host
+ *  answered what it is. */
+export function phoneAware<T extends object>(words: T): T {
+  return new Proxy(words, { get: (target, key) => (phoneHost ? onPhone(target) : target)[key as keyof T] });
+}

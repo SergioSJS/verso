@@ -5,6 +5,7 @@
 // What the table's dice composer says (ADR 0107, the dice composer), in
 // pt-BR and English. The labels are Rolai's, translated.
 
+import { phoneAware } from "../screen/phoneWords";
 import { LANG } from "../strings";
 
 type Words = {
@@ -144,4 +145,4 @@ const en: Words = {
   saveChanged: "The note changed while you saved; nothing was written. Try again.",
 };
 
-export const ts: Words = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const ts: Words = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

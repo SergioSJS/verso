@@ -5,6 +5,7 @@
 // What the 3D dice's appearance settings say (ADR 0101, appearance; ADR
 // 0035): pt-BR and English. The names are Rolai's.
 
+import { phoneAware } from "../screen/phoneWords";
 import { LANG } from "../strings";
 import type { RollTime } from "./timeline";
 import type { MaterialId, SlotId, TextureId } from "./look";
@@ -141,4 +142,4 @@ const en: Words = {
   offGl: "3D dice unavailable on this computer (no graphics acceleration); rolls show in 2D.",
 };
 
-export const ls: Words = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const ls: Words = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);
