@@ -177,6 +177,14 @@ describe("dice patterns that could hang the window are refused", () => {
     assert.equal(m.endDiceBudget(), false);
   });
 
+  test("the budget is the matching's alone: a card slow to draw keeps its dice", () => {
+    m.beginDiceBudget(50);
+    for (const until = performance.now() + 70; performance.now() < until; ) void 0;
+    const out = m.diceIn("2d6", m.PLAIN_RULES);
+    assert.equal(m.endDiceBudget(), false);
+    assert.equal(out[0].notation, "2d6");
+  });
+
   test("the default rules pass", () => {
     for (const r of [...m.D20_RULES, ...m.PLAIN_RULES]) assert.equal(m.checkPattern(r.pattern).ok, true, r.pattern);
   });
