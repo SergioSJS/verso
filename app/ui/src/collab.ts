@@ -30,6 +30,8 @@ import * as Y from "yjs";
 import { commands, type Capabilities, type CollabJoin, type CollabOracle, type CollabRoll, type CollabState, type CollabUpdate } from "./bindings";
 import { ValueWrites } from "./collabValue";
 import { valueWritten } from "./live/valueWritten";
+import { redact } from "./errorKinds";
+import { note } from "./report";
 import { baseOf, type Held } from "./roomHandover";
 import type { RoomSide, TextChange, VisitedRoom } from "./roomWrites";
 import { timed } from "./slowOps";
@@ -782,6 +784,12 @@ export abstract class RoomSession {
     }, wait);
   }
 
+  /** The tab is about to say that a change was refused: the reason, which
+   *  the person has no use for, goes to the app's log. */
+  private logRefusal(reason: string): void {
+    note("WARN", `room ${this.path}: a change was refused, read again from the server: ${redact(reason)}`);
+  }
+
   /** An edit the room refused: closed here, the tab told what did not go.
    *  One refused because the room no longer held this window is no
    *  refusal of the edit: the window joins again and it goes (`backIn`). */
@@ -792,6 +800,7 @@ export abstract class RoomSession {
       return;
     }
     if (!this.keepsSceneOnRefusal()) {
+      this.logRefusal(this.refusal);
       this.leave();
       this.handlers.closed("rejected");
       return;
@@ -857,6 +866,7 @@ export abstract class RoomSession {
   private async backIn(): Promise<void> {
     const now = Date.now();
     if (now - this.backAt < 3000) {
+      this.logRefusal(`let go again within moments: ${this.refusal}`);
       this.leave();
       this.handlers.closed("rejected");
       return;
@@ -873,11 +883,16 @@ export abstract class RoomSession {
     if (this.closedLocally) return;
     if (!r || r.status !== "ok" || joinsNothing(r.data)) {
       const held = this.heldNow();
+      const refused = r?.status === "error" && r.error.kind !== "unavailable" ? r.error.message : null;
+      if (refused !== null) this.logRefusal(`joining again: ${refused}`);
       this.leave();
-      this.handlers.closed(r?.status === "error" && r.error.kind !== "unavailable" ? "rejected" : "lost", held);
+      this.handlers.closed(refused !== null ? "rejected" : "lost", held);
       return;
     }
-    if (r.data.epoch !== this.epoch || (this.reader && this.readerTouched)) return this.another(r.data.update, "rejected");
+    if (r.data.epoch !== this.epoch || (this.reader && this.readerTouched)) {
+      this.logRefusal(r.data.epoch !== this.epoch ? `the room was made anew: ${this.refusal}` : `a reader's change: ${this.refusal}`);
+      return this.another(r.data.update, "rejected");
+    }
     const room = fromB64(r.data.update);
     // What the room lacks, before its state comes in.
     const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVectorFromUpdate(room));
