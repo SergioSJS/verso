@@ -1104,7 +1104,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* No title row: the close is the tab row's last button (the title is the tabs' own names). */
   aside.right { position: fixed; }
-  .right-close { position: absolute; top: env(safe-area-inset-top); right: 0; z-index: 2; display: flex; padding: 0; min-height: 0; background: var(--paper-2); }
+  .right-close { position: absolute; top: env(safe-area-inset-top); right: env(safe-area-inset-right); z-index: 2; display: flex; padding: 0; min-height: 0; background: var(--paper-2); }
   #right-title { display: none; }
   .right-close .ghost { min-width: 44px; min-height: 44px; }
   .right-tabs { padding-right: 44px; }

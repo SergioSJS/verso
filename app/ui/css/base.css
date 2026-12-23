@@ -120,7 +120,7 @@ body.no-right aside.right { border: 0; }
 @media (max-width: 1100px) {
   body, body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
   body.no-right, body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
-  body aside.side, body.no-side aside.side { position: fixed; top: 0; bottom: 25px; left: 0; width: min(85vw, 320px); z-index: 8; overflow: visible; transform: translateX(-100%); visibility: hidden; transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out), visibility 0s .22s; }
+  body aside.side, body.no-side aside.side { position: fixed; top: 0; bottom: var(--status-h, 25px); left: 0; padding-top: env(safe-area-inset-top); width: min(85vw, 320px); z-index: 8; overflow: visible; transform: translateX(-100%); visibility: hidden; transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out), visibility 0s .22s; }
   body.side-open aside.side { transform: none; visibility: visible; box-shadow: 0 0 48px oklch(0% 0 0 / .28); transition-delay: 0s; }
   /* Closed, the drawer takes no press while it slides away: closed by the
      person, or a wider window narrowed past this width, when the file
@@ -137,8 +137,10 @@ body.no-right aside.right { border: 0; }
   /* The ribbon inside the drawer, its first row (chrome.ts, placeRibbon):
      its icons wrap with the drawer's width, none scrolled out of sight. */
   aside.side > .ribbon { flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .1rem; min-height: 44px; padding: .3rem .5rem; border-right: 0; border-bottom: 1px solid var(--hair); }
-  aside.side > .ribbon .ribbon-group { flex-direction: row; flex-wrap: wrap; }
-  aside.side > .ribbon .ribbon-bottom { margin: 0 0 0 auto; }
+  /* One run of icons, the settings at the end of the last line: a group that
+     wrapped took the whole width and left them a line of their own. */
+  aside.side > .ribbon .ribbon-group { display: contents; }
+  aside.side > .ribbon .ribbon-bottom > :first-child { margin-left: auto; }
 }
 /* Narrow window (a phone, a half screen): the side bars become drawers
  * over the page, opened by the same toggles, closed by a tap outside. */

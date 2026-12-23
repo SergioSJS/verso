@@ -51,7 +51,7 @@ html.focus-mode .failed-line:not([hidden]) { display: flex; }
 /* Progress bar (top line & status bar) */
 .top-progress {
   position: fixed;
-  top: 0;
+  top: env(safe-area-inset-top);
   left: 0;
   right: 0;
   height: 3px;

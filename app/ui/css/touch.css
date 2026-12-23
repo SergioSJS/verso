@@ -167,7 +167,7 @@ html.desk-on-phone body.no-side { grid-template-columns: var(--ribbon-w) 0 0 1fr
 html.desk-on-phone #right-divider { display: none; }
 /* Up to 1100 px the file list is a drawer there too (css/base.css). */
 @media (max-width: 1100px) { html.desk-on-phone body, html.desk-on-phone body.no-side { grid-template-columns: 0 0 0 1fr 0 0; } }
-html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: min(calc(56 * var(--u-vw)), 280px); box-sizing: border-box; box-shadow: 0 0 40px oklch(0% 0 0 / .25); }
+html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom: 0; padding-top: env(safe-area-inset-top); z-index: 8; width: min(calc(56 * var(--u-vw)), 280px); box-sizing: border-box; box-shadow: 0 0 40px oklch(0% 0 0 / .25); }
 
 /* A tablet's status bar (the maintainer's iPad in landscape, 2026-11-12:
    "a barra é mais que o dobro do que a versão normal do Verso"): the
@@ -178,6 +178,8 @@ html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom:
    phone (max-width 760px, or a short landscape screen) nor the desktop
    (a fine pointer) is matched: test/tabletBar.test.mjs. */
 @media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
+  /* Where the file list's drawer ends (css/base.css): on this bar's top line. */
+  :root { --status-h: calc(25px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
   .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); height: auto; min-height: calc(26px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
   .status-bar :is(#report-bug, #keys-commands, .bar-toggle, .notify-bell-bar) { min-width: 24px; min-height: 24px; }
 }

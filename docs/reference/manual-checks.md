@@ -2236,7 +2236,7 @@ Built and tested in Docker (the harness in chromium and WebKit at 1920 to 390 px
 
 1. **The Mac app without its title bar, one tab, the tree closed** (A, unticked): the note's title row is the top row; nothing of it lies under the system's three buttons, and the row's empty part drags the window.
 2. **Windows and Linux** (A, unticked): the same with the app's own buttons at the right end and the menu button at the left; at 1000 px the tree's drawer opens over the work with the ribbon at its top.
-3. **An iPad held upright** (A, unticked): the tree is a drawer opened from the top row's top-left button; the ribbon's row at its top takes a finger; the right panel stays a column.
+3. **An iPad held upright** (A, looked at on the maintainer's iPad over the cable, 2026-12-23; the finger itself is still unticked): the top row's buttons are whole under the clock; the tree is a drawer opened from the top-left button, its icons under that row in as few lines as they need, the settings at the end of the last; the right panel stays a column. `safe-area.spec.mjs` holds the places.
 4. **Focus mode on the Mac app** (A, unticked): ⌘⇧F is not taken by a menu of the host; the corner button stays above the board's rail and the toasts.
 5. **A UniVerso over plain HTTP in a new browser** (A, unticked): the toast *Conexão sem HTTPS* once, then only the status bar's mark.
 6. **VoiceOver** (A, unticked): the pane's **+** and **⋯** in the title row and the top row's buttons are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.

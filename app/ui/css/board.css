@@ -401,6 +401,11 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    small pill on the paper, not grey words over a map, and never in the
    way of a click. */
 .board-canvas .excalidraw .HintViewer { align-items: center; }
+/* Without a mouse there is no wheel to hold and no letter to press: neither
+   that hint nor the letter under each tool (an iPad, 2026-12-23). */
+@media (hover: none) and (pointer: coarse) {
+  .board-canvas .excalidraw .HintViewer:has(kbd), .board-canvas .excalidraw .ToolIcon__keybinding { display: none; }
+}
 .board-canvas .excalidraw .HintViewer > span { width: max-content; max-width: min(46rem, calc(100vw - 2rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .1rem .55rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); box-shadow: 0 1px 4px -2px oklch(0% 0 0 / .3); }
 /* One tool looks active (the UX review of 2026-11-19, I9): while a table tool
    (Régua, Paredes, Névoa, Teleporte) is on, Excalidraw's own tool keeps its

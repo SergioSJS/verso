@@ -5,10 +5,13 @@
    side bar's first row when the side bar is open, at the left of the
    pane's tabs when it is closed — and whatever bar of the row reaches the
    corner is pushed clear of it (src/frame.ts), as the window's own buttons
-   are. A phone keeps its bottom bar (css/screen.css): no group there. */
+   are. A phone keeps its bottom bar (css/screen.css): no group there.
+   A fixed box takes nothing from the page's own padding: it keeps out of
+   the system's bar itself (a tablet's clock lay over the toggle and the
+   arrows, and took their taps; the maintainer's iPad, 2026-12-23). */
 .top-group {
   position: fixed;
-  top: 0;
+  top: env(safe-area-inset-top);
   /* Over the file list's drawer (8) up to 1100 px, which slides in under
      its toggle; under the window's own buttons (60) and every dialog. */
   z-index: 9;
@@ -19,10 +22,10 @@
 }
 /* Over the ribbon's column (44 px) with nothing else in the corner: the
    toggle centred on the ribbon, the arrows beside it. */
-.top-left { left: 0; padding-left: 8px; }
+.top-left { left: env(safe-area-inset-left); padding-left: 8px; }
 /* On the line of the pane's tools and the right panel's tabs beside it:
    those bars sit .35rem down and their tools .2rem up from the bottom. */
-.top-right { right: 0; padding: .35rem 8px .2rem 0; }
+.top-right { right: env(safe-area-inset-right); padding: .35rem 8px .2rem 0; }
 /* macOS: beside the system's three buttons (their corner is 78 px), on
    their line — they sit 15.5 px down whatever the row's height (frame.css). */
 .framed-mac:not(.frame-fullscreen) .top-left { left: 78px; padding-left: 0; height: min(2.45rem, 31px); }
