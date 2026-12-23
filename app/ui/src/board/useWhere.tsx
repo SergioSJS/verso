@@ -32,6 +32,7 @@ import { type BoardHost, type PlayAt } from "./types";
 import { landingOf, placeWords, roundBox, splitPlaces } from "./whereModel";
 import { summonSaid, type WhereStrings, whereStrings } from "../play/whereStrings";
 import { Ico } from "./vttUi";
+import { useReadTime } from "./readTime";
 import { playOnCall } from "./soundCall";
 
 /** How long a request waits for the board to hold its scene. */
@@ -199,6 +200,8 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
         }
       : undefined;
 
+  // Why she sees so little there is no news of a moment: that one stays.
+  useReadTime(called !== null && called.mineIn === null ? called : null, "board-called-note", () => setCalled(null));
   const back = (): void => {
     const b = called?.back;
     setCalled(null);

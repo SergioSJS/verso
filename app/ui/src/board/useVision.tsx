@@ -135,6 +135,10 @@ function openDoors(doors: unknown, scene: string): Map<string, boolean> {
   return out;
 }
 
+/** How long after the last change of the board the sight is asked once
+ *  more, its room having it by then (ms). */
+const SETTLED_MS = 600;
+
 /** How long to wait before asking again: nothing when the last ask is
  *  older than `ms` (one change lands at once), else `ms` (a stream of
  *  changes asked once they stop). */
@@ -171,7 +175,10 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   /** A token's view (or, with none, the players' / the party's sight) of a
    *  scene: the server's at a table, the host's in solo play. */
   const look = async (s: VisionScene, token: string | null): Promise<Pick<TableSight, "cols" | "rows" | "step" | "covered" | "sight" | "ghosts" | "glow"> | null> => {
-    if (there && sight) return sight.view(s.id, token);
+    if (there && sight) {
+      host.room?.push();
+      return sight.view(s.id, token);
+    }
     if (solo && host.solo) return host.solo.sight(s.id, soloElements(sceneEls(), s.id, s.box), token, false);
     return null;
   };
@@ -194,12 +201,35 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const seeing = useMemo(() => scenes.filter((s) => visionOf(s.scene.rest) !== null), [scenes]);
   const [told, setTold] = useState("");
   const [tick, setTick] = useState(0);
+  // At a table the server answers from the board its room holds, and a
+  // change made here goes to the room a beat after it was made
+  // (boardRoom.ts `PUSH_EVERY`): what was asked at once was answered from
+  // the board before it (a torch given to the token he looks through left
+  // his view blind until he picked it anew: the play test on an iPad,
+  // 2026-12-23). So the change goes out just before the ask (`look`), and,
+  // the two on ways of their own, it is asked once more when the board has
+  // been still a moment.
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (!there || !runs) return;
+    const t = window.setTimeout(() => setSettled((n) => n + 1), SETTLED_MS);
+    return () => window.clearTimeout(t);
+  }, [scenes, doors, there, runs]);
   // The canvases reset by the graphics process (canvasLoss.ts): the token
   // view's and the players' sight's pictures are blank, asked for again.
   useEffect(() => onCanvasesLost(() => setTick((x) => x + 1)), []);
   const say = (words: string): void => {
     setTold(words);
     host.status(words);
+  };
+
+  // "It sees nothing" stays on the status bar while it is so, and no longer.
+  const blindSaid = useRef("");
+  const unsayBlind = (): boolean => {
+    if (blindSaid.current === "") return false;
+    host.unsay?.(blindSaid.current);
+    blindSaid.current = "";
+    return true;
   };
 
   /** The smooth sight of `tokens` in scene `s` (its edge drawn as a line),
@@ -267,6 +297,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   useEffect(() => {
     if (!viewing || (!sight && !solo)) {
       if (viewRef.current) setTold(vs.viewEnded);
+      unsayBlind();
       setView(null);
       return;
     }
@@ -305,8 +336,15 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, line: fogOn ? null : drawn.line, ghosts, why, sees: fogOn ? sees : null });
       if (!r) setTold(vs.failed);
       // Told once; a token that sees nothing is said on the status bar too.
-      else if (why === "blind" && (first || viewRef.current?.why !== "blind")) say(vs.blind(name));
-      else if (first) setTold(vs.viewOf(name));
+      else if (why === "blind") {
+        if (first || blindSaid.current === "") {
+          blindSaid.current = vs.blind(name);
+          say(blindSaid.current);
+        }
+      } else {
+        const saw = unsayBlind();
+        if (first || saw) setTold(vs.viewOf(name));
+      }
     };
     // A new token at once; a change at once too (a drop, a key step: the
     // sight lands with the token, ADR 0124 fork 2, decided 2026-11-20),
@@ -317,7 +355,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       gone = true;
       window.clearTimeout(t);
     };
-  }, [viewKey, scenes, doors, tick, moved, fogOn]);
+  }, [viewKey, scenes, doors, tick, moved, fogOn, settled]);
   // A table tool opened puts the token view away (2026-11-19: the ruler
   // over a darkened map); Esc then closes the tool, not the view.
   useEffect(() => {
@@ -409,7 +447,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       gone = true;
       window.clearTimeout(t);
     };
-  }, [playersKey, scenes, doors, tick, moved]);
+  }, [playersKey, scenes, doors, tick, moved, settled]);
 
   // A player's ghosts, from what she was served.
   const served = useMemo(

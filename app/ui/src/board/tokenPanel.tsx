@@ -27,7 +27,7 @@
 import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
-import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
+import { type HudSizes, type ScreenBox, placeHud, rightEnd } from "./panelPlace";
 import { FLAME, SUN } from "./lightDraw";
 import { CARRY_ICO, CARRY_KINDS, type Carry } from "./lights";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, barMax, ownHp, sizeStep, tokenNote } from "./token";
@@ -203,6 +203,36 @@ function footOver(root: HTMLElement, w: number, h: number): number {
   return foot;
 }
 
+/** The columns standing at the pane's right, drawn over the HUD: the modes'
+ *  rail and, beside it, a mode's tools (a phone's lie at the foot). */
+const SIDE_BARS = ".board-rail:not(.is-phone), .board-sub:not(.is-flat)";
+/** The ⋯ menu's width in rem (token.css `.board-token-hud-menu`). */
+const MENU_REM = 15.5;
+type Sides = { sides: ScreenBox[]; menu: number };
+const sidesKept = new WeakMap<HTMLElement, { at: number; w: number; h: number } & Sides>();
+
+/** Those columns' boxes, and how wide the ⋯ menu is, in the pane's pixels. */
+function sidesOver(root: HTMLElement, w: number, h: number): Sides {
+  const kept = sidesKept.get(root);
+  const now = performance.now();
+  if (kept && kept.w === w && kept.h === h && now - kept.at < BARS_MS) return kept;
+  const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+  const sides: ScreenBox[] = [];
+  if (pane) {
+    const scope = root.closest(".board-root") ?? root.parentElement ?? document;
+    for (const e of Array.from(scope.querySelectorAll<HTMLElement>(SIDE_BARS))) {
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility === "hidden") continue;
+      // Standing in the pane's right half.
+      if (r.left - pane.left < w / 2 || r.left - pane.left >= w) continue;
+      sides.push({ left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height });
+    }
+  }
+  const read = { at: now, w, h, sides, menu: MENU_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) };
+  sidesKept.set(root, read);
+  return read;
+}
+
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a
  *  pane `w` × `h`: styles written straight on the elements, no React. */
 export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number, tokens: readonly ScreenBox[] = []): void {
@@ -220,8 +250,9 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
       if (ps.width > 0) pillSize.set(pill, ps);
     }
   }
-  const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
-  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { tokens }, footOver(root, w, h)) : ({ mode: "none" } as const);
+  const { sides, menu } = sidesOver(root, w, h);
+  const sizes: HudSizes = { btn, menu, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
+  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { tokens, sides }, footOver(root, w, h)) : ({ mode: "none" } as const);
   if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
   if (at.mode !== "ring") {
     root.style.transform = "";
@@ -330,13 +361,19 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
     const pill = rootEl.current?.querySelector<HTMLElement>(':scope > [data-hud="pill"]');
     if (pill) pillSize.delete(pill);
     if (rootEl.current) barsKept.delete(rootEl.current);
+    if (rootEl.current) sidesKept.delete(rootEl.current);
     place?.();
-    // The states' menu is wider than the room it was given: held in the pane.
+    // The states' menu is wider than the room it was given: held in the
+    // pane, and clear of the columns at its right.
     const list = menuBox.current;
     if (!list) return;
     list.style.marginLeft = "";
     const pane = list.closest(".board-main")?.getBoundingClientRect();
-    const over = pane ? list.getBoundingClientRect().right - pane.right + 8 : 0;
+    const main = rootEl.current?.offsetParent?.getBoundingClientRect();
+    if (!pane || !main || !rootEl.current) return;
+    const r = list.getBoundingClientRect();
+    const end = rightEnd(sidesOver(rootEl.current, main.width, main.height).sides, r.top - main.top, r.bottom - main.top, pane.right - main.left);
+    const over = r.right - main.left - end + 8;
     if (over > 0) list.style.marginLeft = `${-over}px`;
   });
   /** The size changed from the menu, which stays where it is meanwhile (tokenLayer.tsx). */

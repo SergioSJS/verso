@@ -523,6 +523,7 @@ export class BoardLeaf extends TextLeaf {
       looks: boardLooks(listed),
       sticker: (path, size) => (settings.stickers ? renderSticker(allEntries.get(listed(path))?.label?.sticker, size) : null),
       status: (text) => (ui.status.textContent = text),
+      unsay: (text) => void (ui.status.textContent === text && (ui.status.textContent = "")),
       prefs: {
         stroke: settings.boardStroke,
         font: settings.boardFont,

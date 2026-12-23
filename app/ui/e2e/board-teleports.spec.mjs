@@ -289,9 +289,24 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect(await page.content()).not.toContain("tp-dddddddd");
       // Her move onto the shown point: the room puts her token in Torre, and her view follows.
       await pickToken(app, phone, "t1");
+      // The game master called her here a moment ago: his note is up.
+      await page.evaluate(() => window.__harness.where.summoned("Mundo/Cena.canvas", "cripta", null, "Mundo"));
+      const called = page.getByTestId("board-called-note");
+      await expect(called).toBeVisible({ timeout: 9000 });
       await key(page, "ArrowRight");
       await expect.poll(() => t1(page), { timeout: 8000 }).toEqual([1210, 210]);
-      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre");
+      const arrived = page.getByTestId("board-teleport-said");
+      await expect(arrived).toHaveText("Ana chegou à cena Torre");
+      // Said under the notes that are up, never over one (the play test of 2026-12-23).
+      await expect(arrived).toHaveClass(/is-shown/);
+      const lies = await arrived.evaluate((e) => {
+        const w = e.getBoundingClientRect();
+        const others = [...e.parentElement.children].filter((o) => o !== e).map((o) => o.getBoundingClientRect()).filter((r) => r.height > 2);
+        return { width: w.width, notes: others.length, over: others.filter((r) => w.top < r.bottom && w.bottom > r.top && w.left < r.right && w.right > r.left).length };
+      });
+      expect(lies.width).toBeGreaterThan(100);
+      expect(lies.notes).toBeGreaterThan(0);
+      expect(lies.over).toBe(0);
       await expect.poll(() => page.getByTestId("board-scene-grid").getAttribute("data-teleports")).toBe("1");
       // Her token at the landing, the view centred on it (decided
       // 2026-11-18: "no teleporte o token deve mover e a tela tb centralizada

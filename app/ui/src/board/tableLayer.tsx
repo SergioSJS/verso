@@ -62,6 +62,7 @@ import { addTokenFromPicker } from "./playAdd";
 import { guardedOf, plainOf, shownScenes, useMapGuard } from "./mapPicture";
 import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
+import { useReadTime } from "./readTime";
 import { PLAYERS } from "./fog";
 import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
@@ -331,6 +332,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     before.current = null;
     setMoved(false);
   };
+  useReadTime(moved, "board-bring-note", dismiss);
 
   // The player window (T7b'): the game master of a table on a server opens
   // the scene in view as a chosen player sees it, on a screen of its own.
@@ -737,15 +739,14 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     <>
       <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       {guard.box}
-      {followNote}
-      {shutNote}
     </>
   );
   // The notes stand in one stack at the board's top, inside its canvas,
   // under its top tools and clear of the rail's foot line and a phone's
   // rows: the pause, a bring's or a call's question, Back, the call's
   // notice, her own lines, and the map's picture still seen (at the foot
-  // it lay over the fog editor's question, 2026-11-20).
+  // it lay over the fog editor's question, 2026-11-20). Where a token went
+  // is last: it is up for seconds, and moves no button above it as it goes.
   const layer = tv ? (
     <>
       {railed.layer}
@@ -761,6 +762,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         {wh.notice}
         {rp.notes}
         {guard.chip ?? unseen}
+        {followNote}
+        {shutNote}
       </div>
     </>
   );

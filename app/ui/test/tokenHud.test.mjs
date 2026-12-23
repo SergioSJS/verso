@@ -115,6 +115,28 @@ describe("The token's HUD, placed", () => {
     assert.equal(apart(32), 6);
   });
 
+  test("the rail at the pane's right is where the pane ends: no column, pill or menu behind it", () => {
+    // The iPad's map with the panel open (2026-12-23): 600 px, the rail 54 wide.
+    const w = 600;
+    const rail = { left: 546, top: 70, width: 54, height: 477 };
+    const s = { btn: 44, left: 2, right: 2, pill: { width: 200, height: 44 }, menu: 264 };
+    const menuBox = (at) => ({ x: at.right.x + at.menu.left, w: s.menu });
+    for (const left of [20, 150, 230, 300, 420, 470, 500]) {
+      const t = tok(left, 260, 60);
+      const at = placeHud(t, w, 1000, s, [], { sides: [rail] });
+      if (at.mode === "strip") continue;
+      for (const r of rects(at, s)) assert.ok(r.x + r.w <= rail.left, `${r.name} of a token at ${left} ends at ${r.x + r.w}`);
+      const m = menuBox(at);
+      assert.ok(m.x >= HUD_INSET && m.x + m.w <= rail.left - HUD_INSET, `the menu of a token at ${left}: ${m.x} to ${m.x + m.w}`);
+    }
+    // Without it, the menu went under it.
+    const under = menuBox(placeHud(tok(200, 260, 60), w, 1000, s));
+    assert.ok(under.x + under.w > rail.left, "the case is one where it matters");
+    // Below the rail the pane is whole again.
+    const low = placeHud(tok(460, 900, 40), w, 1000, { ...s, pill: null }, [], { sides: [rail] });
+    assert.ok(low.right.x > 460, "the ⋯ column at its token's right, below the rail");
+  });
+
   test("bars at the pane's foot: the ⋯ menu ends above them, its height held to the room it has", () => {
     const phone = { btn: 44, left: 2, right: 1, pill: { width: 130, height: 44 } };
     const none = placeHud(tok(150, 300, 60), 390, 844, phone);

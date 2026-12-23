@@ -230,6 +230,26 @@ test("a player's window says where it plays, and the call opens the scene with a
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual(start);
 });
 
+// The play test of 2026-12-23: twenty minutes after a call and a bring their
+// notes still lay over the players' map; nobody at a table closes them.
+test("a call's note goes by itself once there was time to read it, and not while the pointer is in it", async ({ app, page }) => {
+  await page.clock.install();
+  await furnish(app, "?vault=empty&table=player");
+  await openBoard(app, "Cena");
+  await page.evaluate(() => window.__harness.where.summoned("Mundo/Outro.canvas", "sala", null, "Mundo"));
+  await heardCall(page);
+  const note = page.getByTestId("board-called-note");
+  await expect(note).toBeVisible();
+  await page.getByTestId("board-called-said").hover();
+  await page.clock.runFor(30_000);
+  await expect(note).toBeVisible();
+  await page.mouse.move(5, 5);
+  await page.clock.runFor(10_000);
+  await expect(note).toBeVisible();
+  await page.clock.runFor(12_000);
+  await expect(note).toHaveCount(0);
+});
+
 // The maintainer's test of 2026-11-18: Ana in "Ver o board" on the scene he
 // played was listed "Em outra: Ana (Cripta dos Sussurros)". On the one board
 // (ADR 0124 R7) her window says the scene its bar names; his line puts her

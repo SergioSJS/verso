@@ -63,8 +63,10 @@ html[data-play-window] .board-canvas .excalidraw .footer-center { display: none 
 .board-move-notice.is-shown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .board-move-notice { transition: none; } }
 /* A token arrived in another scene by a teleport (ADR 0121 item 21): said
-   under the table's bar. */
-.board-move-notice.board-teleport-notice { top: 4.25rem; bottom: auto; z-index: 41; }
+   under the table's bar, last of the notes there (it lay over the game
+   master's call, 2026-12-23), and out of their way while it says nothing. */
+.board-rail-stack > .board-teleport-notice { position: static; transform: none; max-width: 100%; box-sizing: border-box; pointer-events: none; }
+.board-rail-stack > .board-teleport-notice:not(.is-shown) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); }
 /* On a phone the board's tools are at the foot: the note sits above them. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .board-pause-note { bottom: 4.6rem; } }
 /* Where everyone is (ADR 0121 item 13): the game master's one line in the top bar, and a called player's note. */
