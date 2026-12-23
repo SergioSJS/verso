@@ -123,6 +123,26 @@ for (const frame of ["", "mac"]) {
   });
 }
 
+// The Mac's own buttons stand 15.5 px down and the app cannot move them; on
+// their line, the pill all but touched the window's edge (2026-12-23).
+test("mac: the arrows' pill stands on the line of the window's buttons and clear of its top edge", async ({ app, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await app.open("?frame=mac");
+  const pill = await page.locator(".top-pill").evaluate((e) => {
+    const r = e.getBoundingClientRect(), drawn = getComputedStyle(e, "::before");
+    return drawn.content === "none" ? { top: r.top, bottom: r.bottom } : { top: r.top + parseFloat(drawn.top), bottom: r.bottom - parseFloat(drawn.bottom) };
+  });
+  expect(pill.top).toBeGreaterThanOrEqual(4);
+  expect((pill.top + pill.bottom) / 2).toBeCloseTo(15.5, 0);
+  // Each a target of 24 px still (WCAG 2.5.8), and none out of the window.
+  for (const id of ["#toggle-side", "#nav-back", "#nav-forward"]) {
+    const b = await box(page, id);
+    expect(b.bottom - b.top).toBeGreaterThanOrEqual(24);
+    expect(b.right - b.left).toBeGreaterThanOrEqual(24);
+    expect(b.top).toBeGreaterThanOrEqual(3);
+  }
+});
+
 test("the arrows walk the focused pane's history and are dimmed at its ends", async ({ app, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await app.open("?frame=mac");

@@ -42,6 +42,21 @@
 /* Each arrow a target of 24 px whole, its corners too (WCAG 2.5.8): a
    rounder hover would cut them off. */
 .top-pill .top-nav { width: 28px; height: 26px; border-radius: 5px; }
+/* macOS: the system's buttons stand 15.5 px down, where the app cannot move
+   them, so a pill of 28 px on their line was 1.5 px from the window's edge
+   (the maintainer, 2026-12-23). There it is drawn 22 px tall, its arrows and
+   the toggle still targets of 24. */
+@media not all and (pointer: coarse) {
+  .framed-mac:not(.frame-fullscreen) .top-left .top-button { height: 24px; }
+  .framed-mac:not(.frame-fullscreen) .top-pill { position: relative; isolation: isolate; padding: 0 1px; background: none; box-shadow: none; }
+  .framed-mac:not(.frame-fullscreen) .top-pill::before { content: ""; position: absolute; z-index: -1; inset: 1px 0; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hair); }
+  .framed-mac:not(.frame-fullscreen) .top-pill .top-nav .icon { width: 14px; height: 14px; }
+  /* What the mouse is over is a small pill inside the pill: a square one
+     covered its round end. The target stays whole. */
+  .top-pill .top-nav { position: relative; isolation: isolate; }
+  .top-pill .top-nav:hover { background: none; }
+  .top-pill .top-nav:not([aria-disabled="true"]):hover::before { content: ""; position: absolute; z-index: -1; inset: 3px 2px; border-radius: 999px; background: var(--paper-3); }
+}
 /* An arrow with nowhere to go: dimmed, still in the tab order, said so. */
 .top-nav[aria-disabled="true"] { opacity: .35; cursor: default; }
 .top-nav[aria-disabled="true"]:hover { background: none; color: var(--ink-2); }
