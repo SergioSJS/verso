@@ -14,7 +14,7 @@ import { drawDungeon } from "./board-vtt-dungeon.mjs";
 const RELEASED = (path) => ({ path, released: true, secret_name: false, grant: { kind: "none" } });
 
 /** A player's folder with a table at Mundo and two boards, no tab open. */
-async function table(app, { now = null, boards = true, hide = null } = {}) {
+async function table(app, { now = null, boards = true, hide = null, board = boardOf({ two: true }) } = {}) {
   const { page } = app;
   await app.open("?vault=empty&table=player");
   await app.writeOutside("Mundo/Heroina.md", "---\ntipo: personagem\n---\n# Heroína\n");
@@ -22,7 +22,7 @@ async function table(app, { now = null, boards = true, hide = null } = {}) {
   const files = ["Mundo/Heroina.md", "Mundo/Pista.md"];
   if (boards) {
     await drawDungeon(page, "Mundo/mapa.png");
-    await app.writeOutside("Mundo/Cena.canvas", layout(boardOf({ two: true })));
+    await app.writeOutside("Mundo/Cena.canvas", layout(board));
     await app.writeOutside("Mundo/Atlas.canvas", layout({ nodes: [{ id: "a", type: "text", text: "Atlas do mundo", x: 0, y: 0, width: 300, height: 120 }], edges: [] }));
     files.push("Mundo/Cena.canvas", "Mundo/Atlas.canvas", "Mundo/mapa.png");
   }
@@ -62,6 +62,45 @@ test("a player with no tab lands on the board the table plays, her token in view
   // As told: no word of a call, nothing to go back to.
   await expect(page.getByTestId("board-called-note")).toHaveCount(0);
   await shoot(page, info, "arrival-board");
+});
+
+// An iPad's browser, 2026-12-23: the table plays where the game master looks,
+// and her token was in the other scene of that board. Every first visit came
+// in at his scene, with a note that hers was elsewhere; a reload took her to it.
+test("the game master in another scene of the board: she comes in at her own token @layout", async ({ app, page }) => {
+  const two = boardOf({ two: true });
+  await table(app, { now: { board: "Mundo/Cena.canvas", scene: "torre" }, board: { ...two, nodes: two.nodes.filter((n) => n.id !== "t2") } });
+  await enter(app);
+  await expect(page.getByTestId("board-rail")).toBeVisible();
+  await app.boardReady();
+  await app.settledView();
+  await expect.poll(() => page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const s = a.getAppState();
+    const t = a.getSceneElements().find((e) => JSON.stringify([e.id, e.customData ?? {}]).includes('"t1"'));
+    if (!t) return "no token";
+    const x = (t.x + s.scrollX) * s.zoom.value;
+    const y = (t.y + s.scrollY) * s.zoom.value;
+    return x > 0 && y > 0 && x < s.width && y < s.height && t.width * s.zoom.value >= 24;
+  })).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1)?.scene)).toBe("cena");
+});
+
+// The same browser: the board takes the focus as it lands, with no press yet,
+// and a dark frame stood around the map until the first tap.
+test("on a touch screen no focus frame stands around the board she comes in at, until a real key @layout", async ({ app, page }) => {
+  await table(app, { now: { board: "Mundo/Cena.canvas", scene: "torre" } });
+  test.skip(!(await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches)), "a touch screen's");
+  await enter(app);
+  await app.boardReady();
+  const layer = page.getByTestId("board-tokens-mode");
+  await expect(layer).toBeFocused();
+  const frame = () => layer.evaluate((e) => getComputedStyle(e).boxShadow);
+  await expect.poll(frame).toBe("none");
+  // A tablet's keyboard: the frame is how it says where the keys go.
+  await page.keyboard.press("Shift");
+  await expect(layer).toBeFocused();
+  if (await layer.evaluate((e) => e.matches(":focus-visible"))) await expect.poll(frame).not.toBe("none");
 });
 
 test("with no board told, the table's first board she sees; none hidden from her is opened @layout", async ({ app, page }) => {

@@ -465,6 +465,9 @@ export type PlayAt = {
   /** The game master called: the notice and its "Back". */
   called: boolean;
   back: { board: string; scene: string | null } | null;
+  /** She has just come in (arrive.ts): `scene` is where the table plays, and
+   *  the scene of this board that holds her own token comes before it. */
+  arriving?: boolean;
   at: number;
 };
 

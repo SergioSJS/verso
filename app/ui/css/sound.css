@@ -47,7 +47,10 @@
 .music-notes[hidden] { display: none; }
 .music-note { margin: .1rem 0 0; font-size: .78rem; color: var(--ink-3); }
 .music-note.quiet { font-style: italic; }
-.music-hear { align-self: flex-start; }
+/* What she has to press to hear anything: the tab's one call, as wide as it. */
+.music-hear { align-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; margin: .35rem 0; padding: .45rem .8rem; border: 1px solid var(--seal); border-radius: 8px; color: var(--seal); font-weight: 600; }
+.music-hear:hover { background: color-mix(in oklch, var(--seal) 8%, transparent); }
+@media (pointer: coarse) { .music-hear { min-height: 44px; } }
 .music-pick { align-self: flex-start; margin: 0 .5rem; display: inline-flex; align-items: center; gap: .35rem; }
 .music-pick[hidden], .music-hint[hidden], .music-why[hidden], .music-empty[hidden], .music-filter[hidden] { display: none; }
 .music-filter { margin: .2rem .5rem 0; padding: .3rem .5rem; font: inherit; font-size: .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 6px; }

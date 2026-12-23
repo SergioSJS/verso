@@ -22,6 +22,7 @@ import { addressOf } from "../reach";
 import { settings } from "../settings";
 import { t } from "../strings";
 import { bytes } from "../web/strings";
+import { mended, sayUnlessMended } from "./backSoon";
 import { dayOf, leavingSoon, quotaNear } from "./core";
 import { showTable } from "../table/show";
 import { dropPassedUpdates, notify, onAct, settle, stateOf } from "./index";
@@ -44,6 +45,7 @@ function hostOf(url: string): string {
 /** The window left the folder at `key`: a failure said of its sync is not
  *  about the folder now open. Back in it, one that lasts is said again. */
 export function syncLeft(key: string): void {
+  mended(`sync:${key}`);
   settle(`sync:${key}`, "left");
 }
 
@@ -74,6 +76,8 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
     });
   }
   const key = `sync:${next.key}`;
+  const offline = next.on && next.state === "offline";
+  if (!offline) mended(key);
   const other = next.problem === "other_account";
   if (next.on && next.state === "error" && (next.problem === "not_signed_in" || other)) {
     // The person signed out here, or in as another: nothing failed, and the
@@ -88,15 +92,18 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
       actions: can("local_folders") ? [{ label: s.toServers, act: "settings", arg: "servers" }] : [],
     });
   } else if (next.on && (next.state === "error" || next.state === "offline")) {
-    notify({
-      kind: "sync",
-      key,
-      state: `${next.state}:${next.problem ?? ""}`,
-      level: next.state === "error" ? "error" : "warning",
-      title: next.state === "error" ? s.syncFailed : s.syncOffline,
-      sentence: stateText(next),
-      actions: [see],
-    });
+    const say = (): void =>
+      void notify({
+        kind: "sync",
+        key,
+        state: `${next.state}:${next.problem ?? ""}`,
+        level: next.state === "error" ? "error" : "warning",
+        title: next.state === "error" ? s.syncFailed : s.syncOffline,
+        sentence: stateText(next),
+        actions: [see],
+      });
+    if (offline) sayUnlessMended(key, say);
+    else say();
   } else if (next.on && next.state === "paused" && next.deletions) {
     // Stopped to ask: said, or the folder stands still without a word.
     notify({
@@ -354,6 +361,7 @@ export function serverGoneHeard(p: ServerGone, said: string): void {
   }
   const key = `server:${p.url}`;
   if (p.what === "session") {
+    mended(key);
     notify({
       kind: "sync",
       key,
@@ -366,12 +374,13 @@ export function serverGoneHeard(p: ServerGone, said: string): void {
     return;
   }
   // Dropped, or out of reach while it tries again: one state, said once.
-  notify({ kind: "sync", key, state: "gone", level: "warning", title: s.serverGone, sentence: said });
+  sayUnlessMended(key, () => notify({ kind: "sync", key, state: "gone", level: "warning", title: s.serverGone, sentence: said }));
 }
 
 /** The server is back: said only after it was said gone. */
 export function serverBackHeard(url: string, said: string): void {
   const key = `server:${url}`;
+  mended(key);
   const was = stateOf(key);
   if (was === "gone" || was === "session") notify({ kind: "sync", key, state: "back", level: "success", title: notifyStrings().serverBack, sentence: said });
   else settle(key, "back");

@@ -596,6 +596,9 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 /* Settings: a page with sections at the left, items as title + line + control. */
 .quick.settings { padding-top: 0; justify-content: center; align-items: center; }
 .settings-box { position: relative; display: flex; width: min(66rem, 94vw); height: min(44rem, 84vh); min-width: min(32rem, calc(100vw - 2rem)); min-height: min(22rem, calc(100vh - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); background: var(--paper); border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 30px 80px -24px oklch(0% 0 0 / .45); overflow: hidden; }
+/* A tablet held upright: tall and touched, half of it stood empty around a
+   box made for a computer's window (an iPad, 2026-12-23). */
+@media (pointer: coarse) and (orientation: portrait) { .settings-box { height: 84vh; } }
 .settings-resize-handle { position: absolute; z-index: 20; touch-action: none; user-select: none; }
 .settings-resize-handle.r { right: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
 .settings-resize-handle.b { bottom: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }

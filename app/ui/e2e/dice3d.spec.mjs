@@ -660,6 +660,16 @@ test("the dice stay on the table like Rolai's: no timer, a control does not clea
   await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 6000 });
   await preview.locator("h1").first().click();
   await expect(canvas(page)).toHaveCount(0);
+  // A finger lifted with no click after it (an iPad's browser makes none on
+  // plain words, nor after a drag); on a control, or a mouse's, it does not.
+  await rollBtn.click();
+  await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 6000 });
+  const lift = (sel, pointerType) => page.evaluate(([s, t]) => document.querySelector(s).dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: t })), [sel, pointerType]);
+  await lift("#probe-control", "touch");
+  await lift(".preview h1", "mouse");
+  await expect(canvas(page)).toHaveCount(1);
+  await lift(".preview h1", "touch");
+  await expect(canvas(page)).toHaveCount(0);
   // A new roll clears the dice of the one before.
   await rollBtn.click();
   await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 6000 });

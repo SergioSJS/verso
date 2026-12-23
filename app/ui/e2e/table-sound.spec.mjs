@@ -59,7 +59,11 @@ async function stubPlay(page, { gesture = false } = {}) {
     window.__untouched = () => (touched = !refuse);
     window.__plays = [];
     HTMLMediaElement.prototype.play = function () {
-      if (!touched) return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+      if (!touched) {
+        // As Safari does (an iPad, 2026-12-23): refused, and "playing" and "pause" said all the same.
+        setTimeout(() => ["playing", "pause"].forEach((t) => this.dispatchEvent(new Event(t))), 20);
+        return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+      }
       window.__plays.push(this.getAttribute("src"));
       this.dispatchEvent(new Event("playing"));
       return Promise.resolve();

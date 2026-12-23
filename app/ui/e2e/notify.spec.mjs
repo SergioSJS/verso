@@ -307,6 +307,33 @@ test("each kind as chosen: Só na lista lists without a toast; Desligado neither
   await expect(page.locator("#sync-state")).toHaveText("Servidor fora de alcance: notas.casa");
 });
 
+// An iPad's browser, 2026-12-23: every return from another app raised "lost"
+// and "back" over the table, and one more on the bell.
+test("a connection cut while the window was out of sight is said only if it lasts", async ({ app, page }) => {
+  await app.open();
+  const seen = (to) => page.evaluate((v) => {
+    Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, to);
+  const gone = () => app.emit("server-gone", { url: "https://notas.casa", what: "connection", reason: null, address: null });
+  await seen("hidden");
+  await seen("visible");
+  await gone();
+  await expect(page.locator("#status")).toContainText("caiu");
+  await page.waitForTimeout(1500);
+  await app.emit("server-back", { url: "https://notas.casa" });
+  await expect(page.locator("#status")).toHaveText("Conectado ao servidor de novo.");
+  await page.waitForTimeout(6500);
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(page.locator(".notify-count:visible")).toHaveCount(0);
+  // The same way, and it stays down: said, once.
+  await gone();
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(toasts(page)).toContainText("Conexão com o servidor perdida", { timeout: 9000 });
+  await app.emit("server-back", { url: "https://notas.casa" });
+  await expect(toasts(page)).toContainText("Servidor de volta");
+});
+
 test("a window on a server's folder: dropped and back once each; a revoked share is said as a revocation, not as a drop", async ({ app, page }) => {
   await app.open();
   const gone = (what, extra = {}) => app.emit("server-gone", { url: "https://notas.casa", what, reason: null, address: null, ...extra });

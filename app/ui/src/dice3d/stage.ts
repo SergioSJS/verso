@@ -412,6 +412,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
     diagnose();
     cancelAnimationFrame(raf);
     document.removeEventListener("click", touched);
+    document.removeEventListener("pointerup", lifted, true);
     canvas.removeEventListener("webglcontextlost", lost);
     document.removeEventListener("keydown", key, true);
     window.removeEventListener("resize", skip);
@@ -451,6 +452,13 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
     if (target instanceof Element && target.closest(CONTROLS)) return;
     skip();
   }
+  // A finger lifted counts at once: an iPad's browser makes no click of a tap
+  // on what it takes for plain content (a note's own words), nor of a finger
+  // that moved the map, where a mouse's drag ends in one. The dice stayed
+  // over the board's own question of the move just asked (2026-12-23).
+  function lifted(e: PointerEvent): void {
+    if (e.pointerType !== "mouse") touched(e);
+  }
   function skip(): void {
     skipped = true;
     end();
@@ -470,6 +478,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   }
   const startedAt = performance.now();
   document.addEventListener("click", touched);
+  document.addEventListener("pointerup", lifted, true);
   canvas.addEventListener("webglcontextlost", lost);
   document.addEventListener("keydown", key, true);
   window.addEventListener("resize", skip);

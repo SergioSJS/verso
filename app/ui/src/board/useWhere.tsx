@@ -129,7 +129,12 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
     const r = w?.peek();
     if (!w || !r) return;
     const { scenes: all, elements: els } = deps.current;
-    const sc = r.scene === null ? undefined : all.find((s) => s.id === r.scene);
+    const mine = (x: PlayScene): boolean => tokensIn(els, x).some((t) => deps.current.movable(t.el));
+    const told = r.scene === null ? undefined : all.find((s) => s.id === r.scene);
+    // Just come in: her token's scene before the one the game master is in
+    // (seen in an iPad's browser, 2026-12-23: every first visit landed on
+    // his, her token in another, and only a reload took her to it).
+    const sc = r.arriving && !(told && mine(told)) ? (all.find(mine) ?? told) : told;
     if (r.scene !== null && !sc && Date.now() - r.at < WAIT_MS) {
       const t = window.setTimeout(() => setTick((n) => n + 1), 400);
       return () => window.clearTimeout(t);
@@ -159,7 +164,6 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
     w.here(sc ? sc.id : null);
     if (r.called) {
       // Her token in another scene (none in this one): which, as she is served it.
-      const mine = (x: PlayScene): boolean => tokensIn(els, x).some((t) => deps.current.movable(t.el));
       const mineIn = sc && !mine(sc) ? (all.find((x) => x.id !== sc.id && mine(x))?.name ?? null) : null;
       setCalled({ name: sc?.name ?? null, back: r.back, mineIn });
     }
