@@ -60,6 +60,9 @@ const pt = {
   unmakeShows: "Os jogadores passam a ver tudo o que a névoa e a visão escondem agora, e o que um aparelho receber não pode ser tomado de volta.",
   unmakeHide: "Esconder dos jogadores e desfazer a cena",
   unmakeYes: "Deixar de ser cena",
+  endAsk: ({ names, shows, stays }: { names: string[]; shows: boolean; stays: boolean }): string =>
+    `${names.length === 1 ? `Apagar a cena “${names[0]}”?` : `Apagar as cenas ${names.map((n) => `“${n}”`).join(", ")}?`} ${shows ? "Os jogadores passam a ver tudo o que a névoa e a visão escondem agora, e o que um aparelho receber não pode ser tomado de volta. " : ""}A névoa, a visão, as paredes, as luzes e os sons somem com a grade.${stays ? " O que está dentro fica no board." : ""}`,
+  endYes: (n: number): string => (n === 1 ? "Apagar a cena" : "Apagar as cenas"),
   drift: {
     resized: "O grupo da cena mudou de tamanho desde que a grade foi alinhada.",
     moved: "A imagem do mapa se moveu ou mudou de tamanho dentro da cena desde que a grade foi alinhada.",
@@ -149,6 +152,9 @@ const en: typeof pt = {
   unmakeShows: "The players will see everything the fog and the vision hide now, and what a device receives cannot be taken back.",
   unmakeHide: "Hide from players and stop being a scene",
   unmakeYes: "Stop being a scene",
+  endAsk: ({ names, shows, stays }) =>
+    `${names.length === 1 ? `Delete the scene “${names[0]}”?` : `Delete the scenes ${names.map((n) => `“${n}”`).join(", ")}?`} ${shows ? "The players will see everything the fog and the vision hide now, and what a device receives cannot be taken back. " : ""}The fog, vision, walls, lights and sounds go with the grid.${stays ? " What is inside stays on the board." : ""}`,
+  endYes: (n) => (n === 1 ? "Delete the scene" : "Delete the scenes"),
   drift: {
     resized: "The scene's group changed size since the grid was aligned.",
     moved: "The map picture moved or changed size inside the scene since the grid was aligned.",

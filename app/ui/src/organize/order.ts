@@ -4,6 +4,7 @@
 
 import { h } from "../dom";
 import { allEntries, allFiles, allNotes } from "../folder";
+import { withoutStills } from "../videoStills";
 import { icon } from "../icons";
 import { spaces } from "../layout/spaces";
 import { FolderLeaf } from "../leaves/folderView";
@@ -104,7 +105,7 @@ async function siblingsInOrder(folder: string): Promise<{ list: string[] } | nul
   const fallbackOrder = entry?.label?.order ? [...entry.label.order] : [];
   const currentOrder = doc !== null ? parseFrontmatterListProp(doc, "order") : fallbackOrder;
   const prefix = folder ? `${folder}/` : "";
-  const directFiles = [...allNotes, ...allFiles]
+  const directFiles = [...allNotes, ...withoutStills(allFiles)]
     .filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== fn && !folderNotesAt(folder).has(p))
     .map((p) => p.slice(prefix.length));
   const directFolders = allFolders.filter((f) => f.startsWith(prefix) && f !== folder && !f.slice(prefix.length).includes("/")).map((f) => f.slice(prefix.length));

@@ -52,6 +52,7 @@ import { type MapItem, useMapMove } from "./mapMoveLayer";
 import { importVerb } from "./importPlace";
 import { flagged, mapAt } from "./maps";
 import { isHidden } from "./hidden";
+import { sceneEnds } from "./sceneEnds";
 import { bareUnder, leaving } from "./sceneLeaves";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
@@ -206,7 +207,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; any: boolean; offer: (id: string | null) => void; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; any: boolean; offer: (id: string | null) => void; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void }; ends: ReturnType<typeof sceneEnds> } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
@@ -726,6 +727,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
   const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene), extra: fogExtra });
+  const fogNow = useRef(fog.play);
+  fogNow.current = fog.play;
+  const servedNow = (): boolean => host.secret?.served() === true || host.sight?.there() === true;
+  // A scene with fog asks before it is deleted.
+  const ends = useMemo(() => sceneEnds({ api: () => api.current, lang: host.lang, served: servedNow, painted: (id) => fogNow.current?.painted(id) ?? null }), [api, host]);
   // Token vision (ADR 0121 item 10, T12): what a player was served of sight,
   // the game master's token view, the players' sight, his acts.
   // Any table tool open (walls, fog, the ruler, the scene's settings, the
@@ -1224,7 +1230,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        unmake={leaving(shown.scene.rest, fog.play?.painted(shown.id) ?? null, host.secret?.served() === true || host.sight?.there() === true, hiddenNow(shown.id))}
+        unmake={leaving(shown.scene.rest, fog.play?.painted(shown.id) ?? null, servedNow(), hiddenNow(shown.id))}
         onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow, cover) => {
           setOpen(null);
           // Covered first, then vision goes: at no moment is it all shown.
@@ -1289,6 +1295,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   return {
     tools,
     convert,
+    ends,
     layer,
     dialog,
     verbs: {

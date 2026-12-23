@@ -110,6 +110,8 @@ export function takeNotice(now = performance.now()): "undo" | "redo" | null {
  *  deletion (or its undoing) moves the flag by one. */
 export const stamp = (els: readonly El[]): number => els.reduce((n, e) => n + 2 * (typeof e.version === "number" ? e.version : 0) + (e.isDeleted ? 1 : 0), els.length);
 
+/** An undo was asked a moment ago; asking does not take it (`takeUndo`). */
+export const undoing = (now = performance.now()): boolean => now - undoneAt <= UNDO_MS;
 /** Whether the change seen now is an undo's: once per undo. */
 export function takeUndo(now = performance.now()): boolean {
   if (now - undoneAt > UNDO_MS) return false;

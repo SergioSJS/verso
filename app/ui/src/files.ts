@@ -17,6 +17,8 @@ import { h, ui } from "./dom";
 import { errorSentence, fail, nameTaken } from "./errors";
 import { focusesList, saveFocuses } from "./focuses";
 import { allFiles, allNotes } from "./folder";
+import { isVideoFile } from "./board/videoMap";
+import { stillsOf } from "./videoStills";
 import { closedTabs, recents } from "./history";
 import { forgetDrawn, images } from "./images";
 import { Pane } from "./layout/pane";
@@ -360,6 +362,7 @@ async function binned(path: string): Promise<Awaited<ReturnType<typeof commands.
   try {
     const r = await commands.deleteEntry(path);
     if (r.status === "ok") {
+      for (const still of stillsOf(path, allFiles)) await commands.deleteEntry(still(path));
       pathsRemoved(path);
       await Promise.all(leavesUnder(path).map((l) => {
         l.setDirty(false);
@@ -444,6 +447,7 @@ export async function renameTo(from: string, to: string, done = ""): Promise<boo
     return false;
   }
   remember([{ from, to: r.data.path }]);
+  await stillsFollow([{ from, to: r.data.path }]);
   if (fromTree) {
     setTreeLandOn(`${allFolders.includes(from) ? "folder" : "file"}:${r.data.path}`);
     const parts = r.data.path.split("/");
@@ -458,6 +462,12 @@ export async function renameTo(from: string, to: string, done = ""): Promise<boo
   if (r.data.rewrites.length > 0) plan.show(r.data.rewrites, undefined, undefined, said);
   else if (said) ui.status.textContent = said;
   return true;
+}
+/** The still frame of a video that moved goes with it: no list shows it, so
+ *  nobody else would take it along. One that cannot is made again when a
+ *  scene needs it. */
+async function stillsFollow(moved: readonly { from: string; to: string }[]): Promise<void> {
+  for (const { from, to } of moved) if (isVideoFile(to)) for (const still of stillsOf(from, allFiles)) if (!allFiles.includes(still(to))) await commands.renameEntry(still(from), still(to));
 }
 /** A tab taken to its file's new name; while it reads it there, the old name
  *  gone from the list is no access withdrawn (`Leaf.goneForThem`). */
@@ -660,6 +670,7 @@ export async function moveEntries(paths: string[], folder: string): Promise<bool
     return false;
   }
   remember(r.data.moved);
+  await stillsFollow(r.data.moved);
   if (folder) openFolders.add(folder);
   await afterFileChange();
   const why = { unavailable: t.skipUnavailable, not_text: t.skipNotText, failed: t.skipFailed };

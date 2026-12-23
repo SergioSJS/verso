@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { allFiles, allNotes } from "./folder";
+import { withoutStills } from "./videoStills";
 import { markdownNoteLinks } from "./mdLinks";
 import { dirOf, kindOf, name } from "./paths";
 import { settings } from "./settings";
@@ -144,7 +145,7 @@ export function sliceHeading(body: HTMLElement, heading: string): void {
  *  `source` would write to it (the link format setting), labelled with
  *  its path. */
 export function propertySuggestions(source: string, kind: "link" | "image"): { value: string; label: string }[] {
-  const paths = kind === "link" ? allNotes : allFiles.filter((p) => kindOf(p) === "image");
+  const paths = kind === "link" ? allNotes : withoutStills(allFiles).filter((p) => kindOf(p) === "image");
   return paths.map((p) => ({ value: `[[${linkText(source, p)}]]`, label: p }));
 }
 

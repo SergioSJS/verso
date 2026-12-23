@@ -23,9 +23,9 @@ const KEPT = ["walls", "lights", "teleports", "sounds", "vision", "fog", "fogged
 /** What *Deixar de ser cena* does to a scene of `rest`, painted `fog`:
  *  `loses`, something made for it goes; `shows`, players who may be served
  *  the board (`served`) would be shown what its fog or its vision hides
- *  (nothing, of a scene hidden whole). */
-export function leaving(rest: Record<string, unknown>, fog: Painted | null, served: boolean, hidden: boolean): { loses: boolean; shows: boolean } {
+ *  (nothing, of a scene hidden whole); `dark`, it has fog or vision. */
+export function leaving(rest: Record<string, unknown>, fog: Painted | null, served: boolean, hidden: boolean): { loses: boolean; shows: boolean; dark: boolean } {
   const holds = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== false);
-  const vision = holds(rest["vision"]);
-  return { loses: fog !== null || KEPT.some((k) => holds(rest[k])), shows: served && !hidden && (vision || covers(fog)) };
+  const dark = holds(rest["vision"]) || covers(fog);
+  return { loses: fog !== null || KEPT.some((k) => holds(rest[k])), shows: served && !hidden && dark, dark };
 }

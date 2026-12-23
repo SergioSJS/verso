@@ -106,3 +106,48 @@ test("in Desenho a press on the scene's border under a fog that covers it all pi
   const [fog] = await fogOf(app);
   expect(fog.x).toBe(0);
 });
+
+// The maintainer, 2026-12-23: deleting a scene with fog asks first, as
+// Deixar de ser cena does — whatever deletes it.
+test("a scene with fog or vision asks before it is deleted: on Cancel all stays, and no player hears of it", async ({ app, page }, info) => {
+  await furnish(app, { board: seeing() });
+  const pick = async () => {
+    await page.locator(".board-canvas .excalidraw").focus();
+    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
+  };
+  await page.getByTestId("board-rail-draw").click();
+  const before = await file(app);
+  const saves = async () => (await app.calls("write_text")).length + (await app.calls("collab_update")).length;
+  await pick();
+  const had = await saves();
+  await page.keyboard.press("Delete");
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText("Apagar a cena “Cripta”?");
+  await expect(ask).toContainText("Os jogadores passam a ver tudo");
+  await expect(ask).toContainText("O que está dentro fica no board.");
+  await shoot(page, info, "E-scene-delete");
+  await page.waitForTimeout(1500);
+  expect(await saves()).toBe(had);
+  await ask.getByRole("button", { name: "Cancelar" }).click();
+  await expect(ask).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  expect((await nodeOf(app, "cena")).verso).toEqual(before.nodes.find((n) => n.id === "cena").verso);
+  expect((await file(app)).nodes.map((n) => n.id).sort()).toEqual(before.nodes.map((n) => n.id).sort());
+  await pick();
+  await page.keyboard.press("Delete");
+  await ask.getByRole("button", { name: "Apagar a cena" }).click();
+  await expect.poll(() => nodeOf(app, "cena"), { timeout: 8000 }).toBeUndefined();
+  await expect(page.getByTestId("board-token-gone")).toContainText("Cripta");
+  await page.getByTestId("board-token-gone-undo").click();
+  await expect.poll(async () => (await nodeOf(app, "cena"))?.verso.scene.vision, { timeout: 8000 }).toEqual({ scope: "party" });
+});
+
+test("a scene with neither fog nor vision goes without a question", async ({ app, page }) => {
+  await furnish(app, { board: boardOf({ two: true }) });
+  await page.getByTestId("board-rail-draw").click();
+  await page.locator(".board-canvas .excalidraw").focus();
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
+  await page.keyboard.press("Delete");
+  await expect.poll(() => nodeOf(app, "cena"), { timeout: 8000 }).toBeUndefined();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});

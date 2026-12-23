@@ -13,6 +13,7 @@ import { button, h, ui } from "../dom";
 import { fail } from "../errors";
 import { deleteEntry, textBase64 } from "../files";
 import { allEntries, allFiles, allNotes, currentFolder, folderName, iconOfPath } from "../folder";
+import { withoutStills } from "../videoStills";
 import { humanDate, humanSize, kindLabel } from "../format";
 import { icon } from "../icons";
 import { noteImages } from "../images";
@@ -565,7 +566,7 @@ export class FolderLeaf extends Leaf {
       this.title.style.color = "";
     }
     void this.paintNote(folderNote, path);
-    const direct = [...allNotes, ...allFiles].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== folderNote);
+    const direct = [...allNotes, ...withoutStills(allFiles)].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== folderNote);
     this.rows = [
       ...folders.map((f): FolderRow => ({ path: f, kind: "folder", label: f.split("/").pop() ?? f, ...under(f) })),
       ...direct.map((p): FolderRow => {

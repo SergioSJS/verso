@@ -4,6 +4,7 @@
 
 import { h } from "../dom";
 import { allEntries, allFiles, allNotes } from "../folder";
+import { withoutStills } from "../videoStills";
 import { recents } from "../history";
 import { icon } from "../icons";
 import { renderSticker, resolveColor } from "../labels";
@@ -182,7 +183,8 @@ export class QuickSwitcher {
     };
     const only = this.only;
     const beside = only?.near === undefined ? null : dirOf(only.near);
-    this.items = (only?.notes ? allNotes.filter((p) => ext(p) === "md") : only?.pictures ? allFiles.filter((p) => IMAGE.test(ext(p))) : [...allNotes, ...allFiles])
+    const files = withoutStills(allFiles);
+    this.items = (only?.notes ? allNotes.filter((p) => ext(p) === "md") : only?.pictures ? files.filter((p) => IMAGE.test(ext(p))) : [...allNotes, ...files])
       .map((p) => [p, score(p)] as const)
       .filter(([, sc]) => sc > 0)
       .sort((a, b) => b[1] - a[1] || (beside === null ? 0 : Number(dirOf(b[0]) === beside) - Number(dirOf(a[0]) === beside)) || a[0].localeCompare(b[0]))

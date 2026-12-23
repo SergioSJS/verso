@@ -8,6 +8,7 @@ import { EditorView } from "codemirror";
 import { insertTemplate } from "../daily";
 import { score } from "../dialogs/quick";
 import { allEntries, allFiles, allNotes } from "../folder";
+import { withoutStills } from "../videoStills";
 import { allEmojis } from "../labels";
 import { layout } from "../layout/spaces";
 import { frontmatterEnd } from "../live";
@@ -65,7 +66,7 @@ export async function completeWikilinks(ctx: CompletionContext): Promise<Complet
   }
   const typed = inner.toLowerCase();
   const notes = allNotes.map((p) => ({ path: p, label: name(p), kind: "note" as Kind }));
-  const files = allFiles.map((p) => ({ path: p, label: p.split("/").pop() ?? p, kind: kindOf(p) }));
+  const files = withoutStills(allFiles).map((p) => ({ path: p, label: p.split("/").pop() ?? p, kind: kindOf(p) }));
   const pool = embed ? [...files, ...notes] : [...notes, ...files];
   const options: Completion[] = pool
     .map((o) => ({ o, s: score(o.label, o.path, typed) }))

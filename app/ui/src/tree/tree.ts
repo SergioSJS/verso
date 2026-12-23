@@ -13,6 +13,7 @@ import { fail } from "../errors";
 import { deleteEntry, deleteNote } from "../files";
 import { getActiveFocus, isHomeActive, isHomeFocusName } from "../focuses";
 import { allEntries, allFiles, allNotes, currentFolder, popout, rowIcon, secondary, setAllFiles, setAllNotes, webNotes } from "../folder";
+import { withoutStills } from "../videoStills";
 import { icon } from "../icons";
 import { renderSticker, resolveColor } from "../labels";
 import { armDrag } from "../layout/drag";
@@ -467,7 +468,8 @@ export async function listAll(): Promise<void> {
   // — a save, a rename, a drag — puts them in place at once.
   ui.notes.className = revealedFolder === currentFolder ? "tree" : "tree reveal";
   revealedFolder = currentFolder;
-  const fullVault = tree([...allNotes, ...allFiles], allFolders);
+  const seen = withoutStills(allFiles);
+  const fullVault = tree([...allNotes, ...seen], allFolders);
   firstLayerOpen = firstLayerRows(fullVault) <= OPEN_BY_DEFAULT_ROWS;
   const activeFocus = getActiveFocus();
   const isHome = isHomeActive() || !activeFocus || isHomeFocusName(activeFocus.name);
@@ -496,7 +498,7 @@ export async function listAll(): Promise<void> {
         if (foldersInFocus.includes(p)) {
           const child = getSub(fullVault, p) ?? { folders: new Map(), files: [] };
           focusRoot.folders.set(p, child);
-        } else if (allNotes.includes(p) || allFiles.includes(p)) {
+        } else if (allNotes.includes(p) || seen.includes(p)) {
           focusRoot.files.push(p);
         }
       }

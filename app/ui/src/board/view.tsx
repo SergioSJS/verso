@@ -597,6 +597,7 @@ function Board({
     [],
   );
 
+  const endsRef = useRef<ReturnType<typeof useScenes>["ends"] | null>(null);
   const onChange = useCallback(
     (els: readonly ExcalidrawElement[], state: AppState) => {
       setArrowTool(state.activeTool.type === "arrow");
@@ -625,6 +626,8 @@ function Board({
       if (key !== workKey.current) {
         workKey.current = key;
         noteUser();
+        if (!edited.current || reading.current) endsRef.current?.looked(els as unknown as El[]);
+        else if (endsRef.current?.held(els as unknown as El[])) return;
         // What goes out, and the window's memory of what it has held (for
         // "new items hidden", and the numbers a person's change owes the
         // tokens it touched): taken at every change, room or not.
@@ -970,6 +973,7 @@ function Board({
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: true });
+  endsRef.current = scenes.ends;
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   // A token's buttons: Tokens mode's, and Desenho's for the selection of who edits the board; over the ruler or a template they hid them (2026-12-22).
   const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, cards, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.mode === "tokens" ? rail.hud : rail.mode === "draw" && !readOnly && asReader === null ? undefined : null });
