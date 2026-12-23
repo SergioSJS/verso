@@ -28,6 +28,7 @@ import { icon } from "./icons";
 import type { MenuItem } from "./menu";
 import { reachOf, type Reach, type SyncDetail } from "./table/reach";
 import { reloadFolderPages } from "./changes";
+import { holdStatus } from "./quietStatus";
 import { loadShares, mayShare } from "./shares";
 import { listAll } from "./tree/tree";
 import { seatFirst } from "./seatState";
@@ -204,7 +205,9 @@ async function run(call: () => Promise<{ status: "ok"; data: CampaignStatus } | 
     return false;
   }
   setStatus(r.data);
-  say(done);
+  // Kept over the "Saved." of a board being saved meanwhile: it took the
+  // place of "Released to the table." in under a second (2026-12-23).
+  holdStatus(ui.status, done);
   return true;
 }
 

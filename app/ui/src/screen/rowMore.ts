@@ -86,7 +86,7 @@ export function installRowMore(): void {
   // half a row above its own (the maintainer's iPad, 2026-12-23).
   const sizes = new ResizeObserver(soon);
   const watch = (): void => {
-    for (const part of ui.treeRoot.children) if (part !== more) sizes.observe(part);
+    for (const part of ui.treeRoot.children) if (part !== more) sizes.observe(part, { box: "border-box" });
   };
   new MutationObserver(() => {
     watch();

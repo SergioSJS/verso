@@ -148,6 +148,8 @@ test.describe("a phone, 390 × 844, light and dark", () => {
       expect(await shownRow(page)).toEqual([...GM.slice(0, 7), "more"]);
       // A finger's words in the foot's line (F11).
       const foot = page.locator(".board-edit-foot").first();
+      // Said for 6 s (css/rail.css): a busy machine came here after they had passed.
+      await page.addStyleTag({ content: ".board-edit-foot .board-edit-hint, .board-edit-foot .board-edit-hint-text { animation: none !important; }" });
       await expect(foot).toBeVisible();
       await expect(foot).not.toContainText(/botão direito|\(K\)|Clique/);
       await expect(foot).toContainText("Toque");
