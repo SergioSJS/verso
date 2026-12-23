@@ -12,7 +12,7 @@
 // token moved: her sight with it), a moment after. The buttons are placed
 // from the camera of each frame, as the game master's are (doorButtons.tsx).
 
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DoorSeen as Seen } from "../bindings";
 import { ICON } from "./doorButtons";
 import { doorSide } from "./playHit";
@@ -78,8 +78,13 @@ export function usePlayerDoors({ host, ws, watch, changed, cellOf }: { host: Boa
       b.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -50%)`;
     });
   };
-  useEffect(() => {
+  // After each drawing: the doors may be told before the board's layer is
+  // there to hold them (a slow device), and stayed one over the other in its
+  // corner until the view next moved.
+  useLayoutEffect(() => {
     if (lastView.current) place(lastView.current);
+  });
+  useEffect(() => {
     return watch(place);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watch, list]);

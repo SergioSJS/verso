@@ -71,3 +71,46 @@ test("a player sees the doors she is told of, opens and shuts one, and is told a
   }, PATH);
   await expect(d2).toHaveAttribute("data-state", "open");
 });
+
+// On a slow device the server's answer comes before the board's layer is
+// there to hold the icons: they stood one over the other in its corner until
+// the view next moved, or the doors were asked again.
+test("doors told before the board's first frame are drawn in their places", async ({ app, page }, info) => {
+  test.skip(/tablet/.test(info.project.name), "a computer's and a phone's");
+  await app.open("?vault=empty&table=player");
+  await page.evaluate((path) => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set(path, { path, released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    const doors = [{ scene: "cena", wall: "d1", x: 300, y: 200, open: false, locked: false }];
+    // From the board's opening, no frame is drawn before the doors were told.
+    const raf = window.requestAnimationFrame.bind(window);
+    const held = [];
+    let hold = false;
+    let asked = 0;
+    window.__drawn = () => (asked > 0 && held.length > 0 ? [asked, held.length] : null);
+    window.requestAnimationFrame = (cb) => raf((t) => (hold ? held.push(cb) : cb(t)));
+    window.addEventListener("keydown", (e) => { if (e.key === "Enter") hold = true; }, true);
+    window.__harness.doors.seen.get = () => { asked++; return doors; };
+    // Let go: where the icon is at the first frame that has it.
+    window.__letGo = () =>
+      new Promise((done) => {
+        hold = false;
+        for (const cb of held.splice(0)) raf(cb);
+        const look = () => {
+          const b = document.querySelector('[data-testid="board-doors-player"] [data-door="d1"]');
+          if (b) done(b.style.transform);
+          else raf(look);
+        };
+        raf(look);
+      });
+  }, PATH);
+  const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID } } };
+  await app.writeOutside(PATH, JSON.stringify({ nodes: [scene], edges: [] }, null, "\t"));
+  await app.folderChanged([PATH], true);
+  await app.quickOpen("Cena");
+  await expect.poll(() => page.evaluate(() => window.__drawn())).not.toBeNull();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__letGo())).toMatch(/^translate\(\d+px, \d+px\)/);
+});

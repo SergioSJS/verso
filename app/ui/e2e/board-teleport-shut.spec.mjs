@@ -105,6 +105,7 @@ test("taken to another board: where it went, with no Desfazer; deleted, the line
   await page.screenshot({ path: `${SHOTS}/teleport-went.png` });
   // Back by the game master's hand, then taken off the board: as before.
   await room(page, { x: 70, y: 70, isDeleted: false });
+  await expect(line).toHaveCount(0);
   await room(page, { isDeleted: true });
   await expect(line).toContainText("Ana saiu do board");
   await page.getByTestId("board-token-gone-undo").click();

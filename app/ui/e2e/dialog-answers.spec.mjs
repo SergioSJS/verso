@@ -47,6 +47,7 @@ test("the board's questions and dialogs answer with buttons of one size @layout"
   await page.getByTestId("board-rail-draw").click();
   await page.locator(".board-canvas .excalidraw").focus();
   await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
+  await expect.poll(() => page.evaluate(() => Boolean(window.__VERSO_TEST__.board.getAppState().selectedElementIds["cena"]))).toBe(true);
   await page.keyboard.press("Delete");
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("Apagar a cena");
