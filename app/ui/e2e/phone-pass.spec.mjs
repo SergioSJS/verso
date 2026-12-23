@@ -253,6 +253,8 @@ test("a note opened from the drawer's search leaves no keyboard behind @layout",
   await search.press("Enter");
   await expect(page.locator("body")).not.toHaveClass(/side-open/);
   await expect(search).not.toBeFocused();
+  // And the bar says the files are closed.
+  await expect(page.locator(".bar-files:visible").first()).toHaveAttribute("aria-expanded", "false");
   // Out again, the words are where they were.
   await page.locator(".bar-files:visible").first().click();
   await expect(search).toHaveValue("Barão");
