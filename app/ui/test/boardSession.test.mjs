@@ -386,7 +386,8 @@ test("a refused change in a shadow: one rejoin, the room's truth back in place, 
 
 test("refused again within moments with no change of the person's: no second rejoin, stopped and said once", async () => {
   const { s, a, calls, closed } = shadowSession(5);
-  s.attach({ apply: () => [], people() {} }, []);
+  // Its board takes the room's state back, and says a change again by itself.
+  s.attach({ apply: (els) => els.map((e) => e.id), people() {} }, []);
   s.scene([{ ...a, version: 20, versionNonce: 5, x: 50 }], "transparent", true);
   s.push();
   await new Promise((r) => setTimeout(r, 40));
@@ -454,12 +455,12 @@ function carried(from) {
 /** A board that takes the room's elements as Excalidraw does through
  *  `mergeScene` (its own version kept where `mine` says so) and tells its
  *  room what it holds after. */
-function mergingPane(s, get, set) {
+function mergingPane(s, get, set, busy = new Set()) {
   return {
     apply(remote, _bg, gone) {
-      set(b.mergeScene(get(), remote, new Set(), (e) => s.mine(e), gone));
+      set(b.mergeScene(get(), remote, busy, (e) => s.mine(e), gone));
       s.scene(get(), "transparent", false);
-      return remote.map((e) => e.id);
+      return remote.map((e) => e.id).filter((id) => !busy.has(id));
     },
     people() {},
   };
@@ -529,6 +530,50 @@ test("a shape the room refused, drawn on while the room's state was on its way, 
     s.leave();
   }
 });
+
+// The whole battery on a slow machine, 2026-12-23: the room's state was in
+// before she let the shape go. A board never takes from her what is in her
+// hand, so the shape stayed, its last frames went out as a change of the
+// board's own, were refused again, and her window left the room.
+for (const [what, held] of [["a shape being drawn", false], ["a card being dragged", true]]) {
+  test(`${what}, refused, and still in her hand once the room's state is in: never sent again, and put back when she lets go`, async () => {
+    const { s, a, closed } = shadowSession(1);
+    const id = held ? "c1" : "r1";
+    const frame = (n) => (held ? { ...a, version: 3 + n, versionNonce: 40 + n, x: 20 * n } : { ...a, id, type: "rectangle", index: "a5", version: n, versionNonce: 40 + n, width: 12 * n, customData: undefined });
+    const others = held ? [] : [a];
+    const busy = new Set([id]);
+    let scene = [a];
+    try {
+      s.attach(mergingPane(s, () => scene, (x) => (scene = x), busy), []);
+      scene = [...others, frame(1)];
+      s.scene(scene, "transparent", true);
+      s.push();
+      await new Promise((r) => setTimeout(r, 40));
+      assert.equal(s.rejoining, false, "the room's state is in");
+      const from = globalThis.__updates.length;
+      // She goes on with it, and lets go: the board says its last frame by itself.
+      scene = [...others, frame(2)];
+      s.scene(scene, "transparent", true);
+      await new Promise((r) => setTimeout(r, 100));
+      scene = [...others, frame(3)];
+      s.scene(scene, "transparent", false);
+      busy.clear();
+      await new Promise((r) => setTimeout(r, 700));
+      assert.deepEqual(closed, [], "never out of the room");
+      assert.deepEqual(carried(from).flat().filter((x) => x.startsWith(`${id}:`)), [], "what was refused is not sent again");
+      const now = scene.find((e) => e.id === id);
+      if (held) assert.deepEqual([now.x, now.isDeleted], [0, false], "the card is where the room has it");
+      else assert.equal(now?.isDeleted ?? true, true, "the shape is gone from her board");
+      // Her next change of it goes, as any.
+      scene = [...others, { ...(held ? a : frame(4)), version: 30, versionNonce: 77, x: 90, isDeleted: false }];
+      s.scene(scene, "transparent", true);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(carried(from).flat().some((x) => x.startsWith(`${id}:`)), true, "a new change of it is sent");
+    } finally {
+      s.leave();
+    }
+  });
+}
 
 test("a rejoin that fails is the old way out: the board is read anew, nothing stays stuck", async () => {
   globalThis.__joinFails = true;
