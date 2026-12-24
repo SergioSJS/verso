@@ -81,8 +81,10 @@ test("the editor of a card with a heading opens at that heading", async ({ page 
   // Entered, the next click on its text edits it there.
   await expect(page.locator(".board-card-slot.is-active")).toHaveCount(1);
   await page.waitForTimeout(500);
-  await page.mouse.click(...at);
   const editor = section.locator(".cm-content");
+  // On a slow machine the card is entered between the two clicks, and the
+  // second one has opened the editor: one more would only move the caret.
+  if ((await editor.count()) === 0) await page.mouse.click(...at);
   await expect(editor).toBeFocused();
   await expect(section.locator(".cm-line", { hasText: "O caixão está aberto." })).toBeInViewport();
   await page.keyboard.type(" (aqui)");

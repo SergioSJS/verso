@@ -11,7 +11,7 @@
 // server drew.
 
 import { listen } from "@tauri-apps/api/event";
-import { forgetAccess, may, onAccess, tableViewer } from "./access";
+import { folderAccess, forgetAccess, may, onAccess, tableViewer } from "./access";
 import { HIDDEN, TABLE } from "./audience";
 import { refreshCan } from "./can";
 import { openAccess } from "./accessDialog";
@@ -57,6 +57,14 @@ export function tableFor(path: string): CampaignTable | undefined {
 /** Whether the folder at `path` is a table's own folder. */
 export function isTableRoot(path: string): boolean {
   return status.tables.some((t) => t.root === path);
+}
+
+/** Whether the person may make a table here: the folder is hers, and the
+ *  window knows the tables there are. Away from the server the list is
+ *  empty while the folder may well be a table (who she is there is kept):
+ *  a game master signed out of it was offered to make it one again. */
+export function mayMakeTable(): boolean {
+  return mayShare() && !(status.tables.length === 0 && folderAccess()?.table === true);
 }
 
 /** The state the server keeps of the note at `path`, if it keeps one. */
@@ -306,7 +314,7 @@ export function campaignEntryItems(path: string, kind: Kind): MenuItem[] {
       ];
     }
     if (table) return [[ac.open, () => void openAccess([path]), "users"]];
-    return [[cp.makeTable, () => void makeTable(path), "user"]];
+    return mayMakeTable() ? [[cp.makeTable, () => void makeTable(path), "user"]] : [];
   }
   if (!table) return [];
   return [[`${ac.open} · ${accessSummary(path)}`, () => void openAccess([path]), hiddenFromTable(path) ? "lock" : "users"], ...showItems(path)];
@@ -321,7 +329,7 @@ export function accessSelectionItems(paths: string[]): MenuItem[] {
 /** The rows of the menu of the tree's root. */
 export function campaignRootItems(): MenuItem[] {
   if (!mayShare()) return [];
-  return isTableRoot("") ? [[cp.tableSettings, () => openCampaignDialog(""), "user"]] : tableFor("") ? [] : [[cp.makeTableWhole, () => void makeTable(""), "user"]];
+  return isTableRoot("") ? [[cp.tableSettings, () => openCampaignDialog(""), "user"]] : tableFor("") || !mayMakeTable() ? [] : [[cp.makeTableWhole, () => void makeTable(""), "user"]];
 }
 
 /** The tables are heard: a release, a hide, a table made or undone. The

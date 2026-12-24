@@ -31,7 +31,7 @@ import { Arrival, watchFile } from "./arrival";
 import { Cards, signature, syncChildren } from "./keep";
 import { afterDraw, anchorTop, splitFresh, stillStuck } from "./stick";
 import { ts } from "./trayStrings";
-import { campaign, isTableRoot, makeTable, tableFor } from "../campaign";
+import { campaign, isTableRoot, makeTable, mayMakeTable, tableFor } from "../campaign";
 import { tableAt } from "../campaignParts";
 import { openCampaignDialog } from "../campaignDialog";
 import { cp } from "../campaignStrings";
@@ -288,7 +288,7 @@ class TableView {
     let line: string | null = null;
     // Only a folder with no table at all offers to become one here: with tables below, making another
     // belongs to the folder's page card and the folder's menu, which handle any number of them.
-    if (mayShare() && !tableFor("") && campaign().tables.length === 0) {
+    if (mayMakeTable() && !tableFor("") && campaign().tables.length === 0) {
       const b = button("save table-make-button", cp.makeTable, "user");
       b.append(h("span", "table-make-label", cp.makeTable));
       b.setAttribute("aria-label", cp.makeTable);

@@ -292,7 +292,8 @@ export class Campaign {
     if (caps)
       h["capabilities"] = (a) => {
         const base = caps(a) as Record<string, unknown>;
-        if (!this.up || this.tables.length === 0) return base;
+        // Who the person is at the folder is kept with the link down, as the host keeps it.
+        if (this.tables.length === 0) return base;
         return { ...base, access: { seat: this.viewer === "owner" ? "master" : "player", role: this.viewer === "owner" ? "owner" : this.role, cap: "write", table: true } };
       };
     this.wrapReads();
