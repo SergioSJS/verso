@@ -819,12 +819,17 @@ export class BoardLeaf extends TextLeaf {
     await this.load(path, true);
   }
   /** In a room: text typed on the text face into the room, the board's
-   *  changes out, the room asked to write. */
+   *  changes out, the room asked to write. Out of it, the board is saved
+   *  here — once this turn in the line of the writes is over, as that save
+   *  takes turns of its own: waited for from inside, the line stood still
+   *  for good, and with it every later save, the tab's closing and the
+   *  choice of another folder (an iPad signed out of its server with the
+   *  board open, 2026-12-23). */
   override save(): Promise<void> {
     if (!this.room) return super.save();
     const run = this.saving.then(() => this.saveInRoom());
-    this.saving = run.catch(() => undefined);
-    return run;
+    this.saving = run.then(() => undefined, () => undefined);
+    return run.then((out) => (out === "away" ? this.saveLocalNow() : undefined));
   }
   override async flush(): Promise<boolean> {
     // What the cards hold, and what the board holds in its save's delay,
