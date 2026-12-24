@@ -1057,11 +1057,12 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     // A live note whose server file is its own room's save, not fetched
     // before the link went: planned from that save, so that the tab's text
     // is sent over it, not set aside beside it (ADR 0082 item 9).
-    let planned_from = live::over_saves(s, &local, &known.files, &state.base).map(|base| {
-        let mut st = state.clone();
-        st.base = base;
-        st
-    });
+    let planned_from = live::over_saves(s, &local, planned_on.as_ref(), &known.files, &state.base)
+        .map(|base| {
+            let mut st = state.clone();
+            st.base = base;
+            st
+        });
     // A yes counts for the deletions the person saw, no more, and once;
     // the log's renames are renames here, whatever the bytes did (B12).
     let mut plan = engine::plan_moved(
