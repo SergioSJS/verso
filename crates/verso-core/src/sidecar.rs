@@ -329,6 +329,21 @@ pub(crate) fn write_recent_files(config: &Path, files: &[PathBuf]) -> std::io::R
     std::fs::rename(&temporary, config.join("recent-files.json"))
 }
 
+/// The keys of the folders with a sync state kept here ([`read_sync`]).
+pub(crate) fn synced_keys(config: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(config) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let key = name.strip_prefix("sync-")?.strip_suffix(".json")?;
+            Some(key.to_owned())
+        })
+        .collect()
+}
+
 /// A synced folder's state (ADR 0079 item 3): `<config>/sync-<key>.json`,
 /// `0600` as the index, beside the folder's index and never in the folder.
 /// None when the file is missing. One that is there but does not read

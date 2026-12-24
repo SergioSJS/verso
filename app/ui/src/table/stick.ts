@@ -20,6 +20,12 @@ export function stillStuck(was: boolean, lastTop: number, m: { scrollHeight: num
   return atEnd(m) || (was && m.scrollTop >= lastTop - 1);
 }
 
+/** Whether the log goes back to its end after a scroll event: it followed the end, and what was drawn above it left
+ *  it short of there. Never where the person went up, however little: a slow drag was undone at each frame. */
+export function putBack(was: boolean, lastTop: number, m: { scrollTop: number }): boolean {
+  return was && m.scrollTop >= lastTop;
+}
+
 /** After the log was drawn again: follow the end, or leave the person where they are and count what is new.
  *  `mine`: an entry of this window was added (the person just sent it, so they see it whatever they scrolled to).
  *  `empty`: the log had nothing until now: no one was reading above, and nothing of it is news. */

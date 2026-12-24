@@ -105,6 +105,30 @@ test("a folder that is a table already is not offered to become one while its se
   await expect(page.getByRole("menuitem", { name: "Tornar esta pasta uma mesa" })).toHaveCount(0);
 });
 
+test("a table undone offers to make one again, though who the person is there is told a moment later", async ({ app, page }) => {
+  await synced(app);
+  const tables = (list) =>
+    page.evaluate((l) => {
+      window.__harness.campaign.tables = l;
+      window.__harness.emit("campaign-changed", { paths: [] });
+    }, list);
+  await tables([{ root: "", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }]);
+  const view = await openTable(page);
+  await expect(view.locator(".table-win-button")).toBeVisible();
+  // A server takes its time to say who the person is.
+  await page.evaluate(() => {
+    const h = window.__harness.core.handlers;
+    const said = h.capabilities;
+    h.capabilities = async (a) => {
+      await new Promise((r) => setTimeout(r, 600));
+      return said(a);
+    };
+  });
+  await tables([]);
+  await expect(view.locator(".table-win-button")).toHaveCount(0);
+  await expect(view.locator(".table-make-button")).toBeVisible();
+});
+
 test("sync paused says so, and a folder that does not sync keeps the plain note", async ({ app, page }) => {
   await synced(app);
   const view = await openTable(page);

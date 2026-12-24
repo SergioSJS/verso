@@ -49,6 +49,11 @@ export function syncLeft(key: string): void {
   settle(`sync:${key}`, "left");
 }
 
+/** The person answered what the sync at `key` asked: its note goes. */
+export function syncAnswered(key: string): void {
+  settle(`sync:${key}`, "ok");
+}
+
 /** Whether the last thing known of the sync at `key` is a failure. */
 function failedBefore(key: string): boolean {
   const was = stateOf(key) ?? "";
@@ -79,7 +84,8 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
   const offline = next.on && next.state === "offline";
   if (!offline) mended(key);
   const other = next.problem === "other_account";
-  if (next.on && next.state === "error" && (next.problem === "not_signed_in" || other)) {
+  const unknown = next.problem === "unknown_account";
+  if (next.on && next.state === "error" && (next.problem === "not_signed_in" || other || unknown)) {
     // The person signed out here, or in as another: nothing failed, and the
     // files stay.
     notify({
@@ -88,8 +94,8 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
       state: `error:${next.problem}`,
       level: "warning",
       title: s.syncLeft,
-      sentence: (other ? s.syncOther : s.syncLeftWhy)(name, addressOf(next.server)),
-      actions: can("local_folders") ? [{ label: s.toServers, act: "settings", arg: "servers" }] : [],
+      sentence: (unknown ? s.syncUnknown : other ? s.syncOther : s.syncLeftWhy)(name, addressOf(next.server)),
+      actions: unknown ? [see] : can("local_folders") ? [{ label: s.toServers, act: "settings", arg: "servers" }] : [],
     });
   } else if (next.on && (next.state === "error" || next.state === "offline")) {
     const say = (): void =>
@@ -117,8 +123,10 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
     });
   } else if (next.on && next.state === "syncing") {
     // On its way back from a failure: that one's toast goes, and "back" is
-    // said once a pass ended well — it may stop to ask instead.
-    settle(key, failedBefore(key) ? "returning" : "ok");
+    // said once a pass ended well — it may stop to ask instead. Stopped to
+    // ask already, each pass comes this way to the same question: it stays
+    // said, once, until it is answered or a pass ends well.
+    if (!(stateOf(key) ?? "").startsWith("asks:")) settle(key, failedBefore(key) ? "returning" : "ok");
   } else if (next.on && next.state === "synced") {
     // Back after a failure is news; after a pause the person made, not.
     if (failedBefore(key)) notify({ kind: "sync", key, state: "ok", level: "success", title: s.syncBack, sentence: s.syncBackWhy(name), actions: [see] });

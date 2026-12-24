@@ -280,6 +280,33 @@ fn a_copy_with_no_account_kept_takes_the_one_it_connects_as() {
     assert!(pad.connects(&key).is_err());
 }
 
+/// The game master's copy made by a Verso that kept no account, he signed
+/// out of it, and a player signs in after the update: whose it is, is not
+/// known, so it is not hers (the review of 2026-12-23).
+#[test]
+fn a_copy_of_nobody_known_is_not_the_next_accounts() {
+    let r = serve(&[("Le.md", "# Le\n")]);
+    let mut pad = here(&r, &r.owner);
+    let parent = tempfile::tempdir().unwrap();
+    let his = pad.copy(&r, parent.path());
+    verso_core::servers::forget(pad.config(), &r.url).unwrap();
+    let mut old = sync::synced(pad.config(), &his).unwrap();
+    old.account = None;
+    engine::save(pad.config(), &his, &old).unwrap();
+
+    pad.becomes(&r.reader, "bia@casa.lan");
+    assert_eq!(copy_of(pad.config(), &r.url, &r.folder), None);
+    let refused = pad.connects(&his).unwrap_err();
+    assert_eq!(sync::problem_of(&refused, false), "unknown_account");
+    // His again only when he says so (`folder_sync_start` keeps the account).
+    pad.becomes(&r.owner, "ana@casa.lan");
+    assert!(pad.connects(&his).is_err());
+    let mut taken = sync::synced(pad.config(), &his).unwrap();
+    taken.account = engine::State::account_of("ana@casa.lan");
+    engine::save(pad.config(), &his, &taken).unwrap();
+    pad.connects(&his).unwrap();
+}
+
 /// The pick as the window makes it, through the IPC and the window's
 /// capability: no copy of that folder here is `null` (the window asks
 /// where to make one); a copy bound to it opens, with nothing asked of the

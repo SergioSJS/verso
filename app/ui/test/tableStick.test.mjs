@@ -30,6 +30,12 @@ test("only going up lets go of the end: what is drawn above it, or takes its hei
   assert.equal(s.stillStuck(false, 300, { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 }), true);
 });
 
+test("the log goes back to its end for what was drawn above it, never for a step of the person's, however small", () => {
+  assert.equal(s.putBack(true, 600, { scrollTop: 600 }), true);
+  for (const up of [1, 4, 10, 23]) assert.equal(s.putBack(true, 600, { scrollTop: 600 - up }), false, `${up} px up`);
+  assert.equal(s.putBack(false, 300, { scrollTop: 400 }), false);
+});
+
 test("scrolled up, another's entries are not followed but counted", () => {
   assert.deepEqual(s.afterDraw({ stuck: false, mine: false, fresh: 1, unseen: 0 }), { follow: false, unseen: 1 });
   assert.deepEqual(s.afterDraw({ stuck: false, mine: false, fresh: 2, unseen: 1 }), { follow: false, unseen: 3 });

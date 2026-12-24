@@ -469,12 +469,18 @@ account's content"*). Found on an iPad where the game master had signed out
 and a player signed in to the same server: *Open here* gave her his copy —
 the whole board, the hidden tokens and notes — until she answered a question
 about 13 files to delete. The folder's saved state keeps the account's
-e-mail (`State::account`, written when it is bound, and at the first
-connection for one bound before); with another account signed in there the
-copy is not offered as that account's (`server_copy.rs copy_of`), its sync
+e-mail (`State::account`, written when it is bound). One bound before the
+account was kept is the account's that is signed in when it next connects;
+when another account signs in first, or that one signs out, it is said at
+that moment to be of the one that was there (`servers::keep`, `forget`),
+and with nobody there, of nobody known: then it is nobody's, its sync says
+so (`unknown_account`) and it crosses nothing until the person turns it on
+again. With another account signed in there the copy is not offered as that account's (`server_copy.rs copy_of`), its sync
 does not connect (`SyncStatus.problem` `other_account`), and *Open here*
 makes a copy of the account's own beside it. The first account signed in
 again finds its copy as it was. Who has the folder open and turns its sync
-off and on again takes it over: what the account does not receive is asked
-about, never sent up. A computer at home names no account and is not told
+off and on again takes it over, with the rules of any pass: a file the
+account does not receive goes to the folder's bin here, asked about when
+they are many (item 9), and one never sent up goes up as that account's,
+where the server lets it. A computer at home names no account and is not told
 apart. The files stay on the device as before: Verso does not lock them.

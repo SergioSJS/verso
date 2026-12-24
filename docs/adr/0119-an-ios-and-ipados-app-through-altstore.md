@@ -315,7 +315,10 @@ by the folder's path, as for `Documents/Verso`). Built 2026-12-23, after it
 was seen on the maintainer's iPad: an update left the copy out of the list
 and its sync stopped in silence. A folder's key leaves the install's name
 out of its path, and a path written down is followed into the container of
-now (`crates/verso-core/src/installs.rs`).*
+now (`crates/verso-core/src/installs.rs`). What an install before this one
+kept under the old key is neither carried over nor offered: *Open here*
+makes the copy anew beside the old folder, and an edit that never went up
+stays in the old one.*
 
 ### 9. What the build must change (the code at `c2940cfb6`, facts)
 

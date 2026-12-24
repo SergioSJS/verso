@@ -83,3 +83,25 @@ test("a log that lost height is still at its end, and what comes next is seen", 
   await expect(newest).toHaveAccessibleName("Nova mensagem ↓");
   expect(await list.evaluate((e) => e.scrollTop)).toBeLessThan(60);
 });
+
+// The review of 2026-12-23: each small step up was undone, so a slow drag of
+// a trackpad or a finger never left the end.
+test("the log lets go of its end by small steps up", async ({ app, page }) => {
+  await serve(app, page, "editor");
+  await page.evaluate(() => {
+    const t = window.__harness.table;
+    for (let i = 0; i < 40; i++) t.say("Bia", `mensagem ${i}`);
+  });
+  const view = await openTable(page);
+  const list = view.locator(".table-log");
+  const left = () => list.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+  await expect.poll(left).toBeLessThan(24);
+  await list.evaluate(async (e) => {
+    for (let i = 0; i < 12; i++) {
+      e.scrollTop -= 8;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+  });
+  expect(await left()).toBeGreaterThan(80);
+  await expect(view.locator(".table-to-end")).toBeVisible();
+});

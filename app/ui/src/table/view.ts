@@ -29,7 +29,7 @@ import { tableLabel } from "./which";
 import { tt } from "./strings";
 import { Arrival, watchFile } from "./arrival";
 import { Cards, signature, syncChildren } from "./keep";
-import { afterDraw, anchorTop, splitFresh, stillStuck } from "./stick";
+import { afterDraw, anchorTop, putBack, splitFresh, stillStuck } from "./stick";
 import { ts } from "./trayStrings";
 import { campaign, isTableRoot, makeTable, mayMakeTable, tableFor } from "../campaign";
 import { tableAt } from "../campaignParts";
@@ -196,16 +196,21 @@ class TableView {
       if (this.compose.takeTransfer(e.dataTransfer)) e.preventDefault();
     });
     this.list.addEventListener("scroll", () => {
-      const was = this.stuck;
-      this.stuck = stillStuck(was, this.lastTop, this.list);
+      const back = putBack(this.stuck, this.lastTop, this.list);
+      this.stuck = stillStuck(this.stuck, this.lastTop, this.list);
       if (this.stuck) this.unseen = 0;
       // Left short of the end by what was drawn above it: put back there.
-      if (was && this.stuck) this.list.scrollTop = this.list.scrollHeight;
+      if (back) this.list.scrollTop = this.list.scrollHeight;
       this.lastTop = this.list.scrollTop;
       this.paintToEnd();
     });
     // The folder became a table, or stopped being one (campaign.ts setStatus): the button follows.
     addEventListener("verso:campaign-status", () => {
+      if (this.el.isConnected) this.paintMake(tableSource());
+    });
+    // Whether the folder is a table comes with who the person is there, a
+    // moment after the tables themselves (campaign.ts mayMakeTable).
+    addEventListener("verso:can-changed", () => {
       if (this.el.isConnected) this.paintMake(tableSource());
     });
     // The panel is at another table, or the folder's tables changed.

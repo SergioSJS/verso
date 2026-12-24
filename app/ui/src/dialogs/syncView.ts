@@ -24,6 +24,7 @@ import { liveLine, liveWords } from "../coeditWords";
 import { currentFolder, folderName } from "../folder";
 import { liveTogether, setLiveTogether } from "../settings";
 import { madeBy } from "../syncWho";
+import { syncAnswered } from "../notify/sources";
 import { copyParts, looksBinary, originalOf, textByName } from "./conflictNames";
 import { aboutCloud, cloudStrings, cloudWords, providerName } from "./syncCloud";
 import { ledgerDetail, mergesSection } from "./syncMerges";
@@ -426,7 +427,9 @@ export function drawSyncOn(box: HTMLElement, st: SyncStatus, refresh: Refresh, p
       row(
         button(s.deleteThem(n), "danger", () => {
           void ask(asked, { yes: s.deleteThem(n), no: s.no }).then((ok) => {
-            if (ok) void commands.folderSyncConfirm().then(() => refresh());
+            if (!ok) return;
+            syncAnswered(st.key);
+            void commands.folderSyncConfirm().then(() => refresh());
           });
         }),
         button(s.keepPaused, "quiet", () => void commands.folderSyncPause(true).then(() => refresh())),

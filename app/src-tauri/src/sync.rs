@@ -32,7 +32,7 @@ mod seat;
 mod task;
 mod transfer;
 pub(crate) mod universo;
-use kept::{OTHER_ACCOUNT, keep_account, marked_off};
+use kept::{OTHER_ACCOUNT, UNKNOWN_ACCOUNT, keep_account, marked_off};
 pub(crate) use kept::{cloud_of, off, off_status, problem_of, synced};
 #[cfg(test)]
 pub(crate) use task::tell;
@@ -800,8 +800,13 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .ok_or_else(|| {
             refused("not signed in to the server: sign in again in Settings › Servers")
         })?;
-    if synced(ctx.config.as_deref(), &s.key).is_some_and(|st| st.of_another(&login.email)) {
-        return Err(refused(OTHER_ACCOUNT));
+    if let Some(st) = synced(ctx.config.as_deref(), &s.key).filter(|st| st.of_another(&login.email))
+    {
+        return Err(refused(if st.of_nobody_known() {
+            UNKNOWN_ACCOUNT
+        } else {
+            OTHER_ACCOUNT
+        }));
     }
     let (url, token, folder) = (login.url.clone(), login.token.clone(), s.folder.clone());
     let config = ctx.config.clone();
@@ -848,7 +853,7 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .call("open_server_folder", json!({ "id": s.folder }))
         .await
         .map_err(|e| said(&e))?;
-    keep_account(ctx.config.as_deref(), &s.key, &login.email);
+    keep_account(ctx, s, &login.email);
     s.linked();
     // The rooms of the folder's live notes go over this link (ADR 0082
     // item 2).

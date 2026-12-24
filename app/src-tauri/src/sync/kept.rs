@@ -101,6 +101,7 @@ pub(crate) fn problem_of(e: &ContractError, cloud: bool) -> &'static str {
         ErrorKind::Unreachable => "unreachable",
         ErrorKind::Refused if e.message.starts_with("not signed in") => "not_signed_in",
         ErrorKind::Refused if e.message == OTHER_ACCOUNT => "other_account",
+        ErrorKind::Refused if e.message == UNKNOWN_ACCOUNT => "unknown_account",
         // A computer at home showed another key (paired/mod.rs).
         ErrorKind::Refused if e.message.starts_with(crate::paired::CHANGED) => "identity_changed",
         // The game master closed the table, or moved it (ADR 0117 R9): sync waits.
@@ -122,15 +123,24 @@ pub(crate) fn problem_of(e: &ContractError, cloud: bool) -> &'static str {
 pub(super) const OTHER_ACCOUNT: &str =
     "another account made this copy: sign in as it, or make a copy of your own";
 
+/// The same of a copy made before its account was kept, with nobody signed
+/// in since: whose it is, is not known. Turning its sync off and on again
+/// takes it (`folder_sync_start`).
+pub(super) const UNKNOWN_ACCOUNT: &str = "which account made this copy is not known: turn sync on again if it is yours, or make a copy of your own";
+
 /// The folder's account kept from its first connection: one bound before
-/// the account was recorded is taken for the one signed in.
-pub(super) fn keep_account(config: Option<&Path>, key: &str, email: &str) {
-    let Some(mut state) = synced(config, key).filter(|st| st.account.is_none()) else {
+/// the account was recorded is of the one signed in then and now — had
+/// another come or gone meanwhile, `servers::keep` and `forget` would have
+/// said whose it was. Not over a sync turned off this very moment.
+pub(super) fn keep_account(ctx: &Ctx, s: &Syncer, email: &str) {
+    let _one = lock(&s.disk);
+    let config = ctx.config.as_deref();
+    let Some(mut state) = synced(config, &s.key).filter(|st| st.account.is_none()) else {
         return;
     };
     state.account = engine::State::account_of(email);
     if state.account.is_some()
-        && let Err(e) = engine::save(config, key, &state)
+        && let Err(e) = engine::save(config, &s.key, &state)
     {
         log::write("WARN", "sync", &format!("the folder's account: {e}"));
     }

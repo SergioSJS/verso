@@ -72,9 +72,23 @@ pub fn find(config: Option<&Path>, url: &str) -> Result<Option<ServerLogin>, Cor
     Ok(list(config)?.into_iter().find(|s| s.url == url))
 }
 
-/// Keep a sign-in, replacing an earlier one to the same address.
+/// Keep a sign-in, replacing an earlier one to the same address. Another
+/// account's: the copies made there before are not its own, said in their
+/// states first (`sync::name_accounts`) — and with that not said, the
+/// sign-in is not kept.
 pub fn keep(config: Option<&Path>, login: ServerLogin) -> Result<(), CoreError> {
-    sidecar::change_servers(&dir(config)?, |servers| {
+    let dir = dir(config)?;
+    let before = sidecar::read_servers(&dir)
+        .servers
+        .into_iter()
+        .find(|s| s.url == login.url)
+        .map(|s| s.email);
+    let account = |email: &str| crate::sync::State::account_of(email);
+    if before.as_deref().map(account) != Some(account(&login.email)) {
+        crate::sync::name_accounts(&dir, &login.url, before.as_deref())
+            .map_err(CoreError::Sidecar)?;
+    }
+    sidecar::change_servers(&dir, |servers| {
         servers.servers.retain(|s| s.url != login.url);
         servers.servers.push(login);
     })
@@ -84,7 +98,17 @@ pub fn keep(config: Option<&Path>, login: ServerLogin) -> Result<(), CoreError> 
 /// Forget the sign-in to `url` (the token is also revoked on the server,
 /// by the caller, when it can reach it).
 pub fn forget(config: Option<&Path>, url: &str) -> Result<(), CoreError> {
-    sidecar::change_servers(&dir(config)?, |servers| {
+    let dir = dir(config)?;
+    let who = sidecar::read_servers(&dir)
+        .servers
+        .into_iter()
+        .find(|s| s.url == url);
+    // Not said here (a disk that is full), it is said as nobody's when the
+    // next account signs in: signing out never waits for it.
+    if let Some(who) = who {
+        let _ = crate::sync::name_accounts(&dir, url, Some(&who.email));
+    }
+    sidecar::change_servers(&dir, |servers| {
         servers.servers.retain(|s| s.url != url);
         // A paired computer's pin goes with its sign-in.
         servers.paired.retain(|p| p.url != url);
@@ -170,6 +194,54 @@ mod tests {
         assert_eq!(paired(at).unwrap(), vec![p("bb")]);
         forget(at, url).unwrap();
         assert!(paired(at).unwrap().is_empty());
+    }
+
+    /// A copy bound before its account was kept: whose it was, said at the
+    /// moment another account comes; with nobody signed in, nobody known's —
+    /// never the newcomer's (the review of 2026-12-23).
+    #[test]
+    fn a_copy_with_no_account_is_never_the_next_ones() {
+        use crate::sync::{State, load, save};
+        let config = tempfile::tempdir().unwrap();
+        let at = Some(config.path());
+        let login = |email: &str, token: &str| ServerLogin {
+            url: "https://notas.casa".into(),
+            token: token.into(),
+            email: email.into(),
+            name: email.into(),
+        };
+        let bind = |key: &str, server: &str| {
+            let state = State {
+                server: server.into(),
+                folder: "f1".into(),
+                ..State::default()
+            };
+            save(at, key, &state).unwrap();
+        };
+        let account = |key: &str| load(at, key).unwrap().unwrap().account;
+        bind("aaaa", "https://notas.casa/");
+        bind("bbbb", "https://outro.casa");
+        // Signed in by a Verso that kept no account, and again: still open.
+        keep(at, login("Ana@Casa.lan", "t1")).unwrap();
+        bind("aaaa", "https://notas.casa/");
+        keep(at, login("ana@casa.lan", "t2")).unwrap();
+        assert_eq!(account("aaaa"), None);
+        // Another over it: the copy was the first's. Another server's is not
+        // touched.
+        keep(at, login("bia@casa.lan", "t3")).unwrap();
+        assert_eq!(account("aaaa").as_deref(), Some("ana@casa.lan"));
+        assert_eq!(account("bbbb"), None);
+        // Signing out says it too.
+        bind("cccc", "https://notas.casa");
+        forget(at, "https://notas.casa").unwrap();
+        assert_eq!(account("cccc").as_deref(), Some("bia@casa.lan"));
+        // Signed out before the update: whose it was is lost.
+        bind("dddd", "https://notas.casa");
+        keep(at, login("caio@casa.lan", "t4")).unwrap();
+        let state = load(at, "dddd").unwrap().unwrap();
+        assert!(state.of_nobody_known());
+        assert!(state.of_another("caio@casa.lan"));
+        assert!(state.of_another("ana@casa.lan"));
     }
 
     /// Sign-ins and pairings kept at the same time by several threads of

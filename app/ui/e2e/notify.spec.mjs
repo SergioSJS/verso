@@ -104,6 +104,18 @@ test("signed out of the server by who uses this device: the folder says it stopp
   await expect(toasts(page).first()).toContainText("A sincronização voltou");
 });
 
+test("a copy nobody knows the account of says how to take it, and Servers never shows it as the one signed in's", async ({ app, page }) => {
+  await app.open();
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "unknown_account", message: "which account made this copy is not known" });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  await expect(toast).toContainText(/Não dá para saber qual conta de notas\.casa fez a cópia de .+: nada dela cruza\. Se é sua, desligue e ligue a sincronização/);
+  await toast.getByRole("button", { name: "Ver a sincronização" }).click();
+  await expect(page.locator(".sync-problem")).toContainText("Não dá para saber qual conta fez esta cópia");
+});
+
 test("another account signed in where the first made its copy: the folder says whose it is, and Servers never as hers", async ({ app, page }) => {
   // On a real iPad (2026-12-23): a player signed in after the game master,
   // and his copy, hidden notes and all, opened as hers.
@@ -143,6 +155,17 @@ test("a sync that comes back and stops to ask before deleting says that it waits
   await expect(toast.locator(".notify-level")).toHaveText("Atenção");
   await expect(toast).toContainText("A sincronização espera por você");
   await expect(toast).toContainText("Ela apagaria 11 arquivos de");
+  // Every pass (a save here, a change there) starts again and stops at the
+  // same question: said once, not at each (the review of 2026-12-23).
+  const lines = () => page.evaluate(() => JSON.parse(localStorage.getItem("verso.notify.list") ?? "[]").filter((e) => e.state === "asks:11").map((e) => e.id));
+  const said = await lines();
+  expect(said).toHaveLength(1);
+  for (let i = 0; i < 3; i++) {
+    await say(app, { ...SYNC, state: "syncing" });
+    await expect(toast).toHaveCount(1);
+    await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 11 });
+  }
+  expect(await lines()).toEqual(said);
   await toast.getByRole("button", { name: "Ver a sincronização" }).click();
   const ask = page.locator(".sync-item.danger");
   await expect(ask).toContainText(/11 arquivos seriam apagados deste (computador|celular)/);

@@ -5814,7 +5814,7 @@ export type SyncStatus = {
 	message: string | null,
 	/**
 	 *  What the last error was, for the window to say in its language:
-	 *  `not_signed_in`, `other_account`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
+	 *  `not_signed_in`, `other_account`, `unknown_account`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
 	 *  with the state `off`, `revoked`.
 	 */
 	problem: string | null,
