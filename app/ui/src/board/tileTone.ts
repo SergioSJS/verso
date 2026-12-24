@@ -68,5 +68,20 @@ function addTone(t: Tone, l: number): boolean {
  *  null before a piece came. */
 export const toneOf = (key: string): number | null => tones.get(key)?.said ?? null;
 
+/** A map that cannot be read here, or not yet: taken as a game map usually
+ *  is, dark. */
+const DARK_MAP = 0.06;
+
+/** How light the ground under a scene's grid is: its map's picture, read here
+ *  (`own`) or from the pieces served; the page's (`page`) where the scene has
+ *  no map or is drawn. `own` is undefined for a scene with no map card here,
+ *  null for one whose picture is not read yet. A map answered "none" is no
+ *  dark map: a player's grid was white on the light page (the iPad at a
+ *  table, 2026-12-23). */
+export function groundLight(own: number | null | undefined, map: { state: string; drawn?: boolean | undefined; picture: string } | undefined, key: (picture: string) => string, page: number): number {
+  const pieces = map && map.state !== "none" && map.drawn !== true ? (toneOf(key(map.picture)) ?? DARK_MAP) : null;
+  return own !== undefined ? (own ?? pieces ?? DARK_MAP) : (pieces ?? page);
+}
+
 /** Every tone let go (signed out: `dropFogTiles`). */
 export const dropTones = (): void => tones.clear();

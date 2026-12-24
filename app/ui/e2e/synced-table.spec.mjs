@@ -83,6 +83,52 @@ test("with the link down the table is unavailable, the rolls stay here not share
   await expect(page.getByRole("menuitem", { name: "Tornar esta pasta uma mesa" })).toBeVisible();
 });
 
+test("a folder that is a table already is not offered to become one while its server is away", async ({ app, page }) => {
+  await synced(app);
+  await page.evaluate(() => {
+    window.__harness.campaign.tables = [{ root: "", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    window.__harness.emit("campaign-changed", { paths: [] });
+    window.__harness.emit("access-changed", { paths: [] });
+  });
+  const view = await openTable(page);
+  await expect(view.locator(".table-win-button")).toBeVisible();
+
+  // Signed out, or the server gone: the list of tables is empty, and the
+  // folder is one all the same.
+  await link(app, false);
+  await say(app, { ...SYNCED, state: "offline" });
+  await expect(view.getByText("Mesa indisponível sem conexão")).toBeVisible();
+  await expect(view.locator(".table-win-button")).toHaveCount(0);
+  await expect(view.locator(".table-make-button")).toHaveCount(0);
+  await page.locator('summary[data-folder="Mundo"]').click({ button: "right" });
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Tornar esta pasta uma mesa" })).toHaveCount(0);
+});
+
+test("a table undone offers to make one again, though who the person is there is told a moment later", async ({ app, page }) => {
+  await synced(app);
+  const tables = (list) =>
+    page.evaluate((l) => {
+      window.__harness.campaign.tables = l;
+      window.__harness.emit("campaign-changed", { paths: [] });
+    }, list);
+  await tables([{ root: "", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }]);
+  const view = await openTable(page);
+  await expect(view.locator(".table-win-button")).toBeVisible();
+  // A server takes its time to say who the person is.
+  await page.evaluate(() => {
+    const h = window.__harness.core.handlers;
+    const said = h.capabilities;
+    h.capabilities = async (a) => {
+      await new Promise((r) => setTimeout(r, 600));
+      return said(a);
+    };
+  });
+  await tables([]);
+  await expect(view.locator(".table-win-button")).toHaveCount(0);
+  await expect(view.locator(".table-make-button")).toBeVisible();
+});
+
 test("sync paused says so, and a folder that does not sync keeps the plain note", async ({ app, page }) => {
   await synced(app);
   const view = await openTable(page);

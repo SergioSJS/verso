@@ -25,15 +25,18 @@ use crate::{cloud, dns::SendRetrying};
 
 mod cloud_only;
 mod hold;
+mod kept;
 pub(crate) mod live;
 pub(crate) mod merge;
 mod seat;
 mod task;
 mod transfer;
 pub(crate) mod universo;
+use kept::{OTHER_ACCOUNT, UNKNOWN_ACCOUNT, keep_account, marked_off};
+pub(crate) use kept::{cloud_of, off, off_status, problem_of, synced};
 #[cfg(test)]
 pub(crate) use task::tell;
-pub(crate) use task::{run, signed_in};
+pub(crate) use task::{accounts_changed, run};
 pub(crate) use transfer::contract_of;
 use transfer::{Gate, Refusal, Side};
 
@@ -200,6 +203,13 @@ impl Syncer {
         self.seat_stale.store(true, Ordering::Relaxed);
     }
 
+    /// A connection was made: while there was none the access may have
+    /// changed, the server been updated, or another account signed in here.
+    fn linked(&self) {
+        self.rights_mode.store(RIGHTS_UNKNOWN, Ordering::Relaxed);
+        self.rights_stale();
+    }
+
     /// What the person may do with each of `paths`, as the server last
     /// said (ADR 0113 S8): the files it said may be changed are *edit*, the
     /// others it was asked about *see*; a path it was not asked about is
@@ -351,6 +361,7 @@ impl Syncer {
         // The live notes leave their rooms (ADR 0082 item 10).
         live::out(self);
         self.stop();
+        self.no_seat();
         marked_off(config, &self.key, revoked)
     }
 
@@ -381,6 +392,7 @@ impl Syncer {
             );
         }
         (ctx.shown)(&self.key, &off_status(ctx.config.as_deref(), &self.key));
+        self.seat_gone(ctx);
     }
 
     pub(crate) fn pause(&self, paused: bool) {
@@ -471,114 +483,6 @@ fn from_there(what: &str) -> bool {
         what,
         "received" | "deleted_here" | "renamed_here" | "conflict" | "merged"
     )
-}
-
-/// The state, as last saved, of a folder that syncs.
-pub(crate) fn synced(config: Option<&Path>, key: &str) -> Option<engine::State> {
-    engine::load(config, key)
-        .ok()
-        .flatten()
-        .filter(|s| !s.server.is_empty() && !s.off)
-}
-
-/// Whether the folder's saved sync is with a cloud (on or off).
-pub(crate) fn cloud_of(config: Option<&Path>, key: &str) -> bool {
-    engine::load(config, key)
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.cloud.is_some())
-}
-
-/// The folder's sync marked off, its base kept for turning it on again.
-pub(crate) fn off(config: Option<&Path>, key: &str) -> Result<(), ContractError> {
-    marked_off(config, key, None)
-}
-
-/// [`off`], and why when it is a share revoked by its owner — otherwise
-/// a revocation said before is forgotten: the person turned it off.
-fn marked_off(
-    config: Option<&Path>,
-    key: &str,
-    revoked: Option<engine::Revoked>,
-) -> Result<(), ContractError> {
-    let mut state = engine::load(config, key)
-        .map_err(verso_service::convert)?
-        .unwrap_or_default();
-    state.off = true;
-    state.paused = false;
-    state.revoked = revoked;
-    engine::save(config, key, &state).map_err(verso_service::convert)
-}
-
-/// A folder whose sync is off, as the window shows it: with the share's
-/// revocation when that is why it is off (ADR 0081 item 8).
-pub(crate) fn off_status(config: Option<&Path>, key: &str) -> SyncStatus {
-    let mut status = SyncStatus {
-        key: key.to_owned(),
-        state: "off".to_owned(),
-        ..SyncStatus::default()
-    };
-    let kept = match engine::load_checked(config, key) {
-        Ok(engine::Loaded::Found(state)) => Some(*state).filter(|s| s.off),
-        // What was saved did not read (review I5): set aside, sync off until
-        // the person turns it on again — said as that, not as never synced.
-        Ok(engine::Loaded::Unreadable(u)) => {
-            status.problem = Some("state_unreadable".to_owned());
-            status.message = Some(format!(
-                "the sync's saved state did not read: sync is off; set aside as {}",
-                u.aside
-            ));
-            None
-        }
-        _ => None,
-    };
-    if let Some(state) = kept
-        && let Some(revoked) = state.revoked
-    {
-        status.server = state.server;
-        status.folder = state.folder;
-        status.folder_name = revoked.name;
-        // The folder itself deleted from the server (ADR 0123).
-        let (problem, words) = if revoked.deleted {
-            (
-                verso_contract::FOLDER_DELETED,
-                "the folder was deleted from the server: sync is off, the files here are kept",
-            )
-        } else {
-            (
-                "revoked",
-                "the folder's owner revoked the share: sync is off",
-            )
-        };
-        status.problem = Some(problem.to_owned());
-        status.message = Some(words.to_owned());
-        status.revoked = Some(revoked.at);
-    }
-    status
-}
-
-/// What a sync error is, for the window to say in its language
-/// (`SyncStatus::problem`); the message stays for the log.
-pub(crate) fn problem_of(e: &ContractError, cloud: bool) -> &'static str {
-    match e.kind {
-        ErrorKind::NotFound => "folder_gone",
-        // Offline, because the server did not answer: the window names it.
-        ErrorKind::Unreachable => "unreachable",
-        ErrorKind::Refused if e.message.starts_with("not signed in") => "not_signed_in",
-        // A computer at home showed another key (paired/mod.rs).
-        ErrorKind::Refused if e.message.starts_with(crate::paired::CHANGED) => "identity_changed",
-        // The game master closed the table, or moved it (ADR 0117 R9): sync waits.
-        ErrorKind::Refused if e.message.contains(verso_contract::TABLE_MOVED) => "table_moved",
-        ErrorKind::Refused if e.message.contains(verso_contract::TABLE_CLOSED) => "table_closed",
-        // A cloud (ADR 0104): the sign-in, the keyring, the service that
-        // cannot keep a write safe.
-        ErrorKind::Refused if e.message.starts_with("cloud sign-in refused") => "cloud_auth",
-        ErrorKind::Refused if e.message.starts_with(crate::secrets::NO_KEYRING) => "no_keyring",
-        ErrorKind::Refused if cloud => "cloud_refused",
-        ErrorKind::Refused if e.message.contains(crate::compat::BEHIND) => "version",
-        ErrorKind::Refused => "signed_out",
-        _ => "failed",
-    }
 }
 
 /// The sync-related outcome of a command, as the contract's error.
@@ -896,6 +800,14 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .ok_or_else(|| {
             refused("not signed in to the server: sign in again in Settings › Servers")
         })?;
+    if let Some(st) = synced(ctx.config.as_deref(), &s.key).filter(|st| st.of_another(&login.email))
+    {
+        return Err(refused(if st.of_nobody_known() {
+            UNKNOWN_ACCOUNT
+        } else {
+            OTHER_ACCOUNT
+        }));
+    }
     let (url, token, folder) = (login.url.clone(), login.token.clone(), s.folder.clone());
     let config = ctx.config.clone();
     let listed = tauri::async_runtime::spawn_blocking(move || {
@@ -941,6 +853,8 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .call("open_server_folder", json!({ "id": s.folder }))
         .await
         .map_err(|e| said(&e))?;
+    keep_account(ctx, s, &login.email);
+    s.linked();
     // The rooms of the folder's live notes go over this link (ADR 0082
     // item 2).
     live::connected(ctx, s, Arc::clone(&remote));
@@ -1143,11 +1057,12 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     // A live note whose server file is its own room's save, not fetched
     // before the link went: planned from that save, so that the tab's text
     // is sent over it, not set aside beside it (ADR 0082 item 9).
-    let planned_from = live::over_saves(s, &local, &known.files, &state.base).map(|base| {
-        let mut st = state.clone();
-        st.base = base;
-        st
-    });
+    let planned_from = live::over_saves(s, &local, planned_on.as_ref(), &known.files, &state.base)
+        .map(|base| {
+            let mut st = state.clone();
+            st.base = base;
+            st
+        });
     // A yes counts for the deletions the person saw, no more, and once;
     // the log's renames are renames here, whatever the bytes did (B12).
     let mut plan = engine::plan_moved(
@@ -1174,17 +1089,25 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     }
     if let Some(n) = plan.pause {
         let shown = u32::try_from(n).unwrap_or(u32::MAX);
+        let here = plan
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::DeleteLocal { .. }))
+            .count();
         // Said once, not on every pass that finds the same deletions.
         if lock(&s.status).deletions != Some(shown) {
             log::write(
                 "WARN",
                 "sync",
-                &format!("paused: the pass would delete {n} files; the person is asked"),
+                &format!(
+                    "paused: the pass would delete {n} files, {here} of them here; the person is asked"
+                ),
             );
         }
         s.set(ctx, |st| {
             st.state = "paused".to_owned();
-            st.deletions = Some(u32::try_from(n).unwrap_or(u32::MAX));
+            st.deletions = Some(shown);
+            st.deletions_here = Some(u32::try_from(here).unwrap_or(u32::MAX));
         });
         return Ok(Passed {
             actions: 0,

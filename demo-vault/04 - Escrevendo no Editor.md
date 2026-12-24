@@ -30,7 +30,7 @@ No **Editar**, cada parágrafo, item de lista ou título é um bloco que se arra
 
 ## A Barra de Formatação
 
-Nos modos Editar e Fonte, acima da nota:
+Nos modos Editar e Fonte, acima da nota (no celular, numa linha só: arraste-a para o lado para ver o resto):
 
 | Botão | Faz | Atalho |
 | :--- | :--- | :--- |
@@ -65,7 +65,7 @@ Experimente nesta linha vazia, no modo Editar:
 
 ## Salvar
 
-O Verso salva sozinho um instante depois que você para de escrever — o tempo fica em **Ajustes › Geral › Autosave (segundos após parar)**. `⌘S` salva na hora. Enquanto há algo por salvar, um **•** e o botão **Salvar** aparecem ao lado do título.
+O Verso salva sozinho um instante depois que você para de escrever — o tempo fica em **Ajustes › Geral › Autosave (segundos após parar)**. `⌘S` salva na hora. Enquanto há algo por salvar, um **•** e o botão **Salvar** aparecem ao lado do título. No celular o botão só aparece se a nota demorar a ser salva.
 
 ---
 

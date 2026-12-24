@@ -29,9 +29,9 @@ import { tableLabel } from "./which";
 import { tt } from "./strings";
 import { Arrival, watchFile } from "./arrival";
 import { Cards, signature, syncChildren } from "./keep";
-import { afterDraw, anchorTop, atEnd, splitFresh } from "./stick";
+import { afterDraw, anchorTop, putBack, splitFresh, stillStuck } from "./stick";
 import { ts } from "./trayStrings";
-import { campaign, isTableRoot, makeTable, tableFor } from "../campaign";
+import { campaign, isTableRoot, makeTable, mayMakeTable, tableFor } from "../campaign";
 import { tableAt } from "../campaignParts";
 import { openCampaignDialog } from "../campaignDialog";
 import { cp } from "../campaignStrings";
@@ -138,6 +138,8 @@ class TableView {
   private readonly toEnd = button("ghost table-to-end", tt.toEnd, "chevronDown");
   private stuck = true;
   private unseen = 0;
+  /** Where the log was last seen or put (stick.ts `stillStuck`). */
+  private lastTop = 0;
   private readonly cards = new Cards<HTMLElement>(releasePictures);
   private readonly pinCards = new Cards<HTMLElement>(releasePictures);
   private newest: number | null = null;
@@ -168,7 +170,7 @@ class TableView {
     // A card grows after it is drawn (dice, images, fonts): while following the end, the end follows it.
     if (typeof ResizeObserver === "function") {
       this.fit = new ResizeObserver(() => {
-        if (this.stuck && this.el.isConnected) this.list.scrollTop = this.list.scrollHeight;
+        if (this.stuck && this.el.isConnected) this.toBottom();
       });
       this.fit.observe(this.list);
     }
@@ -194,12 +196,21 @@ class TableView {
       if (this.compose.takeTransfer(e.dataTransfer)) e.preventDefault();
     });
     this.list.addEventListener("scroll", () => {
-      this.stuck = atEnd(this.list);
+      const back = putBack(this.stuck, this.lastTop, this.list);
+      this.stuck = stillStuck(this.stuck, this.lastTop, this.list);
       if (this.stuck) this.unseen = 0;
+      // Left short of the end by what was drawn above it: put back there.
+      if (back) this.list.scrollTop = this.list.scrollHeight;
+      this.lastTop = this.list.scrollTop;
       this.paintToEnd();
     });
     // The folder became a table, or stopped being one (campaign.ts setStatus): the button follows.
     addEventListener("verso:campaign-status", () => {
+      if (this.el.isConnected) this.paintMake(tableSource());
+    });
+    // Whether the folder is a table comes with who the person is there, a
+    // moment after the tables themselves (campaign.ts mayMakeTable).
+    addEventListener("verso:can-changed", () => {
       if (this.el.isConnected) this.paintMake(tableSource());
     });
     // The panel is at another table, or the folder's tables changed.
@@ -231,14 +242,19 @@ class TableView {
     });
   }
 
-  private scrollEnd(): void {
+  private toBottom(): void {
     this.list.scrollTop = this.list.scrollHeight;
+    this.lastTop = this.list.scrollTop;
+  }
+
+  private scrollEnd(): void {
+    this.toBottom();
     this.stuck = true;
     this.unseen = 0;
     this.paintToEnd();
     // Once more after layout settles (late card sizes), so the whole last card, border included, is in view.
     requestAnimationFrame(() => {
-      if (this.stuck) this.list.scrollTop = this.list.scrollHeight;
+      if (this.stuck) this.toBottom();
     });
   }
 
@@ -277,7 +293,7 @@ class TableView {
     let line: string | null = null;
     // Only a folder with no table at all offers to become one here: with tables below, making another
     // belongs to the folder's page card and the folder's menu, which handle any number of them.
-    if (mayShare() && !tableFor("") && campaign().tables.length === 0) {
+    if (mayMakeTable() && !tableFor("") && campaign().tables.length === 0) {
       const b = button("save table-make-button", cp.makeTable, "user");
       b.append(h("span", "table-make-label", cp.makeTable));
       b.setAttribute("aria-label", cp.makeTable);
@@ -421,10 +437,11 @@ class TableView {
       }
     }
     const wasFirst = this.first;
+    const empty = this.known.size === 0;
     this.first = false;
     this.known = new Set([...entries, ...pinned].map((e) => e.id));
     this.newest = entries.reduce((m, e) => Math.max(m, e.at), this.newest ?? 0) || this.newest;
-    const next = afterDraw({ stuck: this.stuck, mine: !wasFirst && fresh.some((e) => e.mine && e.elsewhere !== true), fresh: fresh.length, unseen: this.unseen });
+    const next = afterDraw({ stuck: this.stuck, mine: !wasFirst && fresh.some((e) => e.mine && e.elsewhere !== true), empty, fresh: fresh.length, unseen: this.unseen });
     if (next.follow) this.scrollEnd();
     else {
       this.list.scrollTop = older.length > 0 ? anchorTop(oldHeight, top, this.list.scrollHeight) : top;

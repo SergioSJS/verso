@@ -251,7 +251,7 @@ export async function moveDeviceLayouts(ids?: readonly string[]): Promise<Result
  *  file's for a change. A built-in's id is never written. */
 export async function saveLayout(layout: Layout, revision: string | null): Promise<Result<StoredLayout>> {
   const to = api;
-  if (!to) return { ok: false, why: S.noFolder };
+  if (!to || !mayWrite()) return { ok: false, why: whyNoLayouts() };
   if (builtinLayouts().some((b) => b.id === layout.id) || !LAYOUT_ID.test(layout.id)) return { ok: false, why: S.problem.id };
   const v = validateLayout(layout, layout.id);
   if (!v.layout) return { ok: false, why: S.problem.notMap };
@@ -280,7 +280,7 @@ export async function duplicateLayout(id: string): Promise<Result<StoredLayout>>
 /** Remove a folder layout (through the folder's trash where it has one). */
 export async function removeLayout(id: string): Promise<Result<true>> {
   const to = api;
-  if (!to) return { ok: false, why: S.noFolder };
+  if (!to || !mayWrite()) return { ok: false, why: whyNoLayouts() };
   const f = folder.find((s) => s.layout.id === id);
   if (!f || f.revision === undefined) return { ok: false, why: S.problem.id };
   try {
@@ -305,9 +305,25 @@ export async function importLayoutText(text: string): Promise<Result<{ stored: S
   return { ok: true, value: { stored: saved.value, dropped: r.dropped, converted: r.converted } };
 }
 
-/** Whether a folder is attached (layouts can be written). */
+/** Whether the person may write the folder (main.ts gives it). One who only
+ *  reads it got a layout's copy written on the device alone, which no sync
+ *  could send (a player's iPad, 2026-12-23). */
+let mayWrite: () => boolean = () => true;
+export function setLayoutsMayWrite(f: () => boolean): void {
+  mayWrite = f;
+}
+
+/** Whether layouts can be written: a folder is attached, and is not only read. */
 export function canWriteLayouts(): boolean {
-  return api !== null;
+  return api !== null && mayWrite();
+}
+/** A folder is there, and this person only reads it. */
+export function layoutsReadOnly(): boolean {
+  return api !== null && !mayWrite();
+}
+/** Why `canWriteLayouts` said no. */
+export function whyNoLayouts(): string {
+  return layoutsReadOnly() ? S.readOnlyFolder : S.noFolder;
 }
 
 /** For tests: forget the device's layouts read so far. */

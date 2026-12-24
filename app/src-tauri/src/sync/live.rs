@@ -537,11 +537,16 @@ fn saved_in(live: &Live, path: &str, hash: &str) {
 /// file for the plan, which then sends the local text over it; it makes no
 /// conflict copy (ADR 0082 item 9). A server file the room did not tell
 /// this app of — someone else's, or a save missed — leaves the comparison
-/// as it was: two changes, a copy, never a loss. `None`: nothing to plan
-/// differently.
+/// as it was: two changes, a copy, never a loss. A note the plan already
+/// takes as unchanged here (`hidden`, from [`masked`]) is back in the same
+/// room, which holds the text and writes it itself: with its base moved as
+/// well, the plan would read a change here and send the file under a room
+/// with edits not written yet, which then stops for the people in it to
+/// choose. `None`: nothing to plan differently.
 pub(crate) fn over_saves(
     s: &Syncer,
     local: &Files,
+    hidden: Option<&Files>,
     there: &Files,
     base: &BTreeMap<String, String>,
 ) -> Option<BTreeMap<String, String>> {
@@ -559,6 +564,9 @@ pub(crate) fn over_saves(
         let (Some(here), Some(server)) = (here, there.get(path)) else {
             return true;
         };
+        if hidden.is_some_and(|m| m.get(path).is_some_and(|f| f.hash != here.hash)) {
+            return true;
+        }
         if base.get(path) != Some(&server.hash)
             && here.hash != server.hash
             && k.saved

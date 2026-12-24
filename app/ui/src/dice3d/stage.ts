@@ -39,6 +39,7 @@ import { type Arena, simulate } from "./sim";
 import { type DiceStyles, type DiceStyle, edgeFor, materialOf, NUMBER_FONT, diePixels, throwRegion, type SlotId, type TextureId } from "./look";
 import type { SoundKit, SoundMaterial } from "./sound";
 import { soundMaterial } from "./sound";
+import { onTablet } from "../screen/size";
 import { advance, dueHits, frameMs, playhead, ROLL_TIME_DEFAULT, type RollTime, speedOf, timeline } from "./timeline";
 
 /** What the stage reports to the caller. */
@@ -286,7 +287,8 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   // The camera stands so that a die is `diePixels` wide on screen: the
   // table's depth in world units follows from the strip's height.
   const halfSee = Math.tan((FOV / 2) * (Math.PI / 180));
-  const px = diePixels(size, window.innerWidth, window.innerHeight);
+  const tablet = onTablet();
+  const px = diePixels(size, window.innerWidth, window.innerHeight, tablet);
   const unitPx = px / DIE_UNITS;
   const height = region.height / (2 * halfSee * unitPx);
   const arena: Arena = { halfX: Math.min(TABLE_HALF_MOST, height * halfSee * aspect * 0.94), halfZ: height * halfSee * 0.9 };
@@ -410,6 +412,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
     diagnose();
     cancelAnimationFrame(raf);
     document.removeEventListener("click", touched);
+    document.removeEventListener("pointerup", lifted, true);
     canvas.removeEventListener("webglcontextlost", lost);
     document.removeEventListener("keydown", key, true);
     window.removeEventListener("resize", skip);
@@ -449,6 +452,13 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
     if (target instanceof Element && target.closest(CONTROLS)) return;
     skip();
   }
+  // A finger lifted counts at once: an iPad's browser makes no click of a tap
+  // on what it takes for plain content (a note's own words), nor of a finger
+  // that moved the map, where a mouse's drag ends in one. The dice stayed
+  // over the board's own question of the move just asked (2026-12-23).
+  function lifted(e: PointerEvent): void {
+    if (e.pointerType !== "mouse") touched(e);
+  }
   function skip(): void {
     skipped = true;
     end();
@@ -468,6 +478,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   }
   const startedAt = performance.now();
   document.addEventListener("click", touched);
+  document.addEventListener("pointerup", lifted, true);
   canvas.addEventListener("webglcontextlost", lost);
   document.addEventListener("keydown", key, true);
   window.addEventListener("resize", skip);

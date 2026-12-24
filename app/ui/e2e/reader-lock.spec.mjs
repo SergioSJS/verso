@@ -131,3 +131,21 @@ test("inside a table a player has no folder lock: a note they edit takes the typ
   await page.locator('#notes li[data-path="Aberta.md"] > button').click();
   await expect(page.locator(".note-head .access-chip:visible").first()).toHaveText("Você edita");
 });
+
+// The maintainer's iPad, 2026-12-23: as a player of a synced folder, "+ Novo"
+// of a view did nothing at all, and the pencil of a card wrote a copy of its
+// layout on the device, which no sync could send.
+for (const [who, query] of [["on a server", "?vault=demo&side=server&role=reader"], ["of a synced folder", "?vault=demo"]]) {
+  test(`a reader ${who}: a view's New says why it makes nothing, and a card has no pencil for its layout`, async ({ app, page }) => {
+    await app.open(query);
+    const role = (r) => page.evaluate((role) => dispatchEvent(new CustomEvent("verso:sync-state", { detail: { on: true, role, status: "synced" } })), r);
+    if (!query.includes("reader")) await role("reader");
+    await app.quickOpen("Projetos.base");
+    await page.locator(".base-new:visible").click();
+    await expect(notice(page)).toBeVisible();
+    await expect(notice(page)).toHaveText("Você só lê esta pasta.");
+    await app.quickOpen("23 - Fichas");
+    await expect(page.locator(".statblock-toggle-btn:visible").first()).toBeVisible();
+    await expect(page.locator(".statblock-edit-layout:visible")).toHaveCount(0);
+  });
+}

@@ -194,6 +194,8 @@ export type BoardHost = {
   /** Run the window's command a key is bound to; true when one ran. */
   appKey: (e: KeyboardEvent) => boolean;
   status: (text: string) => void;
+  /** Take back words said by `status`, if they are still the last said. */
+  unsay?: (text: string) => void;
   /** Edit a note inside `el`, in the window's note editor; `onExit` is
    *  asked for by Escape. */
   editNote: (el: HTMLElement, path: string, onExit: () => void) => CardEditing;
@@ -463,6 +465,9 @@ export type PlayAt = {
   /** The game master called: the notice and its "Back". */
   called: boolean;
   back: { board: string; scene: string | null } | null;
+  /** She has just come in (arrive.ts): `scene` is where the table plays, and
+   *  the scene of this board that holds her own token comes before it. */
+  arriving?: boolean;
   at: number;
 };
 

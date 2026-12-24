@@ -403,6 +403,85 @@ fn the_synced_folders_windows_get_the_servers_seat_and_it_follows_changes_and_ho
     assert!(again.seat().is_some());
 }
 
+/// What changed while the device was away is not told to it: a new connection
+/// asks again. Without that the last answer stood until the app was started
+/// again (found on a real phone, 2026-12-23).
+#[test]
+fn a_new_connection_asks_again_what_the_device_may_change() {
+    let (r, owner, bia) = table();
+    let d = device(&r, &r.reader, &[]);
+    sync(&d);
+    write(&d, "Le.md", b"# Le\n\nda Bia\n");
+    sync(&d);
+    assert_eq!(on_server(&owner, "Le.md").as_deref(), Some("# Le\n"));
+    give(&owner, "Le.md", &set("see", &[(&bia, "edit")]));
+    sync(&d);
+    assert_eq!(
+        on_server(&owner, "Le.md").as_deref(),
+        Some("# Le\n\nda Bia\n")
+    );
+}
+
+/// Another account signed in on this device, the folder still open: it is who
+/// the server says now, not who used the device before.
+#[test]
+fn another_account_signed_in_here_takes_its_own_seat() {
+    let (r, owner, _bia) = table();
+    let sign_in = |d: &Device, token: &str| {
+        let mut login = verso_core::servers::find(d.ctx.config.as_deref(), &r.url)
+            .unwrap()
+            .unwrap();
+        token.clone_into(&mut login.token);
+        verso_core::servers::keep(d.ctx.config.as_deref(), login).unwrap();
+    };
+    let d = device(&r, &r.reader, &[]);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("player".to_owned()), Some(true)));
+    let before = seat_events(&d);
+    sign_in(&d, &r.owner);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("master".to_owned()), Some(true)));
+    assert_eq!(seat_events(&d), before + 1);
+    // What the player's copy had left out comes, and nothing of it replaced
+    // the game master's.
+    sync(&d);
+    assert_eq!(here(&d), ["Edita.md", "Le.md", "Oculta.md"]);
+    assert_eq!(
+        on_server(&owner, "Oculta.md").as_deref(),
+        Some("# Oculta\n")
+    );
+    // The player again: the seat goes back, and so does what is hidden.
+    sign_in(&d, &r.reader);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("player".to_owned()), Some(true)));
+    assert_eq!(here(&d), ["Edita.md", "Le.md"]);
+    assert_eq!(
+        on_server(&owner, "Oculta.md").as_deref(),
+        Some("# Oculta\n")
+    );
+}
+
+/// Sync off, by the person or because the share was revoked: the folder here
+/// is the person's own, and what the server said of them there goes with it.
+/// Before, the window went on as a reader's until the folder was opened again
+/// (found on a real phone, 2026-12-23).
+#[test]
+fn a_folder_whose_sync_went_off_is_the_persons_own_again() {
+    let (r, _owner, _bia) = table();
+    let d = device(&r, &r.reader, &[]);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("player".to_owned()), Some(true)));
+    d.s.turn_off(d.ctx.config.as_deref()).unwrap();
+    assert_eq!(seat_of(&d), (None, None));
+    let d = device(&r, &r.reader, &[]);
+    sync(&d);
+    assert_eq!(seat_of(&d), (Some("player".to_owned()), Some(true)));
+    let before = seat_events(&d);
+    d.s.revoked(&d.ctx);
+    assert_eq!(seat_of(&d), (None, None));
+    assert_eq!(seat_events(&d), before + 1, "its windows ask again");
+}
+
 /// Bia, an editor of the folder (no table), on a synced device.
 fn editors_folder(files: &[(&str, &str)]) -> (Running, Browser, Device) {
     let r = serve(files);

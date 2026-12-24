@@ -67,6 +67,7 @@ const pt = {
   reloaded: "A versão da pasta foi carregada; suas alterações foram descartadas.",
   copied: (name: string) => `Layouts embutidos não mudam: uma cópia foi criada na pasta, "${name}", e é ela que você edita.`,
   unsavedCopy: "Layouts embutidos não mudam: você edita uma cópia. Sem uma pasta aberta ela não pode ser salva.",
+  readOnlyCopy: "Você só lê esta pasta: dá para experimentar aqui, mas não para salvar.",
   builtIn: "Embutido",
   // Fields.
   type: "Tipo",
@@ -256,6 +257,7 @@ const en: EditorText = {
   reloaded: "The folder's version was loaded; your changes were discarded.",
   copied: (name) => `Built-in layouts do not change: a copy was made in the folder, "${name}", and that is what you edit.`,
   unsavedCopy: "Built-in layouts do not change: you are editing a copy. With no folder open it cannot be saved.",
+  readOnlyCopy: "You only read this folder: you can try things here, but not save them.",
   builtIn: "Built in",
   type: "Type",
   keys: "Keys",

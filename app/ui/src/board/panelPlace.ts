@@ -31,8 +31,9 @@ export type Pt2 = { x: number; y: number };
 /** What the HUD holds: the button's side (32 px, 44 px for a finger), the
  *  buttons of each column, the pill's size (none without a bar) and, where
  *  it can be made narrower (its name cut short, its bars' labels away), its
- *  `narrow` width: taken in a crowd, where the whole pill covers a neighbour. */
-export type HudSizes = { btn: number; left: number; right: number; pill: { width: number; height: number; narrow?: number } | null };
+ *  `narrow` width: taken in a crowd, where the whole pill covers a
+ *  neighbour. `menu` is how wide the ⋯ menu is drawn. */
+export type HudSizes = { btn: number; left: number; right: number; pill: { width: number; height: number; narrow?: number } | null; menu?: number };
 
 /** The gap between the token and a button, and between two buttons. */
 export const HUD_GAP = 6;
@@ -40,7 +41,7 @@ export const HUD_GAP = 6;
 export const hudGap = (btn: number): number => (btn >= 44 ? 8 : HUD_GAP);
 /** Kept this far inside the pane. */
 export const HUD_INSET = 8;
-/** The ⋯ menu's room (its width is the CSS's 14rem; its height a fair
+/** The ⋯ menu's room (its width where none was measured, its height a fair
  *  guess, 5 to 7 rows): opened where it fits. */
 export const HUD_MENU = { width: 224, height: 300 } as const;
 
@@ -59,8 +60,11 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 
 /** What the HUD keeps clear of on the stage, in the pane's pixels: the
  *  other tokens it must never lie over where it can be helped (the gate of
- *  2026-11-19: at 50 % its buttons hid the token beside it). */
-export type HudAvoid = { tokens?: readonly ScreenBox[] };
+ *  2026-11-19: at 50 % its buttons hid the token beside it), and the
+ *  columns standing at the pane's right (the modes' rail and its tools),
+ *  which are drawn over it: beside one the pane ends where it begins (on
+ *  the iPad the ⋯ menu's right third was behind the rail, 2026-12-23). */
+export type HudAvoid = { tokens?: readonly ScreenBox[]; sides?: readonly ScreenBox[] };
 
 /** The area of `a` lying over `b`. */
 const cover = (a: ScreenBox, b: ScreenBox): number => Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
@@ -83,6 +87,9 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
   // The token out of the pane: nothing to stand round.
   if (w <= 0 || h <= 0 || tok.left >= w || tok.top >= h || tok.left + tok.width <= 0 || tok.top + tok.height <= 0) return { mode: "none" };
   const colH = (n: number): number => n * btn + Math.max(0, n - 1) * g;
+  const pane = w;
+  const reach = Math.max(tok.height, colH(s.left), colH(s.right)) / 2 + 2 * g + (s.pill?.height ?? btn);
+  w = rightEnd(avoid.sides, tok.top + tok.height / 2 - reach, tok.top + tok.height / 2 + reach, pane);
   /** The highest a part spanning x0..x1 may go: under every bar over it. */
   const topAt = (x0: number, x1: number): number => bands.reduce((t, b) => (b.left < x1 && b.left + b.width > x0 ? Math.max(t, b.top + b.height + g) : t), inset);
   const cy = tok.top + tok.height / 2;
@@ -223,16 +230,22 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
   const y0 = Math.min(...parts.map((p) => p.top));
   const x1 = Math.max(...parts.map((p) => p.left + p.width));
   const y1 = Math.max(...parts.map((p) => p.top + p.height));
-  return { mode: "ring", box: { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, left, right, pill, narrow, menu: right ? placeMenu(right, tok, w, h - Math.max(0, foot), btn, colH(s.right)) : { left: btn + g, top: 0, up: false, max: Math.max(MENU_MIN, h - Math.max(0, foot) - 2 * inset) } };
+  return { mode: "ring", box: { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, left, right, pill, narrow, menu: right ? placeMenu(right, tok, rightEnd(avoid.sides, right.y + colH(s.right) - HUD_MENU.height, right.y + HUD_MENU.height, pane), h - Math.max(0, foot), btn, colH(s.right), s.menu) : { left: btn + g, top: 0, up: false, max: Math.max(MENU_MIN, h - Math.max(0, foot) - 2 * inset) } };
+}
+
+/** Where the pane ends at the right for what stands between `y0` and `y1`:
+ *  at the first of the columns there, or at its own edge. */
+export function rightEnd(sides: readonly ScreenBox[] | undefined, y0: number, y1: number, w: number): number {
+  return (sides ?? []).reduce((r, b) => (b.top < y1 && b.top + b.height > y0 ? Math.min(r, b.left) : r), w);
 }
 
 /** The ⋯ menu beside its button `at`, away from the token where it fits,
  *  else on the other side; where neither fits (a phone), under the button
  *  (above it near the foot), held inside the pane. */
-export function placeMenu(at: Pt2, tok: ScreenBox, w: number, h: number, btn: number, col = btn): HudMenu {
+export function placeMenu(at: Pt2, tok: ScreenBox, w: number, h: number, btn: number, col = btn, mw: number = HUD_MENU.width): HudMenu {
   const g = hudGap(btn);
   const inset = HUD_INSET;
-  const { width: mw, height: mh } = HUD_MENU;
+  const mh = HUD_MENU.height;
   const rightX = at.x + btn + g;
   const leftX = at.x - g - mw;
   const fits = (x: number): boolean => x >= inset && x + mw <= w - inset;

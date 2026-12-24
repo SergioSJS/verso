@@ -26,9 +26,26 @@ let byKey = false;
 export function fromKeyboard(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "isComposing">): boolean {
   return !e.isComposing && (e.code !== "" || e.ctrlKey || e.metaKey);
 }
-if (typeof addEventListener === "function") {
-  addEventListener("keydown", (e) => { if (fromKeyboard(e)) byKey = true; }, true);
-  addEventListener("pointerdown", () => { byKey = false; }, true);
+/** Whether a line may name keys: not to who only has fingers — unless a real
+ *  keyboard is what they last used. */
+export const keysAtHand = (): boolean => !touch?.matches || byKey;
+
+/** The same for the stylesheet: `fingers-only` on the page while no key is
+ *  at hand. A window that has just loaded has had no press yet, and the
+ *  browser takes the focus given to the board for a keyboard's: a dark frame
+ *  stood around the whole map until the first tap (an iPad's browser,
+ *  2026-12-23). Written only when it changes: a key costs nothing more. */
+function acted(key: boolean): void {
+  if (key === byKey) return;
+  byKey = key;
+  mark();
+}
+const mark = (): void => void document.documentElement.classList.toggle("fingers-only", !keysAtHand());
+if (typeof addEventListener === "function" && typeof document === "object") {
+  addEventListener("keydown", (e) => { if (fromKeyboard(e)) acted(true); }, true);
+  addEventListener("pointerdown", () => acted(false), true);
+  touch?.addEventListener("change", mark);
+  mark();
 }
 
 /** Whether `el` brings up the on-screen keyboard when focused. */

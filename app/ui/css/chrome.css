@@ -37,7 +37,7 @@
    workspaces' and the tabs' bars and the status bar leave; the work keeps
    its header row. The way back is a small button in the window's corner,
    over the work (and its keys, and the palette). */
-html.focus-mode body, html.focus-mode body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
+html.focus-mode body, html.focus-mode body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, var(--right-default)); }
 html.focus-mode body.no-right, html.focus-mode body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
 html.focus-mode :is(.ribbon, aside.side, #side-divider, .spaces, .status-bar, .frame-strip, .bottom-bar), html.focus-mode .pane > :is(.tabs, .tabs-restore, .tabs-divider) { display: none !important; }
 /* The status bar gone, a failure is said where a phone says it: the line at
@@ -51,7 +51,7 @@ html.focus-mode .failed-line:not([hidden]) { display: flex; }
 /* Progress bar (top line & status bar) */
 .top-progress {
   position: fixed;
-  top: 0;
+  top: env(safe-area-inset-top);
   left: 0;
   right: 0;
   height: 3px;

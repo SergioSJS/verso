@@ -49,7 +49,9 @@ async function land(): Promise<void> {
   if (to.kind === "page") return openFolder(to.root);
   // The list of files she may have pulled out meanwhile stays out: the
   // board comes behind it.
-  if (to.scene !== null) askPlay({ board: to.board, scene: to.scene, focus: "mine", rect: null, called: false, back: null });
+  // Where the table plays is where the game master looks: with the party in
+  // another scene of the board, she comes in at her token, not there.
+  if (to.scene !== null) askPlay({ board: to.board, scene: to.scene, focus: "mine", rect: null, called: false, back: null, arriving: true });
   paneToOpenIn().open(to.board);
 }
 

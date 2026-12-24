@@ -17,7 +17,7 @@ await esbuild.build({
   outfile: "test/.bundles/toolsFold.test-bundle.mjs",
   logLevel: "error",
 });
-const { toolsBelow, FoldLatch, TOOLS_MARGIN } = await import("./.bundles/toolsFold.test-bundle.mjs");
+const { barFits, toolsBelow, FoldLatch, TOOLS_MARGIN } = await import("./.bundles/toolsFold.test-bundle.mjs");
 
 /** Runs `frames` measurements of one board size, the layout answering each
  *  state with the island width it measures then; counts the changes. */
@@ -65,4 +65,14 @@ describe("the corner island's fold", () => {
     assert.equal(s, false, "a wider board brings it back");
     assert.equal(latch.settle("1400", s, true), false);
   });
+});
+
+test("a board with no room for the row of drawing tools has the compact one: a finger's row is wider", () => {
+  // An iPad 970 px wide with its right panel open leaves the board 610.
+  assert.equal(barFits(610, true, 17), false);
+  assert.equal(barFits(970, true, 17), true);
+  assert.equal(barFits(834, true, 17), true, "an iPad upright, no panel");
+  assert.equal(barFits(970, true, 23.8), false, "the letters at their largest");
+  assert.equal(barFits(650, false, 15), true);
+  assert.equal(barFits(620, false, 15), false);
 });

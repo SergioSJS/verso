@@ -59,12 +59,14 @@ html[data-play-window] .board-canvas .excalidraw .footer-center { display: none 
 
 /* A token's move refused (ADR 0121 T10): a short line where the player
    looks, for a few seconds; the live region it always was. */
-.board-move-notice { position: absolute; left: 50%; bottom: 4.5rem; transform: translateX(-50%); max-width: calc(100% - 32px); margin: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 4px 14px rgb(0 0 0 / .18); font: .92rem var(--ui); text-align: center; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .2s; }
+.board-move-notice { position: absolute; left: 50%; bottom: calc(4.5rem + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 32px); margin: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 4px 14px rgb(0 0 0 / .18); font: .92rem var(--ui); text-align: center; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .2s; }
 .board-move-notice.is-shown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .board-move-notice { transition: none; } }
 /* A token arrived in another scene by a teleport (ADR 0121 item 21): said
-   under the table's bar. */
-.board-move-notice.board-teleport-notice { top: 4.25rem; bottom: auto; z-index: 41; }
+   under the table's bar, last of the notes there (it lay over the game
+   master's call, 2026-12-23), and out of their way while it says nothing. */
+.board-rail-stack > .board-teleport-notice { position: static; transform: none; max-width: 100%; box-sizing: border-box; pointer-events: none; }
+.board-rail-stack > .board-teleport-notice:not(.is-shown) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); }
 /* On a phone the board's tools are at the foot: the note sits above them. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .board-pause-note { bottom: 4.6rem; } }
 /* Where everyone is (ADR 0121 item 13): the game master's one line in the top bar, and a called player's note. */

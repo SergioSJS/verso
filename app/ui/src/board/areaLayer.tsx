@@ -26,6 +26,7 @@
 // Only the pause stops it (answer 6); the server judges every put
 // (`board_annotate::judge_area`).
 
+import { finger } from "./finger";
 import { digitOf } from "./keyRead";
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -728,7 +729,7 @@ function AreaLayer({ s, lang, api, scenes, items, may, places, runs, picked, set
         doneLabel={s.area}
         doneTestId="board-area-done"
         onDone={onDone}
-        hint={pickedItem ? `${describe(pickedItem.area)} · ${whoOf(pickedItem.area)} · ${s.hintPicked}` : kit.from === "token" ? s.hintToken : s.hint}
+        hint={pickedItem ? `${describe(pickedItem.area)} · ${whoOf(pickedItem.area)}${finger() ? "" : ` · ${s.hintPicked}`}` : kit.from === "token" ? s.hintToken : s.hint}
         chips={[{ label: s.remove, title: s.removeTitle, icon: "trash", run: removePicked, testId: "board-area-remove", disabled: !pickedItem || !may(pickedItem.area), tool: true }]}
       >
         {measure}

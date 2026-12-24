@@ -26,6 +26,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { covered } from "./covered";
 import { hiddenData, isHidden } from "./hidden";
 import { hiddenStrings } from "./hiddenStrings";
 import { HALF, MOON, SUN } from "./lightDraw";
@@ -61,6 +62,7 @@ import { addTokenFromPicker } from "./playAdd";
 import { guardedOf, plainOf, shownScenes, useMapGuard } from "./mapPicture";
 import { useBoardUnseen } from "./boardUnseen";
 import { Ico } from "./vttUi";
+import { useReadTime } from "./readTime";
 import { PLAYERS } from "./fog";
 import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
@@ -72,6 +74,7 @@ import { railStrings } from "./railStrings";
 import { answersNo, askLeft, PING } from "./ping";
 import { typing } from "./tokenGuard";
 import { type MenuItem } from "./barModel";
+import { keysAtHand } from "../screen/openFocus";
 import { ambienceStrings } from "./ambienceStrings";
 import { STRENGTHS, WEATHER_KINDS, type WeatherKind } from "./weather";
 
@@ -250,7 +253,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // (Fable 2026-11-21 board-ui M14).
   useEffect(() => {
     if (!asking) return;
-    host.status(rs.askKeys);
+    if (keysAtHand()) host.status(rs.askKeys);
     const keys = (e: KeyboardEvent): void => {
       if (e.repeat || !answersNo(e, typing(e.target))) return;
       e.preventDefault();
@@ -330,6 +333,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     before.current = null;
     setMoved(false);
   };
+  useReadTime(moved, "board-bring-note", dismiss);
 
   // The player window (T7b'): the game master of a table on a server opens
   // the scene in view as a chosen player sees it, on a screen of its own.
@@ -681,9 +685,12 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     return out;
   };
 
-  // A bring's question (Juntar): Não within 5 s keeps her view.
+  // A bring's question (Juntar): Não within 5 s keeps her view. Over a
+  // drawer that hides the board (the table's panel on a phone) it floats as a
+  // call's does: there it was asked and answered unseen (2026-12-23).
+  const askOver = asking !== null && covered(container?.current);
   const askNote = asking ? (
-    <div className="board-bring-note is-on board-bring-ask" data-testid="board-bring-ask">
+    <div className={`board-bring-note is-on board-bring-ask${askOver ? " table-call-ask" : ""}`} data-testid="board-bring-ask">
       <span role="status" aria-live="polite">
         {rs.bringAsk(asking.who)}
       </span>
@@ -733,15 +740,14 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     <>
       <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       {guard.box}
-      {followNote}
-      {shutNote}
     </>
   );
   // The notes stand in one stack at the board's top, inside its canvas,
   // under its top tools and clear of the rail's foot line and a phone's
   // rows: the pause, a bring's or a call's question, Back, the call's
   // notice, her own lines, and the map's picture still seen (at the foot
-  // it lay over the fog editor's question, 2026-11-20).
+  // it lay over the fog editor's question, 2026-11-20). Where a token went
+  // is last: it is up for seconds, and moves no button above it as it goes.
   const layer = tv ? (
     <>
       {railed.layer}
@@ -752,11 +758,13 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       {railed.layer}
       <div className="board-rail-stack" data-testid="board-rail-stack">
         {pauseNote}
-        {askNote}
+        {askOver ? createPortal(askNote, document.body) : askNote}
         {bringNote}
         {wh.notice}
         {rp.notes}
         {guard.chip ?? unseen}
+        {followNote}
+        {shutNote}
       </div>
     </>
   );

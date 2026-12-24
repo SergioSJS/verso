@@ -65,6 +65,15 @@ pub type Files = BTreeMap<String, FileState>;
 pub struct State {
     pub server: String,
     pub folder: String,
+    /// The account of the server this folder syncs as (its e-mail, in
+    /// lower case): another account signed in here later does not take the
+    /// copy, with what only the first may see, for its own ([`State::of_another`]).
+    /// `None` until it first connects, and for a server that names none (a
+    /// computer at home). Empty: a copy made before this was kept, with
+    /// nobody signed in when the next account did — whose it is, is not
+    /// known, and it is taken for nobody's ([`name_accounts`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     pub cursor: i64,
     /// Path → the hash both sides last agreed on.
     pub base: BTreeMap<String, String>,
@@ -120,6 +129,55 @@ pub struct State {
     /// Turning sync on again writes a state without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable: Option<Unreadable>,
+}
+
+impl State {
+    /// The account an e-mail names, as [`State::account`] keeps it.
+    #[must_use]
+    pub fn account_of(email: &str) -> Option<String> {
+        let email = email.trim().to_lowercase();
+        (!email.is_empty()).then_some(email)
+    }
+
+    /// Whether this folder syncs as another account than the one `email`
+    /// names: what a browser's offline copy already told apart (ADR 0092).
+    #[must_use]
+    pub fn of_another(&self, email: &str) -> bool {
+        match (&self.account, Self::account_of(email)) {
+            (Some(mine), Some(theirs)) => *mine != theirs,
+            _ => false,
+        }
+    }
+
+    /// Whether nobody knows any more which account made this copy.
+    #[must_use]
+    pub fn of_nobody_known(&self) -> bool {
+        self.account.as_deref() == Some("")
+    }
+}
+
+/// Another account is about to sign in to the server at `url`, or the one
+/// signed in, `before`, leaves it: every copy of that server with no account
+/// kept (one bound before it was) is `before`'s from now on, or nobody
+/// known's with none. Without this the next account's first connection took
+/// it: a player's, the game master's copy with its hidden notes.
+pub(crate) fn name_accounts(
+    dir: &std::path::Path,
+    url: &str,
+    before: Option<&str>,
+) -> std::io::Result<()> {
+    let at = |url: &str| url.trim_end_matches('/').to_owned();
+    for key in crate::sidecar::synced_keys(dir) {
+        let Some(mut state) = crate::sidecar::read_sync(dir, &key)? else {
+            continue;
+        };
+        if state.account.is_some() || state.cloud.is_some() || at(&state.server) != at(url) {
+            continue;
+        }
+        state.account = Some(before.and_then(State::account_of).unwrap_or_default());
+        crate::sidecar::write_sync(dir, &key, &state)?;
+    }
+    Ok(())
 }
 
 /// A saved state found unreadable, and where it was kept.

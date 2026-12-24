@@ -148,6 +148,23 @@ describe("writes go to the folder, with the stale check", () => {
     assert.equal(again.value.layout.id, "d20-creature-copy-2");
   });
 
+  test("who only reads the folder writes no layout, and is told that", async () => {
+    const api = memoryFolder({ mine: { name: "Mine", blocks: [] } });
+    await m.attachFolder(api);
+    m.setLayoutsMayWrite(() => false);
+    try {
+      assert.equal(m.canWriteLayouts(), false);
+      assert.equal(m.layoutsReadOnly(), true);
+      const copy = await m.duplicateLayout("d20-creature");
+      assert.equal(copy.ok, false);
+      assert.match(copy.why, /só lê|only read/);
+      assert.equal((await m.removeLayout("mine")).ok, false);
+      assert.deepEqual(writes(api), []);
+    } finally {
+      m.setLayoutsMayWrite(() => true);
+    }
+  });
+
   test("a built-in's id is never written; a stale revision is refused and said", async () => {
     const api = memoryFolder({ mine: { name: "Mine", blocks: [] } });
     await m.attachFolder(api);

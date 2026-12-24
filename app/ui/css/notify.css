@@ -29,6 +29,8 @@
 .notify-toast-head { display: flex; align-items: center; gap: .4rem; }
 .notify-toast-close { margin-left: auto; color: var(--ink-3); padding: .15rem; border-radius: 5px; }
 .notify-toast-close:hover { color: var(--ink); background: var(--paper-3); }
+/* A finger's target, over the toast's own margins: the toast stays its height. */
+@media (pointer: coarse) { .notify-toast-close { display: grid; place-items: center; width: 44px; height: 44px; margin: -.55rem -.6rem -.75rem auto; } }
 .notify-toast-title { margin: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .notify-toast-sentence { margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
 

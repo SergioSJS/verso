@@ -17,12 +17,14 @@ import { openSettingsSection } from "../dialogs/sync";
 import { h } from "../dom";
 import { icon } from "../icons";
 import { errorSentence } from "../errors";
+import { signedOutOf } from "../errorKinds";
 import { attempt } from "../reach";
 import { currentFolder, folderName } from "../folder";
-import { flash } from "../notify";
+import { flash, onAct } from "../notify";
 import { openFolderBy, openFolderDialog, opensAnotherFolder } from "../open";
+import { phoneText } from "../screen/phoneWords";
 import { roleWord, sh } from "../shareStrings";
-import { hiddenFolderKeys, hideFolder, visibleRecents } from "./hiddenFolders";
+import { hiddenFolderKeys, hideFolder, showFolder, visibleRecents } from "./hiddenFolders";
 
 let shown: HTMLElement | null = null;
 
@@ -154,7 +156,7 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
   box.style.left = `${Math.max(8, r.left)}px`;
   box.style.top = `${r.bottom + 4}px`;
   // A phone's own folders are "on this phone" (ADR 0118).
-  const local = can("local_folders") ? group("here", host() === "mobile" ? sh.herePhone : sh.here) : null;
+  const local = can("local_folders") ? group("here", host() === "mobile" ? phoneText(sh.herePhone) : sh.here) : null;
   const mine = group("mine", sh.mine);
   const theirs = group("shared", sh.sharedWithMe);
   if (local) {
@@ -183,7 +185,12 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
                   draw();
                   const rest = [...list.querySelectorAll<HTMLButtonElement>("li > button:first-child")];
                   (rest[Math.min(at, rest.length - 1)] ?? box.querySelector<HTMLButtonElement>("button"))?.focus();
-                  flash("info", sh.folderHidden(f.name), sh.folderHiddenWhy);
+                  // Beside the name it opens, the × is easy to press by mistake.
+                  onAct("show-folder", (key = "") => {
+                    showFolder(key);
+                    if (list.isConnected) draw();
+                  });
+                  flash("info", sh.folderHidden(f.name), sh.folderHiddenWhy, [{ label: sh.folderHiddenUndo, act: "show-folder", arg: f.key }]);
                 },
               }),
           run: () => void openFolderBy(() => commands.reopenFolder(f.key)),
@@ -211,8 +218,16 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
   };
   document.addEventListener("pointerdown", outside, true);
 
+  // A heading over nothing says nothing: the group is shown once it has a
+  // folder, also when that comes of a try again.
+  const showMine = (): void => void (mine.section.hidden = mine.list.children.length === 0);
   const accounts = await commands.serverAccounts();
   const list = accounts.status === "ok" ? accounts.data : [];
+  const srv = serverStrings();
+  const toServers = (): void => {
+    hide();
+    openSettingsSection("servers");
+  };
   const many = list.length > 1;
   for (const a of list) {
     const hostName = a.url.replace(/^https?:\/\//, "");
@@ -222,7 +237,15 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
     failure.hidden = true;
     theirs.section.append(failure);
     const fill = async (): Promise<void> => {
-      const folders = await attempt(failure, () => commands.serverFolders(a.url), { other: errorSentence, retry: () => void fill() });
+      // Of several servers, which one is said: "this server" names none.
+      const other = many ? (e: Parameters<typeof errorSentence>[0]): string => `${hostName}: ${errorSentence(e)}` : errorSentence;
+      const folders = await attempt(failure, () => commands.serverFolders(a.url), {
+        other,
+        retry: () => void fill(),
+        // A session that ended there answers the same however many times it
+        // is asked: the button goes to where it is connected again.
+        instead: (e) => (signedOutOf(e) ? { label: a.paired ? srv.pairAgain : srv.connectAgain, run: toServers } : null),
+      });
       if (folders.status !== "ok") return;
       const mineRows: HTMLLIElement[] = [];
       const theirRows: HTMLLIElement[] = [];
@@ -239,17 +262,18 @@ export async function openFolderSwitcher(anchor: HTMLElement): Promise<void> {
       // Each server adds its rows to the groups; the cap is of the group.
       addRows(mine.list, mineRows);
       addRows(theirs.list, theirRows);
+      showMine();
       theirs.list.querySelector(".switcher-none")?.remove();
     };
     await fill();
   }
   loading.remove();
-  if (mine.list.children.length === 0 && list.length === 0) mine.section.remove();
+  showMine();
   if (theirs.list.children.length === 0) theirs.list.append(h("li", "switcher-note switcher-none", "—"));
   const tail = h("ul", "switcher-actions switcher-foot");
   // In a browser, the server's own list of folders, where a new one is
   // made; on the desktop, the servers signed in to.
-  if (can("local_folders")) tail.append(entry({ label: sh.manage, note: serverStrings().section, action: true, icon: "gear", run: () => openSettingsSection("servers") }));
+  if (can("local_folders")) tail.append(entry({ label: sh.manage, action: true, icon: "gear", run: toServers }));
   else tail.append(entry({ label: sh.openOther, action: true, icon: "folderOpen", run: () => void openFolderDialog() }));
   box.append(tail);
   if (!box.contains(document.activeElement)) box.querySelector<HTMLButtonElement>("button")?.focus();

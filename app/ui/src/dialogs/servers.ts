@@ -14,6 +14,8 @@ import { listen } from "@tauri-apps/api/event";
 import { commands, type ContractError, type ServerAccount, type ServerBack, type ServerFolder, type ServerGone, type ServerSignInFailed } from "../bindings";
 import { h, ui } from "../dom";
 import { dropFogTiles } from "../board/fogTiles";
+import { ask } from "../dialog";
+import { signedOutOf } from "../errorKinds";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, busy, clearFailure, reachParts, reachSentence, reachStrings, sayFailure } from "../reach";
 import { can } from "../can";
@@ -22,11 +24,12 @@ import { currentSync, openSettingsSection, preselectSync, syncStarted, syncStrin
 import { openFolderBy } from "../open";
 import { sh } from "../shareStrings";
 import { foundList } from "./serversFound";
-import { copyWhenKnown, startSignIn } from "../serverSignIn";
+import { copyWhenKnown, serverAddress, startSignIn } from "../serverSignIn";
 import { cp as cp2 } from "../campaignStrings";
 import { tm } from "../tableMoveStrings";
 import { revokedSentence, serverBackHeard, serverGoneHeard } from "../notify/sources";
 import { focusOnOpen } from "../screen/openFocus";
+import { onPhone } from "../screen/phoneWords";
 import { pickServerFolder } from "./serverCopy";
 import { pairComputerForm, pairedTitle, pairStrings } from "./pairComputer";
 import { fb } from "../folderBinStrings";
@@ -40,6 +43,7 @@ const pt = {
   connectDesc: "Um UniVerso — um servidor Verso — onde você tem conta. O navegador abre a página dele para você entrar, colar o código que este app copia e permitir este computador; ninguém cola senha aqui.",
   addressLabel: "Endereço do servidor",
   addressPlaceholder: "https://notas.exemplo",
+  notAddress: "Isto não é um endereço de servidor. Escreva como notas.exemplo ou 192.168.1.20:7340.",
   connectButton: "Conectar",
   // The code is copied before the page opens (decided 2026-10-14, ADR
   // 0083 As built); shown as well, to type when the copy was refused.
@@ -87,9 +91,15 @@ const pt = {
   syncedWithThis: (local: string) => `sincronizada com ${local}`,
   openFolder: "Abrir uma pasta",
   signOut: "Sair",
+  signOutOf: (host: string) => `Sair: ${host}`,
+  signOutAsk: (host: string, paired: boolean) =>
+    `Sair: ${host}? As pastas que sincronizam com ele param de sincronizar, e os arquivos continuam neste computador.${paired ? " Para voltar, será preciso parear de novo, com o código que aquele computador mostra." : ""}`,
+  signOutNo: "Continuar conectado",
   gone: "A conexão com o servidor caiu; tentando de novo…",
   back: "Conectado ao servidor de novo.",
   goneSession: "O servidor encerrou a sessão deste computador: conecte de novo.",
+  connectAgain: "Conectar de novo",
+  pairAgain: "Parear de novo",
   deviceLabel: "Nome deste aparelho",
   deviceDesc: "Aparece no nome das cópias de conflito e na lista de sessões de cada servidor. Vazio, vale o nome do sistema.",
   deviceSave: "Salvar nome",
@@ -103,6 +113,7 @@ const en: typeof pt = {
   connectDesc: "A UniVerso — a Verso server — where you have an account. The browser opens its page for you to sign in, paste the code this app copies and allow this computer; no password is pasted here.",
   addressLabel: "Server address",
   addressPlaceholder: "https://notes.example",
+  notAddress: "This is not a server's address. Write it as notes.example or 192.168.1.20:7340.",
   connectButton: "Connect",
   copied: "Code copied — paste it on the page that opened: ",
   notCopied: "Type this code on the page that opened: ",
@@ -141,9 +152,15 @@ const en: typeof pt = {
   syncedWithThis: (local: string) => `synced with ${local}`,
   openFolder: "Open a folder",
   signOut: "Sign out",
+  signOutOf: (host: string) => `Sign out: ${host}`,
+  signOutAsk: (host: string, paired: boolean) =>
+    `Sign out: ${host}? The folders that sync with it stop syncing, and their files stay on this computer.${paired ? " To come back you will have to pair again, with the code that computer shows." : ""}`,
+  signOutNo: "Stay connected",
   gone: "The connection to the server dropped; trying again…",
   back: "Connected to the server again.",
   goneSession: "The server ended this computer's session: connect again.",
+  connectAgain: "Connect again",
+  pairAgain: "Pair again",
   deviceLabel: "This device's name",
   deviceDesc: "It names the conflict copies and shows in each server's list of sessions. Empty, the system's name is used.",
   deviceSave: "Save name",
@@ -153,7 +170,7 @@ const en: typeof pt = {
 };
 
 export function serverStrings(): typeof pt {
-  return document.documentElement.lang.startsWith("pt") ? pt : en;
+  return onPhone(document.documentElement.lang.startsWith("pt") ? pt : en);
 }
 
 /** The address a window's last folder is remembered under when it is a
@@ -303,7 +320,7 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   const draw = async () => {
     const r = await commands.serverAccounts();
     if (r.status !== "ok") return fail(r.error);
-    list.replaceChildren(...r.data.map((a) => serverBlock(a, draw)));
+    list.replaceChildren(...r.data.map((a) => serverBlock(a, draw, connectAgain)));
     if (r.data.length === 0) list.append(h("p", "srv-empty", s.noneYet));
     if (refocus) {
       const at = [...list.querySelectorAll<HTMLElement>("section.srv")].find((b) => b.dataset["url"] === refocus);
@@ -316,11 +333,30 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
     }
   };
 
+  // A server that ended this device's session, connected to again from its
+  // own block: the same as its address typed above; a computer at home is
+  // paired again, with the code it shows.
+  const connectAgain = (a: ServerAccount): void => {
+    if (a.paired) {
+      const address = pairHome.querySelector<HTMLInputElement>("input");
+      pairHome.scrollIntoView({ block: "start" });
+      return address?.focus({ preventScroll: true });
+    }
+    url.value = a.url;
+    form.scrollIntoView({ block: "start" });
+    form.requestSubmit();
+  };
+
   // Connect: an address, a button, and what to do in the browser.
   const form = h("form", "srv-connect");
   const label = h("label", "srv-label", s.addressLabel);
   const url = h("input");
-  url.type = "url";
+  // Not `type="url"`: the system refused `192.168.1.20:7340`, the way the app
+  // shows a server, with words of its own (serverAddress fills the rest).
+  url.type = "text";
+  url.inputMode = "url";
+  url.spellcheck = false;
+  url.setAttribute("autocapitalize", "off");
   url.id = "srv-address";
   url.required = true;
   url.placeholder = s.addressPlaceholder;
@@ -340,11 +376,19 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   form.append(label, field, help, failure, said);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    busy(go, true);
     said.textContent = "";
+    const at = serverAddress(url.value);
+    if (!at) {
+      clearFailure(failure);
+      said.textContent = s.notAddress;
+      return url.focus();
+    }
+    // The whole address is what the field shows: what was filled in is seen.
+    url.value = at;
+    busy(go, true);
     // The clipboard is asked inside the click, the page opened after the
     // copy (serverSignIn.ts).
-    void startSignIn(url.value, { signIn: commands.serverSignIn, open: commands.serverSignInPage, copy: copyWhenKnown }).then((r) => {
+    void startSignIn(at, { signIn: commands.serverSignIn, open: commands.serverSignInPage, copy: copyWhenKnown }).then((r) => {
       busy(go, false);
       if (r.status !== "ok") return sayFailure(failure, r.error, () => form.requestSubmit(), errorSentence);
       clearFailure(failure);
@@ -354,6 +398,9 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
   void listen<ServerAccount>("server-signed-in", (e) => {
     said.textContent = s.signedIn(s.account(e.payload));
     url.value = "";
+    // Its folders are what the person connected for: brought into view, far
+    // down the page on a phone.
+    refocus = e.payload.url;
     void draw();
   });
   // Refused on the page, the code's minutes run out, or a failure: said in
@@ -378,6 +425,8 @@ export function serversBody(_item: (title: string, desc: string, control: HTMLEl
             url.value = f.url;
             form.requestSubmit();
           },
+          undefined,
+          (at) => [...list.querySelectorAll<HTMLElement>("section.srv")].some((b) => !b.hasAttribute("data-ended") && sameServer(b.dataset["url"], at)),
         ),
       ]
     : [];
@@ -434,8 +483,9 @@ function deviceForm(): HTMLElement {
   return form;
 }
 
-/** One server signed in to: who, its folders, sign out. */
-function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement {
+/** One server signed in to: who, its folders, sign out; `connectAgain` when
+ *  it ended the session. */
+function serverBlock(a: ServerAccount, redraw: () => Promise<void>, connectAgain: (a: ServerAccount) => void): HTMLElement {
   const s = serverStrings();
   const block = h("section", "srv");
   const address = a.url.replace(/^https?:\/\//, "");
@@ -448,9 +498,12 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
   const who = h("p", "srv-who", a.paired ? pairStrings().who : s.as(a.name, a.email));
   const out = h("button", "btn quiet", s.signOut);
   out.type = "button";
+  out.setAttribute("aria-label", s.signOutOf(host));
+  // Asked first: one press lost a pairing that only the computer at home can
+  // give back (on a real phone, 2026-12-23).
   // A fogged map's tiles this account was served go with it (ADR 0121 T11b,
   // item 14): the next account on this device finds none.
-  out.addEventListener("click", () => void commands.serverSignOut(a.url).then(() => (dropFogTiles(), redraw())));
+  out.addEventListener("click", () => void ask(s.signOutAsk(host, a.paired === true), { yes: s.signOut, no: s.signOutNo }).then((yes) => (yes ? commands.serverSignOut(a.url).then(() => (dropFogTiles(), redraw())) : undefined)));
   const head = h("header", "srv-head");
   const names = h("div", "");
   names.append(title, who);
@@ -558,7 +611,13 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
   // The server's folder trash, under its folders (ADR 0123).
   const trash = h("div", "srv-trash");
   const load = (focusId: string | null = null): void =>
-    void attempt(failure, () => commands.serverFolders(a.url), { other: errorSentence, retry: () => load(focusId) }).then((r) => {
+    void attempt(failure, () => commands.serverFolders(a.url), {
+      other: (e) => (signedOutOf(e) ? s.goneSession : errorSentence(e)),
+      retry: () => load(focusId),
+      // Asked again it would answer the same: the way on is to connect.
+      instead: (e) => (signedOutOf(e) ? { label: a.paired ? s.pairAgain : s.connectAgain, run: () => connectAgain(a) } : null),
+    }).then((r) => {
+      block.toggleAttribute("data-ended", r.status !== "ok" && signedOutOf(r.error));
       if (r.status !== "ok") {
         loading.replaceChildren(failure);
         return;
@@ -596,6 +655,10 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
         ...theirs.map((f) => folderRow(a, f, () => load())),
       );
       if (focusId) folders.querySelector<HTMLElement>(`[data-folder="${CSS.escape(focusId)}"] button`)?.focus();
+      // The server just connected to, last on the page: there was nothing
+      // under its name to bring into view until its folders came. The focus
+      // still on the name says the person has not moved on.
+      else if (document.activeElement === title) block.scrollIntoView({ block: "start" });
     });
   load();
   block.dataset["url"] = a.url;
@@ -606,6 +669,9 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
 /** The server whose block takes the focus when the list is drawn again
  *  (after "Sincronizar", the button that was pressed is gone). */
 let refocus: string | null = null;
+
+/** Two addresses of one server: a final slash and the capitals do not count. */
+const sameServer = (a: string | undefined, b: string): boolean => a?.replace(/\/+$/, "").toLowerCase() === b.replace(/\/+$/, "").toLowerCase();
 
 /** A folder of this computer open, not syncing: it may sync with one of
  *  a server's. */
@@ -623,7 +689,8 @@ function folderRow(a: ServerAccount, f: ServerFolder, changed: () => void): HTML
   const text = h("div", "srv-folder-text");
   text.append(name, role);
   const sync = currentSync();
-  const synced = sync?.on && sync.server === a.url && sync.folder === f.id;
+  // Another account's copy of it is not this one's.
+  const synced = sync?.on && sync.server === a.url && sync.folder === f.id && sync.problem !== "other_account" && sync.problem !== "unknown_account";
   if (synced) text.append(h("span", "srv-note", s.syncedWithThis(folderName)));
   const actions = h("div", "srv-folder-actions");
   const open = h("button", "btn", s.openHere);

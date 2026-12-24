@@ -16,7 +16,7 @@ await esbuild.build({
   outfile: "test/.bundles/serverSignIn.test-bundle.mjs",
   logLevel: "error",
 });
-const { startSignIn, copyWhenKnown } = await import("./.bundles/serverSignIn.test-bundle.mjs");
+const { startSignIn, copyWhenKnown, serverAddress } = await import("./.bundles/serverSignIn.test-bundle.mjs");
 
 const started = { status: "ok", data: { code: "BCDF-GHJK", page: "https://notas.exemplo/device" } };
 const unreachable = { status: "error", error: { kind: "failed", message: "the server did not answer" } };
@@ -117,5 +117,32 @@ describe("Connecting the desktop app to a server", () => {
     };
     const r = await startSignIn("https://notas.exemplo", { ...refusing, copy: copyWhenKnown });
     assert.deepEqual(r, { status: "error", error: { kind: "failed", message: "no server's page waits to be opened" } });
+  });
+});
+
+// On an iPad (2026-12-23) `192.168.3.148:7401`, copied from the app's own
+// list of servers, was refused by the system: "Digite um URL".
+describe("the server's address as a person types it", () => {
+  test("a machine of this network is reached over http, any other over https", () => {
+    const whole = {
+      "192.168.3.148:7401": "http://192.168.3.148:7401",
+      " 10.0.0.4 ": "http://10.0.0.4",
+      "universo-ab12.local:7340": "http://universo-ab12.local:7340",
+      "localhost:7340": "http://localhost:7340",
+      "zimaos:7340": "http://zimaos:7340",
+      "[fe80::1]:7340": "http://[fe80::1]:7340",
+      "notas.exemplo": "https://notas.exemplo",
+      "notas.exemplo:8443": "https://notas.exemplo:8443",
+      "8.8.8.8:7340": "https://8.8.8.8:7340",
+    };
+    for (const [typed, at] of Object.entries(whole)) assert.equal(serverAddress(typed), at, typed);
+  });
+
+  test("what the person wrote whole is kept", () => {
+    for (const at of ["http://notas.exemplo", "https://192.168.1.9:7340", "HTTPS://Notas.Exemplo/"]) assert.equal(serverAddress(at), at);
+  });
+
+  test("what is no address is said, not asked of the network", () => {
+    for (const typed of ["", "   ", "o servidor de casa", "ana@casa.lan", "ftp://notas.exemplo", "https://", "notas.exemplo:porta"]) assert.equal(serverAddress(typed), undefined, typed);
   });
 });

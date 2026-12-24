@@ -219,6 +219,7 @@ export class Syncer {
       sending: 0,
       receiving: 0,
       deletions: null,
+      deletions_here: null,
       conflicts: [],
       refused: [],
       cloud_only: [],
@@ -456,6 +457,7 @@ export class Syncer {
       this.set((s) => {
         s.state = "paused";
         s.deletions = n;
+        s.deletions_here = planned.actions.filter((a) => a.t === "deleteLocal").length;
       });
       return { actions: 0, paused: n, again: 0 };
     }

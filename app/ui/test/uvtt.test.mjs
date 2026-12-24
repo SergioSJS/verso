@@ -8,6 +8,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/uvtt/read.ts", "src/uvtt/board.ts", "src/uvtt/importUvtt.ts", "src/uvtt/words.ts", "src/board/walls.ts", "src/board/scene.ts", "src/board/lights.ts"],
@@ -130,9 +131,9 @@ describe("Measured: a large file", () => {
     const text = JSON.stringify(o);
     assert.ok(text.length > 38 * 1024 * 1024 && text.length <= r.MAX_UVTT_BYTES, `${text.length}`);
     const before = process.memoryUsage();
-    const t0 = performance.now();
+    const t0 = cpuNow();
     const u = r.readUvtt(text);
-    const ms = performance.now() - t0;
+    const ms = cpuNow() - t0;
     const after = process.memoryUsage();
     assert.equal(u.ok, true, JSON.stringify(u).slice(0, 100));
     assert.equal(u.segments.length + u.portals.length, 3800 + 200);

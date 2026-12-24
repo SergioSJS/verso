@@ -261,7 +261,11 @@ export async function saveLocalNow(this: BoardLeaf): Promise<void> {
   const json = JSON.stringify(this.room.canvas());
   const laid = await commands.boardPreview(this.path, json);
   const now = await commands.readText(this.path);
-  if (laid.status === "ok" && now.status === "ok" && laid.data === now.data.text) return;
+  if (laid.status === "ok" && now.status === "ok" && laid.data === now.data.text) {
+    // The file says the same: nothing waits, unless text typed beside it does.
+    if (!this.textEdited && this.pendingBoard === null) this.setDirty(false);
+    return;
+  }
   await this.saveBoardJson(json);
 }
 
@@ -382,7 +386,7 @@ export async function boardReadAnew(this: BoardLeaf): Promise<void> {
 /** In the room, the board's save: text typed on the text face goes in as
  *  the elements it changes; the room is handed the file of its state and
  *  asked to write it now (⌘S, a closing tab). */
-export async function saveInRoom(this: BoardLeaf): Promise<void> {
+export async function saveInRoom(this: BoardLeaf): Promise<"away" | void> {
   const room = this.room;
   if (!room) return;
   if (this.conflict.up) {
@@ -405,7 +409,11 @@ export async function saveInRoom(this: BoardLeaf): Promise<void> {
     this.textBase = text;
     this.textEdited = false;
   }
-  if (!room.live) return this.saveLocalNow();
+  if (!room.live) {
+    // One who only sees the board has nothing of it to save here.
+    if (!room.writable) this.setDirty(false);
+    return "away";
+  }
   await this.flushBoard();
   // One who only sees the board writes nothing of it: her token's moves
   // went to the room as she made them, and the room writes them. Asked to

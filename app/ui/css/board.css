@@ -74,6 +74,23 @@
 .board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon svg { flex: none; }
 .board-canvas .excalidraw--mobile .board-ex-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(var(--board-width, 100vw) - 16px); }
 .board-canvas .excalidraw--mobile .board-ex-tools .ToolIcon { flex: none; }
+/* A board lies under the window's tabs, never at the top of the screen:
+   Excalidraw kept the status bar's height free over its menu and its tools
+   all the same, an empty strip on an iPad (2026-12-23). */
+:is(.board-canvas, .drawing-host) .excalidraw { --sat: 0px; }
+/* The compact bar of a narrow pane, not of a phone (css/boardphone.css): its
+   nine tools share the pane's width, or its last, the way to all the
+   others, was past the edge (a tablet held sideways with the file list and
+   the panel out, 2026-12-23). */
+@media (min-width: 761px) and (min-height: 501px) {
+  .board-canvas .excalidraw--mobile .mobile-toolbar { gap: clamp(0px, calc((var(--board-width, 100vw) - 444px) / 8), 4px); }
+  .board-canvas .excalidraw--mobile .mobile-toolbar :is(.ToolIcon, .ToolIcon__icon, .dropdown-menu-button) { min-width: 0; max-width: calc((var(--board-width, 100vw) - 48px) / 9); }
+  /* What puts a card or a picture on the board is Desenho's: in a scene's
+     other modes, whose tools are the rail's, it pushed what acts on a
+     picked token to a second row, over Excalidraw's menu (the maintainer's
+     iPad with the table's panel open, 2026-12-23). */
+  .board-canvas .excalidraw--mobile[data-rail-mode]:not([data-rail-mode="draw"]) .board-ex-tools :is(.board-ex-insert, .board-ex-insert + .App-toolbar__divider) { display: none; }
+}
 .board-canvas .excalidraw .ToolIcon__icon.is-on { background: var(--color-surface-primary-container); }
 .board-canvas .excalidraw .ToolIcon__icon.is-on svg { color: var(--color-on-primary-container); }
 .board-canvas .excalidraw .board-ex-tools .ToolIcon__icon:disabled { opacity: .35; cursor: default; }
@@ -99,8 +116,10 @@
    (the real-server round of 2026-11-18). There it is out of sight while it
    is not in use: it comes back while the search has the caret or a word
    (⌘F or Ctrl+F puts the caret there, as always) and while a selected card
-   or token offers its own buttons; the rest waits for the panel to close. */
-body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:not(:focus-within):not(:has(.board-ex-search input:not(:placeholder-shown))):not(:has(:is([data-testid="board-tool-open"], [data-testid="board-tool-swap"], [data-testid="board-tool-page-toggle"], [data-testid="board-tool-crop"], [data-testid="board-tool-promote"], [data-testid="board-tool-map"], [data-testid="board-tool-token"], [data-testid="board-tool-scene"], [data-testid="board-tool-hide"], [data-testid="board-tool-reveal"], [data-testid="board-tool-secret"], [data-testid="board-tool-front"], [data-testid="board-tool-back"]))) {
+   or token offers its own buttons; the rest waits for the panel to close.
+   The same holds for the compact bar's island, in every mode but Desenho,
+   whose bar it goes with. */
+body:not(.no-right) .board-canvas .excalidraw :is(.footer-center > .board-ex-tools, .excalidraw--mobile[data-rail-mode]:not([data-rail-mode="draw"]) .board-ex-tools):not(:focus-within):not(:has(.board-ex-search input:not(:placeholder-shown))):not(:has(:is([data-testid="board-tool-open"], [data-testid="board-tool-swap"], [data-testid="board-tool-page-toggle"], [data-testid="board-tool-crop"], [data-testid="board-tool-promote"], [data-testid="board-tool-map"], [data-testid="board-tool-token"], [data-testid="board-tool-scene"], [data-testid="board-tool-hide"], [data-testid="board-tool-reveal"], [data-testid="board-tool-secret"], [data-testid="board-tool-front"], [data-testid="board-tool-back"]))) {
   position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); border: 0 !important; box-shadow: none !important;
 }
 /* A narrow board (Excalidraw's phone layout): the field folds into its
@@ -165,7 +184,7 @@ body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:n
 .board-card-body > :first-child { margin-top: 0; }
 /* The heading or block the card names is not in the note: said over all of it. */
 .part-gone { font-size: .78rem; line-height: 1.35; color: var(--ink-2); border-left: 2px solid var(--seal); padding-left: .5rem; }
-.part-gone + * { margin-top: 0; }
+.part-gone + :where(p, ul, ol, dl, pre, table, blockquote, div, hr, h1, h2, h3, h4, h5, h6, figure, details) { margin-top: 0; }
 .board-card-image { position: relative; flex: 1; min-height: 0; width: 100%; }
 .board-card-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* A video map (ADR 0121 item 9): fitted as a picture is, so its poster's tiles lie where it does. */
@@ -401,6 +420,11 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    small pill on the paper, not grey words over a map, and never in the
    way of a click. */
 .board-canvas .excalidraw .HintViewer { align-items: center; }
+/* Without a mouse there is no wheel to hold and no letter to press: neither
+   that hint nor the letter under each tool (an iPad, 2026-12-23). */
+@media (hover: none) and (pointer: coarse) {
+  .board-canvas .excalidraw .HintViewer:has(kbd), .board-canvas .excalidraw .ToolIcon__keybinding { display: none; }
+}
 .board-canvas .excalidraw .HintViewer > span { width: max-content; max-width: min(46rem, calc(100vw - 2rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .1rem .55rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); box-shadow: 0 1px 4px -2px oklch(0% 0 0 / .3); }
 /* One tool looks active (the UX review of 2026-11-19, I9): while a table tool
    (Régua, Paredes, Névoa, Teleporte) is on, Excalidraw's own tool keeps its

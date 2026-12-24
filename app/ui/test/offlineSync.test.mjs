@@ -218,6 +218,7 @@ describe("mass deletions pause, as the desktop's do", () => {
     assert.equal(r.paused, 3);
     assert.equal(d.syncer.status.state, "paused");
     assert.equal(d.syncer.status.deletions, 3);
+    assert.equal(d.syncer.status.deletions_here, 0, "files of the server, not of this device");
     assert.equal(serverText(s, "a.md"), "a", "nothing deleted while it waits");
     await d.sync(true);
     assert.equal(serverText(s, "a.md"), null);

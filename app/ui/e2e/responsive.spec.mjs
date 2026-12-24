@@ -412,16 +412,16 @@ test("the tree by touch: Select turns it into a selection with a bar; Keep open 
       }),
   );
   await row("02 - Links, Âncoras e Notas Incorporadas.md").click();
-  await expect(page.locator(".tab.preview")).toHaveCount(1);
-  await menuOf(page.locator(".tab.preview"));
+  await expect(page.locator(".tab.passing")).toHaveCount(1);
+  await menuOf(page.locator(".tab.passing"));
   await menu.getByRole("menuitem", { name: "Manter aberta" }).click();
-  await expect(page.locator(".tab.preview")).toHaveCount(0);
+  await expect(page.locator(".tab.passing")).toHaveCount(0);
   // "Open" in a note's menu opens it without the preview.
   await tree(app);
   await menuOf(row("15 - Visualização de Grafo e Conexões.md"));
   await menu.getByRole("menuitem", { name: "Abrir", exact: true }).click();
   await expect(page.locator(".tab", { hasText: "15 - Visualização" })).toHaveCount(1);
-  await expect(page.locator(".tab.preview")).toHaveCount(0);
+  await expect(page.locator(".tab.passing")).toHaveCount(0);
 });
 
 test("no action only by a gesture: on a touch screen a visible … beside the row in front opens its menu @layout", async ({ app, page }) => {
@@ -437,8 +437,41 @@ test("no action only by a gesture: on a touch screen a visible … beside the ro
   await expect(more).toBeVisible();
   await expect(more).toHaveAttribute("aria-label", "Mais ações: 03 - Propriedades e Metadados.md");
   expect(Math.round((await more.boundingBox()).width)).toBeGreaterThanOrEqual(44);
+  // In the middle of its row, also when what stands over the rows grows
+  // with the tree as it was (the maintainer's iPad, 2026-12-23).
+  const off = () => page.evaluate(() => {
+    const mid = (e) => (({ top, height }) => top + height / 2)(e.getBoundingClientRect());
+    return Math.abs(mid(document.querySelector(".row-more")) - mid(document.querySelector('#notes button.row[aria-current="true"]')));
+  });
+  await expect.poll(off).toBeLessThanOrEqual(1);
+  await page.locator("#notes-heading").evaluate((e) => (e.style.paddingBottom = "30px"));
+  await expect.poll(off).toBeLessThanOrEqual(1);
   await more.click();
   await expect(page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Renomear" })).toBeVisible();
+});
+
+test("a board narrowed by the panel beside it keeps every drawing tool in sight @layout", async ({ app, page }) => {
+  // On the maintainer's iPad (2026-12-23, 970 px upright) the row's last
+  // tools lay under the open panel: a card, what is inserted, the rest.
+  test.skip(page.viewportSize().width < 760, "a phone's board has its own row at the foot");
+  const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await page.setViewportSize({ width: touch ? 970 : 1400, height: 1000 });
+  await app.open();
+  await app.quickOpen("Tour do Verso");
+  await app.boardReady();
+  const cut = () =>
+    page.evaluate(() => {
+      const board = document.querySelector(".board-canvas").getBoundingClientRect();
+      const tools = [...document.querySelectorAll(".board-canvas .App-toolbar :is(button, label), .board-canvas .board-ex-tools button")].filter((e) => e.checkVisibility());
+      return { tools: tools.length > 6, cut: tools.filter((e) => (({ left, right }) => left < board.left || right > board.right)(e.getBoundingClientRect())).length };
+    });
+  await expect.poll(cut).toEqual({ tools: true, cut: 0 });
+  if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
+  // Every width between a phone's pane and the whole row's.
+  for (const width of touch ? [1130, 970, 930] : [1180, 1110, 1070, 1030]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect.poll(cut, `${width} px`).toEqual({ tools: true, cut: 0 });
+  }
 });
 
 test("targets and words: rows of 44 px on a phone, 40 on a tablet; no text under 12 px on a touch screen @layout", async ({ app, page }) => {

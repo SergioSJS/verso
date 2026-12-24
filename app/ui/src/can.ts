@@ -54,7 +54,7 @@ export function loadCan(): Promise<Capabilities> {
       const next = r.status === "ok" ? r.data : DESKTOP;
       const same = answered && JSON.stringify(next) === JSON.stringify(known);
       known = next;
-      setPhoneHost(next.host === "mobile");
+      setPhoneHost(next.host === "mobile", Math.min(screen.width, screen.height));
       answered = true;
       if (!same) paintCan();
       return known;

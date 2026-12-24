@@ -34,6 +34,11 @@ pub struct SyncStatus {
     pub receiving: u32,
     /// When paused for deletions, how many it would delete (item 9).
     pub deletions: Option<u32>,
+    /// Of those, how many are files of this computer: the server has them
+    /// no more, or this account is not given them any more (another account
+    /// signed in here, a table's access changed). `None` when not said.
+    #[serde(default)]
+    pub deletions_here: Option<u32>,
     /// The conflict copies in the folder (item 8), by path.
     pub conflicts: Vec<String>,
     /// Files not synced, each with its reason (item 13).
@@ -50,7 +55,7 @@ pub struct SyncStatus {
     /// The last error, said (in English, for the log).
     pub message: Option<String>,
     /// What the last error was, for the window to say in its language:
-    /// `not_signed_in`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
+    /// `not_signed_in`, `other_account`, `unknown_account`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
     /// with the state `off`, `revoked`.
     pub problem: Option<String>,
     /// With the problem `version`: what each side runs — two builds of one

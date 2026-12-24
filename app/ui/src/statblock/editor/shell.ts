@@ -20,7 +20,7 @@ import { h } from "../h";
 import type { BlockType, Layout } from "../model";
 import { BLOCK_TYPES } from "../model";
 import { renderStatblock } from "../render";
-import { allLayouts, freeId, reloadFolder, removeLayout, saveLayout, canWriteLayouts, type StoredLayout } from "../store";
+import { allLayouts, freeId, reloadFolder, removeLayout, saveLayout, canWriteLayouts, whyNoLayouts, type StoredLayout } from "../store";
 import { S, word } from "../strings";
 import { validateLayout } from "../validate";
 import { idProblem, layoutForm } from "./layoutForm";
@@ -376,7 +376,7 @@ export class LayoutEditor {
     (this.parts.redo as HTMLButtonElement).disabled = !this.session.canRedo();
     const save = this.parts.save as HTMLButtonElement;
     save.disabled = this.saving || !canWriteLayouts();
-    save.title = canWriteLayouts() ? e.save : S.noFolder;
+    save.title = canWriteLayouts() ? e.save : whyNoLayouts();
     save.textContent = this.saving ? e.saving : e.save;
   }
 
@@ -510,7 +510,7 @@ export class LayoutEditor {
     const e = E();
     const layout = this.session.layout;
     if (!canWriteLayouts()) {
-      this.say(S.noFolder);
+      this.say(whyNoLayouts());
       return false;
     }
     const why = idProblem(layout.id, this.taken);

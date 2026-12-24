@@ -18,7 +18,7 @@ import { h } from "./h";
 import { compose, inherits, type Problem } from "./inherit";
 import type { Appearance, Block, Layout } from "./model";
 import { readSheet, layoutNamed, STATBLOCK_MAX_CHARS, type Sheet, numberOf, textOf, valueOf } from "./sheet";
-import { resolveLayout } from "./store";
+import { layoutsReadOnly, resolveLayout } from "./store";
 import { S, word } from "./strings";
 
 export type { CardOptions };
@@ -172,7 +172,8 @@ function buildCard(own: Sheet, onToggleSource: (() => void) | undefined, opts: C
     if (opts.onEditLayout) opts.onEditLayout(layout.id, sourceText);
     else window.dispatchEvent(new CustomEvent("verso:edit-statblock-layout", { detail: { id: layout.id, text: sourceText, name: textOf(valueOf(sheet, "name")) } }));
   });
-  if (!opts.layout) tools.append(edit);
+  // Not to one who only reads the folder: the layout is not theirs to change.
+  if (!opts.layout && !layoutsReadOnly()) tools.append(edit);
   if (onToggleSource) {
     const toggle = h("button", "statblock-toggle-btn");
     toggle.type = "button";

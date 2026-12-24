@@ -22,7 +22,7 @@ const pt = {
   hint: (k: TpHint, tap: boolean): string => {
     const v = tap ? "Toque" : "Clique";
     if (k === "first") return `${v} numa cena para pôr o primeiro ponto, ou num ponto para escolhê-lo.`;
-    if (k === "second") return `${v} onde ele leva: nesta cena ou em outra (mova e aproxime o board à vontade). Esc desiste.`;
+    if (k === "second") return `${v} onde ele leva: nesta cena ou em outra (mova e aproxime o board à vontade).${tap ? "" : " Esc desiste."}`;
     return `${v} em outro lugar para começar uma nova ligação.`;
   },
   count: (n: number): string => (n === 0 ? "Nenhum ponto" : `${n} ${plural(n, "ponto", "pontos")}`),
@@ -102,7 +102,7 @@ const en: typeof pt = {
   hint: (k: TpHint, tap: boolean): string => {
     const v = tap ? "Tap" : "Click";
     if (k === "first") return `${v} in a scene to put the first point, or on a point to pick it.`;
-    if (k === "second") return `${v} where it leads: in this scene or another (pan and zoom the board freely). Esc gives up.`;
+    if (k === "second") return `${v} where it leads: in this scene or another (pan and zoom the board freely).${tap ? "" : " Esc gives up."}`;
     return `${v} somewhere else to start a new link.`;
   },
   count: (n: number): string => (n === 0 ? "No points" : `${n} ${plural(n, "point", "points")}`),

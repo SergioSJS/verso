@@ -18,6 +18,7 @@ import { readProfiles, type Profile } from "./theme/profiles";
 import { enter, readFolderThemes, reset, toStorage, type Slice } from "./theme/scope";
 import { fontAllowed, type InspiredBy, type Look } from "./theme/tokens";
 import { PHONE_MEDIA } from "./screen/phone";
+import { applySize } from "./screen/size";
 
 export type { Measure };
 export const page = document.querySelector<HTMLElement>(".work");
@@ -400,10 +401,11 @@ export function applySettings(): void {
   const measure = measureAttr(settings.measure);
   if (measure === null) delete document.documentElement.dataset["measure"];
   else document.documentElement.dataset["measure"] = measure;
-  // The window's own size is fixed (the interface, the settings dialog, the
-  // bars); the font size setting sets only the notes' text, through
-  // --note-scale (css/reading.css and the note's other text).
-  document.documentElement.style.fontSize = `${DEFAULTS.fontSize}px`;
+  // The window's own size is the screen's (screen/size.ts: the interface,
+  // the settings dialog, the bars); the font size setting sets only the
+  // notes' text, through --note-scale (css/reading.css and the note's
+  // other text).
+  applySize();
   document.documentElement.style.setProperty("--note-scale", String(noteScale(settings.fontSize, DEFAULTS.fontSize)));
   document.documentElement.classList.toggle("show-line-numbers-edit", Boolean(settings.lineNumbersEdit));
   document.documentElement.classList.toggle("show-line-numbers-source", Boolean(settings.lineNumbersSource));

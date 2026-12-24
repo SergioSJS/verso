@@ -10,6 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/board/videoMap.ts", "src/board/weather.ts", "src/board/weatherDraw.ts", "src/board/ambienceStrings.ts"],
@@ -242,12 +243,12 @@ test("MEASURE a frame of weather at 1,500 pixels costs well under a millisecond 
       wd.step(f, 1 / 30);
       wd.draw(ctx, f, box, 2, {});
     }
-    const t0 = performance.now();
+    const t0 = cpuNow();
     for (let i = 0; i < frames; i++) {
       wd.step(f, 1 / 30);
       wd.draw(ctx, f, box, 2, {});
     }
-    const ms = (performance.now() - t0) / frames;
+    const ms = (cpuNow() - t0) / frames;
     out.push(`${kind} ${ms.toFixed(4)} ms`);
     assert.ok(ms < 1, `${kind}: ${ms} ms a frame`);
   }

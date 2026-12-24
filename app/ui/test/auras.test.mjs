@@ -9,6 +9,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/board/auras.ts", "src/board/auraStrings.ts", "src/board/auraLayer.tsx", "src/board/token.ts"],
@@ -78,10 +79,10 @@ describe("its disc", () => {
   test("costs nearly nothing: 50 tokens with two auras each", () => {
     const toks = Array.from({ length: 50 }, (_, i) => ({ id: `t${i}`, x: (i % 10) * 50, y: Math.floor(i / 10) * 50, width: 50, height: 50, token: a.withAuras(token(), [aura({ radius: 1 + (i % 3) }), aura({ radius: 4, seen: "gm" })]) }));
     const runs = 500;
-    const t0 = performance.now();
+    const t0 = cpuNow();
     let n = 0;
     for (let k = 0; k < runs; k++) n += layer.discStyles(a.discsOf(toks), k, k, 1).length;
-    const each = (performance.now() - t0) / runs;
+    const each = (cpuNow() - t0) / runs;
     assert.equal(n, runs * 100);
     console.log(`# 50 tokens, 100 auras: ${(each * 1000).toFixed(1)} µs per layout`);
     // A frame is 16.7 ms; a layout is done only when the cards are laid out

@@ -75,3 +75,12 @@ test("the switch's words in both languages name the ping as the way to point", (
   assert.equal(mc.cursorStrings("pt-BR").label, "Mostrar meu cursor aos jogadores");
   assert.equal(mc.cursorStrings("en").label, "Show my cursor to players");
 });
+
+test("on a touch screen the switch names a finger, never a key or a click", () => {
+  for (const lang of ["pt-BR", "en"]) {
+    const [desk, touch] = [mc.cursorStrings(lang), mc.cursorStrings(lang, true)];
+    assert.match(desk.hint, /aperte K|press K/);
+    assert.doesNotMatch(touch.hint, /\bK\b|clique|click/);
+    assert.match(touch.hint, /dedo parado no mapa|finger still on the map/);
+  }
+});

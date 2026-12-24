@@ -5,6 +5,7 @@
 // What the table's dice composer says (ADR 0107, the dice composer), in
 // pt-BR and English. The labels are Rolai's, translated.
 
+import { phoneAware } from "../screen/phoneWords";
 import { LANG } from "../strings";
 
 type Words = {
@@ -22,6 +23,8 @@ type Words = {
   keepHighDesc: string;
   keepLowDesc: string;
   localOnlyRolls: string;
+  /** A die pressed over a typed message, which it leaves as it is. */
+  wordsTyped: string;
   savedButton: string;
   attach: string;
   diceRow: string;
@@ -66,6 +69,7 @@ const pt: Words = {
   keepHighDesc: "Vantagem: soma um dado e mantém o maior. Clicar de novo desfaz.",
   keepLowDesc: "Desvantagem: soma um dado e mantém o menor. Clicar de novo desfaz.",
   localOnlyRolls: "Sem servidor, esta mesa só rola dados. Escreva /r 1d20+3.",
+  wordsTyped: "Há uma mensagem escrita: envie ou apague para pôr dados aqui.",
   savedButton: "Rolagens salvas",
   attach: "Anexar imagem",
   diceRow: "Dados",
@@ -110,6 +114,7 @@ const en: Words = {
   keepHighDesc: "Advantage: adds a die and keeps the highest. Click again to undo.",
   keepLowDesc: "Disadvantage: adds a die and keeps the lowest. Click again to undo.",
   localOnlyRolls: "With no server this table only rolls dice. Write /r 1d20+3.",
+  wordsTyped: "There is a message typed: send it or clear it to put dice here.",
   savedButton: "Saved rolls",
   attach: "Attach an image",
   diceRow: "Dice",
@@ -140,4 +145,4 @@ const en: Words = {
   saveChanged: "The note changed while you saved; nothing was written. Try again.",
 };
 
-export const ts: Words = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const ts: Words = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

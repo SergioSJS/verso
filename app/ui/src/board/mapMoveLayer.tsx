@@ -16,6 +16,7 @@ import { CaptureUpdateAction, newElementWith, viewportCoordsToSceneCoords } from
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { finger } from "./finger";
 import { mapFollowStrings } from "./mapFollowStrings";
 import { type MoveStart, movePatches, moveStart } from "./mapMove";
 import { type El } from "./model";
@@ -65,7 +66,7 @@ export function useMapMove({ api, host, runs, scenes, lockOf, container }: Deps)
     if (!s || !runs) return;
     setMenu(null);
     setMoving({ id: s.id, name: s.name });
-    host.status(ms.moveHint(s.name));
+    host.status(ms.moveHint(s.name, finger()));
   };
   /** The acts for a scene's map, by the scene's id or its map card's. */
   const itemsOf = (id: string): MapItem[] => {
@@ -218,7 +219,7 @@ export function useMapMove({ api, host, runs, scenes, lockOf, container }: Deps)
           className="board-map-move"
           tabIndex={-1}
           role="application"
-          aria-label={ms.moveHint(moving.name)}
+          aria-label={ms.moveHint(moving.name, finger())}
           data-testid="board-map-move"
           data-scene={moving.id}
           onPointerDown={down}
@@ -228,7 +229,7 @@ export function useMapMove({ api, host, runs, scenes, lockOf, container }: Deps)
           onContextMenu={(e) => e.preventDefault()}
         >
           <div className="board-map-move-hint" aria-hidden="true">
-            {ms.moveHint(moving.name)}
+            {ms.moveHint(moving.name, finger())}
           </div>
         </div>
       )}

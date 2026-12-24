@@ -5,6 +5,7 @@
 // What a table says (ADR 0110), in both languages (ADR 0035): the folder's
 // menu, the table dialog, the marks of the tree and the note's menu.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -412,4 +413,4 @@ const en: typeof pt = {
   locked: "not revealed yet",
 };
 
-export const cp = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const cp = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

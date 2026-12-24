@@ -135,7 +135,7 @@
 [data-callout-style="title-bar"] .callout { padding: 0 0 .55rem; background: transparent; border: 1px solid color-mix(in oklch, var(--kind, var(--brass)) 40%, var(--paper)); overflow: hidden; }
 [data-callout-style="title-bar"] .callout > .callout-title { margin: 0; padding: .4rem .9rem; background: color-mix(in oklch, var(--kind, var(--brass)) 18%, var(--paper)); }
 [data-callout-style="title-bar"] .callout > :not(.callout-title) { margin-left: .9rem; margin-right: .9rem; }
-[data-callout-style="title-bar"] .callout > .callout-title + * { margin-top: .6rem; }
+[data-callout-style="title-bar"] .callout > .callout-title + :where(p, ul, ol, dl, pre, table, blockquote, div, hr, h1, h2, h3, h4, h5, h6, figure, details) { margin-top: .6rem; }
 [data-callout-style="title-bar"] .callout.folded { padding-bottom: 0; }
 [data-callout-style="title-bar"] .editor .cm-line.cm-lp-callout { background: transparent; }
 [data-callout-style="title-bar"] .editor .cm-line.cm-lp-callout-head { background: color-mix(in oklch, var(--callout-color, var(--brass)) 18%, var(--paper)); }

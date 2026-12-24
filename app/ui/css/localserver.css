@@ -118,7 +118,7 @@
 .ls-here { display: flex; flex-direction: column; gap: .2rem; padding: .6rem .8rem .7rem; background: var(--paper-2); border: 1px solid var(--hair); border-radius: 10px; }
 .ls-here[hidden], .ls-recent[hidden] { display: none; }
 .ls-here-h { margin: 0; font: 600 .88rem var(--ui); color: var(--ink); overflow-wrap: anywhere; }
-.ls-recent > * + * { margin-top: .4rem; }
+.ls-recent > :where(.ls-tools, .ls-list) { margin-top: .4rem; }
 .ls-recent-sum { cursor: pointer; font: 600 .9rem var(--ui); color: var(--ink); min-height: 32px; display: flex; align-items: center; }
 .ls-recent[open] > .ls-recent-sum { margin-bottom: .3rem; }
 .ls-row { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 0; row-gap: .1rem; min-width: 0; }

@@ -231,7 +231,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // took a player's erasure of the game master's stroke, and a real
     // server refusing it again left the board out of the room with the
     // refused shape on it (the battery of 2026-11-26).
-    const refused = this.refusedIds;
+    const refused = new Set([...this.refusedIds, ...this.barred.keys()]);
     this.refusedIds = new Set();
     const kept = new Set<string>();
     for (const e of during?.scene ?? []) {
@@ -270,6 +270,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.sentIds.clear();
     const gone: El[] = [];
     if (!reseed) for (const e of this.last?.scene ?? []) if (!room.has(e.id) && !kept.has(e.id)) gone.push({ ...e, isDeleted: true, version: rankOf(e).version + 1 });
+    // Still in her hand since a refusal before this one: handed again.
+    const undo = reseed ? back : gone;
+    for (const [id, e] of this.barred) if (!room.has(id) && !undo.some((u) => u.id === id)) undo.push(e);
     this.pending = null;
     this.last = null;
     this.known.clear();
@@ -284,12 +287,18 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.sentAt = "";
     this.adopting = true;
     this.keep = kept;
+    const handed = [...room.values(), ...undo];
+    let busy = new Set<string>();
     try {
-      for (const p of this.panes) p.apply([...room.values(), ...(reseed ? back : gone)], this.background());
+      busy = this.hand(handed);
     } finally {
       this.adopting = false;
       this.keep = new Set();
     }
+    // A token is judged at each drop, and never sent on the way: a new drag
+    // of it is a new move.
+    this.barred = new Map(handed.filter((e) => refused.has(e.id) && busy.has(e.id) && !isToken(nodeData(e))).map((e) => [e.id, e] as const));
+    this.putBackSoon();
     if (reseed) this.seed(reseed);
     // The change made meanwhile goes out now, as any other.
     if (during && kept.size > 0) {
@@ -302,6 +311,40 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.changed?.();
   }
   private adopting = false;
+  /** What the room refused while it was in her hand — a shape still being
+   *  drawn, a card still dragged —, as the board is to hold it: a board
+   *  takes nothing from her while she is busy with it. Her going on with it
+   *  is the change refused: never sent, and put back once she lets go.
+   *  Sent, its last frames were refused again as no change of hers, and her
+   *  window left the room with the shape on it (the whole battery on a slow
+   *  machine, 2026-12-23). */
+  private barred: ReadonlyMap<string, El> = new Map();
+  private barredTimer: number | undefined;
+  private putBackSoon(): void {
+    window.clearTimeout(this.barredTimer);
+    if (this.barred.size > 0) this.barredTimer = window.setTimeout(() => this.putBack(), HELD_AGAIN_MS);
+  }
+  private putBack(): void {
+    // A refusal being answered puts all of it back itself (`reborn`).
+    if (!this.open || this.rejoining || this.barred.size === 0) return;
+    const room = this.resolved();
+    const handed = [...room.values(), ...[...this.barred.values()].filter((e) => !room.has(e.id))];
+    const ranks = new Map(handed.map((e) => [e.id, rankOf(e)] as const));
+    const busy = this.hand(handed);
+    for (const [id, r] of ranks) if (!busy.has(id)) this.known.set(id, r);
+    this.barred = new Map([...this.barred].filter(([id]) => busy.has(id)));
+    this.putBackSoon();
+  }
+  /** `els` handed to every board of this window; the ids one of them did
+   *  not take. */
+  private hand(els: El[]): Set<string> {
+    const busy = new Set<string>();
+    for (const p of this.panes) {
+      const took = new Set(p.apply(els, this.background()));
+      for (const e of els) if (!took.has(e.id)) busy.add(e.id);
+    }
+    return busy;
+  }
   /** The ids sent to the room since the window last had its state from it. */
   private readonly sentIds = new Set<string>();
   /** The elements as the window drew them from the file when it seeded. */
@@ -465,6 +508,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
 
   /** Whether this window's version of `e` is its own, still on its way. */
   mine(e: El): boolean {
+    if (this.barred.has(e.id)) return false;
     // What this window never sends is never a change on its way: a marker
     // her board adjusted by itself stood against the room's next version of
     // it, and won half the time (the review of 2026-12-22).
@@ -590,6 +634,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     if (!p || !(this.writable || this.open_.length > 0 || this.areas_.length > 0) || !this.open) return;
     const held = this.resolved();
     let changed = changedElements(p.scene, this.known).filter((e) => {
+      if (this.barred.has(e.id)) return false;
       // Already put at this very rank: a scene the board said before the
       // room's answer came in is stale. The bug of 2026-11-19: a player's
       // move went alone (`moveToken`), the room landed her token at a
@@ -1125,6 +1170,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
 
   override leave(): void {
     window.clearTimeout(this.heldTimer);
+    window.clearTimeout(this.barredTimer);
     window.clearTimeout(this.pushTimer);
     window.clearTimeout(this.canvasTimer);
     window.clearTimeout(this.pointerTimer);

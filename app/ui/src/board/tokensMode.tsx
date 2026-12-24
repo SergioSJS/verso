@@ -550,6 +550,8 @@ export function TokensMode(p: Props): JSX.Element {
         if (p.walkOff?.()) return;
         const open = p.hud === g.token;
         p.setHud(open ? null : g.token);
+        // A tap on it brings its view back too, as a click does.
+        if (!open) tellHand(p.api, { kind: "click", id: g.token });
         // The next one at the same place, if there is one, before none.
         if (open) p.select(pileNext(g.pile, g.token));
         return;

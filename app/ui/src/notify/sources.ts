@@ -18,9 +18,11 @@ import { currentFolder, folderName, popout } from "../folder";
 import { openNote } from "../layout/spaces";
 import { settingsDialog, updateController } from "../main";
 import { openFolderSwitcher } from "../panel/folderSwitcher";
+import { addressOf } from "../reach";
 import { settings } from "../settings";
 import { t } from "../strings";
 import { bytes } from "../web/strings";
+import { mended, sayUnlessMended } from "./backSoon";
 import { dayOf, leavingSoon, quotaNear } from "./core";
 import { showTable } from "../table/show";
 import { dropPassedUpdates, notify, onAct, settle, stateOf } from "./index";
@@ -39,6 +41,24 @@ function hostOf(url: string): string {
 }
 
 /* ---------- Sync, conflicts and a revoked share of a synced folder ---------- */
+
+/** The window left the folder at `key`: a failure said of its sync is not
+ *  about the folder now open. Back in it, one that lasts is said again. */
+export function syncLeft(key: string): void {
+  mended(`sync:${key}`);
+  settle(`sync:${key}`, "left");
+}
+
+/** The person answered what the sync at `key` asked: its note goes. */
+export function syncAnswered(key: string): void {
+  settle(`sync:${key}`, "ok");
+}
+
+/** Whether the last thing known of the sync at `key` is a failure. */
+function failedBefore(key: string): boolean {
+  const was = stateOf(key) ?? "";
+  return was === "returning" || was.startsWith("error:") || was.startsWith("offline:");
+}
 
 /** A folder's sync status heard (dialogs/sync.ts): its failure and its
  *  coming back, a share revoked, the conflict copies it made. */
@@ -61,20 +81,55 @@ export function syncHeard(prev: SyncStatus | null, next: SyncStatus): void {
     });
   }
   const key = `sync:${next.key}`;
-  if (next.on && (next.state === "error" || next.state === "offline")) {
+  const offline = next.on && next.state === "offline";
+  if (!offline) mended(key);
+  const other = next.problem === "other_account";
+  const unknown = next.problem === "unknown_account";
+  if (next.on && next.state === "error" && (next.problem === "not_signed_in" || other || unknown)) {
+    // The person signed out here, or in as another: nothing failed, and the
+    // files stay.
     notify({
       kind: "sync",
       key,
-      state: `${next.state}:${next.problem ?? ""}`,
-      level: next.state === "error" ? "error" : "warning",
-      title: next.state === "error" ? s.syncFailed : s.syncOffline,
-      sentence: stateText(next),
+      state: `error:${next.problem}`,
+      level: "warning",
+      title: s.syncLeft,
+      sentence: (unknown ? s.syncUnknown : other ? s.syncOther : s.syncLeftWhy)(name, addressOf(next.server)),
+      actions: unknown ? [see] : can("local_folders") ? [{ label: s.toServers, act: "settings", arg: "servers" }] : [],
+    });
+  } else if (next.on && (next.state === "error" || next.state === "offline")) {
+    const say = (): void =>
+      void notify({
+        kind: "sync",
+        key,
+        state: `${next.state}:${next.problem ?? ""}`,
+        level: next.state === "error" ? "error" : "warning",
+        title: next.state === "error" ? s.syncFailed : s.syncOffline,
+        sentence: stateText(next),
+        actions: [see],
+      });
+    if (offline) sayUnlessMended(key, say);
+    else say();
+  } else if (next.on && next.state === "paused" && next.deletions) {
+    // Stopped to ask: said, or the folder stands still without a word.
+    notify({
+      kind: "sync",
+      key,
+      state: `asks:${next.deletions}`,
+      level: "warning",
+      title: s.syncAsks,
+      sentence: s.syncAsksWhy(name, next.deletions),
       actions: [see],
     });
-  } else if (next.on && (next.state === "synced" || next.state === "syncing")) {
+  } else if (next.on && next.state === "syncing") {
+    // On its way back from a failure: that one's toast goes, and "back" is
+    // said once a pass ended well — it may stop to ask instead. Stopped to
+    // ask already, each pass comes this way to the same question: it stays
+    // said, once, until it is answered or a pass ends well.
+    if (!(stateOf(key) ?? "").startsWith("asks:")) settle(key, failedBefore(key) ? "returning" : "ok");
+  } else if (next.on && next.state === "synced") {
     // Back after a failure is news; after a pause the person made, not.
-    const was = stateOf(key) ?? "";
-    if (was.startsWith("error:") || was.startsWith("offline:")) notify({ kind: "sync", key, state: "ok", level: "success", title: s.syncBack, sentence: s.syncBackWhy(name), actions: [see] });
+    if (failedBefore(key)) notify({ kind: "sync", key, state: "ok", level: "success", title: s.syncBack, sentence: s.syncBackWhy(name), actions: [see] });
     else settle(key, "ok");
   } else if (next.state === "paused" || next.state === "off") {
     // Paused or turned off: a failure's toast goes; "starting", on the way
@@ -314,6 +369,7 @@ export function serverGoneHeard(p: ServerGone, said: string): void {
   }
   const key = `server:${p.url}`;
   if (p.what === "session") {
+    mended(key);
     notify({
       kind: "sync",
       key,
@@ -326,12 +382,13 @@ export function serverGoneHeard(p: ServerGone, said: string): void {
     return;
   }
   // Dropped, or out of reach while it tries again: one state, said once.
-  notify({ kind: "sync", key, state: "gone", level: "warning", title: s.serverGone, sentence: said });
+  sayUnlessMended(key, () => notify({ kind: "sync", key, state: "gone", level: "warning", title: s.serverGone, sentence: said }));
 }
 
 /** The server is back: said only after it was said gone. */
 export function serverBackHeard(url: string, said: string): void {
   const key = `server:${url}`;
+  mended(key);
   const was = stateOf(key);
   if (was === "gone" || was === "session") notify({ kind: "sync", key, state: "back", level: "success", title: notifyStrings().serverBack, sentence: said });
   else settle(key, "back");

@@ -422,6 +422,46 @@ fn a_drop_and_a_return_within_the_grace_keep_every_edit_and_make_no_copy() {
     );
 }
 
+/// The link gone and back in a moment, between a save of the room and the
+/// next one, while others type: the device's text is the room's own, which
+/// writes it itself. Sent as the device's change it landed on the file under
+/// the room, which stopped for the people in it to choose (found by the
+/// run of random edits below, 2026-12-23).
+#[test]
+fn a_return_before_the_rooms_next_save_never_stops_the_room() {
+    let (r, a, _b) = two();
+    let la = kept(&a);
+    let mut ta = Tab::open(&a);
+    let mut c = browser(&r);
+
+    // The room's save, told to this device and not fetched by a pass.
+    ta.type_live(&a, 99, "de A\n");
+    saved(&mut c, &["de A"]);
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while a.s.live.saves_heard(NOTE) == 0 {
+        assert!(std::time::Instant::now() < until, "the save was not told");
+        sleep(Duration::from_millis(20));
+    }
+    // A line the room has not written yet, in the file here once out of it.
+    c.type_live(0, "do navegador\n");
+    ta.hear_of(&a, &["do navegador"]);
+    drop_link(&a, la);
+    ta.local(&a);
+    let mut la = kept(&a);
+    assert!(ta.rejoin(&a, &mut la), "the same room");
+    c.type_live(0, "e mais uma\n");
+    changed(&a, &[]);
+    on(&a, &mut la);
+
+    // The room goes on and writes all of it.
+    let all = ["de A", "do navegador", "e mais uma"];
+    saved(&mut c, &all);
+    on(&a, &mut la);
+    let room = text_of(&c.doc);
+    assert_eq!(text(&a, NOTE).as_deref(), Some(room.as_str()));
+    assert!(copies(&a).is_empty(), "{:?}", files(&a));
+}
+
 #[test]
 fn a_return_to_another_room_keeps_the_text_in_the_file_or_in_a_copy() {
     let (r, a, _b) = two();
@@ -1107,12 +1147,13 @@ fn run(ops: &[Op]) {
     }
     // No edit lost: every line typed, in the room or out of it, is in the
     // note, in a conflict's copy, or quoted in a conflict callout of a merge
-    // by block (ADR 0122 Q4 b).
+    // by block (ADR 0122 Q4 b) — at any depth: a block that holds a callout
+    // and changed on both sides again is quoted whole in the next one.
     for w in &typed {
         assert!(
             kept_somewhere
                 .lines()
-                .any(|l| l == w || l.strip_prefix("> ") == Some(w.as_str())),
+                .any(|l| l.trim_start_matches("> ") == w.as_str()),
             "{w} lost: {server:?} {ops:?}"
         );
     }

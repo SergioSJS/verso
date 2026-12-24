@@ -81,6 +81,114 @@ test("a sync that fails is said once, kept in the list, and its coming back take
   await expect(bell(page)).toHaveAccessibleName("Notificações");
 });
 
+test("signed out of the server by who uses this device: the folder says it stopped, never as a failure, and where to connect again", async ({ app, page }) => {
+  // On a real phone (2026-12-23) Sign out was answered by an error, "the
+  // server ended this phone's session", which stayed.
+  await app.open();
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "not_signed_in", message: "not signed in to that server" });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("A pasta não sincroniza mais");
+  await expect(toast).toContainText(/Este (computador|celular) saiu de notas\.casa\. Os arquivos de .+ continuam aqui; conecte de novo para voltar a sincronizar\./);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  if (!phone(page)) {
+    await expect(page.locator("#sync-state")).not.toContainText("Erro");
+    await expect(page.locator("#sync-state")).toContainText(/^Este computador não está conectado ao servidor/);
+  }
+  await toast.getByRole("button", { name: "Ir para Servidores" }).click();
+  await expect(page.locator(".settings-title")).toHaveText("Servidores");
+  await page.keyboard.press("Escape");
+  // Connected again: its coming back is said, as after a failure.
+  await say(app, SYNC);
+  await expect(toasts(page).first()).toContainText("A sincronização voltou");
+});
+
+test("a copy nobody knows the account of says how to take it, and Servers never shows it as the one signed in's", async ({ app, page }) => {
+  await app.open();
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "unknown_account", message: "which account made this copy is not known" });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  await expect(toast).toContainText(/Não dá para saber qual conta de notas\.casa fez a cópia de .+: nada dela cruza\. Se é sua, desligue e ligue a sincronização/);
+  await toast.getByRole("button", { name: "Ver a sincronização" }).click();
+  await expect(page.locator(".sync-problem")).toContainText("Não dá para saber qual conta fez esta cópia");
+});
+
+test("another account signed in where the first made its copy: the folder says whose it is, and Servers never as hers", async ({ app, page }) => {
+  // On a real iPad (2026-12-23): a player signed in after the game master,
+  // and his copy, hidden notes and all, opened as hers.
+  await app.open();
+  await page.evaluate((s) => {
+    const h = window.__harness.core.handlers;
+    h.server_accounts = () => [{ url: s.server, email: "bia@casa.lan", name: "Bia" }];
+    h.server_folders = () => ({ folders: [{ id: s.folder, name: "Campanha", role: "reader", owner: "Mestre", share: false, missing: false }], may_create: false });
+  }, SYNC);
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "other_account", message: "another account made this copy" });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("A pasta não sincroniza mais");
+  await expect(toast).toContainText(/A cópia de .+ neste (computador|celular) é de outra conta de notas\.casa: nada dela cruza com a sua\./);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  if (!phone(page)) await expect(page.locator("#sync-state")).not.toContainText("Erro");
+  await toast.getByRole("button", { name: "Ir para Servidores" }).click();
+  const theirs = page.locator("section.srv");
+  await expect(theirs).toContainText("Campanha");
+  await expect(theirs).not.toContainText("sincronizada com");
+  await page.locator(".settings-nav-item", { hasText: "Sincronizar" }).first().click();
+  await expect(page.locator(".sync-problem")).toContainText("Esta cópia é de outra conta deste servidor");
+});
+
+test("a sync that comes back and stops to ask before deleting says that it waits, never that it is back", async ({ app, page }) => {
+  // On a real phone (2026-12-23): another account signed in, 11 files it is
+  // not given would go, and the notice said "A sincronização voltou".
+  await app.open();
+  await say(app, SYNC);
+  await say(app, { ...SYNC, state: "error", problem: "not_signed_in", message: "not signed in to that server" });
+  await say(app, { ...SYNC, state: "syncing" });
+  await expect(toasts(page)).toHaveCount(0);
+  await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 11 });
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast.locator(".notify-level")).toHaveText("Atenção");
+  await expect(toast).toContainText("A sincronização espera por você");
+  await expect(toast).toContainText("Ela apagaria 11 arquivos de");
+  // Every pass (a save here, a change there) starts again and stops at the
+  // same question: said once, not at each (the review of 2026-12-23).
+  const lines = () => page.evaluate(() => JSON.parse(localStorage.getItem("verso.notify.list") ?? "[]").filter((e) => e.state === "asks:11").map((e) => e.id));
+  const said = await lines();
+  expect(said).toHaveLength(1);
+  for (let i = 0; i < 3; i++) {
+    await say(app, { ...SYNC, state: "syncing" });
+    await expect(toast).toHaveCount(1);
+    await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 11 });
+  }
+  expect(await lines()).toEqual(said);
+  await toast.getByRole("button", { name: "Ver a sincronização" }).click();
+  const ask = page.locator(".sync-item.danger");
+  await expect(ask).toContainText(/11 arquivos seriam apagados deste (computador|celular)/);
+  await expect(ask).toContainText("a sua conta não os recebe mais");
+  await ask.getByRole("button", { name: "Apagar os 11" }).click();
+  const sure = page.getByRole("alertdialog");
+  await expect(sure).toContainText("No servidor nada muda");
+  await sure.getByRole("button", { name: "Cancelar" }).click();
+  expect(await app.calls("folder_sync_confirm")).toEqual([]);
+  // Not yet connected since the app started, the server's name for the
+  // folder is not known: the folder's own, never its code.
+  await say(app, { ...SYNC, folder: "dPeq7EzZ3iPx1AZp", folder_name: "", state: "paused", deletions: 11, deletions_here: 11 });
+  await expect(page.locator(".settings-body, .settings").first()).not.toContainText("dPeq7EzZ3iPx1AZp");
+  // The other side: files gone from here, about to go from the server.
+  await say(app, { ...SYNC, state: "paused", deletions: 11, deletions_here: 0 });
+  await expect(ask).toContainText("11 arquivos seriam apagados do servidor");
+  // Answered: going on is no news of a failure that ended.
+  await page.keyboard.press("Escape");
+  await say(app, { ...SYNC, state: "syncing" });
+  await say(app, SYNC);
+  await expect(toasts(page)).toHaveCount(0);
+});
+
 test("the toasts: three at most, newest on top; information leaves after 6 s, a hover holds it; a warning stays; Escape closes the focused one", async ({ app, page }) => {
   await app.open();
   for (const n of [1, 2, 3, 4]) {
@@ -220,6 +328,33 @@ test("each kind as chosen: Só na lista lists without a toast; Desligado neither
   await expect(bell(page)).toHaveAccessibleName("1 notificação não lida");
   // Off is not silence: the status bar says the state.
   await expect(page.locator("#sync-state")).toHaveText("Servidor fora de alcance: notas.casa");
+});
+
+// An iPad's browser, 2026-12-23: every return from another app raised "lost"
+// and "back" over the table, and one more on the bell.
+test("a connection cut while the window was out of sight is said only if it lasts", async ({ app, page }) => {
+  await app.open();
+  const seen = (to) => page.evaluate((v) => {
+    Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, to);
+  const gone = () => app.emit("server-gone", { url: "https://notas.casa", what: "connection", reason: null, address: null });
+  await seen("hidden");
+  await seen("visible");
+  await gone();
+  await expect(page.locator("#status")).toContainText("caiu");
+  await page.waitForTimeout(1500);
+  await app.emit("server-back", { url: "https://notas.casa" });
+  await expect(page.locator("#status")).toHaveText("Conectado ao servidor de novo.");
+  await page.waitForTimeout(6500);
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(page.locator(".notify-count:visible")).toHaveCount(0);
+  // The same way, and it stays down: said, once.
+  await gone();
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(toasts(page)).toContainText("Conexão com o servidor perdida", { timeout: 9000 });
+  await app.emit("server-back", { url: "https://notas.casa" });
+  await expect(toasts(page)).toContainText("Servidor de volta");
 });
 
 test("a window on a server's folder: dropped and back once each; a revoked share is said as a revocation, not as a drop", async ({ app, page }) => {

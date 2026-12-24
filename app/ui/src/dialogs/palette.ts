@@ -13,6 +13,8 @@ export class Palette {
   readonly box = h("div", "quick-box");
   readonly input = h("input");
   readonly list = h("ul", "quick-list");
+  /** No command has what was typed: said, never an empty box. */
+  private readonly none = h("p", "quick-none", t.noMatches);
   private items: Command[] = [];
   private sel = 0;
   constructor() {
@@ -22,7 +24,9 @@ export class Palette {
     this.input.setAttribute("aria-label", t.commands);
     asCombobox(this.input, this.list, "palette-list");
     asDialog(this.el, t.commands, () => this.hide());
-    this.box.append(this.input, this.list);
+    this.none.setAttribute("role", "status");
+    this.none.hidden = true;
+    this.box.append(this.input, this.list, this.none);
     this.el.append(this.box);
     document.body.append(this.el);
     this.input.addEventListener("input", () => this.update());
@@ -45,6 +49,7 @@ export class Palette {
   }
   private paint(): void {
     this.input.removeAttribute("aria-activedescendant");
+    this.none.hidden = this.items.length > 0;
     this.list.replaceChildren(
       ...this.items.map((c, i) => {
         const li = h("li", i === this.sel ? "selected" : "");

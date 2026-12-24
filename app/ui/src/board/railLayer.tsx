@@ -132,6 +132,8 @@ const touchFirst = (): boolean => typeof matchMedia === "function" && matchMedia
 /** The modes whose editor the board already has. */
 const EDITORS = ["measure", "walls", "fog", "teleport", "light", "sound"] as const;
 type Editor = (typeof EDITORS)[number];
+/** How long after a board is shown the mode it was left in may still come (ms). */
+const LAND_MS = 15_000;
 const isEditor = (m: ModeId): m is Editor => (EDITORS as readonly string[]).includes(m);
 
 const holds = (b: Box, p: { x: number; y: number }): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
@@ -174,15 +176,27 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
 
   // Where the window lands, once per board shown with its rail.
   const landed = useRef(false);
+  // The mode he left the board in may not be there yet: a synced folder
+  // learns a moment after the board that its table is his to run (on an
+  // iPad, 2026-12-23), and until then only Tokens can be used. It comes when
+  // it can, in the board's first moments, unless he chose one meanwhile.
+  const settled = useRef(false);
+  const landedAt = useRef(0);
   useEffect(() => {
     if (!active) {
       landed.current = false;
+      settled.current = false;
       return;
     }
-    if (landed.current) return;
+    const first = !landed.current;
+    if (first) landedAt.current = performance.now();
+    else if (settled.current || performance.now() - landedAt.current > LAND_MS) return;
     landed.current = true;
-    rail.setMode(landing(seat, master ? rememberedMode(host.path()) : null, modes));
-  }, [active, modesKey]);
+    const last = master ? rememberedMode(host.path()) : null;
+    const to = landing(seat, last, modes);
+    settled.current = to === last;
+    if (first || settled.current) rail.setMode(to);
+  }, [active, modesKey, master]);
 
   // A mode that can no longer be used (a reader's Desenho once no scene
   // lets the players annotate) gives way to Tokens.
@@ -219,6 +233,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     return () => window.clearTimeout(t);
   }, [mode]);
   const choose = (m: ModeId, clicked = false): void => {
+    settled.current = true;
     if (m === "tokens" || !isEditor(m) || tools[m]) {
       const root = d.container?.current?.closest(".board-root");
       refocus.current = (root !== null && root !== undefined && root.contains(document.activeElement)) || (focusOnWay.current && document.activeElement === document.body);
@@ -242,7 +257,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     was.current = on;
     if (!active) return;
     const opened = EDITORS.find((t) => on[t] && !before[t] && t !== mode);
-    if (opened) return void rail.setMode(opened);
+    if (opened) {
+      settled.current = true;
+      return void rail.setMode(opened);
+    }
     if (isEditor(mode) && before[mode] && !on[mode]) rail.setMode("tokens");
   }, [onKey, active]);
   useEffect(() => {
@@ -250,7 +268,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const ts = toolsRef.current;
     if (isEditor(mode) && ts[mode] && !ts[mode]!.on) ts[mode]!.toggle();
     if (!isEditor(mode)) for (const t of EDITORS) if (ts[t]?.on) ts[t]!.toggle();
-  }, [mode, active]);
+    // The mode's editor there only now (as above): Som stood chosen with
+    // no tools and a map that answered no tap.
+  }, [mode, active, isEditor(mode) && tools[mode] !== null]);
 
   // Excalidraw's own toolbar is Desenho's sub-column: hidden in the others.
   useEffect(() => {

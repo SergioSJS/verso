@@ -193,7 +193,7 @@ test.describe("the grid aligner over the map @layout", () => {
       await page.screenshot({ path: `${OUT}/${info.project.name}-aligning.png`, clip: { x: Math.max(0, p.x), y: Math.max(0, p.y), width: 320, height: 240 } });
       await page.screenshot({ path: `${OUT}/${info.project.name}-strip.png` });
     }
-    const [onLine, offLine, floor] = await Promise.all([column(app, x, y0, y1), column(app, x + CELL / 2, y0, y1), app.toPage(x + CELL / 2, y0 + 20)]);
+    const [onLine, offLine, floor] = await Promise.all([column(app, x, y0, y1), column(app, x + CELL / 2, y0, y1), app.toPage(x - CELL / 2, y0 + 20)]);
     const px = await pixels(page, [...onLine, ...offLine, [floor.x, floor.y]]);
     const a = px.slice(0, onLine.length);
     const b = px.slice(onLine.length, onLine.length + offLine.length);
@@ -460,7 +460,8 @@ test.describe("the grid aligner over the map @layout", () => {
       expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
       // A narrow panel at the right (2026-12-22), whole in view, the map's middle and both handles clear of it.
       const v = await app.view();
-      expect(box.width).toBeLessThan(340);
+      const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+      expect(box.width).toBeLessThan((340 * rem) / 15);
       expect(box.x + box.width).toBeGreaterThan(v.left + v.width - 20);
       expect(box.y + box.height).toBeLessThanOrEqual(v.top + v.height);
       for (const at of [await app.toPage(W / 2, H / 2), await page.getByTestId("board-grid-handle-move").boundingBox(), await page.getByTestId("board-grid-handle-size").boundingBox()]) expect(at.x + (at.width ?? 0)).toBeLessThan(box.x);

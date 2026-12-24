@@ -19,6 +19,7 @@
 // While the editor is open the walls are drawn on the grid's canvas
 // (`wallsDraw.ts`); the board (`sceneLayer.tsx`) only places what this returns.
 
+import { finger } from "./finger";
 import { digitOf } from "./keyRead";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -579,7 +580,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   const sel = picked();
   const all = scenesRef.current.flatMap((s) => s.walls.list);
   const doors = all.filter((w) => w.door).length;
-  const tap = coarse();
+  const tap = finger();
   const modes: SegItem<Mode>[] = [
     { id: "draw", label: ws.modeDrawShort, title: ws.modeDraw, icon: EDIT_ICO.draw, testId: "board-walls-mode-draw" },
     { id: "half", label: ws.modeHalfShort, title: ws.modeHalf, icon: EDIT_ICO.half, testId: "board-walls-mode-half" },
@@ -734,6 +735,3 @@ const boundsOf = (list: readonly Wall[]): Line => {
   }
   return b;
 };
-
-/** A touch screen: the hints say "tap". */
-const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;

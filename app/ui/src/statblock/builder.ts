@@ -15,7 +15,7 @@ import { openLayoutEditor } from "./editor/shell";
 import type { PreviewSource } from "./editor/sample";
 import { E } from "./editor/strings";
 import { LAYOUT_VERSION, type Layout } from "./model";
-import { canWriteLayouts, duplicateLayout, freeId, type StoredLayout } from "./store";
+import { canWriteLayouts, duplicateLayout, freeId, layoutsReadOnly, type StoredLayout } from "./store";
 import { S, word } from "./strings";
 
 let sources: () => PreviewSource[] = () => [];
@@ -62,7 +62,7 @@ export async function openLayoutBuilder(stored?: StoredLayout, onDone?: () => vo
     const layout = JSON.parse(JSON.stringify(stored.layout)) as Layout;
     layout.id = freeId(`${layout.id.slice(0, 54)}-copy`);
     target = { layout, source: "device", problems: [] };
-    notice = E().unsavedCopy;
+    notice = layoutsReadOnly() ? E().readOnlyCopy : E().unsavedCopy;
   }
   const seen = new Set<string>();
   const list = [...(first ? [first] : []), ...sources()].filter((s) => (seen.has(s.text) ? false : (seen.add(s.text), true)));

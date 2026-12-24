@@ -152,7 +152,6 @@ function avoid(): void {
     for (const v of ["--frame-l", "--frame-r", "--frame-t"]) bar.style.removeProperty(v);
   }
   const width = document.documentElement.clientWidth;
-  const ROW = band();
   // Windows and Linux: the buttons at the right end, the menu button (the
   // ribbon's width) at the left; macOS: its buttons at the left, but in
   // full screen. And on every desktop, framed or not (a browser's window
@@ -160,14 +159,13 @@ function avoid(): void {
   // the left, the right panel's toggle at the right (2026-12-06). A group
   // not shown (a phone's layout, focus mode) keeps nothing.
   const shown = (g: HTMLElement | null) => (g?.checkVisibility() ? g.getBoundingClientRect() : null);
-  const keep = corners({
-    frame,
-    fullscreen,
-    width,
-    menuRight: menuButton?.getBoundingClientRect().right ?? 0,
-    leftGroup: shown(document.getElementById("top-left")),
-    rightGroup: shown(document.getElementById("top-right")),
-  });
+  const leftGroup = shown(document.getElementById("top-left"));
+  const rightGroup = shown(document.getElementById("top-right"));
+  const keep = corners({ frame, fullscreen, width, menuRight: menuButton?.getBoundingClientRect().right ?? 0, leftGroup, rightGroup });
+  // The row starts under a tablet's status bar (css/toprow.css), and so
+  // does the corner: measured from the window's edge, it ended above bars
+  // that the groups cover.
+  const ROW = band() + ((leftGroup ?? rightGroup)?.top ?? 0);
   clearCorner(bars, "r", keep.right, ROW, width);
   clearCorner(bars, "l", keep.left, ROW, width);
   observeBars(bars);

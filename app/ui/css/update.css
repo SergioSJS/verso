@@ -158,7 +158,7 @@
 }
 .verso-update-banner {
   position: fixed;
-  top: .75rem;
+  top: calc(env(safe-area-inset-top) + .75rem);
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;
@@ -213,7 +213,7 @@
 .verso-update-banner.plan-notice { top: auto; bottom: 2.6rem; border-radius: 12px; align-items: flex-start; flex-wrap: wrap; max-width: min(40rem, calc(100vw - 32px)); padding: .7rem .8rem .7rem 1rem; animation: none; }
 .plan-notice-words { flex: 1 1 18rem; min-width: 0; }
 .plan-notice-words p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-.plan-notice-words p + p { margin-top: .3rem; }
+.plan-notice-words p:not(:first-child) { margin-top: .3rem; }
 .plan-notice .verso-update-banner-actions { flex: none; margin-left: auto; align-self: center; }
 
 /* Mermaid diagrams (Reading view and Live preview) */

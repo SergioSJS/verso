@@ -9,7 +9,7 @@
 // the check for updates stays (a sideloaded APK keeps its updater). The
 // desktop's words are unchanged.
 
-import { expect, test } from "./fixtures.mjs";
+import { deviceWord, expect, test } from "./fixtures.mjs";
 
 async function section(app, page, name) {
   await app.key("Mod+,");
@@ -20,7 +20,7 @@ test("a phone's Sync says the folder goes with the app", async ({ app, page }) =
   await app.open("?host=mobile");
   await section(app, page, "Sincronizar");
   const body = page.locator(".settings-body");
-  await expect(body).toContainText("está só neste celular, guardada dentro do app");
+  await expect(body).toContainText(`está só neste ${deviceWord(page)}, guardada dentro do app`);
   await expect(body).toContainText("se o Verso for desinstalado, ela é apagada junto");
   await expect(body).not.toContainText("o Obsidian lê");
 });
@@ -29,7 +29,7 @@ test("a phone's serving speaks of the Wi-Fi and the battery", async ({ app, page
   await app.open("?host=mobile");
   await section(app, page, "Transformar em servidor");
   const body = page.locator(".settings-body");
-  await expect(body).toContainText("O Verso deste celular pode servir");
+  await expect(body).toContainText(`O Verso deste ${deviceWord(page)} pode servir`);
   await expect(body).not.toContainText("deste computador pode servir");
 });
 
@@ -98,7 +98,7 @@ async function switcher(page) {
 test("a phone opens a folder of its shared storage", async ({ app, page }) => {
   await app.open("?host=mobile");
   const box = await switcher(page);
-  await expect(box.getByRole("region", { name: "Neste celular" })).toBeVisible();
+  await expect(box.getByRole("region", { name: `Neste ${deviceWord(page)}` })).toBeVisible();
   await box.getByRole("button", { name: "Abrir outra pasta…" }).click();
   const storage = page.getByRole("dialog", { name: "Abrir uma pasta do celular" });
   await expect(storage).toContainText("Acesso a todos os arquivos");

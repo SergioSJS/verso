@@ -288,6 +288,86 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(layer).toHaveAttribute("data-viewing", "t1");
     });
 
+    // The play test on an iPad (2026-12-23): the game master looked through
+    // Ana's token in the dark and gave her a torch. His window asked her
+    // sight before the change had left for the room, was answered "nothing",
+    // and never asked again: "Ana sees nothing" stayed, the others drawn as
+    // last seen, until he picked her anew.
+    test("a torch given to the token he looks through lights his view of it, and the words that it saw nothing go", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {}, light: "dark" }), MAP, HERO]);
+      await page.evaluate(() => void (window.__harness.sight.reach = 0));
+      const at = await app.centerOf("t1");
+      await page.mouse.click(at.x, at.y);
+      const status = page.locator("#status");
+      const told = page.getByTestId("board-vision-told");
+      await expect(status).toHaveText(/não vê nada|sees nothing/);
+      await page.waitForTimeout(1200);
+      const asked = (await calls(page, "table_sight_view")).length;
+      // The room has the torch a moment after the window does.
+      await app.hud("t1");
+      await page.getByTestId("board-token-panel-menu").click();
+      await page.getByTestId("board-token-panel-menu-list").getByRole("menuitem", { name: /^(Luz|Light)/ }).click();
+      await page.evaluate(() => {
+        const list = document.querySelector('[data-testid="board-token-panel-menu-list"]');
+        [...list.querySelectorAll('[role^="menuitem"]')].find((e) => /^(Tocha|Torch)/.test(e.textContent)).click();
+        setTimeout(() => (window.__harness.sight.reach = 120), 450);
+      });
+      await expect(told).toHaveText(/Visão de Heroin|Heroin\S*'s view/);
+      await expect(status).not.toHaveText(/não vê nada|sees nothing/);
+      // Asked at once and once more when the board is still: not a stream.
+      await page.waitForTimeout(1200);
+      expect((await calls(page, "table_sight_view")).length - asked).toBeLessThanOrEqual(6);
+    });
+
+    // A phone's Back is an Escape too (screen/back.ts): on a real phone
+    // (2026-12-23) going back from the token's menu took its view with it,
+    // and no tap on the token brought it back.
+    test("an Escape that closes the token's menu, or its buttons, leaves its view; the one that lets it go ends it", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
+      const layer = page.locator(".board-vision-ghosts");
+      const at = await app.centerOf("t1");
+      await page.mouse.click(at.x, at.y);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await page.getByTestId("board-token-panel-menu").click();
+      await expect(page.getByTestId("board-token-panel-menu")).toHaveAttribute("aria-expanded", "true");
+      // One thing at a press, wherever the focus is (a finger leaves it on
+      // the map): the menu, the buttons, the token.
+      await page.getByTestId("board-tokens-mode").focus();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("board-token-panel-menu")).toHaveAttribute("aria-expanded", "false");
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await page.getByTestId("board-tokens-mode").focus();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await page.keyboard.press("Escape");
+      await expect(layer).toHaveAttribute("data-viewing", "");
+    });
+
+    test("a finger on the token picked brings its view back after a tool", async ({ app, page, browserName }) => {
+      test.skip(browserName !== "chromium", "the finger is chromium's own touch");
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
+      const layer = page.locator(".board-vision-ghosts");
+      const at = await app.centerOf("t1");
+      const cdp = await page.context().newCDPSession(page);
+      const tap = async () => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await page.waitForTimeout(500);
+      };
+      await tap();
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await mode(page, "fog");
+      await expect(layer).toHaveAttribute("data-viewing", "");
+      await mode(page, "tokens");
+      await tap();
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+    });
+
     test("a token's view put away comes back with a click on the same token: after a tool, and after an Esc typed off the map (2026-12-22)", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene({ vision: {} }), MAP, HERO]);

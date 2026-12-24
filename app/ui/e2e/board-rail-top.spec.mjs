@@ -253,3 +253,27 @@ test("a player's chip has no map lock", async ({ app, page }) => {
   await chip(page).click();
   await expect(chipMenu(page).getByTestId("board-scene-bar-map-lock")).toHaveCount(0);
 });
+
+// The maintainer's iPad (2026-12-23, 970 px upright, the table's panel open):
+// what acts on a picked token stood on two rows, half empty, over the ☰.
+test("a board narrowed by the panel beside it: what acts on a picked token is one row, clear of the menu; with none picked it is away @layout", async ({ app, page }) => {
+  test.skip(await app.isPhone(), "a phone's board has it in the ⋯ sheet");
+  const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await page.setViewportSize({ width: touch ? 970 : 920, height: 1000 });
+  await furnish(app);
+  if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
+  const tools = page.locator(".board-ex-tools");
+  await expect(page.locator(".excalidraw--mobile")).toHaveCount(1);
+  const pick = (ids) => page.evaluate((ids) => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: ids } }), ids);
+  await pick({});
+  await expect.poll(async () => (await tools.boundingBox())?.width ?? 0, "away while nothing is picked").toBeLessThanOrEqual(2);
+  await pick({ t1: true });
+  await expect(tools.getByTestId("board-tool-front")).toBeVisible();
+  await expect(tools.locator(".board-ex-insert")).toBeHidden();
+  const box = await tools.boundingBox();
+  expect(box.height, "one row").toBeLessThan(64);
+  expect(overlap(box, await page.locator(".main-menu-trigger").boundingBox()), "over the ☰").toBe(false);
+  // Desenho has what is inserted too.
+  await page.locator('.board-rail-btn[data-mode="draw"]').click();
+  await expect(tools.locator(".board-ex-insert button").first()).toBeVisible();
+});

@@ -249,6 +249,15 @@ body.popout .ribbon, body.popout .side, body.popout #side-divider, body.popout .
 .tool-table { display: none; align-items: center; gap: .1rem; }
 .toolbar.table-active .tool-table { display: inline-flex; }
 .tool-table .tool[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); }
+/* Under a finger: one row that scrolls sideways, each mark a target of 44 px,
+   as the keyboard's bar is (ADR 0076, 2026-10-16). */
+@media (pointer: coarse) {
+  .toolbar { flex-wrap: nowrap; gap: 0; padding: 0 .2rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .tool { flex: none; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+  .tool .icon { width: 18px; height: 18px; }
+  .tool-sep, .tool-table { flex: none; }
+}
 .editor { margin-top: .4rem; }
 
 /* Sidebar divider */
@@ -587,6 +596,10 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 /* Settings: a page with sections at the left, items as title + line + control. */
 .quick.settings { padding-top: 0; justify-content: center; align-items: center; }
 .settings-box { position: relative; display: flex; width: min(66rem, 94vw); height: min(44rem, 84vh); min-width: min(32rem, calc(100vw - 2rem)); min-height: min(22rem, calc(100vh - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); background: var(--paper); border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 30px 80px -24px oklch(0% 0 0 / .45); overflow: hidden; }
+/* A tablet held upright: tall and touched, half of it stood empty around a
+   box made for a computer's window (an iPad, 2026-12-23). A little above the
+   middle: a notice stands clear under it, and not over the line it speaks of. */
+@media (pointer: coarse) and (orientation: portrait) and (min-width: 761px) { .settings-box { height: 78vh; margin-bottom: 12vh; } }
 .settings-resize-handle { position: absolute; z-index: 20; touch-action: none; user-select: none; }
 .settings-resize-handle.r { right: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
 .settings-resize-handle.b { bottom: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
@@ -743,7 +756,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .prop.fixed .pill-label { cursor: default; }
 
 /* ---------- Buttons of the settings: one look, four weights ---------- */
-.btn { display: inline-flex; align-items: center; gap: .4rem; font: 500 .84rem var(--ui); padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font: 500 .84rem var(--ui); padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
 .btn:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-3); }
 .btn:focus-visible { outline: 2px solid var(--brass-ink); outline-offset: 2px; }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -753,6 +766,10 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .btn.quiet:hover:not(:disabled) { color: var(--ink); background: var(--paper-3); border-color: transparent; }
 .btn.danger { color: var(--seal-ink); background: var(--seal); border-color: var(--seal); }
 .btn.danger:hover:not(:disabled) { background: color-mix(in oklch, var(--seal) 88%, var(--ink)); }
+/* What destroys, before it is asked: a word in red beside what is done every
+   day, never the loudest thing of the row; the full red is the answer's. */
+.btn.quiet.danger { color: var(--seal); background: none; border-color: transparent; }
+.btn.quiet.danger:hover:not(:disabled) { color: var(--seal); background: var(--seal-wash); }
 
 /* ---------- Servers (dialogs/servers.ts): connect, then each server with its folders ---------- */
 .srv-connect { padding: .3rem 0 1.4rem; border-bottom: 1px solid var(--hair); }
@@ -769,7 +786,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .srv-found-state { min-height: 4.92rem; }
 .srv-said { margin: .7rem 0 0; font-size: .88rem; color: var(--ink-2); }
 /* Pair with a computer at home (ADR 0117 D19): two fields, one under the other. */
-.srv-pair-home .srv-field + .srv-label { margin-top: .8rem; }
+.srv-pair-home :is(.srv-field, .srv-help) + .srv-label { margin-top: .8rem; }
 .srv-said:empty { display: none; }
 .srv-code { display: inline-block; margin: 0 .15rem; padding: .05rem .45rem; font: 600 .95rem var(--ui); letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--brass-ink); background: var(--brass-wash); border-radius: 5px; }
 .srv-found { padding: 1.2rem 0 1.2rem; border-bottom: 1px solid var(--hair); }
@@ -782,6 +799,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .srv-found-url { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .srv-found-how, .srv-found-version { font: 600 .68rem var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
 .srv-found-how[data-https="0"] { color: var(--seal); }
+.srv-found-mine { flex: none; font-size: .85rem; color: var(--brass-ink); }
 .srv { padding: 1.3rem 0 .4rem; border-bottom: 1px solid var(--hair); }
 .srv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .srv-host { margin: 0; font-family: var(--display); font-weight: 500; font-size: 1.15rem; color: var(--ink); overflow-wrap: anywhere; }
@@ -1027,7 +1045,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .trash-list { container-type: inline-size; }
 .trash-table, .trash-table > :is(thead, tbody) { display: block; }
 .trash-table tr { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 2fr) minmax(0, 1.4fr); }
-.trash-table tbody tr + tr { border-top: 1px solid var(--hair); }
+.trash-table tbody tr:not(:first-child) { border-top: 1px solid var(--hair); }
 .trash-table thead tr { border-bottom: 1px solid var(--hair); background: var(--paper-2); }
 .trash-table tr > :is(th, td) { border-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
 .trash-table tr > th:last-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
@@ -1090,7 +1108,7 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* No title row: the close is the tab row's last button (the title is the tabs' own names). */
   aside.right { position: fixed; }
-  .right-close { position: absolute; top: env(safe-area-inset-top); right: 0; z-index: 2; display: flex; padding: 0; min-height: 0; background: var(--paper-2); }
+  .right-close { position: absolute; top: env(safe-area-inset-top); right: env(safe-area-inset-right); z-index: 2; display: flex; padding: 0; min-height: 0; background: var(--paper-2); }
   #right-title { display: none; }
   .right-close .ghost { min-width: 44px; min-height: 44px; }
   .right-tabs { padding-right: 44px; }

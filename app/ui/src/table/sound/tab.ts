@@ -80,6 +80,7 @@ class MusicView {
   private readonly from = h("div", "music-from");
   private readonly why = h("p", "music-why");
   private readonly empty = h("p", "music-empty");
+  private readonly head = h("h3", "panel-sub music-head", st.nowPlaying);
   private readonly headShare = shareButton("music-share-head");
   private readonly shared = new ShareCard();
   private readonly timeRow = h("div", "music-time-row");
@@ -146,9 +147,8 @@ class MusicView {
     this.volumes.append(this.masterRow, ownRow, this.ambRow, followBox);
     this.timeRow.append(this.bar, this.time);
     this.buttons.append(this.prev, this.toggle, this.next, this.stop, this.loop);
-    const head = h("h3", "panel-sub music-head", st.nowPlaying);
     const headRow = h("div", "music-head-row");
-    headRow.append(head, this.headShare);
+    headRow.append(this.head, this.headShare);
     this.now.append(headRow, this.empty, this.shared.el, this.title, this.from, this.why, this.scene, this.timeRow, this.buttons, this.volumes, this.notes, this.live);
     this.filter.type = "search";
     this.filter.placeholder = st.filter;
@@ -250,6 +250,8 @@ class MusicView {
     this.scene.textContent = heard.join(" · ");
     this.scene.hidden = heard.length === 0;
     this.empty.hidden = !idle || heard.length > 0;
+    // A player has no button that says the track is paused: the heading does.
+    this.head.textContent = m?.state === "paused" && !live && heard.length === 0 ? st.nowPaused : st.nowPlaying;
     this.volumes.hidden = !playing && !hearsShare && !ambient;
     this.ambRow.hidden = !ambient;
     this.amb.value = String(ownSound().ambience);

@@ -28,6 +28,7 @@ import { installSelectBar } from "../tree/selectBar";
 import { AccessFollow, type OpenFile } from "./accessFollow";
 import { installKeyboard } from "./keyboard";
 import { installRowMore } from "./rowMore";
+import { installDrawerGone } from "./drawerGone";
 import { installEdgeHandles } from "./edgeHandles";
 import { installSwipe } from "./swipe";
 import { installTableChip } from "../tableChip";
@@ -237,6 +238,7 @@ export function installScreen(): void {
   installKeyboard();
   installSwipe();
   installEdgeHandles();
+  installDrawerGone();
   onCan(applyCan);
   // What the person may do with files changed: the lock, and the open files
   // whose own access did (ADR 0113, `accessFollow.ts`).

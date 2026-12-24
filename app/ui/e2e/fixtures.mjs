@@ -243,7 +243,10 @@ export class App {
     // busy machine (WebKit in Docker under the full battery) can hold the
     // frames back for longer than the whole 450 ms — read on the clock
     // alone, a slide stalled half way read as still, off the middle.
-    if (from) await expect.poll(async () => JSON.stringify(await this.view())).not.toBe(JSON.stringify(from));
+    // 30 s for the slide's first frame: WebKit in the container paints the
+    // tour's 70 cards without a graphics card, 0.7 to 2.3 s a frame with the
+    // machine to itself (2026-12-23).
+    if (from) await expect.poll(async () => JSON.stringify(await this.view()), { timeout: 30_000 }).not.toBe(JSON.stringify(from));
     const drawn = () => this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     let was = JSON.stringify(await this.view());
     let still = 0;
@@ -421,6 +424,11 @@ export async function settledBox(page, locator, { reads = 5, within = 30_000 } =
     await page.waitForTimeout(50);
   }
 }
+
+/** What a phone's app calls the device it runs on: a "celular", and a
+ *  "aparelho" on a tablet's screen, 600 px or more on its short side
+ *  (phoneWords.ts) — which a desktop-sized window of these tests is. */
+export const deviceWord = (page) => (Math.min(...Object.values(page.viewportSize())) >= 600 ? "aparelho" : "celular");
 
 /** The note in front put in a mode by its name (Leitura, Editar, Fonte):
  *  by its own mode buttons, or, on a phone, where they fold into the top

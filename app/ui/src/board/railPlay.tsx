@@ -65,7 +65,9 @@ type Deps = {
 };
 
 const HELP_KEY = "verso.board.rail.help";
-/** How long a player's landing waits for her tokens to be known. */
+/** How long a player's landing looks for her tokens at short steps. After it
+ *  she is taken to them when they come to be known, if she left the view as
+ *  it was. */
 const LAND_WAIT_MS = 4000;
 /** How long after a landing a change of the board's size is taken for the
  *  board settling (a board just opened grows as its bars settle). */
@@ -137,6 +139,8 @@ export function useRailPlay(d: Deps): {
   // on already: it opens where she looked (`shownView`).
   const landed = useRef<number | null>(d.host.shownView?.() ? 0 : null);
   const [tries, setTries] = useState(0);
+  /** The view of a landing that waits, once the board has settled. */
+  const waited = useRef<Cam | null>(null);
   useEffect(() => {
     // Not forgotten when she stops being a player for a moment: the table's
     // state read again (a reveal changes who sees what) took her back to
@@ -154,16 +158,26 @@ export function useRailPlay(d: Deps): {
     }
     const now = performance.now();
     if (landed.current === null) landed.current = -now;
-    if (landed.current >= 0 || now + landed.current > LAND_WAIT_MS) return;
+    if (landed.current >= 0) return;
     if (d.waiting()) return void (landed.current = now);
+    // The first opening on a phone, its copy just come and the table's state
+    // still on its way, took longer than the wait: she met the whole map, her
+    // token in another scene (on a real phone, 2026-12-23). She is taken to
+    // it late, unless she moved the view meanwhile.
+    const past = now + landed.current;
+    if (!waited.current && past > LAND_SETTLE_MS) waited.current = cam();
+    const c = cam();
+    if (past > LAND_WAIT_MS && c && waited.current && !sameCam(c, waited.current)) return void (landed.current = now);
     const sc = scenes.find((x) => mineIn(x).length > 0);
     const to = sc ? landing(sc, mineIn(sc)) : null;
     if (to) {
       landed.current = now;
       d.move(to, false);
-      d.focus?.(true);
+      // Late, the focus may be anywhere by now: it is left there.
+      if (past <= LAND_WAIT_MS) d.focus?.(true);
       return;
     }
+    if (past > LAND_WAIT_MS) return;
     const t = window.setTimeout(() => setTries((n) => n + 1), 150);
     return () => window.clearTimeout(t);
   }, [d.on, player, scenes, tries, hasAny]);

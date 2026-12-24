@@ -262,16 +262,27 @@ pub(crate) async fn folder_sync_start<R: tauri::Runtime>(
     let config = app.state::<App>().service.config().map(Path::to_path_buf);
     // The same folder of the same server as before it was turned off: it
     // goes on from its base; anything else is a first sync (item 11).
+    // Turned on by who is signed in now: theirs from here on, whoever made
+    // it. What the account before was there, and what it might change, go.
+    let account = engine::State::account_of(&login.email);
     let state = match engine::load(config.as_deref(), &key).ok().flatten() {
-        Some(kept) if kept.server == login.url && kept.folder == id => engine::State {
-            off: false,
-            paused: false,
-            revoked: None,
-            ..kept
-        },
+        Some(mut kept) if kept.server == login.url && kept.folder == id => {
+            if kept.account != account {
+                kept.seat = None;
+                kept.access.clear();
+            }
+            engine::State {
+                off: false,
+                paused: false,
+                revoked: None,
+                account,
+                ..kept
+            }
+        }
         _ => engine::State {
             server: login.url,
             folder: id,
+            account,
             ..engine::State::default()
         },
     };
@@ -313,6 +324,10 @@ pub(crate) fn folder_sync_stop<R: tauri::Runtime>(
     // Every window of the folder hears it: a live note goes local (ADR
     // 0082 item 10).
     let _ = app.emit("sync-status", off(&key));
+    // The folder is the person's own again: its windows ask who they are.
+    for label in app.state::<App>().service.clients_of(&key) {
+        let _ = app.emit_to(label.as_str(), "seat-changed", ());
+    }
     Ok(off(&key))
 }
 

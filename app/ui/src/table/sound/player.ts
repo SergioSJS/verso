@@ -73,7 +73,12 @@ export class Player {
       this.ev.length(this.el.duration * 1000);
       this.correct(false);
     });
-    this.el.addEventListener("playing", () => this.ev.started());
+    // Safari says "playing", then "pause", of a play it has just refused for
+    // want of a touch: taken at its word, "Hear the table" went as soon as
+    // it came, and she had neither the music nor a word (an iPad, 2026-12-23).
+    this.el.addEventListener("playing", () => {
+      if (!this.waiting) this.ev.started();
+    });
     document.body.append(this.el);
     this.timer = setInterval(() => this.correct(false), CHECK_MS);
   }
@@ -167,7 +172,9 @@ export class Player {
     if (this.el.paused && (now || !this.waiting)) {
       void this.el.play().then(
         () => {
+          if (!this.waiting) return;
           this.waiting = false;
+          this.ev.started();
         },
         (e: unknown) => {
           if (e instanceof DOMException && e.name === "NotAllowedError") {

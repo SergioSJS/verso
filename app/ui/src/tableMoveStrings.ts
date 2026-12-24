@@ -6,6 +6,7 @@
 // languages (ADR 0035): to the game master in the table's window, and to a
 // player who opens the table where it was.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -60,4 +61,4 @@ const en: typeof pt = {
   playerStatus: "The table moved to another server: ask the game master for a new invitation.",
 };
 
-export const tm = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const tm = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

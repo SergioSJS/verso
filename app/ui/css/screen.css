@@ -93,6 +93,10 @@
   /* The drawers keep to the safe areas of a phone with a notch. */
   /* They reach the foot: the bar of verbs steps aside while one is out (css/pill.css). */
   body aside.side, body aside.right { padding-top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); }
+  /* Lying down, a phone's notch is at its side: the drawer reaches under it
+     with its paper, not with its names. */
+  body aside.side { --drawer-in: env(safe-area-inset-left); padding-left: var(--drawer-in); }
+  body aside.right { --drawer-in: env(safe-area-inset-right); padding-right: var(--drawer-in); }
   /* Rows of 44 px, the size Apple and Google ask, where the tree is a
      drawer of its own (item 10). */
   aside.side #notes li > button, aside.side #notes summary { min-height: 44px; }
@@ -144,8 +148,9 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 
 /* ---------- The tree: "…" on a row, the selection mode (items 8, 9) ---------- */
 .side-body { position: relative; }
-.row-more { position: absolute; right: .7rem; display: none; min-width: 44px; min-height: 36px; justify-content: center; align-items: center; background: var(--paper-2); }
-@media (hover: none) { .row-more:not([hidden]) { display: inline-flex; } }
+.row-more { position: absolute; right: .7rem; display: none; min-width: 44px; min-height: 36px; justify-content: center; align-items: center; }
+/* The row ends before it: over the open note's own colour it was a patch of paper. */
+@media (hover: none) { .row-more:not([hidden]) { display: inline-flex; } #notes .has-more { padding-right: calc(.7rem + 44px); } }
 .row-more:focus-visible:not([hidden]) { display: inline-flex; }
 .select-mode li > button.row::after, .select-mode summary::after { content: ""; order: -1; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--ink-3); border-radius: 4px; background: var(--paper); }
 /* The check in --seal-ink, the ink of text on the accent (never a fixed white
@@ -204,7 +209,7 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
    window cannot list: the bar above names the file's folder. The row
    stays, for the mode buttons at its end. */
 .loose .crumbs { visibility: hidden; }
-html.loose body, html.loose body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
+html.loose body, html.loose body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, var(--right-default)); }
 html.loose body.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
 html.loose .work { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "loose" "spaces" "notices" "panes" "status"; }
 .loose .right-tabs [data-tab="backlinks"], .loose .right-tabs [data-tab="tags"], .loose .right-tabs [data-tab="bookmarks"], .loose .right-tabs [data-tab="focuses"], .loose .right-tabs [data-tab="calendar"], .loose .right-tabs [data-tab="table"] { display: none; }

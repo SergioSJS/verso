@@ -12,6 +12,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/board/sightEdge.ts", "src/board/softMask.ts", "src/board/lightEdge.ts"],
@@ -64,9 +65,9 @@ describe("the edge of what is covered", () => {
   for (let i = 0; i < layer.length; i++) layer[i] = on[i] ? 2 : 1;
   const plain = soft.softPixels(cols, rows, layer, k);
   const pic = soft.softPixels(cols, rows, layer, k);
-  const t0 = performance.now();
+  const t0 = cpuNow();
   edge.straightRegion(pic, cols, rows, on, k, 255);
-  const ms = performance.now() - t0;
+  const ms = cpuNow() - t0;
   const W = cols * k;
   const H = rows * k;
   const at = (p, x, y) => p.data[((y + 1) * p.width + x + 1) * 4 + 3];
@@ -103,9 +104,9 @@ describe("the edge of what is covered", () => {
 describe("a player's light, from her lit squares", () => {
   const [cols, rows, k] = [60, 40, 4];
   const on = below(cols, rows, 0.37, 8);
-  const t0 = performance.now();
+  const t0 = cpuNow();
   const cover = light.chordCover(on, cols, rows, k);
-  const ms = performance.now() - t0;
+  const ms = cpuNow() - t0;
   const PW = cols * k + 2;
   const at = (x, y) => cover[(y + 1) * PW + x + 1];
 

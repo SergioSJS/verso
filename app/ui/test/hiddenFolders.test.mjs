@@ -51,3 +51,13 @@ test("a settings value that is not a list of keys is read as none", () => {
   H.settings.hiddenFolders = ["x", 3, null];
   assert.deepEqual(H.hiddenFolderKeys(), ["x"]);
 });
+
+test("one folder hidden by mistake comes back alone", () => {
+  H.settings.hiddenFolders = ["a", "b"];
+  H.showFolder("a");
+  assert.deepEqual(H.hiddenFolderKeys(), ["b"]);
+  const before = H.saves;
+  H.showFolder("nunca");
+  assert.deepEqual(H.hiddenFolderKeys(), ["b"]);
+  assert.equal(H.saves, before, "nothing to write");
+});

@@ -20,6 +20,7 @@ import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/ex
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EditBar, EditToggle } from "./editBar";
+import { finger } from "./finger";
 import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -65,8 +66,6 @@ type Props = {
    *  it does not take their tokens. */
   blind?: (board: string) => readonly string[];
 };
-
-const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
 export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch, here = null, orphans = new Set(), blind = () => [] }: Props): JSX.Element {
   const [farOpen, setFarOpen] = useState(false);
@@ -319,7 +318,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
       </div>
     ) : null;
   const unseen = sel?.board !== undefined && !orphans.has(sel.id) ? ts.farBlind(blind(sel.board), boardName(sel.board)) : "";
-  const hint = ts.hint(ui.pending ? "second" : sel ? "picked" : "first", coarse());
+  const hint = ts.hint(ui.pending ? "second" : sel ? "picked" : "first", finger());
 
   return (
     <div

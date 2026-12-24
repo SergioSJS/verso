@@ -11,6 +11,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { markdown } from "@codemirror/lang-markdown";
+import { cpuNow } from "./cpu.mjs";
 
 const esbuild = await import("esbuild");
 await esbuild.build({
@@ -299,19 +300,19 @@ describe("Cost on a folder of 10,000 notes", () => {
       const b = words[Math.floor(i / words.length) % words.length];
       notes.push({ path: `d${i % 50}/${a} ${b} ${i}.md`, name: `${a} ${b} ${i}`, aliases: i % 5 === 0 ? [`Apelido ${i}`] : [] });
     }
-    const t0 = performance.now();
+    const t0 = cpuNow();
     const big = new LinkNames(notes, RULES);
-    const build = performance.now() - t0;
+    const build = cpuNow() - t0;
     const line = "Era uma vez um capitão que viajou até o Porto Mesa 13";
     const N = 20000;
     let found = 0;
-    const t1 = performance.now();
+    const t1 = cpuNow();
     for (let i = 0; i < N; i++) {
       // Each keystroke is a longer prefix of the line; the last ones hit.
       const upTo = line.slice(0, 10 + (i % (line.length - 10)) + 1);
       if (big.find(upTo, "", "x.md")) found++;
     }
-    const each = (performance.now() - t1) / N;
+    const each = (cpuNow() - t1) / N;
     console.log(`link suggestions, 10,000 notes (+2,000 aliases): build ${build.toFixed(1)} ms, ${(each * 1000).toFixed(1)} µs per keystroke over ${N} keystrokes (${found} hits)`);
     assert.ok(found > 0);
     assert.ok(build < 500, `build ${build} ms`);

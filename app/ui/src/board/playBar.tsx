@@ -335,6 +335,9 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
     button.current?.focus();
   };
   const onKey = (e: ReactKey): void => {
+    // Shut, its button takes no key: an Escape there is the board's, and a
+    // phone's Back did nothing at the first press.
+    if (!open) return;
     if (e.key === "Escape" || (e.key === "ArrowLeft" && subOf)) {
       e.preventDefault();
       e.stopPropagation();

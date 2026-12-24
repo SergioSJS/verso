@@ -519,12 +519,17 @@ fn a_mass_deletion_pauses_until_the_person_says_yes() {
     assert_eq!(paused.paused, Some(6));
     sync(&b);
     assert_eq!(text(&b, "Nota 0.md").as_deref(), Some("# Nota\n"));
-    assert_eq!(lock(&a.shown).last().unwrap().deletions, Some(6));
+    let sides = |d: &Device| {
+        let st = lock(&d.shown).last().unwrap().clone();
+        (st.deletions, st.deletions_here)
+    };
+    assert_eq!(sides(&a), (Some(6), Some(0)), "files of the server");
     a.s.confirm();
     sync(&a);
     // The other device is asked too, then follows.
     changed(&b, &[]);
     assert_eq!(sync(&b).paused, Some(6));
+    assert_eq!(sides(&b), (Some(6), Some(6)), "files of this device");
     b.s.confirm();
     sync(&b);
     assert_eq!(text(&b, "Nota 0.md"), None);

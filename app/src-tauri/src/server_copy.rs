@@ -38,16 +38,33 @@ fn same_server(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
+/// The e-mail signed in with at the server at `url`; empty with none.
+fn email_at(config: Option<&Path>, url: &str) -> String {
+    verso_core::servers::list(config)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|l| same_server(&l.url, url))
+        .map(|l| l.email)
+        .unwrap_or_default()
+}
+
 /// The folder of this device that syncs with `folder` of the server at
 /// `url` and is still there: a copy made here, or the person's own folder
 /// synced with it (ADR 0079 item 1) — the freshest, when there are two. A
-/// sync turned off is not one: what it shows may be behind the server.
+/// sync turned off is not one: what it shows may be behind the server. Nor
+/// is one another account of that server made here: it holds what that
+/// account may see (a player given the game master's copy, on an iPad where
+/// both had signed in, 2026-12-23).
 pub(crate) fn copy_of(config: Option<&Path>, url: &str, folder: &str) -> Option<PathBuf> {
+    let email = email_at(config, url);
     verso_core::recent_folders(config).into_iter().find(|path| {
         let key = verso_core::folder_key(path);
-        sync::synced(config, &key)
-            .is_some_and(|s| s.cloud.is_none() && same_server(&s.server, url) && s.folder == folder)
-            && verso_core::session::folder_for_key(&key, config).is_some()
+        sync::synced(config, &key).is_some_and(|s| {
+            s.cloud.is_none()
+                && same_server(&s.server, url)
+                && s.folder == folder
+                && !s.of_another(&email)
+        }) && verso_core::session::folder_for_key(&key, config).is_some()
     })
 }
 
@@ -106,6 +123,7 @@ pub(crate) fn bind(
     let state = engine::State {
         server: url.to_owned(),
         folder: folder.to_owned(),
+        account: engine::State::account_of(&email_at(config, url)),
         ..engine::State::default()
     };
     engine::save(config, key, &state).map_err(verso_service::convert)?;

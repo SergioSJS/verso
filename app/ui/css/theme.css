@@ -95,9 +95,12 @@
 .builder-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: .7rem clamp(.7rem, 1.5vw, 1.4rem); border-top: 1px solid var(--hair); background: var(--paper); }
 .builder-foot .look-status { flex: 1 1 14rem; }
 .builder-keep { display: flex; gap: .5rem; margin-left: auto; }
-.look-contrast > summary, .look-share > summary, .look-group > summary { cursor: pointer; font: 600 .78rem var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); display: flex; justify-content: space-between; gap: .8rem; }
+.look-contrast > summary, .look-share > summary, .look-group > summary { cursor: pointer; font: 600 .78rem var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); display: flex; align-items: center; gap: .4rem; }
+/* A flex summary has no triangle of its own: closed, it read as a heading. */
+:is(.look-contrast, .look-share, .look-group) > summary::before { content: "›"; flex: none; width: .7rem; text-align: center; font-size: 1rem; line-height: 1; transition: transform .15s; }
+:is(.look-contrast, .look-share, .look-group)[open] > summary::before { transform: rotate(90deg); }
 details.look-set { display: block; }
-.look-contrast-state { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .84rem; }
+.look-contrast-state { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .84rem; }
 .look-contrast-state[data-state="warn"] { color: var(--seal); font-weight: 600; }
 .look-contrast[open] > summary, .look-share[open] > summary, .look-group[open] > summary { margin-bottom: .5rem; }
 .look-group-body { display: grid; gap: .45rem; }

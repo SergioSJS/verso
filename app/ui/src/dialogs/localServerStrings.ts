@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { can, host as appHost } from "../can";
+import { phoneText } from "../screen/phoneWords";
 
 // The words of "this app is a server" (ADR 0096): Settings' section, the
 // pairing dialog, the status mark — in both languages (ADR 0035), the
@@ -520,7 +521,7 @@ export function localStrings(): typeof pt {
   // host is the server's): the app lists `local_folders` there too.
   if (can("local_folders") && !can("serve_away")) return { ...s, lead: s.leadOnScreen, firstBody: s.firstBodyOnScreen };
   // A phone is not "this computer" and has no firewall to ask.
-  return appHost() === "mobile" ? { ...s, lead: s.leadPhone, firstBody: s.firstBodyPhone } : s;
+  return appHost() === "mobile" ? { ...s, lead: phoneText(s.leadPhone), firstBody: s.firstBodyPhone.map(phoneText) } : s;
 }
 
 /** An event of "O que aconteceu" in the window's language: its words, or

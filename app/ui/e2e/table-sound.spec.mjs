@@ -59,7 +59,11 @@ async function stubPlay(page, { gesture = false } = {}) {
     window.__untouched = () => (touched = !refuse);
     window.__plays = [];
     HTMLMediaElement.prototype.play = function () {
-      if (!touched) return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+      if (!touched) {
+        // As Safari does (an iPad, 2026-12-23): refused, and "playing" and "pause" said all the same.
+        setTimeout(() => ["playing", "pause"].forEach((t) => this.dispatchEvent(new Event(t))), 20);
+        return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+      }
       window.__plays.push(this.getAttribute("src"));
       this.dispatchEvent(new Event("playing"));
       return Promise.resolve();
@@ -143,7 +147,10 @@ test("the game master's Music tab: the folder's tracks as a list, play, pause, t
   await now(view).getByRole("button", { name: "Pausar" }).click();
   await expect.poll(async () => (await app.calls("table_sound")).at(-1)).toEqual(expect.objectContaining({ wish: "pause" }));
   await expect(now(view).getByRole("button", { name: "Continuar" })).toBeVisible();
+  // A player, who has no such button, reads it in the heading (2026-12-23).
+  await expect(now(view).getByRole("heading", { name: "Pausada" })).toBeVisible();
   await now(view).getByRole("button", { name: "Continuar" }).click();
+  await expect(now(view).getByRole("heading", { name: "Tocando agora" })).toBeVisible();
   const master = view.getByRole("slider", { name: "Volume da mesa" });
   await master.fill("40");
   await master.dispatchEvent("change");

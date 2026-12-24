@@ -45,6 +45,7 @@ import { MapTools } from "./mapsTools";
 import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { useTokens } from "./tokenLayer";
+import { useTurnedView } from "./turned";
 import { useSceneCopy } from "./sceneCopyLayer";
 import { tvOf, useTable } from "./tableLayer";
 import { tokenHomes } from "./play";
@@ -93,7 +94,10 @@ import { InsertMenu, TopRightTools } from "./tools";
 import { BoardHandle, BoardHost, type BoardVerb } from "./types";
 import { useRoomDown } from "./roomDown";
 import { boardVerbs, usePhone } from "./phoneVerbs";
+import { finger } from "./finger";
+import { barFits } from "./toolsFold";
 import { PHONE_MEDIA } from "../screen/phone";
+import { remNow } from "../screen/size";
 import { ext } from "../paths";
 import { prettyKeys } from "../keyNames";
 import { MAC } from "../platform";
@@ -1023,6 +1027,7 @@ function Board({
   useMenuName(container, s.boardMenu);
   const toolsBelow = useToolsBelow(container);
   useTidyContextMenu(container);
+  useTurnedView(container, api);
   const toggleLoose = (): void => {
     loose.current = !loose.current;
     setLooseOn(loose.current);
@@ -1144,8 +1149,9 @@ function Board({
   };
   // On a phone the card's tools stand over the map, and over a token near its
   // top: in Tokens mode a token's own buttons act on it (its ⋯ has the rest),
-  // and Desenho keeps the card's (the play test of 2026-12-22).
-  const tokenInPlay = phone && rail.mode === "tokens" && Boolean(tok.picked);
+  // and Desenho keeps the card's (the play test of 2026-12-22); while walls are
+  // drawn or a way is measured they are nobody's (2026-12-23, seven of them).
+  const tokenInPlay = phone && rail.mode !== "draw" && Boolean(tok.picked);
   const topRight = (
     <TopRightTools
       s={s}
@@ -1317,8 +1323,9 @@ function Board({
               tools: { image: false },
               // A phone's window (the app's own measure) is a phone's board
               // too, whatever the board's own width: its tools are laid out
-              // for a phone by css/boardphone.css.
-              getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches ? "phone" : getFormFactor(w, h)),
+              // for a phone by css/boardphone.css. So is a board with no
+              // room for the row of tools (barFits).
+              getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches || !barFits(w, finger(), remNow()) ? "phone" : getFormFactor(w, h)),
             }}
           >
             {toolsBelow && <Footer>{topRight}</Footer>}

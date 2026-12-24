@@ -31,7 +31,7 @@ import { clearDropHints } from "./layout/drag";
 import { dropPageDrag, installPageDrag, pageDragging } from "./pageDrag";
 import { t } from "./strings";
 import { importFile } from "./theme/actions";
-import { currentZoom } from "./zoom";
+import { webviewZoom } from "./zoom";
 
 /** The tree's drop target under a point: a folder row, else the tree's root. */
 function treeTarget(el: Element | null): HTMLElement | null {
@@ -40,7 +40,7 @@ function treeTarget(el: Element | null): HTMLElement | null {
 
 /** The host's point in the page's own measure. */
 function pointOf(p: { x: number; y: number }): { x: number; y: number } {
-  const z = currentZoom();
+  const z = webviewZoom();
   return { x: p.x / z, y: p.y / z };
 }
 

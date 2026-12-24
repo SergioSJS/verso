@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { phoneText } from "../screen/phoneWords";
 import { commands, type ContractError } from "../bindings";
 import { ls } from "../looseStrings";
 import { conflictName } from "../dialogs/conflictNames";
@@ -33,7 +34,7 @@ type Created = { status: "ok"; data: string } | { status: "error"; error: Contra
  *  note's tab, the text file's and the board's share it. */
 export async function keepCopy(path: string, create: (name: string) => Promise<Created>): Promise<string | null> {
   const info = await commands.appInfo();
-  const device = (info.status === "ok" && info.data.device) || t.thisComputer;
+  const device = (info.status === "ok" && info.data.device) || phoneText(t.thisComputer);
   const when = new Date();
   for (let n = 1; n <= 99; n++) {
     const r = await create(conflictName(path, device, when, LOCALE === "pt-BR", n));

@@ -29,6 +29,7 @@ import { WeatherCanvas } from "./weatherLayer";
 import { type Weather, weatherOf, withWeather } from "./weather";
 import { darknessOf, huesOf, withDarkness, withHues } from "./lightLook";
 import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
+import { finger } from "./finger";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
@@ -75,7 +76,7 @@ import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { givePartySight, sightSaid } from "./visionQuick";
 import { visionStrings } from "./visionStrings";
-import { toneKey, toneOf } from "./tileTone";
+import { groundLight, toneKey } from "./tileTone";
 import { FogMapTiles, type TileCanvas, type TileDraw, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
 import { rectOf, sceneNear } from "./play";
 import { fogStrings } from "./fogStrings";
@@ -85,6 +86,7 @@ import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
+import { remNow } from "../screen/size";
 import { waitDown, waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
 import { type Lights_, useLights } from "./useLights";
@@ -92,9 +94,6 @@ import { useLightGlow } from "./useLightGlow";
 import { useSounds } from "./useSounds";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 
-/** A map that cannot be read here (a player's, served as tiles): taken as
- *  a game map usually is, dark. */
-const DARK_MAP = 0.06;
 /** The pen's first colour on a board with a map scene: an orange that
  *  stands out over dark and light maps (Excalidraw's own palette). */
 const SCENE_INK = "#f08c00";
@@ -398,8 +397,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const drawn: Drawn[] = scenesRef.current.flatMap((s): Drawn[] => {
         // A player's map comes in pieces; a drawn scene stands on the page's ground.
         const m = fogMapsRef.current.get(s.id);
-        const pieces = m && m.drawn !== true ? (toneOf(toneKey(host.path(), s.id, m.picture)) ?? DARK_MAP) : null;
-        const light = s.map ? (lightsRef.current.get(s.map.file) ?? pieces ?? DARK_MAP) : (pieces ?? ground);
+        const light = groundLight(s.map ? (lightsRef.current.get(s.map.file) ?? null) : undefined, m, (picture) => toneKey(host.path(), s.id, picture), ground);
         if (pv && pv.id === s.id) return pv.grid ? [{ box: s.box, grid: pv.grid, holes: s.holes, light, align: pv.align }] : [];
         return s.scene.grid && s.drift === "ok" ? [{ box: s.box, grid: s.scene.grid, holes: s.holes, light }] : [];
       });
@@ -447,7 +445,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         b.style.setProperty("--wait-w", `${fit.w}px`);
         // The scene's top edge out of the view: its words come down with it,
         // under the board's ☰ when they would lie on it (2026-12-23).
-        b.style.setProperty("--wait-y", `${waitDown(by, bx + fit.x, phoneNow.current)}px`);
+        b.style.setProperty("--wait-y", `${waitDown(by, bx + fit.x, phoneNow.current, remNow())}px`);
       }
     });
   }, [live, host]);
@@ -1229,7 +1227,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
         light={runs ? { ls: lightStrings(host.lang), now: { darkness: darknessOf(shown.scene.rest), hues: huesOf(shown.scene.rest) } } : undefined}
-        cursor={runs ? { ...cursorStrings(host.lang), on: cursorShown(shown.scene.rest) } : undefined}
+        cursor={runs ? { ...cursorStrings(host.lang, finger()), on: cursorShown(shown.scene.rest) } : undefined}
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
         onClose={() => setOpen(null)}
         onAlign={() => {

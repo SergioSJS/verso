@@ -6,6 +6,7 @@
 // toggle has its own column, an item without a shortcut shows no key.
 // Shots: ~/.cache/boardmenu-shots.
 
+import { layout } from "./board-rail-kit.mjs";
 import { test, expect } from "./fixtures.mjs";
 
 const SHOTS = `${process.env.HOME ?? "/root"}/.cache/boardmenu-shots`;
@@ -76,7 +77,10 @@ test("in Tokens mode the empty board's right click offers Colar and Marcar ponto
   await page.addInitScript(() => localStorage.setItem("verso.board.rail", "1"));
   await app.open();
   const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 900, height: 600, verso: { scene: { version: 1, grid: { type: "square", size: 50 } } } };
-  await app.writeOutside("Mesa.canvas", JSON.stringify({ nodes: [scene], edges: [] }, null, "\t"));
+  // As Obsidian writes it: in another layout the save after the paste asks
+  // whether to rewrite the file, over the board, on a slow machine before
+  // the corner's click.
+  await app.writeOutside("Mesa.canvas", layout({ nodes: [scene], edges: [] }));
   await app.folderChanged(["Mesa.canvas"], true);
   await app.quickOpen("Mesa");
   await app.boardReady();

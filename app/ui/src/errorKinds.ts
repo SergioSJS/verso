@@ -27,8 +27,10 @@ export const PHONE = new Set(["not_on_phone", "phone_reads"]);
  *  generic sentence of its kind. */
 /** The host's words when the person chose Cancelar on its dialog. */
 const TERMINAL_NOT_ALLOWED = "the terminal was not allowed";
+/** A server's words to a device whose session it ended. */
+const SIGN_IN_FIRST = "sign in first";
 
-export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed"> = {
+export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed" | "errSignedOut"> = {
   "you may only read this folder": "errReadOnly",
   "you may not create files here": "errNoCreate",
   "you may not rename this": "errNoRename",
@@ -47,7 +49,18 @@ export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRena
   "a window of files opened without their folder has no terminal": "errTerminalLoose",
   [TERMINAL_NOT_ALLOWED]: "errTerminalNotAllowed",
   "the terminal was not confirmed in this run": "errTerminalNotAllowed",
+  // A server that ended this device's session (verso-server src/http.rs,
+  // 401): played on a phone, 2026-12-23, it read "that path cannot name a
+  // file of the folder (sign in first)".
+  [SIGN_IN_FIRST]: "errSignedOut",
 };
+
+/** Whether `e` is a server saying this device is not signed in to it any
+ *  more: trying again brings the same answer, connecting again does not. */
+export function signedOutOf(e: unknown): boolean {
+  const { kind, message } = errorParts(e);
+  return kind === "refused" && message === SIGN_IN_FIRST;
+}
 
 /** Whether `e` is the host's refusal after the person said no to a
  *  terminal on its dialog: the tab offers to ask again. */
@@ -84,9 +97,10 @@ export function caseTwin(e: ContractError | unknown): boolean {
  *  WARN in the log, once a minute per server (`dueToSay`). */
 export const REACH = "unreachable";
 
-/** The log's level for a failure of this kind. */
-export function levelOf(kind: string): "INFO" | "WARN" | "ERROR" {
-  if (kind === REACH) return "WARN";
+/** The log's level for a failure of this kind; a session a server ended is
+ *  the server's to end, no fault of the app's. */
+export function levelOf(kind: string, message = ""): "INFO" | "WARN" | "ERROR" {
+  if (kind === REACH || (kind === "refused" && message === SIGN_IN_FIRST)) return "WARN";
   return ANSWERS.has(kind) || STATE.has(kind) ? "INFO" : "ERROR";
 }
 
@@ -117,7 +131,7 @@ export function redact(text: string): string {
  *  for an answer. */
 export function consoleLine(e: ContractError | unknown): { level: "info" | "warn"; text: string } {
   const { kind, message } = errorParts(e);
-  const level = levelOf(kind) === "INFO" ? "info" : "warn";
+  const level = levelOf(kind, message) === "INFO" ? "info" : "warn";
   return { level, text: `Verso: ${kind ? `${kind}: ` : ""}${redact(message)}` };
 }
 

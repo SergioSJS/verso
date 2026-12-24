@@ -11,7 +11,7 @@
  * (src-tauri src/background.rs). */
 
 import { commands } from "../bindings";
-import { host } from "../can";
+import { can, host } from "../can";
 import { h } from "../dom";
 import { fail } from "../errors";
 import { saveSettings, settings } from "../settings";
@@ -24,12 +24,16 @@ const pt = {
   desc: "Com o Verso fechado, as pastas que sincronizam continuam sincronizando. O Android mostra uma notificação enquanto isso, e o celular gasta mais bateria.",
   wifiOnly: "Só no Wi-Fi",
   chargingOnly: "Só carregando",
+  onScreen: "Sincroniza com o Verso na tela",
+  onScreenDesc: "O iPad e o iPhone param o Verso quando você passa para outro app: o que falta cruza assim que você volta.",
 };
 const en: typeof pt = {
   title: "Sync in the background",
   desc: "With Verso closed, the folders that sync keep syncing. Android shows a notification meanwhile, and the phone uses more battery.",
   wifiOnly: "Wi-Fi only",
   chargingOnly: "Only while charging",
+  onScreen: "Syncs with Verso on the screen",
+  onScreenDesc: "The iPad and the iPhone stop Verso when you go to another app: what is left crosses as soon as you come back.",
 };
 const words = (): typeof pt => (LANG.toLowerCase().startsWith("pt") ? pt : en);
 
@@ -53,9 +57,13 @@ function keep(next: BackgroundSync): void {
   void pushBackgroundSync();
 }
 
-/** The option's row in Settings › Sync, a phone's only. */
+/** The option's row in Settings › Sync, a phone's only. An iPad or iPhone,
+ *  whose system runs nothing of the app off the screen (ADR 0119 A2, A2c:
+ *  no `serve_away`), says that in its place: the switch did nothing there,
+ *  and spoke of Android (on a real iPad, 2026-12-23). */
 export function backgroundRow(item: (title: string, desc: string, control: HTMLElement | null) => HTMLElement): HTMLElement {
   const w = words();
+  if (!can("serve_away")) return item(w.onScreen, w.onScreenDesc, null);
   const b = backgroundSync();
   const box = (label: string, checked: boolean, change: (v: boolean) => void): { row: HTMLLabelElement; input: HTMLInputElement } => {
     const row = h("label", "sync-condition");

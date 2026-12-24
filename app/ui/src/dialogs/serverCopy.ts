@@ -31,6 +31,10 @@ import { size, stateText } from "./sync";
 /** A server's folder as a row names it. */
 export type PickedFolder = { id: string; name: string };
 
+/** The folder picked is the window's: the settings it was picked in make
+ *  way for it (settings.ts). */
+const toTheFolder = (): boolean => dispatchEvent(new Event("verso:folder-picked"));
+
 /** Pick `f` of the server at `url` in this window: its copy here opens at
  *  once when there is one; else the question is put. Answers whether a
  *  folder opened without asking (`said` hears a failure of that). */
@@ -45,6 +49,7 @@ export async function pickServerFolder(url: string, f: PickedFolder, said: ((e: 
     false,
     said,
   );
+  if (shown) toTheFolder();
   if (shown || !none) return shown;
   askServerCopy(url, f);
   return false;
@@ -225,6 +230,7 @@ export function askServerCopy(url: string, f: PickedFolder): void {
       if (!failed) go.focus();
       return;
     }
+    toTheFolder();
     key = currentFolder;
     // The question is answered: the dialog shows the download.
     for (const el of [lede, where, access, actions, remoteNote]) el.hidden = true;
@@ -266,7 +272,9 @@ export function askServerCopy(url: string, f: PickedFolder): void {
     busy(remote, true);
     void openServerFolder(url, f.id, false, (e) => sayFailure(failure, e, onServerOnly, errorSentence)).then((done) => {
       busy(remote, false);
-      if (done) close();
+      if (!done) return;
+      toTheFolder();
+      close();
     });
   }
 

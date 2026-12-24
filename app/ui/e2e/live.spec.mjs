@@ -236,6 +236,39 @@ test("a synced folder's board is live: what is drawn goes to the room, which wri
   expect(await cardY(app, saved, "b")).toBeGreaterThan(50);
 });
 
+// An iPad signed out of its server with the board open, 2026-12-23: the save
+// asked for out of the room waited for itself. No later save of the board was
+// written, its tab did not close and no other folder opened.
+for (const reader of [false, true]) {
+  test(`a synced folder's board out of its room is saved when asked, again and again, and its tab closes: ${reader ? "who only sees it" : "who draws"}`, async ({ app, page }) => {
+    await app.open();
+    await page.evaluate((r) => (window.__harness.rooms.reader = r), reader);
+    await link(app, true);
+    await say(app, { ...SYNCED, role: reader ? "reader" : "editor" });
+    await app.writeOutside(BOARD, TWO);
+    await app.folderChanged([BOARD], true);
+    await app.quickOpen("Mesa ao vivo");
+    await app.boardReady();
+    const mark = page.locator(".live-mark:visible");
+    await expect(mark).toContainText("ao vivo");
+    await link(app, false);
+    await say(app, { ...SYNCED, role: reader ? "reader" : "editor", state: "offline" });
+    await expect(mark).toHaveText("local — sem conexão");
+    await app.key("Mod+s");
+    if (!reader) {
+      await drag(app, "a", 0, 300);
+      await expect.poll(async () => cardY(app, await app.file(BOARD), "a"), { timeout: 15_000 }).toBeGreaterThan(200);
+      await app.key("Mod+s");
+      await drag(app, "b", 60, 200);
+      await expect.poll(async () => cardY(app, await app.file(BOARD), "b"), { timeout: 15_000 }).toBeGreaterThan(100);
+    }
+    const tab = page.locator(".pane .tab", { hasText: "Mesa ao vivo" });
+    await expect(tab).toHaveCount(1);
+    await app.key("Mod+w");
+    await expect(tab).toHaveCount(0);
+  });
+}
+
 // "Bia left the note" stood in the status line for good, over other notes and
 // boards too (the live review of 2026-12-22): it goes after half a minute,
 // unless something else was said meanwhile.

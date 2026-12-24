@@ -45,3 +45,21 @@ test("each piece is read once, twelve at most, and the same tone asks for no new
   assert.equal(reads, 12);
   assert.notEqual(t.toneKey("b", "s", "h1"), t.toneKey("b", "s", "h2"));
 });
+
+// Played on an iPad (2026-12-23): a player in a scene with no picture saw no
+// grid. "No map" was read as a dark one: white lines on the light page.
+test("a scene with no map has the page's ground, whoever looks; one in pieces its own", () => {
+  const key = (p) => `k${p}`;
+  const none = { state: "none", picture: "" };
+  assert.equal(t.groundLight(undefined, none, key, 0.9), 0.9);
+  assert.equal(t.groundLight(undefined, undefined, key, 0.9), 0.9);
+  assert.equal(t.groundLight(undefined, { state: "ready", drawn: true, picture: "d" }, key, 0.9), 0.9);
+  // Pieces not read yet: dark, as most maps are; then what they are.
+  const ready = { state: "ready", picture: "p" };
+  assert.ok(t.groundLight(undefined, ready, key, 0.9) < 0.1);
+  t.hearTile("kp", "u1", flat(240, 235, 220));
+  assert.ok(t.groundLight(undefined, ready, key, 0.02) > 0.7);
+  // Its own picture read here comes first.
+  assert.equal(t.groundLight(0.4, ready, key, 0.9), 0.4);
+  assert.ok(t.groundLight(null, none, key, 0.9) < 0.1);
+});

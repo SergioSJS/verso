@@ -1112,8 +1112,12 @@ export const commands = {
 	/**  The servers this app is signed in to. */
 	serverAccounts: () => typedError<ServerAccount[], ContractError>(__TAURI_INVOKE("server_accounts")),
 	/**
-	 *  Sign out of a server: the device's session ends there when the server
-	 *  can be reached, and the token is forgotten here either way.
+	 *  Sign out of a server: the token is forgotten here, and the device's
+	 *  session ends there when the server can be reached. In that order: the
+	 *  server ends the connection of a folder that syncs with it at once, and
+	 *  with the sign-in still here the sync took that for a session the server
+	 *  ended, and said so as an error to who had just pressed Sign out (on a
+	 *  real phone, 2026-12-23).
 	 */
 	serverSignOut: (url: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_sign_out", { url })),
 	/**
@@ -5785,6 +5789,12 @@ export type SyncStatus = {
 	receiving: number,
 	/**  When paused for deletions, how many it would delete (item 9). */
 	deletions: number | null,
+	/**
+	 *  Of those, how many are files of this computer: the server has them
+	 *  no more, or this account is not given them any more (another account
+	 *  signed in here, a table's access changed). `None` when not said.
+	 */
+	deletions_here?: number | null,
 	/**  The conflict copies in the folder (item 8), by path. */
 	conflicts: string[],
 	/**  Files not synced, each with its reason (item 13). */
@@ -5804,7 +5814,7 @@ export type SyncStatus = {
 	message: string | null,
 	/**
 	 *  What the last error was, for the window to say in its language:
-	 *  `not_signed_in`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
+	 *  `not_signed_in`, `other_account`, `unknown_account`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
 	 *  with the state `off`, `revoked`.
 	 */
 	problem: string | null,

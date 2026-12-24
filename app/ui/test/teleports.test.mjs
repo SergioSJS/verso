@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/board/teleports.ts", "src/board/moveJudge.ts"],
@@ -81,12 +82,12 @@ describe("the move's judge (the core's vectors)", () => {
     });
     const pts = Array.from({ length: 200 }, (_, i) => ({ id: `tp-${i}`, at: [(i % 20) * 350 + 35, Math.floor(i / 20) * 700 + 35], to: `tp-${(i + 1) % 200}` }));
     const scene = { version: 1, walls: { version: 1, segments: segs }, teleports: pts };
-    let t = performance.now();
+    let t = cpuNow();
     let s;
     for (let i = 0; i < 50; i++) s = [{ ...mj.judgeScene("s", 0, 0, 7000, 7000, scene), points: tp.pointsOf(scene, 0, 0) }];
-    const read = (performance.now() - t) / 50;
+    const read = (cpuNow() - t) / 50;
     const reps = 20000;
-    t = performance.now();
+    t = cpuNow();
     let taken = 0;
     for (let i = 0; i < reps; i++) {
       const x = (i % 50) * 110 + 70;
@@ -96,7 +97,7 @@ describe("the move's judge (the core's vectors)", () => {
         tp.landingAfter(s, [x, 3000, x + 70, 3070], to);
       }
     }
-    const each = ((performance.now() - t) / reps) * 1000;
+    const each = ((cpuNow() - t) / reps) * 1000;
     console.log(`MEASURE the window's judge at 4,000 walls + 200 points: read ${read.toFixed(2)} ms; a one-cell move judged and its landing asked ${each.toFixed(1)} µs (${taken} of ${reps} taken)`);
     assert.ok(each < 1000, `${each} µs a move`);
   });

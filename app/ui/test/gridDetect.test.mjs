@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/board/gridDetect.ts", "src/board/gridGuess.ts"],
@@ -218,9 +219,9 @@ describe("The grid found in the picture", () => {
     expectGrid(r);
   });
   test("stretched a third and turned 3° (80 × 60, the real-server round's map, F6): found, with its turn", async () => {
-    const t0 = performance.now();
+    const t0 = cpuNow();
     const r = await run(2400, 1600, { type: "square", cell: 80, cellY: 60, ox: 21, oy: 33, line: 2, contrast: 60, seed: 21, angle: 3 });
-    console.log(`80 × 60 at 3°: ${(performance.now() - t0).toFixed(0)} ms, ${r.result.ms?.turnAgain ?? 0} passes again`);
+    console.log(`80 × 60 at 3°: ${(cpuNow() - t0).toFixed(0)} ms, ${r.result.ms?.turnAgain ?? 0} passes again`);
     expectGrid(r, { cell: 0.3, origin: 2, angle: 0.1 });
   });
   test("stretched a third, not turned (80 × 60)", async () => {
@@ -279,9 +280,9 @@ describe("The live support", () => {
     assert.equal(r.edges.w, 2000);
     const times = [];
     for (let i = 0; i < 7; i++) {
-      const t0 = performance.now();
+      const t0 = cpuNow();
       gd.support(r.edges, { ...g, origin: [g.origin[0] + i, g.origin[1]] });
-      times.push(performance.now() - t0);
+      times.push(cpuNow() - t0);
     }
     times.sort((a, b) => a - b);
     assert.ok(times[3] < 16, `support took ${times[3].toFixed(1)} ms`);

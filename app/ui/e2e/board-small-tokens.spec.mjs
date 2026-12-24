@@ -76,6 +76,10 @@ test("½ from the HUD's −; four of ½ dropped in one cell sit in its four quar
   await expect(less).toBeDisabled();
   await page.getByTestId("board-token-panel-size-more").click();
   await expect.poll(async () => (await nodeOf(app, "t1"))?.verso?.token?.size ?? null, { timeout: 8000 }).toBe(0.5);
+  // One Escape closes the menu, the next the token's buttons.
+  await page.keyboard.press("Escape");
+  await expect(less).toHaveCount(0);
+  await expect(page.getByTestId("board-token-panel")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
 

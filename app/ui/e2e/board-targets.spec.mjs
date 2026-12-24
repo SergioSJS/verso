@@ -93,6 +93,8 @@ test("T over a token targets it, Shift + T adds, T off the tokens and Esc let go
   await page.keyboard.press("t");
   await expect(marks(page, "t3")).toHaveCount(1);
   await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
+  // Drawn so first: an Esc before that lets go of the selection, not of the target.
+  await page.waitForFunction(() => !Object.values(window.__VERSO_TEST__.board.getAppState().selectedElementIds).some(Boolean));
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press("Escape");
   await expect(page.locator(".board-token-target")).toHaveCount(0);

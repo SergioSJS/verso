@@ -6,6 +6,7 @@
 // languages (ADR 0035): the share dialog, the tree's mark, a link out of
 // what was shared, the lists of folders and the folder switcher.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -74,6 +75,7 @@ const pt = {
   moreFolders: (n: number) => `Mais ${n}…`,
   hideFolder: (name: string) => `Ocultar “${name}” da lista`,
   folderHidden: (name: string) => `“${name}” saiu da lista`,
+  folderHiddenUndo: "Desfazer",
   folderHiddenWhy: "Nada foi apagado. Ajustes › Arquivos e links › Mostrar pastas ocultas traz de volta.",
   showHiddenTitle: "Mostrar pastas ocultas",
   showHiddenDesc: "Traz de volta ao seletor de pastas as pastas recentes que você tirou da lista com o ×. Nada foi apagado.",
@@ -150,6 +152,7 @@ const en: typeof pt = {
   moreFolders: (n: number) => `${n} more…`,
   hideFolder: (name: string) => `Hide “${name}” from the list`,
   folderHidden: (name: string) => `“${name}” left the list`,
+  folderHiddenUndo: "Undo",
   folderHiddenWhy: "Nothing was deleted. Settings › Files and links › Show hidden folders brings it back.",
   showHiddenTitle: "Show hidden folders",
   showHiddenDesc: "Brings back to the folder switcher the recent folders you took off the list with the ×. Nothing was deleted.",
@@ -162,7 +165,7 @@ const en: typeof pt = {
   current: "open",
 };
 
-export const sh = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const sh = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);
 
 /** Both languages, for the tests that check they say the same thing. */
 export const shareWords = { pt, en };

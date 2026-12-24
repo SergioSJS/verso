@@ -12,6 +12,8 @@ type Words = {
   strip: string;
   mini: string;
   nowPlaying: string;
+  /** The same heading while the track is paused: a player has no button that says so. */
+  nowPaused: string;
   nothing: string;
   nothingMaster: string;
   emptyFolder: string;
@@ -114,6 +116,7 @@ const pt: Words = {
   strip: "Música da mesa",
   mini: "Música tocando",
   nowPlaying: "Tocando agora",
+  nowPaused: "Pausada",
   nothing: "Nada tocando",
   nothingMaster: "Nada tocando. Escolha uma faixa abaixo, ou toque um link de som numa nota.",
   emptyFolder: "Esta pasta ainda não tem arquivos de som. Ponha MP3 ou M4A numa pasta (por exemplo “Música”) e eles aparecem aqui, uma lista por pasta; uma nota com links de som vira uma playlist.",
@@ -210,6 +213,7 @@ const en: Words = {
   strip: "Table music",
   mini: "Music playing",
   nowPlaying: "Now playing",
+  nowPaused: "Paused",
   nothing: "Nothing is playing",
   nothingMaster: "Nothing is playing. Choose a track below, or play a sound link in a note.",
   emptyFolder: "This folder has no sound files yet. Put MP3 or M4A files in a folder (for example “Music”) and they show here, one list per folder; a note with sound links becomes a playlist.",

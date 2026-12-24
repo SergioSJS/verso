@@ -14,10 +14,10 @@ import { onPhone } from "../screen/phoneWords";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ServerAccount, type SyncStatus, type SyncVersions } from "../bindings";
 import { h, ui } from "../dom";
-import { syncHeard } from "../notify/sources";
+import { syncHeard, syncLeft } from "../notify/sources";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, isPairedUrl, reachStrings } from "../reach";
-import { host as appHost } from "../can";
+import { can, host as appHost } from "../can";
 import { backgroundRow } from "./syncBackground";
 import { currentFolder, folderName } from "../folder";
 import { liveTogether } from "../settings";
@@ -46,6 +46,8 @@ const pt = {
   onlyHerePhone: (name: string) => `${name} está só neste celular, guardada dentro do app: se o Verso for desinstalado, ela é apagada junto.`,
   onlyHerePhoneShared: (name: string) => `${name} está só neste celular, no armazenamento que outros apps veem: fica mesmo se o Verso for desinstalado.`,
   ledePhone: "Com um UniVerso ou uma nuvem, uma cópia fica a salvo e os mesmos arquivos aparecem nos seus outros aparelhos e no navegador. Enquanto o app está aberto (ou fechado, com a sincronização em segundo plano abaixo), as mudanças cruzam; ao abrir de novo, ele continua de onde parou.",
+  // An iPad or iPhone runs nothing of it off the screen (ADR 0119 A2c).
+  ledeOnScreen: "Com um UniVerso ou uma nuvem, uma cópia fica a salvo e os mesmos arquivos aparecem nos seus outros aparelhos e no navegador. Enquanto o Verso está na tela, as mudanças cruzam; quando você volta a ele, continua de onde parou.",
   lede: "Com um UniVerso, os mesmos arquivos ficam nos seus outros aparelhos, no navegador e com quem divide a pasta com você. Ela continua aqui também: abre sem rede, o Obsidian lê, o backup copia.",
   account: (host: string, name: string) => `${host} · ${name}`,
   space: (files: number, size: string) => `Esta pasta tem ${files} arquivos, ${size}.`,
@@ -76,9 +78,6 @@ const pt = {
   stopAsk: "Desligar a sincronização desta pasta? Os arquivos ficam como estão, aqui e no servidor.",
   stopYes: "Desligar",
   no: "Cancelar",
-  deletions: (n: number) => `A sincronização apagaria ${n} arquivos e parou para perguntar: uma pasta movida, um disco que não montou ou uma nuvem que tirou os arquivos do computador parecem exclusões.`,
-  deleteYes: (n: number) => `Apagar ${n} arquivos`,
-  deleteAsk: (n: number) => `Apagar ${n} arquivos dos dois lados? Neste computador eles vão para a lixeira da pasta.`,
   conflicts: "Conflitos",
   conflictsDesc: "Os dois lados mudaram o mesmo arquivo. A versão do servidor ficou com o nome; a deste computador, ao lado, numa cópia. Junte à mão e apague a cópia.",
   compare: "Diferença (servidor → cópia)",
@@ -103,6 +102,11 @@ const pt = {
   homeAway: "Longe do computador de casa: a cópia funciona sem ele",
   problems: {
     not_signed_in: "este computador não está conectado ao servidor: conecte em Ajustes › Servidores",
+    // Another account signed in here since (never its copy: ADR 0092's rule
+    // in a browser, the app's too).
+    other_account: "esta cópia é de outra conta deste servidor, e nada dela cruza com a sua. Entre com aquela conta para ela voltar a sincronizar, ou use Abrir aqui, em Ajustes › Servidores, para trazer a sua",
+    // Made before the account was kept, nobody signed in since.
+    unknown_account: "não dá para saber qual conta fez esta cópia, e nada dela cruza. Se ela é sua, desligue e ligue a sincronização aqui; se não, use Abrir aqui, em Ajustes › Servidores, para trazer a sua",
     signed_out: "o servidor encerrou a sessão deste computador: conecte de novo em Ajustes › Servidores",
     // A computer at home that showed another key (ADR 0117, "The Verso
     // app paired"): replaced there, or another device at its address.
@@ -165,6 +169,7 @@ const en: typeof pt = {
   onlyHerePhone: (name: string) => `${name} is only on this phone, kept inside the app: if Verso is uninstalled, it is deleted with it.`,
   onlyHerePhoneShared: (name: string) => `${name} is only on this phone, in the storage other apps see: it stays even if Verso is uninstalled.`,
   ledePhone: "With a UniVerso or a cloud, a copy stays safe and the same files show on your other devices and in the browser. While the app is open (or closed, with background sync below), changes cross; when it opens again, it carries on where it stopped.",
+  ledeOnScreen: "With a UniVerso or a cloud, a copy stays safe and the same files show on your other devices and in the browser. While Verso is on the screen, changes cross; when you come back to it, it carries on where it stopped.",
   lede: "With a UniVerso, the same files are on your other devices, in the browser and with whoever shares the folder with you. It stays here too: it opens offline, Obsidian reads it, the backup copies it.",
   account: (host: string, name: string) => `${host} · ${name}`,
   space: (files: number, size: string) => `This folder has ${files} files, ${size}.`,
@@ -194,9 +199,6 @@ const en: typeof pt = {
   stopAsk: "Turn this folder's sync off? The files stay as they are, here and on the server.",
   stopYes: "Turn off",
   no: "Cancel",
-  deletions: (n: number) => `Sync would delete ${n} files and stopped to ask: a folder moved, a drive not mounted or a cloud that took the files off the computer all look like deletions.`,
-  deleteYes: (n: number) => `Delete ${n} files`,
-  deleteAsk: (n: number) => `Delete ${n} files on both sides? On this computer they go to the folder's bin.`,
   conflicts: "Conflicts",
   conflictsDesc: "Both sides changed the same file. The server's version kept the name; this computer's is beside it, in a copy. Merge by hand and delete the copy.",
   compare: "Difference (server → copy)",
@@ -220,6 +222,8 @@ const en: typeof pt = {
   homeAway: "Away from the computer at home: the copy works without it",
   problems: {
     not_signed_in: "this computer is not signed in to the server: connect in Settings › Servers",
+    other_account: "this copy is another account's of this server, and nothing of it crosses with yours. Sign in as that account for it to sync again, or use Open here, in Settings › Servers, to bring your own",
+    unknown_account: "which account made this copy is not known, and nothing of it crosses. If it is yours, turn sync off and on here; if not, use Open here, in Settings › Servers, to bring your own",
     signed_out: "the server ended this computer's session: connect again in Settings › Servers",
     identity_changed: "the computer at home's identity changed (it was replaced there, or another device answers at its address): nothing was sent. Pair again in Settings › Servers",
     table_closed: "the table is closed by the game master: sync resumes by itself when it opens",
@@ -341,7 +345,8 @@ export function stateText(st: SyncStatus, short = false): string {
     // The status bar has room for a few words: the problem's short name;
     // the versions each side runs are said in the section and the notice.
     const said = short && st.problem && s.problems[st.problem] ? s.problems[st.problem] : problemText(st);
-    if (said) text = `${s.states["error"]}: ${said}`;
+    // Signed out of here: a state the person chose, not an error.
+    if (said) text = st.problem === "not_signed_in" || st.problem === "other_account" || st.problem === "unknown_account" ? `${said.charAt(0).toUpperCase()}${said.slice(1)}` : `${s.states["error"]}: ${said}`;
   }
   // Offline because the server, not the network, did not answer.
   if (st.state === "offline" && st.problem === "unreachable") text = isPairedUrl(st.server) ? s.homeAway : reachStrings().unreachableShort(addressOf(st.server));
@@ -409,7 +414,11 @@ async function refresh(): Promise<void> {
  *  once per change by whichever of the two brings it first: a question
  *  answered before the event would otherwise take the change in silence. */
 function took(next: SyncStatus): void {
-  const prev = status;
+  // Another folder's: what the window said of the one before goes with it
+  // (on a phone, 2026-12-23, its "no connection" stood over the new
+  // folder's board), and nothing of the two is compared.
+  const prev = status?.key === next.key ? status : null;
+  if (status && !prev) syncLeft(status.key);
   status = next;
   paint();
   syncHeard(prev, next);
@@ -478,7 +487,7 @@ async function drawOff(box: HTMLElement, item: Item): Promise<void> {
   const inApp = phone && (await commands.folderInApp().then((r) => r.status !== "ok" || r.data));
   const sentence = h("p", "sync-sentence", !phone ? s.onlyHere(folderName) : inApp ? s.onlyHerePhone(folderName) : s.onlyHerePhoneShared(folderName));
   sentence.dataset["tone"] = "quiet";
-  top.append(sentence, h("p", "sync-lede", phone ? s.ledePhone : s.lede));
+  top.append(sentence, h("p", "sync-lede", !phone ? s.lede : can("serve_away") ? s.ledePhone : s.ledeOnScreen));
   box.replaceChildren(top);
   // Turned off because the share was revoked: said first, in words.
   const st = status;
