@@ -108,10 +108,15 @@ function lead(item) {
   return text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[.:]$/, "").trim();
 }
 
+/** The changelog's section that is the news of its version, by language. */
+const HIGHLIGHTS = ["Highlights", "Destaques"];
+
 /** "What's new": a changelog's sections (Added, Changed, Fixed — merged
  *  across the test releases a production version carries) with each
  *  item's lead, at most `limit` items in all, taken in turn from each
- *  section; and how many were left out. */
+ *  section; and how many were left out. A version of many changes says
+ *  its news in a section of its own, "Highlights" ("Destaques"): that
+ *  section alone is shown, whole, and the rest is counted. */
 export function highlights(body, limit = 12) {
   const groups = [];
   let current = null;
@@ -129,6 +134,11 @@ export function highlights(body, limit = 12) {
     } else if (current && line.startsWith("- ")) {
       current.items.push(lead(line.slice(2)));
     }
+  }
+  const chosen = groups.find((g) => HIGHLIGHTS.includes(g.name));
+  if (chosen) {
+    const more = groups.reduce((n, g) => (g === chosen ? n : n + g.items.length), 0);
+    return { groups: [{ name: chosen.name, items: chosen.items }], more };
   }
   let budget = limit;
   while (budget > 0 && groups.some((g) => g.shown < g.items.length)) {

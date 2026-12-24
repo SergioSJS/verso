@@ -12,6 +12,23 @@ versão de teste.
 
 ## Não lançado
 
+### Destaques
+
+- **Atualize se duas pessoas usam o Verso no mesmo aparelho.** Quando alguém saía da conta de um servidor e outra pessoa entrava no mesmo aparelho, o app podia abrir a cópia sincronizada da primeira, com as notas escondidas da segunda. Agora cada conta tem a própria cópia.
+- **Jogue a sua sessão de RPG no board: cenas com grade, tokens, paredes, portas, névoa, luz e visão.** Cada jogador vê só o que os próprios tokens veem. Num servidor, a mesa inteira joga ao vivo; numa pasta do seu computador, serve para o jogo solo.
+- **Os jogadores movem os seus tokens, abrem portas e acendem as suas tochas, pelo computador, pelo celular ou pelo tablet.** No app ou no navegador, sem instalar nada.
+- **Traga os seus mapas: Universal VTT, Watabou, imagens e vídeos.** Paredes, portas e luzes vêm com os mapas que as têm.
+- **Som para cada cena, com 58 sons que vêm com o Verso.** Todos em domínio público; os seus arquivos também servem.
+- **Um calendário de tudo o que tem data, com o seu Google ou Outlook ao lado.** Eventos são notas, e ele responde contas como “hoje + 45 dias”.
+- **O leitor de PDF abre onde você parou e guarda as suas marcas numa nota.** O PDF nunca é alterado.
+- **Uma nota editada sem conexão em dois aparelhos é mesclada, não copiada.** Só ficam duas versões do trecho que os dois mudaram.
+- **No iPad e no iPhone, atualizar o app não perde mais as pastas sincronizadas.** A primeira atualização para esta versão ainda perde, uma vez: abra de novo a pasta do servidor. Nada no servidor é tocado.
+- **O grafo abre parado, inteiro e legível.** Os nomes não se cobrem mais.
+- **Agentes de IA enxergam as cenas e o calendário, e sabem o que é escondido dos jogadores.** Só nas pastas que você marcar como visíveis para eles.
+- **Todos os menus têm a mesma aparência: um ícone e uma palavra curta em cada linha.**
+
+### Todas as mudanças
+
 - **Corrigido: quem entrava numa mesa caía numa página vazia:** sem nenhuma aba aberta, o jogador agora chega no board em que a mesa está jogando, com o token à vista; sem um para mostrar, no primeiro board que ele vê, ou na página da mesa.
 - **Um convite abre no formulário de quem é novo:** quem chegava digitava a senha que queria ter num formulário de entrada que vinha em cima. Entrar agora é o link **Já tenho conta: entrar com ela**, e um navegador já usado com uma conta continua começando por ali.
 - **Corrigido: o Voltar do navegador no celular saía da mesa:** de uma ficha sobre o mapa ele ia parar no convite, “link usado ou expirado”. Agora o Voltar fecha o que está aberto ou volta à aba de antes, e só sai quando não há mais nada; uma ficha aberta a partir do mapa também tem **‹ Mapa** ao lado do nome.

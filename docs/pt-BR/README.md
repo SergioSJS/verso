@@ -8,8 +8,8 @@ repositório, assinados com minisign `RWS1zv2nvs/ng1hA0YspwOg7wGda98zkXjVfx8m9Ct
 
 O Verso é um aplicativo de notas para arquivos Markdown simples. Aponte para
 uma pasta — um vault do Obsidian funciona como está — e ele dá um editor,
-boards, bases, busca e um grafo sobre esses arquivos, no macOS, no Windows e
-no Linux. Nada fica preso num banco de dados: os arquivos são as notas, e o
+boards, bases, busca e um grafo sobre esses arquivos, no macOS, no Windows, no
+Linux, no Android, no iPad e no iPhone, e no navegador por um servidor seu. Nada fica preso num banco de dados: os arquivos são as notas, e o
 Verso nunca reescreve um arquivo que você só abriu. Ele é feito primeiro
 para preparar sessões de RPG de mesa
 ([ADR 0036](../adr/0036-tabletop-rpg-support.md)), e serve para qualquer
@@ -53,16 +53,26 @@ caminho da V1, em uso diário pelo mantenedor.
   desenhos do plugin Excalidraw do Obsidian.
 - **Bases.** Arquivos `.base` mostrados como tabelas, quadros Kanban e
   listas, e incorporados vivos nas notas.
+- **Jogar.** Um board também é uma mesa virtual: cenas com grade quadrada ou
+  hexagonal sobre o seu mapa, tokens feitos de notas, paredes e portas, névoa,
+  luz e visão, som, dados e um registro das rolagens da mesa. Cada jogador vê
+  só o que os próprios tokens veem, ao vivo, pelo navegador ou pelo app; numa
+  pasta do seu computador, serve para o jogo solo
+  ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md)).
 - **Organizar.** Uma árvore de arquivos com seleção múltipla, figurinhas,
   cores e capas, páginas de pasta, ordem manual e focos compartilhados com o
-  make.md, notas diárias com calendário, e templates oferecidos ao criar uma
-  nota.
+  make.md, notas diárias, um calendário de tudo o que tem data, com o seu
+  Google ou Outlook ao lado, e templates oferecidos ao criar uma nota.
 - **Mídia e web.** Um leitor de PDF que lembra onde você parou e guarda as
   suas marcas numa nota ao lado do arquivo, imagens, páginas da web guardadas
   como notas, e arquivos HTML.
 - **Encontrar.** Busca no texto, abrir pelo nome, paleta de comandos,
   localizar e substituir em todas as notas, abas (fixas e de
   pré-visualização), painéis lado a lado, espaços de trabalho e uma pasta por janela.
+- **Junto, no seu próprio servidor.** O UniVerso, o servidor opcional, guarda
+  pastas numa máquina sua e as abre no navegador; sincroniza com os apps,
+  para usar também sem conexão, e compartilha com quem você convidar, que vê
+  só o que você deixar ([ADR 0073](../adr/0073-self-hosted-server-first.md)).
 - **Do seu jeito.** Temas, paletas, fontes, idioma e os seus próprios
   atalhos.
 - **Agentes e terminal.** O comando `verso` indexa, busca e lista
@@ -87,6 +97,8 @@ Uma versão de teste sai como "Verso Beta" — os arquivos dela começam com
 | Mac com processador Intel | `Verso-X.Y.Z-macos-x64.zip`: descompacte em `/Applications` | assinado ad hoc, não por um desenvolvedor registrado: permita uma vez em Ajustes do Sistema → Privacidade e Segurança → "Abrir Mesmo Assim" |
 | Windows 10 e 11, x64 (rodado até agora no Windows 11) | `Verso-X.Y.Z-windows-x64-setup.exe`, um instalador para o seu usuário | sem assinatura: o SmartScreen pergunta uma vez: em Mais informações, mande executar |
 | Linux, x64 e ARM64 | `Verso-X.Y.Z-linux-amd64.deb` para Ubuntu (22.04 e posteriores), Linux Mint, Debian (12 e posteriores), Pop!_OS; `Verso-X.Y.Z-linux-x86_64.rpm` para Fedora (36 e posteriores); `Verso-X.Y.Z-linux-x86_64.AppImage` para qualquer outro; em ARM64 (um Raspberry Pi 4 ou 5, 64 bits) os mesmos nomes dizem `arm64` (`.deb`) e `aarch64` (`.rpm`, `.AppImage`) | o AppImage: torne-o executável e rode |
+| Celular ou tablet Android, 10 ou mais novo | `Verso-X.Y.Z-android-arm64.apk` | o Android pede para permitir instalar deste navegador ou app |
+| iPad ou iPhone, iOS 16 ou mais novo | `Verso-X.Y.Z-ios.ipa`, pelo AltStore | a página da release diz como |
 
 O `verso-X.Y.Z-SHA256SUMS` lista o sha256 de cada arquivo, e o `.sig`
 dele assina a lista com a chave acima: o atualizador do app e o
@@ -104,7 +116,7 @@ mesma linha de comando para uma máquina sem o app.
 
 Abra uma pasta e, sem nenhuma nota aberta, escolha **Importar cofre de
 exemplo**: o Verso
-escreve ali o seu tutorial — umas vinte notas, uma por área do app, e dois
+escreve ali o seu tutorial — umas sessenta notas, por área do app, e três
 boards. Comece pelo board **Tour do Verso**, depois o **Treino do Board**
 para aprender a desenhar ([ADR 0058](../adr/0058-demo-vault-as-tutorial.md)).
 O mesmo conteúdo está em `demo-vault/`.

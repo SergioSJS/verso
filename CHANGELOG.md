@@ -12,6 +12,23 @@ test release.
 
 ## Unreleased
 
+### Highlights
+
+- **Update if two people use Verso on one device.** When someone signed out of a server and another person signed in on the same device, the app could open the first one's synced copy, with the notes hidden from the second. Each account now has a copy of its own.
+- **Play your RPG session on the board: scenes with a grid, tokens, walls, doors, fog, light and sight.** Each player sees only what their own tokens see. On a server the whole table plays live; in a folder of your computer it serves for solo play.
+- **Players move their tokens, open doors and light their torches, from a computer, a phone or a tablet.** In the app or in a browser, with nothing to install.
+- **Bring your maps: Universal VTT, Watabou, pictures and videos.** Walls, doors and lights come with the maps that have them.
+- **Sound for each scene, with 58 sounds that come with Verso.** All in the public domain; your own files work too.
+- **A calendar of everything that has a date, with your Google or Outlook calendar beside it.** Events are notes, and it answers sums such as “today + 45 days”.
+- **The PDF reader opens where you left it and keeps your marks in a note.** The PDF itself is never changed.
+- **A note edited offline on two devices is merged, not copied.** Two versions are kept only of the passage both changed.
+- **On an iPad or iPhone, an update of the app no longer loses the synced folders.** The first update to this version still does, once: open the server's folder again. Nothing on the server is touched.
+- **The graph opens still, whole and readable.** Names no longer cover one another.
+- **AI agents see the scenes and the calendar, and are told what is kept from the players.** Only in the folders you mark as visible to them.
+- **Every menu has one look: an icon and a short word on each line.**
+
+### Every change
+
 - **Fixed: a player who joined a table landed on an empty page:** with no tab open, a player now lands on the board the table is playing, with their token in view; with none to show, on the first board they see, or on the table's page.
 - **An invitation opens on the new player's form:** new players typed the password they wanted into a sign-in form on top. Signing in is now the link **I have an account: sign in with it**, and a browser already used with an account still starts there.
 - **Fixed: the browser's Back on a phone left the table:** from a sheet over the map it went to the invitation, “link used or expired”. Back now closes what is open or returns to the tab before, and leaves only when there is nothing left; a sheet opened from the map also has **‹ Map** beside its name.

@@ -72,6 +72,14 @@
   without losing work, and fails unless the log says `started <version>
   (<commit>)` with no ERROR. README lists it; `AGENTS.md` points every
   agent to `CLAUDE.md`.
+  2026-12-24 — Decision 6, the page's *what's new* (the author's, for the
+  maintainer to read with the release). Beta.4's was empty, and so was its
+  update panel: its entries stood under no section. `release.mjs prepare`
+  now refuses a version whose entries would leave it so. And 0.9.0-beta.5
+  gathers 589 entries, of which twelve taken in turn said nothing: a version
+  may open with a section **Highlights** (**Destaques**), which is then the
+  news alone and whole, the rest standing under **Every change** (**Todas as
+  mudanças**).
 
 ## Context
 

@@ -48,7 +48,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PER_FILE_SIGNATURES, releaseAssets, releaseFiles, releasePage } from "./release-page.mjs";
+import { PER_FILE_SIGNATURES, highlights, releaseAssets, releaseFiles, releasePage } from "./release-page.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [command, version, ...rest] = process.argv.slice(2);
@@ -211,6 +211,11 @@ function prepare(v) {
     return `${(text.slice(0, s.start) + released + text.slice(s.to)).trimEnd()}\n`;
   });
   const notes = notesFrom(changed, v);
+  // Beta.4's page and its update panel had an empty "What's new": its
+  // entries stood under no section.
+  changed.forEach((text, i) => {
+    if (highlights(sectionsOf(text, v)).groups.length === 0) fail(`${CHANGELOGS[i].file}: no section (### Highlights, or ### Added, ### Fixed…) to make the page's "What's new" from`);
+  });
   const newCargo = cargo.replace(/(\[workspace\.package\][^[]*?\nversion = ")[^"]+(")/, `$1${v}$2`);
   const pkg = JSON.parse(readHere("app/ui/package.json"));
   pkg.version = v;
