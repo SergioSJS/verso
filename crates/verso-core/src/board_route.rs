@@ -189,7 +189,6 @@ impl Lattice {
     fn nearest(&self, d: [f64; 2]) -> Option<(i32, i32)> {
         let (i, j) = self.near(d);
         let most = f64::from(REACH);
-        #[allow(clippy::cast_possible_truncation)]
         (i.abs() <= most && j.abs() <= most).then_some((i as i32, j as i32))
     }
 
@@ -244,15 +243,12 @@ impl Lattice {
             let p = self.outward(q);
             [p[0] - zero[0], p[1] - zero[1]]
         };
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let n = cells.min(8.0) as usize;
         let (mut at, mut side) = (Vec::new(), Vec::new());
-        #[allow(clippy::cast_precision_loss)]
         let half = (n as f64 - 1.0) / 2.0;
         if self.shape == Shape::Square {
             for r in 0..n {
                 for c in 0..n {
-                    #[allow(clippy::cast_precision_loss)]
                     let (x, y) = (c as f64 - half, r as f64 - half);
                     at.push(on([x * self.size, y * self.size]));
                     if c > 0 {
@@ -341,13 +337,7 @@ impl Buckets {
     fn of(rect: &Rect, lines: &[[f64; 4]]) -> Self {
         let (w, h) = ((rect[2] - rect[0]).max(1.0), (rect[3] - rect[1]).max(1.0));
         // As many buckets as walls ask for: a scene of a few has a few.
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            clippy::cast_precision_loss
-        )]
         let side = ((lines.len() as f64).sqrt().ceil() as usize).clamp(1, BUCKETS);
-        #[allow(clippy::cast_precision_loss)]
         let mut b = Self {
             at: [rect[0], rect[1]],
             side: [w / side as f64, h / side as f64],
@@ -379,7 +369,6 @@ impl Buckets {
     }
 
     /// The bucket a place falls in on an axis, held to the scene's.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn slot(&self, axis: usize, v: f64) -> usize {
         let k = ((v - self.at[axis]) / self.side[axis]).floor();
         if k <= 0.0 {
@@ -391,7 +380,6 @@ impl Buckets {
 
     /// Every bucket the segment `l` may touch: row by row, the part of it in
     /// the row, a hair wider.
-    #[allow(clippy::cast_precision_loss)]
     fn along(&self, l: &[f64; 4], mut hit: impl FnMut(usize)) {
         const HAIR: f64 = 0.01;
         let (top, foot) = (l[1].min(l[3]) - HAIR, l[1].max(l[3]) + HAIR);
@@ -519,7 +507,6 @@ impl<S: AsRef<Scene>> Search<'_, S> {
         (i < self.wide && j < self.high).then_some(j * self.wide + i)
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     fn cell(&self, k: usize) -> (i32, i32) {
         (
             self.low.0 + (k % self.wide) as i32,

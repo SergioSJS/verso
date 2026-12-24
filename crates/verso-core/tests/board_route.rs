@@ -65,7 +65,6 @@ fn way_of(
         to,
         sees,
     };
-    #[allow(clippy::cast_possible_truncation)]
     let cell = |v: f64| ((v - 100.0) / 50.0).floor() as i32;
     Ok(route(s, &ask, play)?
         .into_iter()
