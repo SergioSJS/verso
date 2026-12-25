@@ -465,8 +465,13 @@ export class Syncer {
     }
     // The files each new file may come from, told with it: the access they
     // have at a table is not lost with their name (ADR 0113 K.2).
-    const { actions, of } = cameOf(planned.actions, state.base);
-    this.of = of;
+    // Written before anything crosses: the files gone may go on this pass,
+    // and the new one on a later one.
+    const { actions } = planned;
+    const waiting = planned.held.filter((h) => h.here).map((h) => h.path);
+    state.from = cameOf(actions, state.base, [waiting, (p) => local.has(p)], state.from);
+    this.of = new Map(state.from);
+    if ([...state.from.values()].some((of) => of.length > 0)) await this.save(state, remote.head);
     const reader = this.opts.kept.role === "reader";
     let sending = 0;
     let receiving = 0;
@@ -504,9 +509,7 @@ export class Syncer {
       } catch (e) {
         refusal = this.refusal(e, touches[0] ?? "");
       }
-      // A new file that did not cross holds back the deletions of those it
-      // may come from: the next pass names them again.
-      if (refusal) for (const p of touches) for (const q of [p, ...(of.get(p) ?? [])]) stuck.add(q);
+      if (refusal) for (const p of touches) stuck.add(p);
       if (!refusal) {
         done++;
         for (const p of touches) {
@@ -514,6 +517,7 @@ export class Syncer {
           moved.add(p);
         }
       } else if (refusal.t === "connection") {
+        stillHere(state, local);
         await this.save(state, remote.head);
         this.known = null;
         throw refusal.error;
@@ -537,6 +541,7 @@ export class Syncer {
         s.receiving = receiving;
       });
     }
+    stillHere(state, local);
     await this.save(state, remote.head);
     const listing = await this.store.listing(this.id);
     await merged.keepBases(this.store, this.id, state, listing, moved, this.now().getTime()).catch(() => undefined);
@@ -576,6 +581,8 @@ export class Syncer {
     // A note made from a template that both sides agree on, or that the
     // server holds since, needs no template base any more.
     for (const p of [...state.made.keys()]) if (state.base.has(p)) state.made.delete(p);
+    // Nor does one that crossed say where it came from any more.
+    for (const p of [...state.from.keys()]) if (state.base.has(p)) state.from.delete(p);
     await this.store.putState(this.id, state);
   }
 
@@ -682,7 +689,7 @@ export class Syncer {
     for (;;) {
       const end = Math.min(size, offset + this.piece);
       const from = base === null && offset === 0 ? this.of.get(path) : undefined;
-      const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...(from ? { of: from } : {}) }, f.bytes.subarray(offset, end));
+      const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...(from?.length ? { of: from } : {}) }, f.bytes.subarray(offset, end));
       if (a.done) {
         // The server took it: what it holds now is what was sent, and that
         // is the base, as the desktop's upload records it. Edited here
@@ -815,6 +822,12 @@ export class Syncer {
   mergeUndo(n: number): Promise<string> {
     return merged.undo(this.store, this.id, n, this.opts.device(), this.opts.pt(), this.now());
   }
+}
+
+/** Where a new file may come from is kept for the files that are here, no
+ *  longer: a copy that was not needed after all is none. */
+function stillHere(state: State, local: Files): void {
+  for (const p of [...state.from.keys()]) if (!local.has(p)) state.from.delete(p);
 }
 
 /** The key under which the server's picture holds the file `path` names:

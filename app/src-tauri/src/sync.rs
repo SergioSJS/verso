@@ -1075,12 +1075,6 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         &known.moved,
         &copy_name,
     );
-    // The files each new file may come from, told with it: the access they
-    // have at a table is not lost with their name (ADR 0113 K.2).
-    let of = engine::came_of(
-        &mut plan.actions,
-        &planned_from.as_ref().unwrap_or(&state).base,
-    );
     // A name's other Unicode form held by another file (spec Q7), or a
     // name on the server another file there holds in another case (spec
     // Q8): listed, the same one on every pass, never sent or fetched to be
@@ -1120,6 +1114,30 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             actions: 0,
             paused: Some(n),
         });
+    }
+    // The files each new file may come from, told with it: the access they
+    // have at a table is not lost with their name (ADR 0113 K.2). Written
+    // before anything crosses: the files gone may go on this pass, and the
+    // new one on a later one. A cloud keeps no access.
+    let of = if cloud {
+        engine::Sources::new()
+    } else {
+        let waiting: Vec<String> = (apart.keys())
+            .filter(|p| !known.files.contains_key(*p))
+            .cloned()
+            .collect();
+        let base = &planned_from.as_ref().unwrap_or(&state).base;
+        let here = engine::Here {
+            waiting: &waiting,
+            has: &|p| local.contains_key(p) || apart.contains_key(p),
+        };
+        engine::came_of(&plan.actions, base, here, &state.from)
+    };
+    if of != state.from {
+        state.from.clone_from(&of);
+        if of.values().any(|of| !of.is_empty()) {
+            save(ctx, s, &mut state, known);
+        }
     }
     let open = tokio::task::block_in_place(|| {
         judged(
@@ -1205,15 +1223,6 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         let result = on.carry_out(known, &mut local, &mut state, &action);
         if result.is_err() {
             stuck.extend(touches.iter().map(|p| (*p).to_owned()));
-            // A new file that did not cross holds back the deletions of
-            // those it may come from: the next pass names them again.
-            stuck.extend(
-                touches
-                    .iter()
-                    .filter_map(|p| on.of.get(*p))
-                    .flatten()
-                    .cloned(),
-            );
         }
         match result {
             Ok(()) => {
@@ -1229,6 +1238,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
                 }
             }
             Err(Refusal::Connection(e)) => {
+                still_here(&mut state, &local, &apart);
                 save(ctx, s, &mut state, known);
                 return Err(e);
             }
@@ -1293,6 +1303,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         });
     }
     tokio::task::block_in_place(|| merge::keep(ctx, s, &state, &local, &moved));
+    still_here(&mut state, &local, &apart);
     save(ctx, s, &mut state, known);
     known.settle(&state.base); // the log's renames done, or moot
     let (apart, cloud_only) = cloud_only::split(apart, &known.files);
@@ -1367,6 +1378,17 @@ fn again(s: &Syncer, path: &str) -> bool {
     }
 }
 
+/// Where a new file may come from is kept for the files that are here, no
+/// longer: a copy that was not needed after all is none.
+fn still_here(
+    state: &mut engine::State,
+    local: &Files,
+    apart: &std::collections::BTreeMap<String, SyncRefused>,
+) {
+    let from = &mut state.from;
+    from.retain(|p, _| local.contains_key(p) || apart.contains_key(p));
+}
+
 /// The state written, unless the sync was turned off meanwhile.
 fn save(ctx: &Ctx, s: &Syncer, state: &mut engine::State, known: &rem::Known) {
     let _one = lock(&s.disk);
@@ -1390,6 +1412,8 @@ fn save(ctx: &Ctx, s: &Syncer, state: &mut engine::State, known: &rem::Known) {
     // A note made from a template both sides agree on needs no base.
     let base = &state.base;
     state.made.retain(|p, _| !base.contains_key(p));
+    // Nor does one that crossed say where it came from any more.
+    state.from.retain(|p, _| !base.contains_key(p));
     lock(&s.made).retain(|p, _| !base.contains_key(p));
     if let Err(e) = engine::save(ctx.config.as_deref(), &s.key, state) {
         log::write("ERROR", "sync", &format!("keeping the sync's state: {e}"));

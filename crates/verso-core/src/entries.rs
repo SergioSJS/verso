@@ -45,7 +45,7 @@ impl Workspace {
     /// commands, which check the id, the kind's bound and that the text is
     /// one JSON object (ADR 0099 item 2, ADR 0098 item 2). Sync writes them
     /// by `write_bytes`, which does not come through here.
-    pub(crate) fn write_key(&self, path: &str) -> Result<String, CoreError> {
+    pub fn write_key(&self, path: &str) -> Result<String, CoreError> {
         let key = self.entry_key(path)?;
         if crate::folder_data::in_data_dir(&key) {
             return Err(CoreError::FolderData(format!(

@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Action, FileState, Files, State, append_merge, came_of, conflict_name, merges_by_append, plan,
-    template_merge,
+    Action, FileState, Files, Here, Sources, State, append_merge, came_of, conflict_name,
+    merges_by_append, plan, template_merge,
 };
 
 const CHECKED_IN: &str = include_str!("../../../../app/ui/test/sync-vectors.json");
@@ -160,8 +160,12 @@ fn plans() -> Vec<Value> {
             false,
             &|path: &str, taken: &BTreeSet<String>| conflict_name(path, DEVICE, WHEN, pt, taken),
         );
-        let mut after = p.actions.clone();
-        let of = came_of(&mut after, &base);
+        let (waiting, was) = left_before(n);
+        let here = Here {
+            waiting: &waiting,
+            has: &|p| local.contains_key(p) || waiting.iter().any(|w| w == p),
+        };
+        let of = came_of(&p.actions, &base, here, &was);
         out.push(json!({
             "local": pairs(&local),
             "remote": pairs(&remote),
@@ -170,14 +174,37 @@ fn plans() -> Vec<Value> {
             "pt": pt,
             "actions": p.actions.iter().map(action).collect::<Vec<_>>(),
             "pause": p.pause,
-            "came": {
-                "of": of,
-                "actions": after.iter().map(action).collect::<Vec<_>>(),
-            },
+            "came": { "waiting": waiting, "was": was, "of": of },
             "held": p.held.iter().map(|h| json!({"path": h.path, "here": h.here, "case": h.case})).collect::<Vec<_>>(),
         }));
     }
     out
+}
+
+/// What the last pass left of the new files that did not cross, and those
+/// that wait on this one, for case `n`: none, most often.
+fn left_before(n: usize) -> (Vec<String>, Sources) {
+    let of = |all: &[(&str, &[&str])]| -> Sources {
+        all.iter()
+            .map(|(p, of)| {
+                let of = of.iter().map(|o| (*o).to_owned()).collect();
+                ((*p).to_owned(), of)
+            })
+            .collect()
+    };
+    let waits = vec!["que?.md".to_owned(), "a.md".to_owned()];
+    match n % 5 {
+        1 => (waits, Sources::new()),
+        2 => (Vec::new(), of(&[("b.md", &["velho.md"]), ("a.md", &[])])),
+        3 => (
+            waits,
+            of(&[
+                ("que?.md", &["velho.md", "a.md"]),
+                ("sumiu.md", &["mais velho.md"]),
+            ]),
+        ),
+        _ => (Vec::new(), Sources::new()),
+    }
 }
 
 fn names() -> Vec<Value> {

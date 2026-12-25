@@ -6,37 +6,41 @@
 //! under another name, or is a copy of one (ADR 0113 K.2, as built
 //! 2026-12-25).
 //!
-//! A table keeps a file's access by its path. Three new files a device
-//! sends are an older one: renamed and edited before a pass, which sync can
-//! only tell as a deletion and a new file (ADR 0079 item 10); a conflict's
-//! copy; and a file deleted here that an edit made there brings back. Each
+//! A table keeps a file's access by its path. Some new files are an older
+//! one: renamed and edited before a pass, which sync can only tell as a
+//! deletion and a new file (ADR 0079 item 10); a conflict's copy; and a
+//! file deleted here that an edit made there, or a hand, brings back. Each
 //! followed its folder, so a hidden note came out in the open under its new
 //! name (found by the rehearsal of the jump from beta.4, 2026-12-25).
 //!
-//! The device names the files the new one may come from (`of`,
-//! `verso_core::sync::came_of`), and a conflict's copy says it in its own
-//! name, whatever the device's version. The new file takes the narrowest
-//! access of them all, never a wider one than its folder gives; a name the
-//! server can find nowhere — not in the folder, not in its bin, not renamed
-//! by its log — hides it, for the game master to show. Written before the
-//! file is: nobody reads it first under its folder's access.
+//! What a new file may come from is told four ways:
 //!
-//! A copy made on purpose is told the same way, whoever makes it, a device
-//! or a window (*Duplicate*): by the name a duplicate gets, or by the bytes
-//! of a file with an access of its own. *Duplicate* of a hidden note, in a
-//! folder the players see, was open to them ("Cópia herda do original", the
-//! maintainer, 2026-11-06).
+//! - the device names the files (`of`, `verso_core::sync::came_of`); one
+//!   the server can find nowhere — not in the folder, not in its bin, not
+//!   renamed by its log — hides the new one, for the game master to show;
+//! - a conflict's copy says it in its own name, whatever the device's
+//!   version, a window's *Keep both* too; found nowhere, hidden as well;
+//! - the bin keeps a file deleted at that very path;
+//! - a copy made on purpose, by a device or a window (*Duplicate*): the name
+//!   a duplicate gets, or the bytes of a file with an access of its own.
+//!   *Duplicate* of a hidden note, in a folder the players see, was open to
+//!   them ("Cópia herda do original", the maintainer, 2026-11-06).
+//!
+//! The new file takes the narrowest access of them all, never a wider one
+//! than its folder gives. Written before the file is: nobody reads it first
+//! under its folder's access.
+//!
+//! A player who makes the file keeps what the folder gives them of it, and
+//! is told nothing: a file kept from them is to this as one that does not
+//! exist, so that no answer about their own file says there is another.
 
 use serde_json::Value;
 use verso_contract::ContractError;
 
-use crate::access::NodeSet;
-use crate::campaign::{self, Veil};
+use crate::access::{Level, NodeSet};
+use crate::campaign::{self, Veil, note_like};
 use crate::campaign_outside::{lowest, narrower};
 use crate::state::Server;
-
-/// The most files a new one is compared with: past it, hidden.
-const MOST: usize = 200;
 
 /// What a new file is given of its own before it is written.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,6 +53,9 @@ pub struct Born {
 /// The file a duplicate at `path` is of, by the name it gets: `Barão
 /// cópia.md` of Verso and the Finder, `Barão - Copy (2).md` of Windows.
 fn duplicate_of(path: &str) -> Option<String> {
+    // The Finder may write its accents apart.
+    let composed = verso_core::sync::folded_form(path);
+    let path = composed.as_str();
     let (dir, name) = path.rsplit_once('/').map_or(("", path), |(d, n)| (d, n));
     let (stem, ext) = match name.rfind('.').filter(|at| *at > 0) {
         Some(at) => name.split_at(at),
@@ -77,127 +84,276 @@ pub struct New<'a> {
     pub path: &'a str,
     /// The files the device says it may come from.
     pub of: &'a [String],
-    /// Its bytes' hash; none for an empty file, which is a copy of nothing.
+    /// Its bytes' hash; none for an empty file, which is a copy of nothing,
+    /// and where the bytes say nothing (a note a window makes, often from a
+    /// template).
     pub hash: Option<&'a str>,
-    /// Who sends it, when a player — who keeps what the folder gives them of
-    /// their own file.
+    /// Who sends it, when a player.
     pub player: Option<&'a str>,
 }
 
 /// What the new file is given; none, it follows its folder.
 pub fn born(server: &Server, folder: &str, new: &New<'_>) -> Option<Born> {
-    let (to, of) = (new.path, new.of);
+    let to = new.path;
     let veil = campaign::veil_of(server, folder)?;
     if !veil.in_table(to) || veil.own_set(to).is_some() {
         return None;
     }
-    let would = veil.effective_set(to);
     // A file is there: the write is refused, or is of that one.
     if server.db.known(folder, to).ok().flatten().is_some() {
         return None;
     }
-    let had = |path: &str| {
-        had(server, folder, &veil, (path, to)).unwrap_or_else(|e| {
-            crate::log::warn(&format!("the access of a file a new one may be: {e}"));
-            None
-        })
+    let look = Look {
+        server,
+        folder,
+        veil: &veil,
+        new,
     };
-    let mut set = would.clone();
-    let mut secret_name = false;
-    // A copy whose name alone says it: only a file that is known counts.
-    for copy in [verso_core::sync::conflict_of(to), duplicate_of(to)] {
-        if let Some(h) = copy.as_deref().and_then(had) {
-            set = h.set.map_or(set.clone(), |s| lowest(&set, &s));
-            secret_name |= h.secret_name;
+    let mut from = From::default();
+    // Named by the device, or by a conflict copy's own name: it is one of
+    // them, whether the server still knows it or not.
+    if new.of.len() > verso_core::sync::MOST {
+        from.unknown = true;
+    } else {
+        for path in new.of {
+            from.one_of(look.had(path));
         }
     }
-    // One of the bytes of a file with an access of its own. A file that is
+    if let Some(of) = verso_core::sync::conflict_of(to) {
+        from.one_of(look.had(&of));
+    }
+    // By a name alone, that may be anyone's: only a file that is known.
+    if let Some(of) = duplicate_of(to) {
+        from.maybe(look.had(&of));
+    }
+    from.maybe(look.binned(to));
+    // Of the bytes of a file with an access of its own. A file that is
     // hidden only by its folder does not count: a note made from a template
     // kept in a hidden folder is a new note.
-    if let Some(hash) = new.hash.filter(|_| set != NodeSet::default()) {
+    if let Some(hash) = new.hash {
         match server.db.paths_of(folder, hash) {
             Ok(same) => {
-                for own in same.iter().filter_map(|p| veil.own_set(p)) {
-                    set = lowest(&set, &own);
+                for own in same.iter().filter_map(|p| look.own(p)) {
+                    from.sets.push(own);
                 }
             }
             Err(e) => crate::log::warn(&format!("the files a new one may be a copy of: {e}")),
         }
     }
-    if of.len() > MOST {
-        set = NodeSet::default();
-    }
-    for path in of.iter().take(MOST) {
-        match had(path) {
-            Some(h) => {
-                set = h.set.map_or(set.clone(), |s| lowest(&set, &s));
-                secret_name |= h.secret_name;
-            }
-            None => set = NodeSet::default(),
+    let secret_name = from.secret_name;
+    // An attachment no set covers is seen through the notes that show it
+    // (K.3): it is hidden, or not, by a set alone.
+    let set = if note_like(to) || veil.inherits(to) {
+        let would = veil.effective_set(to);
+        let mut set = from.narrowest(&would);
+        if let Some(who) = new.player {
+            set.rows.insert(who.to_owned(), would.of(who));
+            set = set.normalized();
         }
-    }
-    if let Some(who) = new.player {
-        set.rows.insert(who.to_owned(), would.of(who));
-        set = set.normalized();
-    }
-    let set = narrower(&set, &would).then_some(set);
+        narrower(&set, &would).then_some(set)
+    } else {
+        from.uncovered(new.player)
+    };
     (set.is_some() || secret_name).then_some(Born { set, secret_name })
 }
 
-/// What a table kept of a file.
+/// What the files a new one may be give it.
 #[derive(Default)]
-struct Had {
-    /// None: it was in no table — moved into one, a file follows its new
-    /// folder.
-    set: Option<NodeSet>,
+struct From {
+    /// One of them could not be found: whatever it had is not known.
+    unknown: bool,
+    /// One was an attachment that followed the notes that show it.
+    followed: bool,
+    sets: Vec<NodeSet>,
     secret_name: bool,
 }
 
-/// What the table kept of the file at `path`: as it is now, as the bin
-/// keeps it, and under the names the log says it was renamed to since — the
-/// narrowest, when a name was more than one file's. None: the server knows
-/// no such file.
-fn had(
-    server: &Server,
-    folder: &str,
-    veil: &Veil,
-    (path, to): (&str, &str),
-) -> Result<Option<Had>, String> {
-    let table = veil.table(to).map(|t| t.root.as_str());
-    let mut at = path.to_owned();
-    let mut found: Option<Had> = None;
-    let mut add = |set: Option<NodeSet>, secret: bool| {
-        let h = found.get_or_insert_default();
-        h.set = match (h.set.take(), set) {
-            (Some(a), Some(b)) => Some(lowest(&a, &b)),
-            (a, b) => a.or(b),
-        };
-        h.secret_name |= secret;
-    };
-    // A chain of renames, not followed for ever.
-    for _ in 0..16 {
-        let kept = crate::sync::kept_name(server, folder, &at)?;
-        if server.db.known(folder, &kept)?.is_some() {
-            let set = veil.table(&kept).map(|t| {
-                if !t.open && table != Some(t.root.as_str()) {
-                    NodeSet::default()
-                } else {
-                    veil.effective_set(&kept)
-                }
-            });
-            add(set, server.db.name_is_secret(folder, &kept)?);
-            break;
-        }
-        if let Some(bin) = server.db.trash_of(folder, &at)? {
-            let set = server.db.access_of(folder, &bin)?;
-            add(set, server.db.name_is_secret(folder, &bin)?);
-        }
-        match server.db.renamed_to(folder, &at)? {
-            Some(next) if next != at => at = next,
-            _ => break,
+impl From {
+    /// The new file is one of `had`: with none, one nobody knows.
+    fn one_of(&mut self, had: Option<Vec<Had>>) {
+        self.unknown |= had.as_ref().is_none_or(Vec::is_empty);
+        self.maybe(had);
+    }
+
+    /// The new file may be one of `had` (none: they could not be read).
+    fn maybe(&mut self, had: Option<Vec<Had>>) {
+        self.unknown |= had.is_none();
+        for h in had.into_iter().flatten() {
+            self.secret_name |= h.secret_name;
+            match h.access {
+                Kept::Outside => {}
+                Kept::Followed => self.followed = true,
+                Kept::Set(set) => self.sets.push(set),
+            }
         }
     }
-    Ok(found)
+
+    /// The narrowest of them all and of `would`, what its folder gives it.
+    fn narrowest(&self, would: &NodeSet) -> NodeSet {
+        if self.unknown || self.followed {
+            return NodeSet::default();
+        }
+        self.sets.iter().fold(would.clone(), |a, b| lowest(&a, b))
+    }
+
+    /// The set an attachment no set covers is given: only one that keeps it
+    /// from someone, since with none it is seen where a note shows it. A
+    /// player's own picture is hidden from the others by what the player
+    /// saw alone: what is unknown is not told from what is kept from them.
+    fn uncovered(&self, player: Option<&str>) -> Option<NodeSet> {
+        let mut set = match self.sets.split_first() {
+            _ if self.unknown && player.is_none() => NodeSet::default(),
+            None => return None,
+            Some((first, rest)) => rest.iter().fold(first.clone(), |a, b| lowest(&a, b)),
+        };
+        if set.whole >= Level::See && set.rows.values().all(|l| *l >= Level::See) {
+            return None;
+        }
+        if self.followed {
+            set = NodeSet::default();
+        }
+        if let Some(who) = player {
+            set.rows.insert(who.to_owned(), Level::See);
+        }
+        Some(set.normalized())
+    }
+}
+
+/// What a table kept of a file.
+struct Had {
+    access: Kept,
+    secret_name: bool,
+}
+
+enum Kept {
+    /// In no table: moved into one, a file follows its new folder.
+    Outside,
+    /// An attachment no set covered.
+    Followed,
+    Set(NodeSet),
+}
+
+/// Where the files a new one may be are looked for.
+struct Look<'a> {
+    server: &'a Server,
+    folder: &'a str,
+    veil: &'a Veil,
+    new: &'a New<'a>,
+}
+
+impl Look<'_> {
+    /// What the table kept of the file at `path`: as it is now, as the bin
+    /// keeps it, and under the names the log says it was renamed to since —
+    /// more than one, when a name was more than one file's. Empty: the server
+    /// knows no such file, or the player who makes the new one does not.
+    /// None: it could not be read.
+    fn had(&self, path: &str) -> Option<Vec<Had>> {
+        let (server, folder) = (self.server, self.folder);
+        let mut at = path.to_owned();
+        let mut found = Vec::new();
+        let mut look = || -> Result<(), String> {
+            // A chain of renames, not followed for ever.
+            for _ in 0..16 {
+                let kept = crate::sync::kept_name(server, folder, &at)?;
+                if server.db.known(folder, &kept)?.is_some() {
+                    let secret_name = server.db.name_is_secret(folder, &kept)?;
+                    found.push(Had {
+                        access: self.now(&kept),
+                        secret_name,
+                    });
+                    break;
+                }
+                found.extend(self.in_bin(&at)?);
+                match server.db.renamed_to(folder, &at)? {
+                    Some(next) if next != at => at = next,
+                    _ => break,
+                }
+            }
+            Ok(())
+        };
+        let read = look();
+        self.those_told(read.map(|()| found))
+    }
+
+    /// What the bin keeps of the file last deleted at `path`.
+    fn binned(&self, path: &str) -> Option<Vec<Had>> {
+        let read = self.in_bin(path);
+        self.those_told(read.map(|had| had.into_iter().collect()))
+    }
+
+    fn those_told(&self, read: Result<Vec<Had>, String>) -> Option<Vec<Had>> {
+        match read {
+            Ok(mut found) => {
+                found.retain(|h| self.told(h));
+                Some(found)
+            }
+            Err(e) => {
+                crate::log::warn(&format!("the access of a file a new one may be: {e}"));
+                None
+            }
+        }
+    }
+
+    fn in_bin(&self, path: &str) -> Result<Option<Had>, String> {
+        let (db, folder) = (&self.server.db, self.folder);
+        let Some(bin) = db.trash_of(folder, path)? else {
+            return Ok(None);
+        };
+        let access = match db.access_of(folder, &bin)? {
+            Some(set) => Kept::Set(set),
+            // Nothing kept: it was in no table, or was an attachment no set
+            // covered (`campaign_cmds::after_write`).
+            None if note_like(path) || !self.veil.in_table(path) => Kept::Outside,
+            None => Kept::Followed,
+        };
+        Ok(Some(Had {
+            access,
+            secret_name: db.name_is_secret(folder, &bin)?,
+        }))
+    }
+
+    /// The access of the file at `path` now.
+    fn now(&self, path: &str) -> Kept {
+        let Some(table) = self.veil.table(path) else {
+            return Kept::Outside;
+        };
+        if !table.open && !self.same_table(path) {
+            return Kept::Set(NodeSet::default());
+        }
+        if note_like(path) || self.veil.own_set(path).is_some() || self.veil.inherits(path) {
+            Kept::Set(self.veil.effective_set(path))
+        } else {
+            Kept::Followed
+        }
+    }
+
+    /// The set the file at `path` has of its own, for a file of its bytes.
+    fn own(&self, path: &str) -> Option<NodeSet> {
+        let set = self.veil.own_set(path)?;
+        let had = Had {
+            access: Kept::Set(set.clone()),
+            secret_name: false,
+        };
+        (self.told(&had) && (self.new.player.is_none() || self.same_table(path))).then_some(set)
+    }
+
+    fn same_table(&self, path: &str) -> bool {
+        let root = |p: &str| self.veil.table(p).map(|t| t.root.as_str());
+        root(path) == root(self.new.path)
+    }
+
+    /// Whether who makes the new file may be told, by what it is given, of
+    /// a file that was `had` so: a player, only of one they see.
+    fn told(&self, had: &Had) -> bool {
+        let Some(who) = self.new.player else {
+            return true;
+        };
+        match &had.access {
+            Kept::Outside => true,
+            Kept::Followed => false,
+            Kept::Set(set) => set.of(who) >= Level::See,
+        }
+    }
 }
 
 /// The file at `path`, about to be written as new, is given what it had.
@@ -212,60 +368,84 @@ pub fn give(server: &Server, folder: &str, path: &str, born: &Born) -> Result<()
     Ok(())
 }
 
-/// The write [`give`] ran for did not happen.
-pub fn take_back(server: &Server, folder: &str, path: &str, born: &Born) {
-    let set = born.set.is_some();
-    let done = set
-        .then(|| server.db.access_follow(folder, path))
-        .transpose()
-        .and_then(|_| {
-            (born.secret_name)
-                .then(|| server.db.campaign_secret_name(folder, path, false))
-                .transpose()
-        });
-    if let Err(e) = done {
+/// The write [`give`] ran for did not happen: nothing of it stays.
+pub fn take_back(server: &Server, folder: &str, path: &str) {
+    if let Err(e) = server.db.access_dropped(folder, path) {
         crate::log::warn(&format!("dropping the access of a file not written: {e}"));
     }
     campaign::forget(server, folder);
 }
 
-/// A window's new file (`create_file`: *Duplicate*, a file dropped in),
-/// given its access in the session that writes it.
+/// The file deleted at `original` came back from the bin at `to`. An
+/// attachment (or a folder) the bin kept no access of was one no set covered,
+/// seen only where a note shows it: when a set covers where it comes back,
+/// it is hidden, as one moved there is (K.2).
+pub fn restored(server: &Server, folder: &str, original: &str, to: &str) {
+    let Some(veil) = campaign::veil_of(server, folder) else {
+        return;
+    };
+    if note_like(to) || !veil.in_table(original) || !veil.inherits(to) {
+        return;
+    }
+    match server.db.access_put(folder, to, NodeSet::default()) {
+        Ok(()) => campaign::forget(server, folder),
+        Err(e) => crate::log::warn(&format!("the access of a restored file: {e}")),
+    }
+}
+
+/// A window's new file — a note (`create_note`: *Keep both*, *Save again*),
+/// or any other (`create_file`: *Duplicate*, a file dropped in) — given its
+/// access in the session that writes it.
 pub fn created(
     server: &Server,
     (service, client): (&verso_service::Service, &str),
     folder: &str,
-    player: Option<&str>,
+    (cmd, player): (&str, Option<&str>),
     args: Value,
 ) -> Result<Value, ContractError> {
     use base64::Engine as _;
-    let path = args["path"].as_str().unwrap_or_default().to_owned();
+    let note = cmd == "create_note";
+    let named = args[if note { "name" } else { "path" }]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
     let hash = args["base64"]
         .as_str()
+        .filter(|_| !note)
         .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
         .filter(|b| !b.is_empty())
         .map(|b| crate::sync::sha256(&b));
     service.with(client, |ws| {
-        let new = New {
-            path: &path,
-            of: &[],
-            hash: hash.as_deref(),
-            player,
+        // The path as it is written: one that names no file of the folder is
+        // refused by the command itself.
+        let path = if note {
+            ws.note_key(&named)
+        } else {
+            ws.write_key(&named)
         };
-        let born = born(server, folder, &new);
-        if let Some(b) = &born {
-            give(server, folder, &path, b)
+        let born = path.ok().and_then(|path| {
+            let new = New {
+                path: &path,
+                of: &[],
+                hash: hash.as_deref(),
+                player,
+            };
+            let born = born(server, folder, &new)?;
+            Some((path, born))
+        });
+        if let Some((path, b)) = &born {
+            give(server, folder, path, b)
                 .map_err(|e| verso_service::OpError::Contract(verso_service::failed(e)))?;
         }
-        verso_service::ops::dispatch(ws, "create_file", args)
+        verso_service::ops::dispatch(ws, cmd, args)
             .unwrap_or_else(|| {
                 Err(verso_service::OpError::Contract(verso_service::failed(
                     "no such command",
                 )))
             })
             .inspect_err(|_| {
-                if let Some(b) = &born {
-                    take_back(server, folder, &path, b);
+                if let Some((path, _)) = &born {
+                    take_back(server, folder, path);
                 }
             })
     })
@@ -287,6 +467,7 @@ mod tests {
             (" cópia.md", None),
             ("Fotocópia.md", None),
             ("Capítulo 2.md", None),
+            ("Praça/Barão co\u{301}pia 2.md", Some("Praça/Barão.md")),
         ] {
             assert_eq!(duplicate_of(name).as_deref(), of, "{name}");
         }

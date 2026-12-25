@@ -209,7 +209,7 @@ describe("working offline and coming back", () => {
 
   // A hidden note came out in the open to a table's players (the rehearsal
   // of 2026-12-25): renamed and edited, it is a deletion and a new file.
-  test("renamed and edited offline, the new file says which it may be, while the server has it", async () => {
+  test("renamed and edited offline, the new file says which it may be", async () => {
     const s = new FakeServer();
     const d = device(s);
     await d.write("Barão.md", "ele é o vampiro");
@@ -219,20 +219,57 @@ describe("working offline and coming back", () => {
     await d.move("Barão.md", "Conde.md");
     await d.write("Conde.md", "ele é o vampiro da torre");
     await d.write("nova.png", "y");
-    // The new file refused, the old one stays: the next pass names it again.
-    s.refuse = (cmd, path) => cmd === "put" && path === "Conde.md";
-    d.syncer.reconnected();
-    await d.sync();
-    assert.equal(serverText(s, "Barão.md"), "ele é o vampiro");
-    s.refuse = null;
     d.syncer.reconnected();
     await d.sync();
     assert.equal(serverText(s, "Conde.md"), "ele é o vampiro da torre");
     assert.equal(serverText(s, "Barão.md"), null);
+    assert.deepEqual(s.came, [["Conde.md", ["Barão.md"]]]);
+  });
+
+  // A folder with no room refused the new file, and held every deletion that
+  // could have made room (the review of 2026-12-25).
+  test("a new file refused holds back no deletion, and still says it on a later pass", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.write("Outra.md", "uma nota");
+    await d.sync();
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    await d.write("Já nova.md", "antes da outra ir");
+    s.refuse = (cmd, path) => cmd === "put" && (path === "Conde.md" || path === "Já nova.md");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Barão.md"), null, "the deletion crossed");
+    // What goes later is none of theirs, and the name may change meanwhile.
+    await d.remove("Outra.md");
+    await d.move("Conde.md", "Duque.md");
+    await d.write("Duque.md", "ele é o vampiro do castelo");
+    s.refuse = null;
+    s.came.length = 0;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Outra.md"), null);
     assert.deepEqual(s.came, [
-      ["Conde.md", ["Barão.md"], ["Barão.md"]],
-      ["Conde.md", ["Barão.md"], ["Barão.md"]],
+      ["Duque.md", ["Outra.md", "Barão.md"]],
+      ["Já nova.md", ["Barão.md"]],
     ]);
+    // Crossed, nothing is kept of where they came from.
+    assert.equal((await d.store.state("f1")).from.size, 0);
+  });
+
+  test("deleted here and there, the file it became still says which it was", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.sync();
+    s.remove("Barão.md");
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    s.came.length = 0;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, [["Conde.md", ["Barão.md"]]]);
   });
 
   test("a file deleted there that an edit here brings back says it is itself", async () => {
@@ -244,7 +281,7 @@ describe("working offline and coming back", () => {
     await d.write("x.md", "2");
     d.syncer.reconnected();
     await d.sync();
-    assert.deepEqual(s.came, [["x.md", ["x.md"], []]]);
+    assert.deepEqual(s.came, [["x.md", ["x.md"]]]);
   });
 });
 

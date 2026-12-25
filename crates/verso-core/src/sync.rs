@@ -46,7 +46,7 @@ mod boards;
 mod came_of;
 mod keys;
 pub use append::{append_merge, merges_by_append, template_merge};
-pub use came_of::{Sources, came_of, conflict_of, is_conflict_copy};
+pub use came_of::{Here, MOST, Sources, TOO_MANY, came_of, conflict_of, is_conflict_copy};
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
 pub use verso_index::bases;
 pub mod remote;
@@ -104,6 +104,10 @@ pub struct State {
     /// same name another device made apart.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub made: BTreeMap<String, String>,
+    /// Path → the files a new file of this computer that has not crossed
+    /// yet may come from ([`came_of`], ADR 0113 K.2), kept until it does.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub from: Sources,
     /// The cloud this folder syncs with, when it is not a UniVerso (ADR
     /// 0104): which service and where, never a secret — those are in the
     /// system's keychain. `server` then holds a name for it, not an

@@ -307,8 +307,8 @@ pub(super) fn put(
             let written = ws
                 .write_staged(&p, staged, revision.as_deref())
                 .inspect_err(|_| {
-                    if let Some(born) = &born {
-                        crate::campaign_came::take_back(server, folder, &p, born);
+                    if born.is_some() {
+                        crate::campaign_came::take_back(server, folder, &p);
                     }
                 })?;
             // The written file's own time: the next walk skips it.

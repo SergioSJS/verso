@@ -18,12 +18,12 @@ use crate::pause::{arrived, hold};
 use crate::tests::block_on;
 use crate::tests_campaign::{Mesa, mesa, strings};
 
-fn set(whole: &str) -> Value {
+pub(crate) fn set(whole: &str) -> Value {
     json!({ "kind": "set", "set": { "whole": whole, "rows": [] }, "secret_name": null })
 }
 
 /// "Praça", seen by every player, with a note in it.
-async fn praca(m: &mut Mesa) {
+pub(crate) async fn praca(m: &mut Mesa) {
     let made = m
         .owner
         .call(
@@ -61,7 +61,7 @@ fn shown(listed: &Value, read: &Value) -> Vec<String> {
 }
 
 /// After the move, as it settled: the note keeps the access it had.
-async fn still_hidden(m: &mut Mesa, path: &str) {
+pub(crate) async fn still_hidden(m: &mut Mesa, path: &str) {
     for w in [&mut m.ana, &mut m.bia] {
         let listed = w.call("list_notes", json!({})).await;
         let read = w.call("read_note", json!({ "path": path })).await;
@@ -241,7 +241,7 @@ fn a_restored_note_is_shown_to_no_player_it_was_hidden_from() {
 }
 
 /// A hidden note made in "Praça", by its own access.
-async fn hidden_note(m: &mut Mesa, name: &str) -> String {
+pub(crate) async fn hidden_note(m: &mut Mesa, name: &str) -> String {
     let made = m
         .owner
         .call("create_note", json!({ "name": name, "text": "zq\n" }))

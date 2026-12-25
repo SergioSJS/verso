@@ -467,6 +467,7 @@ pub async fn command(
                         Ok(_) => {}
                         Err(e) => crate::log::warn(&format!("restoring a table's access: {e}")),
                     }
+                    crate::campaign_came::restored(&s, &folder, &original, &done.path);
                     to_value(done).map_err(OpError::Contract)
                 })?;
                 let landed = done["path"].as_str().unwrap_or_default().to_owned();

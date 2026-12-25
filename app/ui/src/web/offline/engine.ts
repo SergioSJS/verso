@@ -60,10 +60,13 @@ export type State = {
   paused: boolean;
   /** Path → the SHA-256 of the text a note was made with from its template. */
   made: Map<string, string>;
+  /** Path → the files a new file of this device that has not crossed yet may
+   *  come from (`cameOf`), kept until it does. */
+  from: Map<string, string[]>;
 };
 
 export function newState(server: string, folder: string): State {
-  return { server, folder, cursor: 0, base: new Map(), paused: false, made: new Map() };
+  return { server, folder, cursor: 0, base: new Map(), paused: false, made: new Map(), from: new Map() };
 }
 
 /** Order of a Rust `BTreeMap<String, _>`: by UTF-8 bytes, which is by code
@@ -186,37 +189,78 @@ export function plan(local: Files, remote: Files, state: Pick<State, "base">, co
   return { actions, pause: many && !confirmed ? deletions : null, held: named.held };
 }
 
-/** New files, each with the files it may come from. */
+/** New files, each with the files it may come from; none, a file that was
+ *  new before anything went. */
 export type Sources = Map<string, string[]>;
 
-/** For each file `actions` sends as new, the files it may come from (the
- *  Rust `came_of`, ADR 0113 K.2): a file renamed and edited before a pass
- *  is a deletion and a new file here, and the server gives the new one the
- *  narrowest access of those named, so that what a table had hidden does not
- *  come out in the open. The deletions named go last. */
-export function cameOf(actions: Action[], base: ReadonlyMap<string, string>): { actions: Action[]; of: Sources } {
-  const gone = actions.flatMap((a) => (a.t === "deleteRemote" ? [a.path] : []));
+/** The most files a new one names, and the most names of all the new files
+ *  of a pass together; past them, one name no file has, which hides it. */
+const MOST = 200;
+const MOST_OF_ALL = 50_000;
+const TOO_MANY = "?";
+
+/** For each file new here and not on the server yet, the files it may come
+ *  from (the Rust `came_of`, ADR 0113 K.2): a file renamed and edited before
+ *  a pass is a deletion and a new file here, and the server gives the new
+ *  one the narrowest access of those named, so that what a table had hidden
+ *  does not come out in the open. `waiting`: the new files the plan leaves
+ *  out; `was`: what this said on the last pass of those that did not cross
+ *  on it. */
+export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, string>, [waiting, here]: [readonly string[], (path: string) => boolean], was: Sources): Sources {
   const forms = new Set([...base.keys()].map(foldedForm));
-  const of: Sources = new Map();
+  const byName = new Map<string, string[][]>();
+  const byKind = new Map<string, string[][]>();
+  const add = (to: Map<string, string[][]>, key: string, of: string[]): void => {
+    const all = to.get(key);
+    if (all) all.push(of);
+    else to.set(key, [of]);
+  };
+  const gone = (path: string, of: string[]): void => {
+    const name = nameOf(path);
+    add(byName, name, of);
+    add(byKind, kindOf(name), of);
+  };
+  // Gone here and still there, gone on both sides, or gone here and changed
+  // there, which brings it back.
   for (const a of actions) {
-    if (a.t !== "upload" || a.base !== null) continue;
-    const from = forms.has(foldedForm(a.path)) ? [a.path] : likely(a.path, gone);
-    if (from.length > 0) of.set(a.path, from);
+    if (a.t === "deleteRemote" || (a.t === "agree" && a.hash === null)) gone(a.path, [a.path]);
+    else if (a.t === "download" && forms.has(foldedForm(a.path)) && !here(a.path)) gone(a.path, [a.path]);
   }
-  const named = new Set([...of.values()].flat());
-  const last = (a: Action): boolean => a.t === "deleteRemote" && named.has(a.path);
-  return { actions: [...actions.filter((a) => !last(a)), ...actions.filter(last)], of };
+  // A new file that never crossed and is gone: what it came from is what the
+  // next one of its name or kind may come from.
+  for (const p of sorted(was.keys())) {
+    const of = was.get(p)!;
+    if (of.length > 0 && !here(p) && !base.has(p)) gone(p, of);
+  }
+  // Those of its own name (a file moved), else every one of its kind.
+  const likely = (path: string): string[] => {
+    const name = nameOf(path);
+    const out = new Set<string>();
+    for (const p of (byName.get(name) ?? byKind.get(kindOf(name)) ?? []).flat()) {
+      if (out.size > MOST) break;
+      out.add(p);
+    }
+    return [...out];
+  };
+  const out: Sources = new Map();
+  let room = MOST_OF_ALL;
+  const say = (path: string, sentAs: string): void => {
+    let of = forms.has(foldedForm(path)) ? [path] : [...(was.get(path) ?? likely(path))];
+    if (of.length > Math.min(MOST, room)) of = [TOO_MANY];
+    room = Math.max(0, room - of.length);
+    out.set(sentAs, of);
+  };
+  for (const a of actions) {
+    if (a.t === "upload" && a.base === null) say(a.path, a.path);
+    // This side's file, sent as new under the copy's name.
+    else if (a.t === "conflict") say(a.path, a.copy);
+  }
+  for (const p of waiting) if (!forms.has(foldedForm(p))) say(p, p);
+  return out;
 }
 
-/** The files of `gone` the new one at `path` may be: those of its own name,
- *  else every one of its kind. */
-function likely(path: string, gone: readonly string[]): string[] {
-  const name = (p: string): string => folded(p.slice(p.lastIndexOf("/") + 1));
-  const kind = (n: string): string => (n.lastIndexOf(".") > 0 ? n.slice(n.lastIndexOf(".")) : "");
-  const mine = name(path);
-  const same = gone.filter((g) => name(g) === mine);
-  return same.length > 0 ? same : gone.filter((g) => kind(name(g)) === kind(mine));
-}
+const nameOf = (path: string): string => folded(path.slice(path.lastIndexOf("/") + 1));
+const kindOf = (name: string): string => (name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".")) : "");
 
 type Named = {
   local: Files;

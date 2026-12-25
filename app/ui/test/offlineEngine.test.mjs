@@ -56,12 +56,14 @@ describe("the plan is the Rust engine's, case by case", () => {
 });
 
 describe("the files a new file may come from are the Rust engine's, case by case", () => {
-  test("every picture's plan, the deletions it names last", () => {
+  test("every picture's plan, with what waits and what the last pass left", () => {
     let named = 0;
     for (const [i, v] of vectors.plans.entries()) {
-      const got = engine.cameOf(v.actions, new Map(v.base.map((b) => [b.path, b.hash])));
-      assert.deepEqual({ of: Object.fromEntries(got.of), actions: got.actions }, v.came, `plan ${i}`);
-      named += got.of.size;
+      const { waiting, was, of } = v.came;
+      const here = (p) => waiting.includes(p) || v.local.some((f) => f.path === p);
+      const got = engine.cameOf(v.actions, new Map(v.base.map((b) => [b.path, b.hash])), [waiting, here], new Map(Object.entries(was)));
+      assert.deepEqual(Object.fromEntries(got), of, `plan ${i}`);
+      named += [...got.values()].filter((from) => from.length > 0).length;
     }
     assert.ok(named > 50, `the pictures say something: ${named}`);
   });

@@ -705,40 +705,59 @@ choice.
    each player, and the whole table, at the lowest level any of them gives
    (`copy_of`). This revises the 2026-11-05 rule above, where a new file of
    the bytes of a file still there was born hidden.
-   *As built 2026-12-25:* **the same two rules for a file a synced device
-   sends.** Found by the rehearsal of the jump from 0.9.0-beta.4: a hidden
-   note renamed (or moved) and edited on the game master's computer before a
-   pass reaches the server as a deletion and a new file
+   *As built 2026-12-25:* **the same two rules for a new file that a device
+   or a window sends.** Found by the rehearsal of the jump from 0.9.0-beta.4:
+   a hidden note renamed (or moved) and edited on the game master's computer
+   before a pass reaches the server as a deletion and a new file
    ([0079](0079-sync-a-local-folder-with-a-server.md) item 10), and the new
    one followed its folder: the players read it. So did a conflict's copy of
-   a hidden file, and one deleted on the server that an edit made away from
-   it brought back. The device now names, with a new file, the files it may
-   come from (`of`, `verso_core::sync::came_of`), sends the new files before
-   it asks for those deletions, and the server gives the new file the
-   narrowest access of them all — as they are now, as its bin keeps them, or
-   under the name its log says they went to — before the file is written
-   (`campaign_came.rs`). A conflict's copy says what it is a copy of in its
-   own name, so one sent by an older app is covered as well. Chosen in the
-   code by the AI, the maintainer's to change: (i) the files it may come from
-   are the gone ones of the same name, else every gone one of the same
-   extension, so **a new note written in the same pass a hidden one is
-   deleted waits hidden**, for the game master to show; (ii) a name the
-   server finds nowhere hides the file; (iii) it is never given more than its
-   new folder gives; (iv) a player's own file keeps, for that player, what
-   the folder gives them. What stays: an app of before sends no `of`, so its
-   renamed and edited file still follows the folder until the app is updated.
-   **A copy made through Verso** — *Duplicate* in a window, or a copy on a
-   synced computer — was open the same way, in the hidden note's own folder.
-   It is told by the name a duplicate gets (*Barão cópia*, *Barão copy 2*,
-   *Barão - Copy (2)*, beside the file) or by the bytes of a file with an
-   access of its own, and takes the narrowest, never more than its folder
-   gives. Chosen in the code: an original hidden only by its folder does not
-   count by its bytes, unlike a copy found on the server's disk (above) —
-   every note made from a template kept in a hidden folder would be hidden —,
-   and an empty file is a copy of nothing.
+   a hidden file, one deleted on the server that an edit made away from it
+   brought back, and a *Duplicate* of a hidden note. A new file is now given
+   the narrowest access of every file it may be, never more than its folder
+   gives, before it is written (`campaign_came.rs`). What it may be:
+   - **the files the device names with it** (`of`,
+     `verso_core::sync::came_of`): of the files gone since the last pass —
+     deleted here, deleted on both sides, or gone here and changed there —
+     those of the same name, else every one of the same extension. The answer
+     is kept in the sync's state until the new file has crossed, which may be
+     passes later (a name the server refuses, no room, a link cut). Past 200
+     names it says only that they are too many;
+   - **the file a conflict's copy is of**, told by the copy's own name, so
+     one sent by an older app is covered as well;
+   - **the file the bin keeps of that very path**;
+   - **the file a duplicate is of**, by the name it gets beside it (*Barão
+     cópia*, *Barão copy 2*, *Barão - Copy (2)*), or by the bytes of a file
+     with an access of its own.
+
+   Each is looked for as it is now, as the bin keeps it, and under the name
+   the log says it went to. Chosen in the code by the AI, the maintainer's to
+   change:
+   (i) **a new note written in the same pass a hidden one is deleted waits
+   hidden**, for the game master to show, and so does **a new file at the very
+   name of a hidden one still in the bin**;
+   (ii) a file named by the device, or by a conflict's copy, that the server
+   finds nowhere hides the new one, as "too many" does; a duplicate's name or
+   the bin's, that may be anyone's, counts only when the file is known;
+   (iii) for a file a **player** makes, only the files that player sees count:
+   the others are as unknown, so that no answer tells there is a hidden one.
+   The player keeps what the folder gives them of their own file;
+   (iv) an original hidden only by its folder does not count by its bytes,
+   unlike a copy found on the server's disk (above) — every note made from a
+   template kept in a hidden folder would be hidden —, and an empty file is a
+   copy of nothing;
+   (v) an attachment no set covers is seen through the notes that show it
+   (item 3), and is given a set of its own only when that hides it from
+   someone. Its deletion no longer writes one down: restored from the bin, a
+   picture seen through a note came back hidden from the players.
+
+   What stays: an app of before sends no `of`, so its renamed and edited file
+   follows the folder until the app is updated; and a file whose deletion had
+   crossed in an earlier pass, brought back later under another name *and*
+   edited, is a new file.
    Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`, against
-   a real server; `tests_access_gaps.rs` (a duplicate); the browser's twin by the shared vectors
-   (`app/ui/test/sync-vectors.json`, `came`).
+   a real server; `tests_access_came.rs` and `tests_access_gaps.rs`; the
+   browser's twin by the shared vectors (`app/ui/test/sync-vectors.json`,
+   `came`) and `app/ui/test/offlineSync.test.mjs`.
 3. **An attachment with an explicit access and a file that embeds it.** Not
    asked; *chosen in the code*, `[DECIDED 2026-10-31]`: an **explicit access on the
    attachment wins**; with none, it follows the notes and boards that embed or

@@ -362,6 +362,9 @@ export abstract class RoomSession {
   live = true;
   /** Why it is local, while it is. */
   why: LocalWhy | null = null;
+  /** A scene was kept from an older server, and the room has not taken this
+   *  window back since: `why` says a later reason once the link drops too. */
+  private keptOld = false;
   /** The window's link to its server dropped and this room has not taken
    *  the window back yet: a server window's (a browser, a phone, the app on
    *  a server's folder), never a synced folder's, which goes local
@@ -644,6 +647,7 @@ export abstract class RoomSession {
     if (this.closedLocally) return;
     this.live = false;
     this.why = why;
+    if (why === "old") this.keptOld = true;
     const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID);
     if (others.length) removeAwarenessStates(this.awareness, others, REMOTE);
     if (why === "setting" && !this.left) {
@@ -717,7 +721,7 @@ export abstract class RoomSession {
     // when the first wait ended, and the old room took the tab back in: its
     // file without the scene, and a conflict nobody made (the rehearsal of
     // 2026-12-25). One that cannot be saved stays out.
-    if (this.synced && this.why === "old") {
+    if (this.synced && this.keptOld) {
       const saved = await this.handlers.settle?.();
       if (this.closedLocally || this.live) return;
       if (saved === false) return this.rejoinLater();
@@ -742,6 +746,7 @@ export abstract class RoomSession {
       this.live = true;
       this.retries = 0;
       this.why = null;
+      this.keptOld = false;
       // After whatever this window still had on its way. A reader has
       // nothing on its way: the room refuses its updates, which would end
       // its stay in the room at every reconnection.

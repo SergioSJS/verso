@@ -66,9 +66,10 @@ test("a note the table sees through its folder wears no lock, and says who sees 
   // The folder is shown to the table; its note has no access of its own.
   await app.page.locator('summary[data-folder="Mundo"]').click({ button: "right" });
   await app.page.getByRole("menuitem", { name: /^Acesso/ }).click();
-  const folder = app.page.getByRole("dialog", { name: /^Acesso · Mundo/ });
+  const folder = app.page.getByRole("dialog", { name: /^Acesso · pasta “Mundo”/ });
   await folder.getByRole("combobox", { name: "Toda a mesa", exact: true }).selectOption({ label: "Vê" });
-  await expect(folder.getByRole("status")).toContainText("Salvo ✓");
+  await folder.getByRole("button", { name: "Aplicar" }).click();
+  await expect.poll(async () => (await app.calls("access_set")).length).toBe(1);
   await folder.getByRole("button", { name: "Fechar" }).click();
   await expect(cripta.locator(".hidden-mark")).toHaveCount(0);
   await expect(row(app, "Barão.md").locator(".hidden-mark")).toHaveCount(1);

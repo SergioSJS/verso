@@ -618,6 +618,13 @@ impl Veil {
             .unwrap_or_default()
     }
 
+    /// Whether a folder of `path` gives it an access: with none, and none of
+    /// its own, a note is hidden and an attachment follows what shows it.
+    #[must_use]
+    pub fn inherits(&self, path: &str) -> bool {
+        self.own_set(path).is_none() && self.set_of(path).is_some()
+    }
+
     /// Whether `path` is told apart by player: its set has a row of a
     /// player's own.
     #[must_use]

@@ -260,6 +260,130 @@ fn a_new_note_in_the_pass_a_hidden_one_went_waits_hidden_and_a_picture_does_not(
         ["Notas/Aberta.md", "Notas/Foto.png", "Notas/Mapa.txt"]
     );
     assert!(held(&owner, "Notas/Nova.md"));
-    // The deletion crossed too, after it.
+    // The deletion crossed too.
     assert!(!held(&owner, "Notas/Barao.md"));
+}
+
+/// The new name was one the server refuses: the deletion crossed at once
+/// and the file days later, once named well — and came out in the open (the
+/// review of 2026-12-25). Windows keeps no such name.
+#[cfg(not(windows))]
+#[test]
+fn a_hidden_note_whose_new_name_waits_is_hidden_when_it_crosses() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    deleted(&gm, "Notas/Barao.md");
+    // Named so by another program: Verso itself makes no such name.
+    let one = [("Notas/Quem?.md", "# Quem\n\nele e o vampiro, sim\n")];
+    furnish(gm._dirs.1.path(), &one);
+    changed(&gm, &["Notas/Quem?.md"]);
+    sync(&gm);
+    assert!(!held(&owner, "Notas/Barao.md"), "the deletion crossed");
+    assert!(!held(&owner, "Notas/Quem?.md"));
+    // Another note goes meanwhile, seen by all: it is not that one.
+    deleted(&gm, "Notas/Aberta.md");
+    sync(&gm);
+    renamed(&gm, "Notas/Quem?.md", "Notas/Quem.md");
+    write(
+        &gm,
+        "Notas/Quem.md",
+        b"# Quem\n\nele e o vampiro da torre\n",
+    );
+    sync(&gm);
+    assert!(held(&owner, "Notas/Quem.md"));
+    assert_eq!(told(&r), ["Notas/Mapa.txt"]);
+}
+
+#[test]
+fn a_hidden_note_renamed_and_edited_here_while_deleted_there_is_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    owner
+        .call("delete_entry", json!({ "path": "Notas/Barao.md" }))
+        .unwrap();
+    renamed(&gm, "Notas/Barao.md", "Notas/Conde.md");
+    write(&gm, "Notas/Conde.md", b"# Conde\n\nele e o vampiro\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+/// Changed there too: the server's version comes back under the old name,
+/// and the new one is still what it was.
+#[test]
+fn a_hidden_note_renamed_and_edited_here_while_changed_there_is_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    let read = owner
+        .call("read_note", json!({ "path": "Notas/Barao.md" }))
+        .unwrap();
+    owner
+        .call(
+            "write_note",
+            json!({ "path": "Notas/Barao.md", "text": "# Barao\n\noutro\n", "revision": read["revision"] }),
+        )
+        .unwrap();
+    renamed(&gm, "Notas/Barao.md", "Notas/Conde.md");
+    write(&gm, "Notas/Conde.md", b"# Conde\n\nele e o vampiro\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Barao.md"));
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+#[test]
+fn a_hidden_note_deleted_and_put_back_on_a_later_pass_is_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    deleted(&gm, "Notas/Barao.md");
+    sync(&gm);
+    assert!(!held(&owner, "Notas/Barao.md"));
+    write(
+        &gm,
+        "Notas/Barao.md",
+        b"# Barao\n\nele e o vampiro, de novo\n",
+    );
+    sync(&gm);
+    assert!(held(&owner, "Notas/Barao.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+/// Hidden by its folder alone, and taken out of it with an edit.
+#[test]
+fn a_note_of_a_hidden_folder_moved_out_and_edited_is_hidden() {
+    let (r, owner, gm) = table("Segredos/Barao.md", "# Barao\n\nele e o vampiro\n");
+    owner
+        .call(
+            "access_set",
+            json!({ "paths": ["Segredos/Barao.md"], "change": { "kind": "follow" } }),
+        )
+        .unwrap();
+    give(&owner, "Segredos", "none", &[]);
+    renamed(&gm, "Segredos/Barao.md", "Notas/Conde.md");
+    write(&gm, "Notas/Conde.md", b"# Conde\n\nele e o vampiro\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+/// The new name meets a note a player's table made meanwhile: this side's
+/// goes up as a copy, whose name says only whose name it took.
+#[test]
+fn the_copy_of_a_hidden_note_that_met_another_under_its_new_name_is_hidden() {
+    let (r, owner, gm) = table("Notas/Plano.txt", "o plano\n");
+    renamed(&gm, "Notas/Plano.txt", "Notas/Aviso.txt");
+    write(&gm, "Notas/Aviso.txt", b"o plano, mudado\n");
+    owner
+        .call(
+            "create_file",
+            json!({ "path": "Notas/Aviso.txt", "base64": "bGlkbyBwb3IgdG9kb3MK" }),
+        )
+        .unwrap();
+    sync(&gm);
+    changed(&gm, &[]);
+    let copy = files(&gm)
+        .into_iter()
+        .find(|p| super::sync::is_conflict_copy(p))
+        .expect("a conflict's copy");
+    assert!(held(&owner, &copy));
+    assert_eq!(
+        told(&r),
+        ["Notas/Aberta.md", "Notas/Aviso.txt", "Notas/Mapa.txt"]
+    );
 }

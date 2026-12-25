@@ -180,14 +180,14 @@ test("a server too far from the page is said, and what is on the screen stays to
 // it is offline loaded the page anew as soon as the computer was back, before
 // what was typed meanwhile had gone to it.
 test("the notice that the table is offline goes by itself, and what was typed goes to the server", async ({ page }, info) => {
-  // The server is a computer that serves, to this page.
+  const net = await link(page);
+  // The server is a computer that serves, to this page; cut off, it asks and
+  // nobody answers (the route's own fetch is not the page's: it would).
   await page.route("**/api/state", async (route) => {
-    // Cut off, it asks and nobody answers.
-    const r = await route.fetch().catch(() => null);
+    const r = net.down ? null : await route.fetch().catch(() => null);
     if (!r) return route.abort();
     await route.fulfill({ response: r, json: { ...(await r.json()), local: true } });
   });
-  const net = await link(page);
   await signedIn(page, ADMIN.email, ADMIN.password);
   const folder = await api(page, "POST", "/api/folders", { name: `Mesa ${info.project.name} ${Date.now().toString(36)}` });
   await openFolder(page, folder.id);

@@ -25,9 +25,12 @@ const seeing = () => {
 async function settings(page) {
   await page.getByTestId("board-scene-bar-scene").click();
   await page.getByTestId("board-scene-bar-settings").click();
-  const more = page.getByTestId("board-grid-more");
-  if (await more.isVisible().catch(() => false)) await more.click();
-  await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
+  // The dialog, or first the grid's own panel, whose "more" opens it:
+  // whichever comes, waited for (asked once, a slow Safari had neither yet).
+  const [more, dialog] = [page.getByTestId("board-grid-more"), page.getByTestId("board-scene-dialog")];
+  await expect(more.or(dialog).first()).toBeVisible();
+  if (!(await dialog.isVisible())) await more.click();
+  await expect(dialog).toBeVisible();
 }
 
 test("vision unticked at a table asks first: nothing changes on Cancel, and Cobrir tudo covers before it goes off", async ({ app, page }, info) => {

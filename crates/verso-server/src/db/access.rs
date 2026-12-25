@@ -740,6 +740,21 @@ impl Db {
         Ok(())
     }
 
+    /// Nothing is kept of the file at `path` any more: neither a set nor a
+    /// secret name.
+    pub fn access_dropped(&self, folder: &str, path: &str) -> R<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(e)?;
+        for table in ["campaign_access", "campaign_files"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE folder = ?1 AND path = ?2"),
+                params![folder, path],
+            )
+            .map_err(e)?;
+        }
+        tx.commit().map_err(e)
+    }
+
     /// The set kept at `path` itself, in the bin too.
     pub fn access_of(&self, folder: &str, path: &str) -> R<Option<NodeSet>> {
         let conn = self.reader();

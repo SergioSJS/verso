@@ -474,13 +474,17 @@ export class Campaign {
 
   /** The older shapes of a note's state follow its set, for what still reads them. */
   private mirror(path: string, set: { whole: AccessLevel; rows: Map<string, AccessLevel> }): void {
-    if (!noteLike(path)) return;
-    const s = this.state(path);
+    if (noteLike(path)) Object.assign(this.state(path), this.shapes(set));
+  }
+
+  private shapes(set: { whole: AccessLevel; rows: Map<string, AccessLevel> }): Pick<CampaignNote, "audience" | "released" | "grant"> {
     const seers = [...set.rows].filter(([, l]) => l !== "none" && (set.whole === "none" || l !== set.whole)).map(([a]) => a);
     const edits = [...set.rows].filter(([, l]) => l === "edit").map(([a]) => a);
-    s.audience = set.whole !== "none" ? { kind: "table" } : seers.length > 0 ? { kind: "players", accounts: seers } : { kind: "hidden" };
-    s.released = s.audience.kind !== "hidden";
-    s.grant = set.whole === "edit" ? { kind: "group" } : edits[0] ? { kind: "player", account: edits[0] } : { kind: "none" };
+    return {
+      audience: set.whole !== "none" ? { kind: "table" } : seers.length > 0 ? { kind: "players", accounts: seers } : { kind: "hidden" },
+      released: set.whole !== "none" || seers.length > 0,
+      grant: set.whole === "edit" ? { kind: "group" } : edits[0] ? { kind: "player", account: edits[0] } : { kind: "none" },
+    };
   }
 
   /** Whether the table's server has `path`: a file, or a folder. A synced
@@ -611,7 +615,8 @@ export class Campaign {
       };
       // As the server tells it: the paths with an access of their own, the
       // folders with them; a file that follows its folder is not listed.
-      const notes = [...this.notes.values()].filter((n) => !this.derived.has(n.path) || n.secret_name).map((n) => ({ ...n, audience: audOf(n), released: audOf(n).kind !== "hidden", sees: who(n.path, "see"), edits: who(n.path, "edit") })).sort((a, b) => a.path.localeCompare(b.path));
+      const folders = [...this.sets].filter(([p]) => !noteLike(p) && !this.notes.has(p)).map(([path, set]) => ({ path, secret_name: false, ...this.shapes(set) }));
+      const notes = [...this.notes.values(), ...folders].filter((n) => !this.derived.has(n.path) || n.secret_name).map((n) => ({ ...n, audience: audOf(n), released: audOf(n).kind !== "hidden", sees: who(n.path, "see"), edits: who(n.path, "edit") })).sort((a, b) => a.path.localeCompare(b.path));
       const given = (root: string, right: RightName): string[] => this.seated().filter((p) => this.grants.get(right)?.has(`${root}\0${p.id}`)).map((p) => p.id);
       return { viewer: "owner", tables: this.tables.map((t) => ({ ...t, images: true, files: true, image_players: given(t.root, "images"), file_players: given(t.root, "files"), note_players: given(t.root, "create_notes"), board_players: given(t.root, "create_boards"), co_master_players: this.seated().filter((p) => this.coMasterFor(t.root, p.id)).map((p) => p.id), co_master: false })), notes, players: this.players.filter((p) => p.id !== this.account), can_invite: this.admin || this.mayCreate };
     }

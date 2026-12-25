@@ -1264,8 +1264,9 @@ pub fn carrying(
     (cmd, player): (&str, Option<&str>),
     args: Value,
 ) -> Result<Value, ContractError> {
-    if cmd == "create_file" {
-        return crate::campaign_came::created(server, (service, client), folder, player, args);
+    if matches!(cmd, "create_file" | "create_note") {
+        let by = (cmd, player);
+        return crate::campaign_came::created(server, (service, client), folder, by, args);
     }
     if !matches!(cmd, "rename_note" | "rename_entry" | "move_entries") {
         return service
@@ -1311,8 +1312,13 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
                     touched = server.db.campaign_binned(folder, path, bin).unwrap_or(0) > 0;
                     // One that followed its folder takes along what it
                     // followed, as a move does (K.2): restored alone, its
-                    // folder may be gone, or another's.
-                    if let Some(set) = before.inherited_set(path) {
+                    // folder may be gone, or another's. An attachment no
+                    // set covered followed the notes that show it (K.3):
+                    // it is given none, or it would come back hidden.
+                    if let Some(set) = before
+                        .inherited_set(path)
+                        .filter(|_| campaign::note_like(path) || before.inherits(path))
+                    {
                         match server.db.access_put(folder, bin, set) {
                             Ok(()) => touched = true,
                             Err(e) => {

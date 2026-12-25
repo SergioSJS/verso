@@ -26,7 +26,7 @@ fn set(whole: &str) -> Value {
     json!({ "kind": "set", "set": { "whole": whole, "rows": [] }, "secret_name": null })
 }
 
-async fn editor(m: &Mesa) -> Win {
+pub(crate) async fn editor(m: &Mesa) -> Win {
     let c =
         m.r.server
             .db
@@ -40,7 +40,7 @@ async fn editor(m: &Mesa) -> Win {
 }
 
 /// The game master lets the editor create notes at the table (ADR 0113 K.6).
-fn let_create(m: &Mesa) {
+pub(crate) fn let_create(m: &Mesa) {
     let id =
         m.r.server
             .db
@@ -56,7 +56,7 @@ fn let_create(m: &Mesa) {
 
 /// The whole folder is the editor's to make and rename in, but the Barão
 /// stays hidden to everyone, by a set of its own.
-async fn open_root_hide_baron(m: &mut Mesa) {
+pub(crate) async fn open_root_hide_baron(m: &mut Mesa) {
     let a = m
         .owner
         .call(

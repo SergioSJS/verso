@@ -362,6 +362,15 @@ test("a scene an old server may not have: a synced folder's board keeps it, loca
     assert.equal(joins(), 1);
     assert.equal(s.why, "old");
     assert.equal(s.live, false);
+    // The link drops too: that is what is said, and the board is still
+    // saved here before the room is asked for.
+    s.goLocal("offline");
+    void s.rejoin();
+    await settle();
+    assert.equal(joins(), 1, "the reason said last does not hide the scene kept");
+    save(true);
+    await settle();
+    assert.equal(joins(), 2);
   } finally {
     globalThis.setTimeout = timers;
     side.sceneHere = false;

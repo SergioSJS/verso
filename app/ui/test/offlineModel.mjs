@@ -109,9 +109,9 @@ export class FakeServer {
 
   async put({ path, offset, size, hash, base, of }, bytes) {
     this.tick("put");
-    // The files a new one may come from: said with its first piece alone,
-    // while the server still has them (ADR 0113 K.2).
-    if (of) this.came.push([path, of, of.filter((p) => this.files.has(p))]);
+    // The files a new one may come from: said with its first piece alone
+    // (ADR 0113 K.2).
+    if (of) this.came.push([path, of]);
     this.maybeRefuse("put", path);
     if (offset === 0) this.up.set(path, []);
     const parts = this.up.get(path);

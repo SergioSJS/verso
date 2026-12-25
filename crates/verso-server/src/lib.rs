@@ -490,6 +490,8 @@ mod pause;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_access_came;
+#[cfg(test)]
 mod tests_access_cmds;
 #[cfg(test)]
 mod tests_access_doors;

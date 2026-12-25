@@ -150,10 +150,10 @@ export class MemoryStore implements Store {
   }
   async state(id: string): Promise<State | null> {
     const s = this.states.get(id);
-    return s ? { ...s, base: new Map(s.base), made: new Map(s.made) } : null;
+    return s ? { ...s, base: new Map(s.base), made: new Map(s.made), from: new Map(s.from) } : null;
   }
   async putState(id: string, state: State): Promise<void> {
-    this.states.set(id, { ...state, base: new Map(state.base), made: new Map(state.made) });
+    this.states.set(id, { ...state, base: new Map(state.base), made: new Map(state.made), from: new Map(state.from) });
   }
   async listing(id: string): Promise<Map<string, FileMeta>> {
     const out = new Map<string, FileMeta>();
@@ -221,7 +221,7 @@ export class MemoryStore implements Store {
 
 // ---- IndexedDB ----------------------------------------------------------------
 
-type StateRow = { id: string; server: string; folder: string; cursor: number; base: [string, string][]; paused: boolean; made: [string, string][] };
+type StateRow = { id: string; server: string; folder: string; cursor: number; base: [string, string][]; paused: boolean; made: [string, string][]; from?: [string, string[]][] };
 type FileRow = { id: string; path: string } & FileMeta;
 type BlobRow = { id: string; path: string; bytes: ArrayBuffer };
 type BaseRow = { id: string; hash: string; bytes: ArrayBuffer };
@@ -306,11 +306,11 @@ export class IdbStore implements Store {
     const t = await this.tx(["states"], "readonly");
     const row = (await wait(t.objectStore("states").get(id))) as StateRow | undefined;
     if (!row) return null;
-    return { server: row.server, folder: row.folder, cursor: row.cursor, base: new Map(row.base), paused: row.paused, made: new Map(row.made) };
+    return { server: row.server, folder: row.folder, cursor: row.cursor, base: new Map(row.base), paused: row.paused, made: new Map(row.made), from: new Map(row.from ?? []) };
   }
   async putState(id: string, state: State): Promise<void> {
     const t = await this.tx(["states"], "readwrite");
-    const row: StateRow = { id, server: state.server, folder: state.folder, cursor: state.cursor, base: [...state.base], paused: state.paused, made: [...state.made] };
+    const row: StateRow = { id, server: state.server, folder: state.folder, cursor: state.cursor, base: [...state.base], paused: state.paused, made: [...state.made], from: [...state.from] };
     t.objectStore("states").put(row);
     await done(t).catch((e) => Promise.reject(refusal(e)));
   }
