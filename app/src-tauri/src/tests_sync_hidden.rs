@@ -440,6 +440,11 @@ impl Table {
         state.map(|f| (hash(f, "path"), hash(f, "hash"))).collect()
     }
 
+    /// What each file in the server's bin has.
+    fn binned(&self) -> Vec<Vec<u8>> {
+        Disk::of(self.r._dirs.1.path().join("Campanha"), &[]).binned_bytes()
+    }
+
     /// Every line somebody wrote, by the number at its end: of the files here,
     /// and of the server's and its bin's.
     fn lines(&self) -> [BTreeSet<String>; 2] {
@@ -459,8 +464,7 @@ impl Table {
                 read(1, &String::from_utf8_lossy(&there(&self.r, path)));
             }
         }
-        let disk = Disk::of(self.r._dirs.1.path().join("Campanha"), &[]);
-        for bytes in disk.binned_bytes() {
+        for bytes in self.binned() {
             read(1, &String::from_utf8_lossy(&bytes));
         }
         out
@@ -696,14 +700,18 @@ impl Table {
             let server = self.r.server.upgrade().unwrap();
             server.db.set_quota(&self.r.folder, bytes).unwrap();
         };
-        let [_, before] = self.lines();
+        let ([_, before], binned) = (self.lines(), self.binned());
         room(Some(1));
         self.pass();
         self.check();
         // The bin is emptied for the room: a file deleted on purpose, which
-        // the computer away for longer has still.
+        // the computer away for longer has still; and one that was put out of
+        // the folder is nobody's any more, and does not come back.
         let [_, now] = self.lines();
         self.over.extend(before.difference(&now).cloned());
+        let kept = self.binned();
+        let went = |b: &Vec<u8>| binned.contains(b) && !kept.contains(b);
+        self.out.retain(|out| !went(&out.text.clone().into_bytes()));
         let room = |bytes| {
             let server = self.r.server.upgrade().unwrap();
             server.db.set_quota(&self.r.folder, bytes).unwrap();
