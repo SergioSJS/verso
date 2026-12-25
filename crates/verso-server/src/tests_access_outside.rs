@@ -277,6 +277,31 @@ fn a_rename_outside_verso_whose_new_name_comes_a_step_later_leaves_the_file_hidd
     });
 }
 
+/// The words a hidden note had before a window wrote over them, put back by
+/// hand from a backup, at a new name or over an open note: hidden, however
+/// long ago it was (order 3031's by hand, 2026-12-25).
+#[test]
+fn the_words_a_hidden_note_had_once_put_back_by_hand_are_hidden() {
+    crate::tests::block_on(async {
+        for to in ["Praça/Carta velha Zq.md", "Praça/Fonte.md"] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
+            access(&mut m, "Praça/Carta Zq.md", "none").await;
+            let carta = json!({ "path": "Praça/Carta Zq.md" });
+            let read = m.owner.call("read_note", carta).await;
+            let args = json!({ "path": "Praça/Carta Zq.md", "text": "zq outra\n",
+                "revision": read["ok"]["revision"] });
+            let saved = m.owner.call("write_note", args).await;
+            assert!(saved.get("ok").is_some(), "{saved}");
+            by_hand(&m, to, "zq carta\n");
+            let found = [to.to_owned()];
+            crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &found).unwrap();
+            assert!(!ana_sees(&mut m, to).await, "{to}");
+        }
+    });
+}
+
 /// The rename's middle, two names for one file's bytes, found before the
 /// old name goes: the new one is born hidden, and stays so once the old
 /// one has gone.

@@ -741,13 +741,23 @@ choice.
    - **the file a duplicate is of**, by the name it gets, its own or that of a
      folder above it, or by its bytes;
    - **the file whose past it is**: a version restored, or copied as a new
-     note, from the history, of a file that is gone too.
+     note, from the history, of a file that is gone too;
+   - **the file that had its very bytes once**, written over since, by the
+     folder's log (`Look::had_once`, `campaign_came::kept_once`): an old copy
+     of a hidden note brought back from a backup; or a secret whose name an
+     open note took, put on the desktop before the pass and back after it. Not
+     counted while a file that everybody at the table reads has those bytes:
+     they are no secret. While only one that its folder hides has them (iv),
+     the ones hidden by their folder do not count, nor does a window's new
+     note.
 
    Which file a name was is told by the bytes, in the folder's log
    (`changes`, asked by path since schema 35 and by bytes since 36), followed
    through its renames to where it is now or to the bin. Where the log does
    not know the bytes, every file that had the name counts; where it does, and
-   that file is nowhere now, it is one nobody knows.
+   that file is nowhere now, it is one nobody knows. So is one the bin keeps of
+   a table that has another name since, or was taken off: what it kept no longer
+   says who saw it.
 
    **A file put over another one's name** — a hidden note renamed to an open
    one's, two names swapped, away from the server — is an edit to the sync.
@@ -769,7 +779,8 @@ choice.
 
    **A hidden folder renamed on a device, or by hand,** crosses as its files:
    the new folder is given the access of the one they left
-   (`campaign_folders.rs`), the lowest of them all when they left several,
+   (`campaign_folders.rs`), and so are the new ones above it, the lowest of them
+   all when they left several,
    unless it had files before, more than ten minutes ago, and one of them
    follows it. An open note put in it meanwhile stays open, by itself. A
    folder somebody gave an access keeps it. **The old name stays hidden**,
@@ -785,7 +796,40 @@ choice.
    **A hidden file does not leave its table** to where someone it is kept from
    would read it: outside a table nothing is hidden. A window's move is
    refused, and so is a device's, which keeps the file and says why (*show it
-   first, or leave it at the table*). To a place only the owner reads, it goes.
+   first, or leave it at the table*). To a place only the owner reads, it goes,
+   and **what it had waits with it**: moved back it is hidden, and so is a new
+   file that may be it, renamed and written in, or a copy. One written in on
+   its way out is given an access that hides it from everyone, for when it
+   comes back (`campaign_came::Out::Unread`, `Veil::set_aside`); outside, that
+   is nothing to anybody. Whoever is given that folder later reads it there.
+
+   **A new file outside the tables** can only be taken or refused: nothing
+   hides it there. Refusing every one of a pass that touched a hidden note
+   would hold back what has nothing to do with it, so it is refused when it is,
+   or may be, what a table hides:
+   - what counts for sure (above) names a hidden file, or one the server finds
+     nowhere;
+   - of the files touched on its pass, one that is hidden has **its name**, or
+     **reads like it**, or cannot be read to be compared (a picture) and is not
+     seen to be at its place still;
+   - its **folder is new to both sides** — it may be a hidden folder taken out
+     of the table, and this written in it since — and a hidden file was touched
+     on its pass that is not at its place still, as it was or reading alike;
+   - the device can name nothing (a folder just linked with files already in
+     it: a second computer given a copy), and the tables hide anything.
+
+   A file refused stays refused **by every name and every text it had while it
+   waited** on the device: renamed, written in, copied, or put over another
+   file, it does not go out as a new one; put into the table, it is hidden
+   there by the same. **Taken out of the folder** — to the Trash, to the
+   desktop — for however many passes, it is what it was when it comes back
+   under its name, in any folder, or with its bytes (the device remembers the
+   last thousand that went so). One made in a folder where a refused one waited
+   stays refused after that one has gone back to its table. It stays on that
+   computer, listed
+   with its reason (`kept_at_table`), and nothing of it is lost. Put in the
+   table's folder it goes, hidden; shown there to every player, a window takes
+   it out.
 
    **The past of a file that is gone** is told to a player who edits its
    folder only if they saw it (`campaign_came::past_told`). A file a player
@@ -819,11 +863,21 @@ choice.
    (vii) a file that takes a hidden one's own access keeps it as **its own**,
    even in a folder that hides it too, for when the folder is shown;
    (viii) a hidden file taken out of its table is refused, not shown nor
-   hidden: outside a table there is nothing to hide it with.
+   hidden: outside a table there is nothing to hide it with;
+   (ix) **in doubt outside a table, refused**: a new file that may be a hidden
+   one waits on the device although it may be nobody's secret. A picture is
+   compared by nothing: one made or changed outside on the pass in which a
+   hidden picture was moved, deleted or changed waits;
+   (x) **an app that names nothing at all** — not even that it touched nothing,
+   which every app since this round says — makes its new files at a table hidden
+   while the table hides anything: it cannot tell which it is. What it edits
+   stays as open as it was, and a player's app is left as it was: nobody but the
+   game master could show what it makes.
 
    What stays:
-   - an app of before names no file, so its renamed and edited file follows
-     the folder until the app is updated;
+   - an app of before (0.9.0-beta.4) names no file: (x) hides what it makes at
+     a table; outside one, its renamed and edited file goes out until the app is
+     updated, and so does a player's own at a table, to the other players;
    - **a secret the server never had**: written away from it in an open note,
      or in one put in a hidden folder and taken out of it again before the
      pass;
@@ -831,11 +885,26 @@ choice.
      an edit of the open one, to every side;
    - a copy of a hidden note that stays as it is, given a name of its own and
      written in: it is how a players' version is made, and is a new note;
-   - a file whose deletion had crossed in an earlier pass, or whose bytes the
-     bin no longer has, brought back later under another name and edited;
-   - a hidden note taken out of its table away from the server, renamed *and*
-     rewritten past recognition; and, by hand, any hidden file taken out of
-     its table, or the table's files moved up into the folder's root;
+   - a file whose deletion had crossed in an earlier pass, brought back later
+     under another name *and* edited; and one the bin no longer has, brought back
+     at all: it is a new file, as open as its folder;
+   - a hidden note given a new name by a program that writes the new one and
+     takes the old one away later, with a pass between the two and other words
+     in it: the first is a new file while the old one is still there;
+   - a browser's offline copy does not say when it first saw a file: one made
+     there in the folder of a table a window has renamed since is refused only
+     while no folder has that name;
+   - a table renamed or deleted by a server of before (0.9.0-beta.4) left no
+     mark of its old name: what a computer away since then sends there goes to
+     an ordinary folder;
+   - a hidden note taken out of its table away from the server **into a folder
+     that was there before**, renamed *and* rewritten past recognition; and, by
+     hand, any hidden file taken out of its table, or the table's files moved
+     up into the folder's root;
+   - a hidden file a folder alone hides, copied out of the table under another
+     name with other words in it (iv); and what is written outside the tables
+     in a window, which reads what the server has: a text pasted there is
+     somebody's own act;
    - a hidden scene or a `[!secret]` block **inside an open file** that is
      moved out of its table: the file goes, whole;
    - by hand, the new name of a hidden note found, edited, in a step before
@@ -847,6 +916,28 @@ choice.
    - a board made from a hidden data file, whose name the person chooses, and
      a token's picture or a video's still made from a hidden file.
 
+   **What is hidden from one player alone** (the whole table sees it, one row
+   gives that player less) **outlives their leaving.** An account that stops
+   reading the folder — taken out of it, its share gone with the folder it
+   named, or made to write in it — lost all its rows, so that it inherits
+   nothing if it is let in again; and a row that kept something *from* it went
+   too, so that it came back to read it. *As built 2026-12-25*, chosen in the
+   code, the maintainer's to change: only the rows that give no less than
+   everyone has are forgotten (`db::campaign::GIVEN`).
+
+   `[PROPOSED]` **After 0.9.0-beta.5: the doubt kept by the server, not worked
+   out again.** The half of this rule about files *outside* the tables compares
+   names, words and folders, on the device and on the server, and most of the
+   ways out found since the sixth review were in it; the half inside a table,
+   which compares nothing and hides, had one, of bytes from before the pass. The
+   proposal of the review of the design
+   (2026-12-25): the server keeps, for each folder and account, that something
+   was refused, and while it does every new file is hidden at a table and waits
+   outside one, whatever it says; it ends when the person answers for each file
+   that waits — *send it, it is no secret*, or *forget it*. It would replace
+   most of what a device remembers here. Costs: a new answer in the sync's
+   window, and new files that wait for it. The maintainer's to decide.
+
    `[OPEN]` **What a note had while it was hidden.** A player who may edit a
    note is told every version of its past, those of the time it was hidden
    from them included: a secret written in a hidden note, erased, and the note
@@ -856,8 +947,8 @@ choice.
    only the versions from when the note was last shown to them on.
 
    Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`,
-   `tests_sync_came_from.rs` and `tests_sync_came_ways.rs`, against a real
-   server; `tests_access_came.rs`, `tests_access_came_from.rs`,
+   `tests_sync_came_from.rs`, `tests_sync_came_ways.rs`,
+   `tests_sync_came_out.rs` and `tests_sync_came_back.rs`, against a real server; `tests_access_came.rs`, `tests_access_came_from.rs`,
    `tests_access_taken.rs`, `tests_access_outside.rs`,
    `tests_access_doubt.rs` and `tests_access_gaps.rs`; the browser's twin by
    the shared vectors (`app/ui/test/sync-vectors.json`, `came`) and
@@ -868,8 +959,15 @@ choice.
    against a real server, files renamed, edited, swapped, copied, deleted, put
    over one another and taken out of the bin, folders renamed, a pass cut, on
    a computer away from the server with a window at the table and another
-   computer meanwhile, and by hand on the server's disk; only the hidden files
-   have a word, and no player's device may be told of a file with it. It runs
+   computer meanwhile, and by hand on the server's disk; with the whole folder
+   a table, and with a table, a closed one and common folders in it, which the
+   players read or nobody but its owner does. Two computers in turn, one of them
+   away for longer; files put out of the folder and back; the app opened again;
+   a window that hides an open note and writes a secret in it, closes the table
+   for a while, or empties the bin. Only the
+   hidden files have a word, and no player's device may be told of a file with
+   it; after a few passes the two sides are the same but for what waits, listed
+   with its reason, and no line anybody wrote is lost. It runs
    a few orders in every check (`VERSO_SEEDS=from..to` runs others), and
    leaves out what "What stays" lists. **A change to this rule is run against
    some hundreds of orders before it is committed.**

@@ -90,6 +90,9 @@ async function demoRegistered(page) {
   await expect(adopt.or(listed)).toBeVisible();
   if (await adopt.isVisible()) await adopt.click();
   await expect(listed).toBeVisible();
+  // The list is asked again once the folder is registered: the test goes
+  // elsewhere next.
+  await settled(page);
 }
 
 /** The folder switcher open (ADR 0081 item 5), from the folder button —
@@ -752,6 +755,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   const folder = new URL(page.url()).searchParams.get("folder");
   // The owner's window on the folder again, after the console.
   const backToFolder = async () => {
+    await settled(page);
     await page.goto(`/?folder=${folder}`);
     await expect(page.locator("#folder")).toHaveText("Demo");
   };
@@ -762,6 +766,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   expect(before.bookmarks).toContain("09 - Busca e Navegação.md");
   // A reader of the folder, invited to it.
   const email = `estrela-${test.info().project.name}@verso.test`;
+  await settled(page);
   await page.goto("/admin/invitations");
   const invite = page.locator(".console-content");
   await invite.getByLabel("E-mail (opcional)").fill(email);
@@ -807,6 +812,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   await backToFolder();
   expect(await folderSettings(page)).toEqual(before);
   // A reload: the star is still there, kept by this browser.
+  await settled(reader);
   await reader.reload();
   await expect(reader.locator("#folder")).toHaveText("Demo");
   await expect(reader.locator("#open .folder-lock")).toBeVisible();

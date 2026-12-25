@@ -30,7 +30,7 @@ const SCENES: [(&str, &str); 3] = [
 ];
 
 /// The table at `root`, its access as `sets` says.
-fn tabled(owner: &Browser, root: &str, open: bool, sets: &[(&str, &str)]) {
+pub(super) fn tabled(owner: &Browser, root: &str, open: bool, sets: &[(&str, &str)]) {
     let made = json!({ "root": root });
     owner.call("campaign_make", made).unwrap();
     let open = json!({ "root": root, "open": open });
@@ -40,7 +40,7 @@ fn tabled(owner: &Browser, root: &str, open: bool, sets: &[(&str, &str)]) {
     }
 }
 
-fn served(all: &[(&str, &str)]) -> (Running, Browser) {
+pub(super) fn served(all: &[(&str, &str)]) -> (Running, Browser) {
     let r = serve(all);
     let owner = browser(&r, &r.owner);
     owner.call("reindex", json!({})).unwrap();
@@ -49,7 +49,7 @@ fn served(all: &[(&str, &str)]) -> (Running, Browser) {
 
 /// The game master's computer, in step with the server; no player reads the
 /// word yet.
-fn in_step(r: &Running) -> Device {
+pub(super) fn in_step(r: &Running) -> Device {
     let gm = device(r, &r.owner, &[]);
     sync(&gm);
     changed(&gm, &[]);
@@ -59,7 +59,7 @@ fn in_step(r: &Running) -> Device {
 
 /// The whole folder a table, with eight open notes more: one or two missing
 /// are no deletion to ask about.
-fn table(all: &[(&str, &str)], sets: &[(&str, &str)]) -> (Running, Browser, Device) {
+pub(super) fn table(all: &[(&str, &str)], sets: &[(&str, &str)]) -> (Running, Browser, Device) {
     let more: Vec<(String, String)> = (0..8)
         .map(|n| (format!("Diario/D{n}.md"), format!("dia {n}\n")))
         .collect();
@@ -72,7 +72,7 @@ fn table(all: &[(&str, &str)], sets: &[(&str, &str)]) -> (Running, Browser, Devi
 }
 
 /// The table in a folder of its own, a hidden folder in it.
-fn mesa() -> (Running, Browser, Device) {
+pub(super) fn mesa() -> (Running, Browser, Device) {
     let (r, owner) = served(&[
         (
             "Mesa/Segredos/Porao.md",
@@ -89,7 +89,7 @@ fn mesa() -> (Running, Browser, Device) {
 }
 
 /// A pass, the deletions it asks about being meant, and one more.
-fn pass(gm: &Device) {
+pub(super) fn pass(gm: &Device) {
     let mut link = kept(gm);
     if on(gm, &mut link).paused.is_some() {
         gm.s.confirm();
@@ -100,7 +100,7 @@ fn pass(gm: &Device) {
 }
 
 /// The files a player's new device is sent, and those with the word.
-fn told(r: &Running) -> (Vec<String>, Vec<String>) {
+pub(super) fn told(r: &Running) -> (Vec<String>, Vec<String>) {
     let bia = device(r, &r.reader, &[]);
     sync(&bia);
     changed(&bia, &[]);
@@ -113,12 +113,12 @@ fn told(r: &Running) -> (Vec<String>, Vec<String>) {
     (all, with)
 }
 
-fn leaks(r: &Running) -> Vec<String> {
+pub(super) fn leaks(r: &Running) -> Vec<String> {
     told(r).1
 }
 
 /// The file at `path` is written in, whatever it says.
-fn more(gm: &Device, path: &str) {
+pub(super) fn more(gm: &Device, path: &str) {
     let mut bytes = read(gm, path).unwrap();
     bytes.extend_from_slice(b"\nmais uma linha desta\n");
     write(gm, path, &bytes);
@@ -131,7 +131,7 @@ fn later(owner: &Browser, dir: &str) {
     owner.call("create_note", args).unwrap();
 }
 
-fn window(owner: &Browser, from: &str, to: &str) {
+pub(super) fn window(owner: &Browser, from: &str, to: &str) {
     let args = json!({ "from": from, "to": to });
     owner.call("rename_entry", args).unwrap();
 }
@@ -349,6 +349,12 @@ fn a_hidden_note_renamed_again_after_a_pass_was_cut_is_hidden() {
         over: None,
         of: vec![(BARON.0.to_owned(), was)],
         like: vec![],
+        waited: vec![],
+        strange: false,
+        renamed: None,
+        beside: false,
+        gone: None,
+        since: None,
     };
     state.from.insert("Notas/Conde.md".to_owned(), came);
     engine::save(config.as_deref(), &gm.key, &state).unwrap();

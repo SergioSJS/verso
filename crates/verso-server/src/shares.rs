@@ -974,7 +974,10 @@ pub fn synced_rename(
         let Some(new_root) = to.strip_suffix(rest).filter(|r| !r.is_empty()) else {
             continue;
         };
-        if new_root == s.path || exists_folder(server, folder, &s.path).unwrap_or(true) {
+        if new_root == s.path
+            || exists_folder(server, folder, &s.path).unwrap_or(true)
+            || !crate::campaign_left::came_whole(server, &folder.id, &s.path, new_root)
+        {
             continue;
         }
         if let Ok(ids) = server.db.move_shares(&folder.id, &s.path, new_root)

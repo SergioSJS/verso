@@ -6,6 +6,7 @@
 //! ADR 0067).
 
 use super::*;
+use crate::campaign_came::Out;
 
 /// A piece of the file a device reads, from the disk: the answer and the
 /// piece's bytes. The first piece says the file's hash, which the device
@@ -170,6 +171,10 @@ pub(super) fn put(
     let base: Option<String> = arg(&args, "base")?;
     let of: Option<Vec<verso_core::sync::Was>> = arg(&args, "of")?;
     let like: Option<Vec<verso_core::sync::Was>> = arg(&args, "like")?;
+    let still: Option<Vec<usize>> = arg(&args, "still")?;
+    let waited: Option<Vec<verso_core::sync::Was>> = arg(&args, "waited")?;
+    let strange: Option<bool> = arg(&args, "strange")?;
+    let since: Option<i64> = arg(&args, "since")?;
     let piece = piece_of(&mut args, data)?;
     drop(args);
     if size > LARGEST {
@@ -184,12 +189,25 @@ pub(super) fn put(
         let sent = p.clone();
         let left = move |ws: &mut Workspace| {
             Ok(crate::campaign_left::table_was_there(
-                server, folder, ws, &sent,
+                server,
+                folder,
+                ws,
+                (&sent, since),
             ))
         };
         if base.is_none() && server.service.with_key(key, left)? {
             return Err(refused(verso_contract::TABLE_LEFT));
         }
+        // An app from before the rule (0.9.0-beta.4) names nothing: a new file
+        // of whoever gives the access at a table may be any it hides there.
+        let like = like.unwrap_or_else(|| {
+            let veil = crate::campaign::veil_of(server, folder);
+            let gives = base.is_none()
+                && veil.is_some_and(|v| v.in_table(&p))
+                && crate::campaign_came::gives(server, folder, &p, player);
+            let any = (verso_core::sync::TOO_MANY.to_owned(), String::new());
+            gives.then_some(any).into_iter().collect()
+        });
         let hold = crate::quota::reserve(server, key, &p, size)?;
         let staged = server.service.with_key(key, move |ws| Ok(ws.stage(&p)?))?;
         let upload = Arc::new(Mutex::new(Upload {
@@ -200,7 +218,10 @@ pub(super) fn put(
             hash: hash.clone(),
             base: base.clone(),
             of: of.unwrap_or_default(),
-            like: like.unwrap_or_default(),
+            like,
+            still: still.unwrap_or_default(),
+            waited: waited.unwrap_or_default(),
+            strange: strange.unwrap_or(false),
             hold,
         }));
         let mut up = lock(&server.transfers.up);
@@ -257,12 +278,15 @@ pub(super) fn put(
         } else {
             let sha = std::mem::take(&mut u.sha);
             let hold = u.hold.take();
-            let of = (std::mem::take(&mut u.of), std::mem::take(&mut u.like));
-            u.staged.take().map(|staged| (staged, sha, hold, of))
+            let of = std::mem::take(&mut u.of);
+            let like = (std::mem::take(&mut u.like), std::mem::take(&mut u.still));
+            let waited = (std::mem::take(&mut u.waited), u.strange);
+            let said = (of, like, waited);
+            u.staged.take().map(|staged| (staged, sha, hold, said))
         }
     };
     drop(piece);
-    let Some((staged, sha, hold, (of, like))) = complete else {
+    let Some((staged, sha, hold, (of, (like, still), (waited, strange)))) = complete else {
         return Ok(json!({ "done": false }));
     };
     drop_it();
@@ -297,17 +321,23 @@ pub(super) fn put(
                 let file = staged.as_mut().filter(|_| size <= crate::alike::MOST)?;
                 file.contents().ok()
             };
-            let new = crate::campaign_came::New {
+            let mut new = crate::campaign_came::New {
                 path: &p,
                 of: &of,
                 like: &like,
+                still: &still,
+                waited: &waited,
+                strange,
                 hash: (size > 0).then_some(bytes.as_str()),
                 bytes: &read,
                 player,
                 away: true,
+                aside: false,
             };
-            if crate::campaign_came::taken_out(server, folder, ws, &new) {
-                return Err(refused(verso_contract::KEPT_AT_TABLE).into());
+            match crate::campaign_came::taken_out(server, folder, ws, &new) {
+                Out::Free => {}
+                Out::Unread => new.aside = true,
+                Out::Kept => return Err(refused(verso_contract::KEPT_AT_TABLE).into()),
             }
             // The version this write replaces goes to the bin first, when
             // its bytes differ (ADR 0080 item 12): an outside program's

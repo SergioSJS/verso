@@ -5732,7 +5732,8 @@ export type SyncRefused = {
 	 *  `scene_old_server` (a board with a scene, and a server of a release
 	 *  that would show it whole to its players), `table_left` (a new file at
 	 *  the old name of a table's folder), `kept_at_table` (hidden there, and
-	 *  taken out of it), `changed` or `failed`.
+	 *  taken out of it, or copied), `table_name_taken` (in a table's folder
+	 *  renamed here to the name of another one there), `changed` or `failed`.
 	 */
 	reason: string,
 	message: string,

@@ -16,8 +16,8 @@
 //! as that, an open file moved there on the same pass, whichever comes first,
 //! is given what it had, and stays as open. Of several it may have been, the lowest of what
 //! they give, whichever arrives first. One note taken out of a hidden folder
-//! into a new one looks the same, and hides that new folder too, for the game
-//! master to show. The old folder keeps its access, for what is put there
+//! into a new one looks the same, and hides that new folder too, and the new
+//! ones above it, for the game master to show. The old folder keeps its access, for what is put there
 //! again ([`crate::db::Db::folders_left`], when a window renamed it).
 //!
 //! What the new folder is given never opens it to anyone it was closed to:
@@ -36,23 +36,34 @@ fn above(path: &str) -> Option<&str> {
     path.rsplit_once('/').map(|(dir, _)| dir)
 }
 
+/// One folder that may be another, renamed: the old one (none: nobody knows
+/// it), the new one, and whether only if that one is new.
+type Pair<'a> = (Option<&'a str>, &'a str, bool);
+
 /// The folders that may be one renamed, when the file at `from` is now at
 /// `to`, each with the one it may have been: those at one height above the
-/// file, and above the outermost of the old ones, that one. The outermost
-/// first. Of a file nobody knows (none), every folder above it.
-fn renamed<'a>(from: Option<&'a str>, to: &'a str) -> Vec<(Option<&'a str>, &'a str)> {
-    let mut out = Vec::new();
+/// file, and above the outermost of the old ones, that one. And any of them
+/// that is new may be the one the file was in, with the file put deeper, or
+/// have been hidden like it (a hidden folder with a folder in it, renamed, and
+/// the one file of the two taken for another). The outermost first. Of a file
+/// nobody knows (none), every folder above it.
+fn renamed<'a>(from: Option<&'a str>, to: &'a str) -> Vec<Pair<'a>> {
+    let mut out: Vec<Pair<'a>> = Vec::new();
     let (mut old, mut new) = (from.and_then(above), above(to));
     if from.is_some() && old.is_none() {
         return out;
     }
+    let its = old;
     while let Some(b) = new {
         // Nor is a folder the one above it, renamed: a note taken up out of a
         // hidden folder would hide the whole table.
         if old.is_some_and(|a| a == b || campaign::covers(b, a)) {
             break;
         }
-        out.push((old, b));
+        if old != its {
+            out.push((its, b, true));
+        }
+        out.push((old, b, false));
         old = old.map(|a| above(a).unwrap_or(a));
         new = above(b);
     }
@@ -76,7 +87,7 @@ fn apart(veil: &Veil, path: &str, dir: &str) -> bool {
 
 /// A folder with no file in it at this time is a new one: made, or renamed,
 /// on the pass, or in the step, that is under way.
-fn just_now() -> i64 {
+pub(crate) fn just_now() -> i64 {
     crate::db::now() - i64::try_from(REMEMBERED.as_secs()).unwrap_or(0)
 }
 
@@ -88,10 +99,22 @@ pub fn follow<'a>(
     folder: &str,
     moves: impl IntoIterator<Item = (Option<&'a str>, &'a str)>,
 ) {
-    let mut done: HashSet<(Option<&str>, &str)> = HashSet::new();
+    follow_but(server, folder, moves, &HashSet::new());
+}
+
+/// [`follow`], in a step that found the files at `went` gone, which the
+/// folder's list has still: nothing is given to a name nobody has, or the next
+/// one of that name would find it as its own, and as open.
+pub fn follow_but<'a>(
+    server: &Server,
+    folder: &str,
+    moves: impl IntoIterator<Item = (Option<&'a str>, &'a str)>,
+    went: &HashSet<&str>,
+) {
+    let mut done: HashSet<Pair<'_>> = HashSet::new();
     for (from, to) in moves {
-        for (old, new) in renamed(from, to) {
-            if !done.insert((old, new)) {
+        for (old, new, if_new) in renamed(from, to) {
+            if !done.insert((old, new, if_new)) {
                 continue;
             }
             let Some(veil) = campaign::veil_of(server, folder) else {
@@ -109,7 +132,7 @@ pub fn follow<'a>(
             {
                 continue;
             }
-            let had = old.map_or_else(NodeSet::default, |old| veil.effective_set(old));
+            let had = old.map_or_else(NodeSet::default, |old| veil.seen_from(old, new));
             let would = veil.effective_set(new);
             if !hides(&had) || !narrower(&had, &would) {
                 continue;
@@ -119,9 +142,11 @@ pub fn follow<'a>(
                 let within = server.db.manifest_paths(folder)?;
                 let within = (within.iter())
                     .filter(|p| campaign::covers(new, p) && p.as_str() != to)
+                    .filter(|p| !went.contains(p.as_str()))
                     .filter(|p| !apart(&veil, p, new));
                 let open: Vec<&String> = within.collect();
-                if !open.is_empty() && server.db.had_files(folder, new, just_now())? {
+                let kept = if_new || !open.is_empty();
+                if kept && server.db.had_files(folder, new, just_now())? {
                     return Ok(false);
                 }
                 // Moved there on the same pass, each keeps what it had. An
@@ -154,25 +179,32 @@ mod tests {
 
     #[test]
     fn a_folder_renamed_is_told_by_how_far_it_is_above_the_file() {
-        let of = |from: &'static str, to: &'static str| -> Vec<(&str, &str)> {
+        let all = |from: &'static str, to: &'static str, new: bool| -> Vec<(&str, &str)> {
             let all = renamed(Some(from), to).into_iter();
-            all.map(|(a, b)| (a.unwrap(), b)).collect()
+            let all = all.filter(|p| p.2 == new);
+            all.map(|(a, b, _)| (a.unwrap(), b)).collect()
         };
+        let of = |from, to| all(from, to, false);
         assert_eq!(of("A/x.md", "B/y.md"), [("A", "B")]);
         assert_eq!(of("A/V/x.md", "B/W/x.md"), [("A", "B"), ("A/V", "B/W")]);
         assert_eq!(of("S/V/x.md", "V/x.md"), [("S/V", "V")]);
         assert_eq!(of("S/A/x.md", "S/B/x.md"), [("S/A", "S/B")]);
         // Put deeper: each new folder above it may be the old one.
         assert_eq!(of("A/x.md", "B/C/x.md"), [("A", "B"), ("A", "B/C")]);
+        // The one it was in, too, where they are new.
+        assert_eq!(all("T/A/x.md", "T/B/C/x.md", true), [("T/A", "T/B")]);
+        assert_eq!(all("A/V/x.md", "B/W/x.md", true), [("A/V", "B")]);
+        assert!(all("A/x.md", "B/x.md", true).is_empty());
         for (from, to) in [
             ("A/x.md", "x.md"),
             ("S/A/x.md", "S/x.md"),
             ("x.md", "A/x.md"),
             ("A/x.md", "A/y.md"),
         ] {
-            assert!(of(from, to).is_empty(), "{from} {to}");
+            assert!(renamed(Some(from), to).is_empty(), "{from} {to}");
         }
-        assert_eq!(renamed(None, "B/C/x.md"), [(None, "B"), (None, "B/C")]);
+        let nobodys = [(None, "B", false), (None, "B/C", false)];
+        assert_eq!(renamed(None, "B/C/x.md"), nobodys);
         assert!(renamed(None, "x.md").is_empty());
     }
 }

@@ -84,42 +84,29 @@ pub fn keep(server: &Server, folder: &str, hidden: &[Hidden]) {
     }
 }
 
-/// Whether a new file at `path`, in no table, is sent to where one was: its
-/// folder is not there, and went with a table, by another name or into the
-/// bin. What cannot be read is no reason to refuse.
-pub fn table_was_there(server: &Server, folder: &str, ws: &mut Workspace, path: &str) -> bool {
-    let veil = campaign::veil_of(server, folder);
-    let in_table = |p: &str| veil.as_ref().is_some_and(|v| v.in_table(p));
-    if in_table(path) {
+/// Whether a new file at `path`, in no table, is sent to where one was, by a
+/// device that did not know it is there no more: another name, or the bin.
+/// `since`: the last change of the folder's log the device had heard of when
+/// it first saw the file; none, one that does not say, and then a folder of
+/// that name, made since, is taken for the one it means. What cannot be read
+/// is no reason to refuse.
+pub fn table_was_there(
+    server: &Server,
+    folder: &str,
+    ws: &mut Workspace,
+    (path, since): (&str, Option<i64>),
+) -> bool {
+    if campaign::veil_of(server, folder).is_some_and(|v| v.in_table(path)) {
         return false;
     }
-    let mut ends = path.match_indices('/').map(|(at, _)| &path[..at]);
-    let Some(gone) = ends.find(|dir| !ws.is_folder(dir)) else {
-        return false;
-    };
-    let read = || -> Result<bool, String> {
-        // Wherever the last file that left it is now.
-        let mut at = server.db.last_renamed_out_of(folder, gone)?;
-        for _ in 0..64 {
-            let Some((seq, to)) = at else {
-                break;
-            };
-            if in_table(&to) {
-                return Ok(true);
-            }
-            let next = server.db.left_at(folder, &to, seq)?;
-            at = next.and_then(|(seq, to)| Some((seq, to?)));
-        }
-        let bin = server.db.trash_records(folder)?;
-        let mut bin = bin.iter().filter(|r| {
-            let o = &r.original;
-            !r.replaced && (campaign::covers(o, gone) || campaign::covers(gone, o))
-        });
-        Ok(bin.any(|r| server.db.bin_has_table(folder, &r.path).unwrap_or(false)))
-    };
-    read().unwrap_or_else(|e| {
+    let left = server.db.tables_left(folder).unwrap_or_else(|e| {
         crate::log::warn(&format!("whether a table was at {path}: {e}"));
-        false
+        Vec::new()
+    });
+    let mut left = left.iter().filter(|(root, _)| campaign::covers(root, path));
+    left.any(|(root, seq)| match since {
+        Some(known) => known < *seq,
+        None => !ws.is_folder(root),
     })
 }
 
@@ -145,8 +132,13 @@ pub fn moved(server: &Server, folder: &str, before: &Veil, moves: &[(String, Str
         let done = if out_of_a_closed_table(before, &after, from, to) {
             db.access_replace_under(folder, to, NodeSet::default(), false)
         } else {
-            let kept = before.inherited_set(from);
-            match kept.filter(|set| after.in_table(to) && after.effective_set(to) != *set) {
+            // Out of every table nothing is hidden, and the set waits: the
+            // table may follow (`emptied`), or the file be brought back.
+            let differs = |set: &NodeSet| match after.in_table(to) {
+                true => after.effective_set(to) != *set,
+                false => hides(set),
+            };
+            match before.inherited_set(from).filter(differs) {
                 Some(set) => db.access_put(folder, to, set),
                 None => continue,
             }
@@ -272,14 +264,34 @@ pub fn emptied(
     let Some(table) = veil.table(from).filter(|t| !t.root.is_empty()) else {
         return;
     };
-    let rest = from.get(table.root.len()..).unwrap_or_default();
+    let root = table.root.as_str();
+    let rest = from.get(root.len()..).unwrap_or_default();
     let new = to.strip_suffix(rest).filter(|new| !new.is_empty());
     if let Some(new) = new
-        && free_for(&veil, &table.root, new)
-        && !there(&table.root)
+        && free_for(&veil, root, new)
+        && !there(root)
+        && came_whole(server, folder, root, new)
     {
-        follows(server, folder, &table.root, new);
+        // What each file brought there goes with the table's own.
+        let gathered = server.db.campaign_gathered(folder, root, new);
+        follows(server, folder, root, new);
+        let known = gathered.and_then(|()| server.db.table_left_by_now(folder, root));
+        if let Err(e) = known {
+            crate::log::warn(&format!("a table that follows its folder: {e}"));
+        }
     }
+}
+
+/// Whether the files that were in the folder `root`, which is not there any
+/// more, are the ones in `new`: a common folder the last of them was put in is
+/// not that folder renamed, and what is in it is nobody else's to be given.
+pub fn came_whole(server: &Server, folder: &str, root: &str, new: &str) -> bool {
+    let at = crate::campaign_folders::just_now();
+    let whole = server.db.came_whole(folder, (root, new), at);
+    whole.unwrap_or_else(|e| {
+        crate::log::warn(&format!("whether a folder was renamed: {e}"));
+        false
+    })
 }
 
 /// Whether the table at `root` may be the one at `new` now: another folder,

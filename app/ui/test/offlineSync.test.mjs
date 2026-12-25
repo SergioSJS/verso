@@ -258,8 +258,9 @@ describe("working offline and coming back", () => {
       ["Duque.md", ["Outra.md", "Barão.md"]],
       ["Já nova.md", ["Barão.md"]],
     ]);
-    // Crossed, nothing is kept of where they came from.
-    assert.equal((await d.store.state("f1")).from.size, 0);
+    // Crossed, nothing is kept of where they came from; only of the name one
+    // had while it waited, which may come back.
+    assert.deepEqual([...(await d.store.state("f1")).from.keys()], ["Conde.md"]);
   });
 
   test("deleted here and there, the file it became still says which it was", async () => {

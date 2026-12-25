@@ -580,10 +580,14 @@ pub async fn command(
                                     path: &path,
                                     of: if gone { &was } else { &[] },
                                     like: &[],
+                                    still: &[],
+                                    waited: &[],
+                                    strange: false,
                                     hash: gone.then_some(hash.as_str()),
                                     bytes: &|| Some(bytes.clone()),
                                     player: player.as_deref(),
                                     away: false,
+                                    aside: false,
                                 };
                                 crate::campaign_came::write(&s, &folder, ws, &new, |ws| {
                                     Ok(history::restore(ws, &path, &bytes, revision.as_deref())?

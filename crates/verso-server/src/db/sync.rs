@@ -766,6 +766,23 @@ impl Db {
             .map_err(e)
     }
 
+    /// Every change of the log that left the bytes `hash` names, the last
+    /// `most`, and where: a file has them still, or had them once.
+    pub fn once_with(&self, folder: &str, hash: &str, most: usize) -> R<Vec<(i64, String)>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT seq, path FROM changes
+                 WHERE folder = ?1 AND hash = ?2 AND deleted = 0 ORDER BY seq DESC LIMIT ?3",
+            )
+            .map_err(e)?;
+        let most = i64::try_from(most).unwrap_or(i64::MAX);
+        st.query_map(params![folder, hash, most], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
     /// The names of the files deleted, the last `most`, whose bytes were
     /// last those `hash` names.
     pub fn deleted_with(&self, folder: &str, hash: &str, most: usize) -> R<Vec<String>> {
@@ -868,21 +885,6 @@ impl Db {
         .map_err(e)
     }
 
-    /// The last file renamed out of the folder `dir`, and to where.
-    pub fn last_renamed_out_of(&self, folder: &str, dir: &str) -> R<Option<(i64, String)>> {
-        // `0` is what follows `/`.
-        self.reader()
-            .query_row(
-                "SELECT seq, path FROM changes WHERE folder = ?1 AND renamed_from > ?2 || '/'
-                   AND renamed_from < ?2 || '0' AND NOT substr(path, 1, length(?2) + 1) = ?2 || '/'
-                 ORDER BY seq DESC LIMIT 1",
-                params![folder, dir],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(e)
-    }
-
     /// Whether any file was in the folder `dir` at the time `at`, by the log.
     pub fn had_files(&self, folder: &str, dir: &str, at: i64) -> R<bool> {
         self.reader()
@@ -895,6 +897,40 @@ impl Db {
                 |r| r.get(0),
             )
             .map_err(e)
+    }
+
+    /// Whether the files of the folder `from`, which has none any more, are
+    /// those of the folder `to` now: it had none of its own at the time `at`,
+    /// and half of its files at least came from there.
+    pub fn came_whole(&self, folder: &str, (from, to): (&str, &str), at: i64) -> R<bool> {
+        let came = "EXISTS (SELECT 1 FROM changes r WHERE r.folder = ?1 AND r.path = f.path
+                      AND r.renamed_from > ?3 || '/' AND r.renamed_from < ?3 || '0')";
+        let conn = self.reader();
+        let older: bool = conn
+            .query_row(
+                &format!(
+                    "SELECT EXISTS (SELECT 1 FROM changes f WHERE folder = ?1 AND path > ?2 || '/'
+                       AND path < ?2 || '0' AND at < ?4 AND deleted = 0
+                       AND NOT EXISTS (SELECT 1 FROM changes l WHERE l.folder = ?1
+                         AND l.path = f.path AND l.seq > f.seq AND l.at < ?4)
+                       AND NOT {came})"
+                ),
+                params![folder, to, from, at],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        if older {
+            return Ok(false);
+        }
+        conn.query_row(
+            &format!(
+                "SELECT COALESCE(SUM({came}), 0) * 2 >= COUNT(*) AND COUNT(*) > 0
+                 FROM manifest f WHERE folder = ?1 AND path > ?2 || '/' AND path < ?2 || '0'"
+            ),
+            params![folder, to, from],
+            |r| r.get(0),
+        )
+        .map_err(e)
     }
 
     /// As if everything a folder's log holds had been done an hour before.

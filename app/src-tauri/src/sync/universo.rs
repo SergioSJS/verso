@@ -237,10 +237,23 @@ impl Remote for Universo {
                 "base": base,
             });
             if offset == 0 {
-                for (named, all) in [("of", &meta.of), ("like", &meta.like)] {
-                    if !all.is_empty() {
-                        args[named] = json!(all);
-                    }
+                // Said empty too: one that says nothing is an app that knows
+                // of no such thing, and what it sends may be any hidden file.
+                args["like"] = json!(meta.like);
+                if !meta.of.is_empty() {
+                    args["of"] = json!(meta.of);
+                }
+                if !meta.still.is_empty() {
+                    args["still"] = json!(meta.still);
+                }
+                if !meta.waited.is_empty() {
+                    args["waited"] = json!(meta.waited);
+                }
+                if meta.strange {
+                    args["strange"] = json!(true);
+                }
+                if let Some(since) = meta.since {
+                    args["since"] = json!(since);
                 }
             }
             let (answer, _) = self.ask("sync_put", args, Some(piece))?;
@@ -304,9 +317,15 @@ impl Remote for Universo {
 
     /// The window's own command: the table, its shares and the links to it go
     /// along.
-    fn rename_table(&self, from: &str, to: &str) -> Result<String> {
+    fn rename_table(&self, from: &str, to: &str) -> Result<(String, Vec<verso_core::sync::Was>)> {
         let (answer, _) = self.ask("rename_entry", json!({ "from": from, "to": to }), None)?;
-        Ok(answer["path"].as_str().unwrap_or(to).to_owned())
+        let also = answer["also"].as_array().into_iter().flatten();
+        let also = also.filter_map(|m| {
+            let at = |side: &str| m[side].as_str().map(str::to_owned);
+            Some((at("from")?, at("to")?))
+        });
+        let landed = answer["path"].as_str().unwrap_or(to).to_owned();
+        Ok((landed, also.collect()))
     }
 
     /// `access_get` with `brief`: what the server's one judgement says this

@@ -23,7 +23,7 @@
 // and the bridge's WebSocket.
 
 import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
-import { appendMerge, cameOf, conflictName, type Files, holds, isAnother, LARGEST, mayBeAnother, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
+import { appendMerge, cameOf, conflictName, type Files, holds, isAnother, LARGEST, mayBeAnother, mergesByAppend, newState, nowAt, plan, saysNothing, type Sources, type State, templateMerge, type Was, waits } from "./engine";
 import { KEPT_AT_TABLE, TABLE_LEFT } from "../../errorKinds";
 import { merge as mergeByBlock, mergesByBlock } from "./blocks";
 import * as merged from "./merged";
@@ -49,7 +49,7 @@ export interface Remote {
   state(): Promise<{ head: number; files: { path: string; hash: string; size: number }[] }>;
   changes(since: number): Promise<{ head: number; changes: Change[]; more: boolean }>;
   read(path: string, offset: number): Promise<{ size: number; done: boolean; hash: string | null; bytes: Uint8Array }>;
-  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[]; like?: Was[] }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
+  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[]; like?: Was[]; still?: number[]; waited?: Was[]; strange?: boolean }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
   delete(path: string, base: string): Promise<void>;
   rename(from: string, to: string, base: string): Promise<{ path?: string }>;
 }
@@ -83,7 +83,7 @@ export class WireRemote implements Remote {
     const a = (await this.wire("sync_read", { path, offset })) as { size?: number; done?: boolean; hash?: string | null; data?: string };
     return { size: a.size ?? 0, done: a.done === true, hash: a.hash ?? null, bytes: a.data ? fromBase64(a.data) : new Uint8Array(0) };
   }
-  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[]; like?: Was[] }, bytes: Uint8Array) {
+  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[]; like?: Was[]; still?: number[]; waited?: Was[]; strange?: boolean }, bytes: Uint8Array) {
     const a = (await this.wire("sync_put", { ...args, data: toBase64(bytes) })) as { done?: boolean; path?: string };
     return { done: a.done === true, ...(a.path ? { path: a.path } : {}) };
   }
@@ -197,6 +197,8 @@ export class Syncer {
   private confirmed = 0;
   /** The files each file this pass's plan sends may come from. */
   private of: Sources = new Map();
+  /** The bytes both sides agree each file has, as the pass goes. */
+  private agreed: ReadonlyMap<string, string> = new Map();
   paused = false;
   stopped = false;
   /** Changes this device has sent (a file, a deletion, a rename, a copy, a
@@ -479,7 +481,8 @@ export class Syncer {
     const waiting = planned.held.filter((h) => h.here).map((h) => h.path);
     state.from = cameOf(actions, state.base, [waiting, (p) => local.get(p)?.hash ?? null], state.from);
     this.of = new Map(state.from);
-    if ([...state.from.values()].some((came) => came.of.length > 0 || came.like !== undefined)) await this.save(state, remote.head);
+    this.agreed = state.base;
+    if ([...state.from.values()].some((came) => !saysNothing(came))) await this.save(state, remote.head);
     const reader = this.opts.kept.role === "reader";
     let sending = 0;
     let receiving = 0;
@@ -589,8 +592,9 @@ export class Syncer {
     // A note made from a template that both sides agree on, or that the
     // server holds since, needs no template base any more.
     for (const p of [...state.made.keys()]) if (state.base.has(p)) state.made.delete(p);
-    // Nor does one that crossed say where it came from any more.
-    for (const p of [...state.from.keys()]) if (!waits(state.from.get(p)!, state.base.get(p))) state.from.delete(p);
+    // Nor does one that crossed say where it came from any more; one with no
+    // base yet is of a name this pass has not given it here.
+    for (const p of [...state.from.keys()]) if (state.base.has(p) && !waits(state.from.get(p)!, p, state.base.get(p))) state.from.delete(p);
     await this.store.putState(this.id, state);
   }
 
@@ -645,6 +649,7 @@ export class Syncer {
         if (f) remote.set(a.path ?? action.to, f);
         state.base.delete(action.from);
         state.base.set(action.to, action.base);
+        nowAt(state.from, action.from, action.to);
         this.crossed("renamed_there", action.to, action.from);
         return;
       }
@@ -697,7 +702,19 @@ export class Syncer {
     for (;;) {
       const end = Math.min(size, offset + this.piece);
       const from = offset === 0 ? this.of.get(path) : undefined;
-      const named = { ...(from?.of.length ? { of: from.of } : {}), ...(from?.like?.length ? { like: from.like } : {}) };
+      const like = from?.like ?? [];
+      // Which of them are here still as both sides have them, by their places.
+      const here = like.length > 0 ? await this.store.listing(this.id) : null;
+      const still = from?.beside ? [] : like.flatMap(([p], i) => (here?.get(p)?.hash !== undefined && here.get(p)?.hash === this.agreed.get(p) ? [i] : []));
+      const named = {
+        ...(from?.of.length ? { of: from.of } : {}),
+        // Said empty too: one that says nothing is an app that knows of no
+        // such thing, and what it sends may be any hidden file.
+        ...(offset === 0 ? { like } : {}),
+        ...(still.length > 0 ? { still } : {}),
+        ...(from?.waited?.length ? { waited: from.waited } : {}),
+        ...(from?.strange ? { strange: true } : {}),
+      };
       const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...named }, f.bytes.subarray(offset, end));
       if (a.done) {
         // The server took it: what it holds now is what was sent, and that
@@ -838,10 +855,11 @@ export class Syncer {
   }
 }
 
-/** Where a new file may come from is kept for the files that are here, no
- *  longer: a copy that was not needed after all is none. */
+/** Where a new file may come from is kept for the files that are here, and for
+ *  those that went before they crossed; no longer: a copy that was not needed
+ *  after all is none. */
 function stillHere(state: State, local: Files): void {
-  for (const p of [...state.from.keys()]) if (!local.has(p)) state.from.delete(p);
+  for (const [p, c] of [...state.from]) if (c.gone === undefined && !local.has(p)) state.from.delete(p);
 }
 
 /** The key under which the server's picture holds the file `path` names:

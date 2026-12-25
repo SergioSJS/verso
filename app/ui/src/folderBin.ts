@@ -86,9 +86,22 @@ function nameField(name: string, label: string): { box: HTMLElement; input: HTML
   return { box, input, matches: () => input.value.trim() === name };
 }
 
+/** The dialogs of [`deleteServerFolder`] on the screen, by their folder. */
+const asking = new Map<string, Promise<boolean>>();
+
 /** Ask, and delete the server's folder `folder` of `url` from the server
- *  into its folder trash. True once deleted. */
+ *  into its folder trash. True once deleted. Asked again with the question on
+ *  the screen (a second click, before it was drawn), it is the same one. */
 export function deleteServerFolder(url: string, folder: string): Promise<boolean> {
+  const key = `${url} ${folder}`;
+  const open = asking.get(key);
+  if (open) return open;
+  const asked = askToDelete(url, folder).finally(() => asking.delete(key));
+  asking.set(key, asked);
+  return asked;
+}
+
+function askToDelete(url: string, folder: string): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
     const close = (done: boolean) => {

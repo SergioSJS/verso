@@ -1236,7 +1236,7 @@ pub(crate) async fn command_in(
                         device: device.as_deref(),
                         ..Author::default()
                     },
-                    &[(from.clone(), Now::Gone), (to.clone(), Now::Read)],
+                    &[(from.clone(), Now::Gone), (landed.clone(), Now::Read)],
                 )?;
                 drop(only);
                 crate::window_moves::told_of_device(&s, &key, (&from, Some(&landed)), &before);

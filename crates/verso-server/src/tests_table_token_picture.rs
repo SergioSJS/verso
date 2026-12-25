@@ -158,7 +158,7 @@ fn a_picture_that_arrives_by_sync_after_she_asked_is_served() {
             .call(
                 "sync_put",
                 json!({ "path": "Personagens/Ana token.png", "offset": 0, "size": bytes.len(),
-                    "hash": crate::sync::sha256(&bytes), "base": null, "data": PNG }),
+                    "hash": crate::sync::sha256(&bytes), "base": null, "data": PNG, "like": [] }),
             )
             .await;
         assert_eq!(put["ok"]["done"], true, "{put}");

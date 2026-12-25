@@ -160,7 +160,7 @@ fn plans() -> Vec<Value> {
             false,
             &|path: &str, taken: &BTreeSet<String>| conflict_name(path, DEVICE, WHEN, pt, taken),
         );
-        let (waiting, was) = left_before(n);
+        let (waiting, was) = left_before(n, (&local, &base));
         let here = Here {
             waiting: &waiting,
             hash: &|p| match local.get(p) {
@@ -188,9 +188,28 @@ fn plans() -> Vec<Value> {
 /// and the files it may come from.
 type Left<'a> = (&'a str, (&'a str, Option<&'a str>), &'a [&'a str]);
 
+/// The name the first of them had before, for the case that has one.
+const BEFORE: (&str, &str) = ("antes/espera.md", "h2");
+
+/// Those gone from here before they crossed, unless they are back.
+const GONE: [&str; 3] = ["fora/a.md", "sumiu.md", "e/Fundo/espera.md"];
+
 /// What the last pass left of the files that did not cross, and the new
-/// ones that wait on this one, for case `n`: none, most often.
-fn left_before(n: usize) -> (Vec<String>, Sources) {
+/// ones that wait on this one, for case `n`: none, most often. `local` and
+/// `base`: the case's own, for what waited as it is still.
+fn left_before(
+    n: usize,
+    (local, base): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+) -> (Vec<String>, Sources) {
+    // Of every other file that waits, that the last pass took it for the
+    // first that had its bytes.
+    let renamed = |p: &str, hash: &str| {
+        let gone = base
+            .iter()
+            .find(|(q, h)| *h == hash && !local.contains_key(*q));
+        gone.filter(|_| p.len().is_multiple_of(2))
+            .map(|(q, _)| q.clone())
+    };
     let of = |all: &[Left<'_>]| -> Sources {
         all.iter()
             .map(|(p, (hash, over), of)| {
@@ -206,6 +225,16 @@ fn left_before(n: usize) -> (Vec<String>, Sources) {
                     } else {
                         Vec::new()
                     },
+                    waited: if *p == "espera.md" {
+                        vec![(BEFORE.0.to_owned(), BEFORE.1.to_owned())]
+                    } else {
+                        Vec::new()
+                    },
+                    strange: *p == "pasta/espera.md",
+                    beside: *p == "espera.md",
+                    renamed: renamed(p, hash),
+                    gone: GONE.contains(p).then_some(7),
+                    since: None,
                 };
                 ((*p).to_owned(), came)
             })
@@ -213,13 +242,17 @@ fn left_before(n: usize) -> (Vec<String>, Sources) {
     };
     let waits = vec!["que?.md".to_owned(), "a.md".to_owned()];
     let one = "h1";
-    match n % 6 {
+    match n % 8 {
         1 => (waits, Sources::new()),
         2 => (
             Vec::new(),
             of(&[
                 ("b.md", (one, None), &["velho.md"]),
                 ("a.md", (one, None), &[]),
+                ("fora/a.md", ("h9", None), &["velho.md"]),
+                ("fora/c.md", ("h9", None), &[]),
+                // Brought back by an edit, where it was gone there.
+                ("nota.md", ("", None), &["nota.md", "velho.md"]),
             ]),
         ),
         3 => (
@@ -236,6 +269,27 @@ fn left_before(n: usize) -> (Vec<String>, Sources) {
                 ("b.md", ("", Some(one)), &["velho.txt"]),
             ]),
         ),
+        // Beside files that wait: in their folder, above it and below.
+        5 => (
+            vec!["pasta/Dentro/novo.md".to_owned()],
+            of(&[
+                ("pasta/espera.md", ("", None), &["velho.md"]),
+                ("e/Fundo/espera.md", (one, None), &["outro.md"]),
+            ]),
+        ),
+        // Renamed while it waited, and again; its bytes put over another.
+        6 => (
+            vec!["novo.md".to_owned()],
+            of(&[("espera.md", (one, None), &["velho.md"])]),
+        ),
+        // What is new here waited already, as it is.
+        7 => {
+            let new = local.iter().filter(|(p, _)| !base.contains_key(*p));
+            let all: Vec<Left<'_>> = new
+                .map(|(p, h)| (p.as_str(), (h.as_str(), None), &["velho.md"][..]))
+                .collect();
+            (Vec::new(), of(&all))
+        }
         _ => (Vec::new(), Sources::new()),
     }
 }

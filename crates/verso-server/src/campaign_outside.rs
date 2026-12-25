@@ -102,6 +102,9 @@ pub(crate) const REMEMBERED: Duration = Duration::from_secs(10 * 60);
 /// The most remembered per folder: the oldest go first.
 const REMEMBERED_MOST: usize = 1024;
 
+/// A hidden file touched by hand: its path, what kept it, and when.
+type Touched = (String, Held, Instant);
+
 /// The files kept from someone that went outside Verso and whose access
 /// went with them, by folder: their bytes (hash), the set they had of
 /// their own, and when. Only in memory: the two sides of a rename come
@@ -118,7 +121,7 @@ const REMEMBERED_MOST: usize = 1024;
 #[derive(Default)]
 pub struct Remembered {
     gone: Mutex<HashMap<String, Vec<Gone>>>,
-    touched: Mutex<HashMap<String, Vec<Kept>>>,
+    touched: Mutex<HashMap<String, Vec<Touched>>>,
     hid: Mutex<HashMap<String, Vec<Kept>>>,
     /// The new files made through Verso a moment ago, by folder, with their
     /// bytes (hash): the only ones a writer's step gives their folder's
@@ -144,12 +147,39 @@ type Made = (String, String, Instant);
 
 /// A file that went: its path (empty when the new files of the same step had
 /// its bytes, or it is there with others, so that one of other bytes is not
-/// it), its bytes (hash), the set it had of its own, and when.
-type Gone = ((String, String), NodeSet, Instant);
+/// it), its bytes (hash), the access it had, and when.
+type Gone = ((String, String), Held, Instant);
+
+/// The access a file had: its set, and the table it was in when that one was
+/// closed to its players, outside which nobody had seen it.
+#[derive(Clone, PartialEq)]
+struct Held {
+    set: NodeSet,
+    shut: Option<String>,
+}
+
+impl Held {
+    fn of(veil: &campaign::Veil, path: &str, set: NodeSet) -> Self {
+        let table = veil.table(path).filter(|t| !t.open);
+        Self {
+            set,
+            shut: table.map(|t| campaign::key(&t.root)),
+        }
+    }
+
+    /// What it is to a new file at `to`.
+    fn at(&self, veil: &campaign::Veil, to: &str) -> NodeSet {
+        let here = veil.table(to).map(|t| campaign::key(&t.root));
+        if self.shut.is_some() && self.shut != here {
+            return NodeSet::default();
+        }
+        self.set.clone()
+    }
+}
 
 impl Remembered {
     /// What `folder` remembers, the expired let go.
-    fn of(&self, folder: &str) -> Vec<((String, String), NodeSet)> {
+    fn of(&self, folder: &str) -> Vec<((String, String), Held)> {
         let mut all = lock(&self.gone);
         let Some(list) = all.get_mut(folder) else {
             return Vec::new();
@@ -165,29 +195,29 @@ impl Remembered {
         out
     }
 
-    fn keep(&self, folder: &str, (path, hash): (&str, &str), set: NodeSet) {
+    fn keep(&self, folder: &str, (path, hash): (&str, &str), held: Held) {
         let mut all = lock(&self.gone);
         let list = all.entry(folder.to_owned()).or_default();
         let which = (path.to_owned(), hash.to_owned());
-        list.push((which, set, Instant::now()));
+        list.push((which, held, Instant::now()));
         if list.len() > REMEMBERED_MOST {
             let extra = list.len() - REMEMBERED_MOST;
             list.drain(..extra);
         }
     }
 
-    /// The hidden file at `path`, kept from someone by `set`, was touched by
+    /// The hidden file at `path`, kept from someone by `held`, was touched by
     /// hand. One of each folder and access says as much as all of them.
-    fn touch(&self, folder: &str, path: &str, set: NodeSet) {
+    fn touch(&self, folder: &str, path: &str, held: Held) {
         let dir = |p: &str| p.rsplit_once('/').map(|(dir, _)| dir.to_owned());
         let mut all = lock(&self.touched);
         let list = all.entry(folder.to_owned()).or_default();
-        list.retain(|(p, s, _)| *s != set || dir(p) != dir(path));
-        list.push((path.to_owned(), set, Instant::now()));
+        list.retain(|(p, h, _)| *h != held || dir(p) != dir(path));
+        list.push((path.to_owned(), held, Instant::now()));
     }
 
     /// The hidden files touched by hand a short while ago.
-    fn touched(&self, folder: &str) -> Vec<(String, NodeSet)> {
+    fn touched(&self, folder: &str) -> Vec<(String, Held)> {
         let mut all = lock(&self.touched);
         let Some(list) = all.get_mut(folder) else {
             return Vec::new();
@@ -200,10 +230,10 @@ impl Remembered {
 
     /// The bytes a hidden file had before it changed in place: they may come
     /// to another name on the next step. Never in the room of one that went.
-    fn keep_replaced(&self, folder: &str, hash: &str, set: NodeSet) {
+    fn keep_replaced(&self, folder: &str, hash: &str, held: Held) {
         let full = |list: &Vec<Gone>| list.len() >= REMEMBERED_MOST;
         if !lock(&self.gone).get(folder).is_some_and(full) {
-            self.keep(folder, ("", hash), set);
+            self.keep(folder, ("", hash), held);
         }
     }
 
@@ -412,12 +442,13 @@ pub fn followed(
     }
     // The hidden files touched by hand: a new one may be any, or have its
     // words.
-    let hidden = |p: &str| covered(p) && hides(&veil.effective_set(p));
+    let shut = |p: &str| veil.table(p).is_some_and(|t| !t.open);
+    let hidden = |p: &str| covered(p) && (hides(&veil.effective_set(p)) || shut(p));
     let left = went.iter().copied().filter(|p| !written.contains(p));
     let changed_there = edited.iter().map(|(p, _, _)| *p);
     for path in left.chain(changed_there).filter(|p| hidden(p)) {
-        let set = veil.effective_set(path);
-        (server.campaigns.gone_outside).touch(folder, path, set);
+        let held = Held::of(&veil, path, veil.effective_set(path));
+        (server.campaigns.gone_outside).touch(folder, path, held);
     }
     let touched = if found.is_empty() {
         Vec::new()
@@ -439,8 +470,24 @@ pub fn followed(
             moves.push((Some(from), path));
             continue;
         }
-        if veil.own_set(path).is_some() {
-            continue;
+        // Its name in another case or form, and edited: the same file, whose
+        // access goes to the name as it is written now.
+        let own = veil.own_set(path).is_some();
+        let respelled = own.then(|| {
+            let at = campaign::key(path);
+            let mut gone = gone.iter().map(|(p, _)| p.as_str());
+            gone.find(|p| p != path && campaign::key(p) == at)
+        });
+        match respelled.flatten() {
+            Some(was) => match server.db.campaign_restored(folder, was, path) {
+                Ok(n) => {
+                    changed |= n > 0;
+                    carried.push(was);
+                }
+                Err(e) => crate::log::warn(&format!("keeping a file's access: {e}")),
+            },
+            None if own => continue,
+            None => {}
         }
         // Not sure which: hidden, when it may be a file kept from someone —
         // one gone in this step, or (found, not written) gone a while ago.
@@ -461,6 +508,7 @@ pub fn followed(
         // folder counts too, but for what was written through Verso, which
         // carried it.
         let was = |o: &&&str| match veil.own_set(o) {
+            _ if veil.shut_from(o, path) && !written.contains(path) => true,
             Some(set) => kept(&set),
             None => covered(o) && !written.contains(path) && kept(&veil.effective_set(o)),
         };
@@ -485,10 +533,11 @@ pub fn followed(
                 .map(String::as_str)
                 .chain(still_of.get(hash).into_iter().flatten().copied())
                 .collect();
-            let those = touched.iter().filter(|(_, s)| kept(s));
+            let those = touched.iter().filter(|(_, h)| kept(&h.at(&veil, path)));
             let those: Vec<&str> = those.map(|(p, _)| p.as_str()).collect();
             moves.extend(those.iter().map(|was| (Some(*was), *path)));
-            set = if remembered.iter().any(|((_, h), s)| h == hash && kept(s))
+            let gone_before = |((_, h), held): &(_, Held)| h == hash && kept(&held.at(&veil, path));
+            set = if remembered.iter().any(gone_before)
                 || !those.is_empty()
                 || of.as_ref().is_some_and(|o| !is_there(o))
             {
@@ -497,12 +546,22 @@ pub fn followed(
                 copy_of(&veil, path, &sources, &would)
             };
             // Taken back out of the bin by hand, or a copy of one there.
-            let binned = crate::campaign_came::kept_by_the_bin(server, folder, &veil, hash);
+            // Or of the bytes of one written over since.
+            let mut binned =
+                crate::campaign_came::kept_by_the_bin(server, folder, (&veil, path), hash);
+            binned.extend(crate::campaign_came::kept_once(
+                server,
+                (folder, key),
+                (&veil, path),
+                hash,
+            ));
             if binned.iter().any(kept) {
                 let of = set.unwrap_or(seen);
                 set = Some(binned.iter().fold(of, |a, b| lowest(&a, b)));
             }
         }
+        // One that had a set keeps it, or a narrower one.
+        let set = set.map(|set| if own { lowest(&set, &would) } else { set });
         if let Some(set) = set {
             match server.db.access_put(folder, path, set.clone()) {
                 Ok(()) => {
@@ -516,8 +575,8 @@ pub fn followed(
         }
     }
     for (path, was, _) in edited.iter().filter(|(path, _, _)| hidden(path)) {
-        let set = veil.effective_set(path);
-        (server.campaigns.gone_outside).keep_replaced(folder, was, set);
+        let held = Held::of(&veil, path, veil.effective_set(path));
+        (server.campaigns.gone_outside).keep_replaced(folder, was, held);
     }
     // What went and was not carried takes its access with it; its bytes
     // are remembered, for a new file of them a later step finds.
@@ -530,13 +589,16 @@ pub fn followed(
         // carried what it followed.
         let followed = || {
             let set = Some(veil.effective_set(path));
-            set.filter(|s| covered(path) && !written.contains(path.as_str()) && hides(s))
+            set.filter(|s| {
+                covered(path) && !written.contains(path.as_str()) && (hides(s) || shut(path))
+            })
         };
         let Some(set) = own.clone().or_else(followed) else {
             continue;
         };
         let at = if found_again(hash) { "" } else { path };
-        (server.campaigns.gone_outside).keep(folder, (at, hash), set);
+        let held = Held::of(&veil, path, set);
+        (server.campaigns.gone_outside).keep(folder, (at, hash), held);
         if own.is_none() {
             continue;
         }
@@ -548,7 +610,7 @@ pub fn followed(
     if changed {
         campaign::forget(server, folder);
     }
-    crate::campaign_folders::follow(server, folder, moves);
+    crate::campaign_folders::follow_but(server, folder, moves, &went);
 }
 
 /// The bytes of the file at `path` now, few enough to compare.
@@ -574,12 +636,18 @@ fn put_over(
     others: &[&str],
 ) -> Option<NodeSet> {
     let others: Vec<&str> = others.iter().copied().filter(|p| *p != path).collect();
-    let mut went = crate::campaign_came::kept_by_the_bin(server, folder, veil, hash);
+    let mut went = crate::campaign_came::kept_by_the_bin(server, folder, (veil, path), hash);
+    went.extend(crate::campaign_came::kept_once(
+        server,
+        (folder, key),
+        (veil, path),
+        hash,
+    ));
     let remembered = server.campaigns.gone_outside.of(folder).into_iter();
     went.extend(
         remembered
             .filter(|((_, h), _)| h == hash)
-            .map(|(_, set)| set),
+            .map(|(_, held)| held.at(veil, path)),
     );
     if others.is_empty() && went.is_empty() {
         return None;
@@ -669,6 +737,13 @@ pub fn tell(server: &Server, folder: &str, key: &str) {
 fn carry(server: &Server, folder: &str, veil: &campaign::Veil, (from, to): (&str, &str)) -> bool {
     if veil.own_set(to).is_some() || !veil.in_table(from) {
         return false;
+    }
+    // Out of a closed table, where nobody saw it.
+    if veil.shut_from(from, to) {
+        let gone = server.db.campaign_unbinned(folder, from);
+        return gone
+            .and_then(|_| server.db.access_put(folder, to, NodeSet::default()))
+            .is_ok();
     }
     if veil.own_set(from).is_some() {
         return server

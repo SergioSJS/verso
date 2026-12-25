@@ -32,7 +32,7 @@ const SIGN_IN_FIRST = "sign in first";
 
 /** Why a file is not moved out of its table, and why a new one is not taken
  *  where a table was (the contract's words, ADR 0113 K.2). */
-export const KEPT_AT_TABLE = "hidden from someone of its table, and outside it they would read it: show it to them first";
+export const KEPT_AT_TABLE = "hidden from someone of its table, and outside it they would read it: show it to them first, or open the table if it is closed";
 export const TABLE_LEFT = "the table this folder was of has another name now, or was deleted";
 
 export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errKeptAtTable" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed" | "errSignedOut"> = {

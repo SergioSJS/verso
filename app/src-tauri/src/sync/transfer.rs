@@ -349,6 +349,24 @@ impl Source for DiskSource<'_> {
     }
 }
 
+/// What is said of the file at `path`, and which of those it was touched
+/// with, by their places among them, are here still as both sides have them.
+fn said(
+    of: &engine::Sources,
+    path: &str,
+    (local, state): (&Files, &engine::State),
+) -> (engine::Came, Vec<usize>) {
+    let came = of.get(path).cloned().unwrap_or_default();
+    let here = |p: &String| {
+        let mine = local.get(p).map(|f| &f.hash);
+        mine.is_some() && mine == state.base.get(p)
+    };
+    let all = came.like.iter().enumerate();
+    let all = all.filter(|(_, (p, _))| !came.beside && here(p));
+    let still = all.map(|(i, _)| i).collect();
+    (came, still)
+}
+
 /// Send this computer's file at `path`; the hash sent, its size, and what
 /// the remote says it left (the path it landed at — the spelling the
 /// remote keeps for the name, which may be this computer's in another
@@ -361,7 +379,7 @@ fn upload(
     known: &Known,
     path: &str,
     base: Option<&str>,
-    of: &engine::Sources,
+    (came, still): (engine::Came, Vec<usize>),
 ) -> Result<(String, u64, Written), Refusal> {
     let p = path.to_owned();
     // Larger than sync carries — grown since the pass listed it — is
@@ -403,12 +421,15 @@ fn upload(
         done: false,
         failure: None,
     };
-    let came = of.get(path).cloned().unwrap_or_default();
     let meta = Meta {
         size,
         hash: hashed.hash.clone(),
         of: came.of,
         like: came.like,
+        still,
+        waited: came.waited,
+        strange: came.strange,
+        since: came.since,
     };
     let sent = tokio::task::block_in_place(|| remote.write(path, &condition, &meta, &mut source));
     match sent {
@@ -679,8 +700,9 @@ impl Side<'_> {
                 if !gate.put(path) {
                     return Err(unshared_or_reader(state, known, path));
                 }
+                let came = said(of, path, (local, state));
                 let (hash, size, written) =
-                    upload(ctx, s, remote, known, path, base.as_deref(), of)?;
+                    upload(ctx, s, remote, known, path, base.as_deref(), came)?;
                 // Under the spelling the server keeps for the name (spec
                 // Q7), which may be this computer's in another form.
                 known.remove(&engine::spelled_there(&known.files, path));
@@ -808,6 +830,10 @@ impl Side<'_> {
                                 e.message,
                             ));
                         }
+                        // It is here by its new name alone.
+                        Err(e) if e.message == verso_contract::KEPT_AT_TABLE => {
+                            return Err(of_remote(to, e));
+                        }
                         Err(e) => return Err(of_remote(from, e)),
                     };
                 if let Some((f, _)) = known.remove(&engine::spelled_there(&known.files, from)) {
@@ -815,6 +841,7 @@ impl Side<'_> {
                 }
                 state.base.remove(from);
                 state.base.insert(to.clone(), base.clone());
+                engine::now_at(&mut state.from, from, to);
                 s.crossed(ctx, "renamed_there", to, Some(from));
             }
             Action::RenameLocal { from, to } => {
@@ -971,7 +998,8 @@ impl Side<'_> {
                 if !gate.put(copy) {
                     return Err(reader_refusal(copy));
                 }
-                let (hash, size, written) = upload(ctx, s, remote, known, copy, None, of)?;
+                let came = said(of, copy, (local, state));
+                let (hash, size, written) = upload(ctx, s, remote, known, copy, None, came)?;
                 known.put(
                     written.path,
                     FileState {
@@ -1023,7 +1051,8 @@ impl Side<'_> {
         state.seen.remove(path);
         local.insert(path.to_owned(), here);
         s.crossed_with(ctx, "merged", path, None, merged, None);
-        let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base), &self.of)?;
+        let came = said(&self.of, path, (local, state));
+        let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base), came)?;
         known.remove(&engine::spelled_there(&known.files, path));
         known.put(
             written.path,

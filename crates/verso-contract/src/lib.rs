@@ -839,10 +839,9 @@ pub const TABLE_MOVED: &str = "a mesa está fechada: ela mudou de servidor";
 pub const TABLE_LEFT: &str = "the table this folder was of has another name now, or was deleted";
 
 /// Why a file is not moved out of its table: nothing is hidden outside one
-/// (ADR 0113 K.2). It stays where it is; a device's, listed as
-/// `kept_at_table`.
-pub const KEPT_AT_TABLE: &str =
-    "hidden from someone of its table, and outside it they would read it: show it to them first";
+/// (ADR 0113 K.2). It stays where it is; a device's, which may only be a
+/// hidden one's (nothing tells), listed as `kept_at_table`.
+pub const KEPT_AT_TABLE: &str = "hidden from someone of its table, and outside it they would read it: show it to them first, or open the table if it is closed";
 
 /// The window's server, or what it held there, is gone (event
 /// `server-gone`, ADR 0084 item 10): said by the desktop app to a window

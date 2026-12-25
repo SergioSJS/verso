@@ -1446,7 +1446,11 @@ mod tests_sync_access;
 #[cfg(test)]
 mod tests_sync_came;
 #[cfg(test)]
+mod tests_sync_came_back;
+#[cfg(test)]
 mod tests_sync_came_from;
+#[cfg(test)]
+mod tests_sync_came_out;
 #[cfg(test)]
 mod tests_sync_came_ways;
 #[cfg(test)]
@@ -1455,6 +1459,8 @@ mod tests_sync_data;
 mod tests_sync_hidden;
 #[cfg(test)]
 mod tests_sync_hidden_disk;
+#[cfg(test)]
+mod tests_sync_hidden_text;
 #[cfg(test)]
 mod tests_sync_merge;
 #[cfg(test)]

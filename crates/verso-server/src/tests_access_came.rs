@@ -47,7 +47,7 @@ pub(crate) async fn put_over(
     let of: Vec<_> = of.iter().map(|(p, b)| json!([p, hash(b)])).collect();
     let args = json!({
         "path": path, "offset": 0, "size": bytes.len(), "hash": hash(bytes),
-        "base": base.map(hash), "data": b64(bytes), "of": of,
+        "base": base.map(hash), "data": b64(bytes), "of": of, "like": [],
     });
     w.call("sync_put", args).await
 }

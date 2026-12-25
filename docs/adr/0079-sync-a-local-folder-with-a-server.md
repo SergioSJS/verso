@@ -287,14 +287,24 @@ Accepted (2026-10-10, Status).
     had when both sides last agreed: `of`, the files the new one is by its own
     name or its very bytes, said also of an upload over another file's name;
     and `like`, every other file touched on the device since then — edited,
-    renamed, deleted or brought back. They are kept in the sync's state
+    renamed, deleted or brought back; said empty too, since an app of before
+    says nothing. They are kept in the sync's state
     (`from`) until the file has crossed, since it may cross on a later pass
-    than the delete. Past 200 names in the first or 1,000 in the second, or in
+    than the delete; and once it left the folder without crossing, for when it
+    comes back, the last thousand. Past 200 names in the first or 1,000 in the second, or in
     a folder just linked with files already in it, a list says only that it
     cannot name them. A file changed on both sides (item 8) that is another
     one put at that name is not merged with the server's, and both are kept;
     one made on both sides from one template is joined, as item 8 says, when
-    it holds the whole template. `PROTOCOL` stays 2: a server of before
+    it holds the whole template. Four more say of the new file what the
+    server cannot know: `still`, which of `like`, by their places in it, are
+    at their names here as both sides have them, not said of one made where
+    another waited; `waited`, the other names and
+    bytes it had here while it waited to cross; `strange`, that its folder was
+    new to both sides when it was first seen; and `since`, the last change of
+    the server this device had heard of then, by which a file made in a
+    table's folder that has another name since is told from one of a new
+    folder of the old name. `PROTOCOL` stays 2: a server of before
     ignores the arguments, and an app of before does not send them.*
     *2026-12-25, also — the folder of a table renamed on the device crosses as
     a rename of that folder (the window's `rename_entry`), before its files:
@@ -302,7 +312,9 @@ Accepted (2026-10-10, Status).
     A file the table keeps from someone who would read it outside is refused
     there (`kept_at_table`), and so is one sent to the old name of a table
     renamed or deleted on the server (`table_left`): it stays here, with its
-    reason (item 13).*
+    reason (item 13). A table whose new name is another folder's on the server,
+    with files this device does not have, waits whole (`table_name_taken`) for
+    the person to name one of the two again: nothing is joined.*
 11. **The first sync** of a folder never deletes: a file on one side only
     is copied to the other; a file on both with the same hash is agreed;
     with different hashes it is a conflict (item 8). The space is shown

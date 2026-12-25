@@ -44,6 +44,12 @@ test("the owner deletes a folder from the server, an editor's window is told, an
     }).toPass({ timeout: 15_000 });
     const dialog = owner.getByRole("dialog", { name: `Apagar “${name}” do servidor?` });
     await expect(dialog).toBeVisible({ timeout: 15_000 });
+    // Asked again with the question there (a click repeated while it was being
+    // drawn): one question, not one over the other.
+    await owner.locator("#tree-root").dispatchEvent("contextmenu", { bubbles: true, cancelable: true });
+    await owner.getByRole("menuitem", { name: "Apagar esta pasta do servidor…", exact: true }).dispatchEvent("click");
+    await owner.waitForTimeout(1000);
+    await expect(dialog).toHaveCount(1);
     await expect(dialog).toContainText("1 pessoa perde o acesso");
     await expect(dialog).toContainText("fica com os arquivos no próprio aparelho");
     const go = dialog.getByRole("button", { name: "Apagar do servidor", exact: true });

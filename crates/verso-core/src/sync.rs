@@ -49,7 +49,7 @@ mod moved_folder;
 pub use append::{append_merge, merges_by_append, template_merge};
 pub use came_of::{
     Came, Here, MOST, MOST_LIKE, Sources, TOO_MANY, Was, came_of, holds, is_another,
-    is_conflict_copy, made_of, may_be_another, put_back_from, waits,
+    is_conflict_copy, made_of, may_be_another, now_at, put_back_from, waits,
 };
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
 pub use moved_folder::{base_at, folder_now, folders_gone};
@@ -110,9 +110,13 @@ pub struct State {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub made: BTreeMap<String, String>,
     /// Path → the files a new file of this computer that has not crossed
-    /// yet may come from ([`came_of`], ADR 0113 K.2), kept until it does.
+    /// yet, or one renamed here, may come from ([`came_of`], ADR 0113 K.2), kept until it does.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub from: Sources,
+    /// How far this computer had heard of the server's changes, and had them
+    /// here, when.
+    #[serde(default)]
+    pub heard: Heard,
     /// The cloud this folder syncs with, when it is not a UniVerso (ADR
     /// 0104): which service and where, never a secret — those are in the
     /// system's keychain. `server` then holds a name for it, not an
@@ -321,6 +325,42 @@ pub struct Revoked {
     /// files here are kept all the same.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+}
+
+/// The server's changes this computer has here, as of its last whole pass: a
+/// file made here before them did not know of them ([`Came::since`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Heard {
+    /// The last of them, and the last there was before the pass that brought
+    /// them.
+    pub cursor: i64,
+    pub before: i64,
+    /// When that pass ended (seconds since 1970).
+    pub at: i64,
+}
+
+impl Heard {
+    /// A whole pass ended at `at` with the server's changes up to `cursor`.
+    pub fn whole(&mut self, cursor: i64, at: i64) {
+        if cursor != self.cursor {
+            *self = Self {
+                cursor,
+                before: self.cursor,
+                at,
+            };
+        }
+    }
+
+    /// What was heard of when a file last written at `modified` was: one of
+    /// the second the pass ended in may be older than it.
+    #[must_use]
+    pub fn by(&self, modified: i64) -> i64 {
+        if modified > self.at + 1 {
+            self.cursor
+        } else {
+            self.before
+        }
+    }
 }
 
 /// A file of this computer as last hashed.

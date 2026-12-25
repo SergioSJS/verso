@@ -87,7 +87,7 @@ describe("A closed table is a state to wait out", () => {
 describe("The refusals worded by the right a person lacks", () => {
   test("each of the server's sentences has a string", () => {
     assert.deepEqual(Object.keys(R).filter((k) => !k.includes("terminal") && k !== "sign in first").sort(), [
-      "hidden from someone of its table, and outside it they would read it: show it to them first",
+      "hidden from someone of its table, and outside it they would read it: show it to them first, or open the table if it is closed",
       "only the folder's owner deletes here",
       "only the folder's owner moves files out of a shared folder",
       "you may not create files here",

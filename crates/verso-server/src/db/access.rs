@@ -829,18 +829,6 @@ impl Db {
             .map_err(e)
     }
 
-    /// Whether what the bin holds at `path` has a table in it.
-    pub fn bin_has_table(&self, folder: &str, path: &str) -> R<bool> {
-        self.reader()
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM campaigns_binned
-                  WHERE folder = ?1 AND (root = ?2 OR substr(root, 1, length(?3)) = ?3))",
-                params![folder, path, format!("{path}/")],
-                |r| r.get(0),
-            )
-            .map_err(e)
-    }
-
     /// Whether the name of the file at `path` is a secret, in the bin too.
     pub fn name_is_secret(&self, folder: &str, path: &str) -> R<bool> {
         self.reader()

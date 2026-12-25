@@ -15,13 +15,28 @@ use verso_fs::Root;
 use super::tests_live_table::Browser;
 use super::tests_sync::Running;
 
+fn key_of(r: &Running) -> String {
+    let server = r.server.upgrade().unwrap();
+    let of = |(k, f): (&String, &String)| (*f == r.folder).then(|| k.clone());
+    let key = verso_service::lock(&server.keys).iter().find_map(of);
+    key.unwrap()
+}
+
 /// The server looks at the folder, as its watcher makes it.
 pub(super) fn walked(r: &Running, owner: &Browser) {
     owner.call("reindex", json!({})).unwrap();
     let server = r.server.upgrade().unwrap();
-    let of = |(k, f): (&String, &String)| (*f == r.folder).then(|| k.clone());
-    let key = verso_service::lock(&server.keys).iter().find_map(of);
-    verso_server::sync::reconcile(&server, &r.folder, &key.unwrap(), None, &[]).unwrap();
+    verso_server::sync::reconcile(&server, &r.folder, &key_of(r), None, &[]).unwrap();
+}
+
+/// The bytes the server has of the file at `path`.
+pub(super) fn there(r: &Running, path: &str) -> Vec<u8> {
+    let server = r.server.upgrade().unwrap();
+    let path = path.to_owned();
+    let read = server
+        .service
+        .with_key(&key_of(r), move |ws| Ok(ws.read_file(&path)?));
+    read.unwrap()
 }
 
 /// The folder, and what each file of it holds: whatever is done to it, by
@@ -111,6 +126,18 @@ impl Disk {
         });
         all.sort();
         all
+    }
+
+    /// What each file of the bin has.
+    pub(super) fn binned_bytes(&self) -> Vec<Vec<u8>> {
+        let root = self.root();
+        let read = |path: &String| {
+            let mut bytes = Vec::new();
+            let read = root.trash_read(Path::new(path), |b| bytes.extend_from_slice(b));
+            read.unwrap();
+            bytes
+        };
+        self.binned().iter().map(read).collect()
     }
 
     pub(super) fn take_out(&mut self, kept: &str, to: &str) {

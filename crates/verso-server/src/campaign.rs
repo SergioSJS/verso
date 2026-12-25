@@ -618,12 +618,44 @@ impl Veil {
         self.facts.sets.get(&key(path)).cloned()
     }
 
+    /// The set that waits with what is at `path`, in no table, where it keeps
+    /// someone out: nothing is hidden there, and it was taken out of a table
+    /// to where nobody reads it (`campaign_left::moved`).
+    #[must_use]
+    pub fn set_aside(&self, path: &str) -> Option<NodeSet> {
+        if self.table_of(path).is_some() {
+            return None;
+        }
+        let (_, set) = self.facts.nearest_set(path, "")?;
+        crate::campaign_came::hides(set).then(|| set.clone())
+    }
+
     /// The set `path` follows now: its own, else its folder's, else hidden.
     #[must_use]
     pub fn effective_set(&self, path: &str) -> NodeSet {
         self.set_of(path)
             .map(|s| s.clone().normalized())
             .unwrap_or_default()
+    }
+
+    /// Whether `path` is in a table closed to its players, and `to` is not in
+    /// that one: nobody saw there what is there.
+    #[must_use]
+    pub fn shut_from(&self, path: &str, to: &str) -> bool {
+        let root = |t: &Campaign| key(&t.root);
+        self.table_of(path)
+            .is_some_and(|t| !t.open && self.table_of(to).map(root) != Some(root(t)))
+    }
+
+    /// What the file at `path` brings to `to`: the set it follows, or nothing
+    /// to anyone out of a closed table ([`Self::shut_from`]).
+    #[must_use]
+    pub fn seen_from(&self, path: &str, to: &str) -> NodeSet {
+        if self.shut_from(path, to) {
+            NodeSet::default()
+        } else {
+            self.effective_set(path)
+        }
     }
 
     /// Whether a folder of `path` gives it an access: with none, and none of

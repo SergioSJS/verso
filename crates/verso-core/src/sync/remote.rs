@@ -182,8 +182,16 @@ pub struct Meta {
     /// For a new file, the files it may come from ([`super::came_of`]),
     /// whose access at a table it must not lose: a `UniVerso` alone is told.
     pub of: Vec<super::Was>,
-    /// And those it may come from only if it reads like them.
+    /// And those touched on its pass, which it may be too.
     pub like: Vec<super::Was>,
+    /// Which of `like`, by their places in it, are here at their names still.
+    pub still: Vec<usize>,
+    /// What else it was here while it waited to cross.
+    pub waited: Vec<super::Was>,
+    /// Whether its folder may be one that was hidden ([`super::Came::strange`]).
+    pub strange: bool,
+    /// The last change of the remote known here when the file was made.
+    pub since: Option<i64>,
 }
 
 /// Where a write's bytes come from: the file on this computer, a piece at
@@ -292,11 +300,13 @@ pub trait Remote: Send + Sync {
     }
 
     /// Rename a folder whole, with what is kept at its name
-    /// ([`Remote::tables`]): where it is now.
+    /// ([`Remote::tables`]): where it is now, and what moved with it by a
+    /// rule of its own — the folder's note taking its new name — old path to
+    /// new.
     ///
     /// # Errors
     /// A remote that has none refuses; whatever else it failed with.
-    fn rename_table(&self, _from: &str, _to: &str) -> Result<String> {
+    fn rename_table(&self, _from: &str, _to: &str) -> Result<(String, Vec<super::Was>)> {
         Err(RemoteError::new(
             RemoteErrorKind::Failed,
             "no table is kept there",

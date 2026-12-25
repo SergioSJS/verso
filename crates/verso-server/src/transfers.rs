@@ -158,6 +158,12 @@ pub(crate) struct Upload {
     pub(crate) of: Vec<verso_core::sync::Was>,
     /// And those it may come from only if it reads like them.
     pub(crate) like: Vec<verso_core::sync::Was>,
+    /// Which of those are at their names there still.
+    pub(crate) still: Vec<usize>,
+    /// What else it was there while it waited.
+    pub(crate) waited: Vec<verso_core::sync::Was>,
+    /// Whether its folder was new there.
+    pub(crate) strange: bool,
     /// The room the file holds in its folder's quota until it lands or
     /// goes (`crate::quota::reserve`).
     pub(crate) hold: Option<crate::quota::Hold>,

@@ -65,13 +65,42 @@ pub struct Came {
     /// have its words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub like: Vec<Was>,
+    /// What else it was here while it waited, or one it may be was: each name
+    /// with the bytes it had. A server that kept it back for one of those does
+    /// so by any name, and written in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waited: Vec<Was>,
+    /// Whether its folder may be one a table hid, taken out of it here: a
+    /// folder where both sides had nothing when it was first seen, or one
+    /// where a file that did not cross waited.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strange: bool,
+    /// Whether another file waited in its folder, in one within it or in one
+    /// above, that both sides had by another name: one a table may hide,
+    /// wherever it went since. That it is at its name still says nothing then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beside: bool,
+    /// The file the last pass took it for, renamed: that one was gone here
+    /// already then. Gone since, it was touched since, whatever has its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed: Option<String>,
+    /// Set once it was found gone from here, not crossed: put in the Trash or
+    /// out of the folder, it may come back, and is what it was. The higher,
+    /// the later it went.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<u32>,
+    /// The last change of the server this device had heard of when it first
+    /// saw the file ([`super::Heard`]): one made in the folder of a table that
+    /// has another name since is told by it. None: not said yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
 }
 
 impl Came {
     /// Whether it names no file.
     #[must_use]
     pub fn says_nothing(&self) -> bool {
-        self.of.is_empty() && self.like.is_empty()
+        self.of.is_empty() && self.like.is_empty() && self.waited.is_empty()
     }
 }
 
@@ -85,6 +114,10 @@ pub const MOST: usize = 200;
 /// The most files touched on its pass a new one names: past it, only that
 /// they are too many ([`TOO_MANY`]).
 pub const MOST_LIKE: usize = 1_000;
+
+/// The most files that never crossed and are gone from here that are
+/// remembered: past it, the oldest go first.
+const MOST_GONE: usize = 1_000;
 
 /// The most names said of all the new files of a pass together, of each list.
 const MOST_OF_ALL: usize = 10_000;
@@ -108,10 +141,16 @@ pub struct Here<'a> {
 }
 
 /// Whether what was said of the file at `path` still waits to be told: it
-/// has not crossed. `now`, the bytes both sides agree the path has.
+/// has not crossed. `now`, the bytes both sides agree the path has; of one
+/// brought back by an edit, still those it had when it was gone there.
 #[must_use]
-pub fn waits(came: &Came, now: Option<&String>) -> bool {
-    now == came.over.as_ref()
+pub fn waits(came: &Came, path: &str, now: Option<&String>) -> bool {
+    let own = || {
+        let form = folded_form(path);
+        let was = |h: &String| (came.of.iter()).any(|(p, b)| b == h && folded_form(p) == form);
+        came.over.is_none() && now.is_some_and(was)
+    };
+    now == came.over.as_ref() || own()
 }
 
 /// Whether the file here at `path`, changed on both sides, is another one put
@@ -121,7 +160,7 @@ pub fn waits(came: &Came, now: Option<&String>) -> bool {
 #[must_use]
 pub fn is_another(of: &Sources, path: &str) -> bool {
     of.get(path)
-        .is_some_and(|c| !c.of.is_empty() || c.over.is_some() && !c.like.is_empty())
+        .is_some_and(|c| !c.of.is_empty() || c.over.is_some() && !c.says_nothing())
 }
 
 /// Whether the file here at `path`, new to both sides, may be another one put
@@ -160,8 +199,10 @@ pub fn came_of(
     here: Here<'_>,
     was: &Sources,
 ) -> Sources {
+    // Those gone from here stay said, until they come back.
+    let gone = gone_from(was, base, here);
     if actions.is_empty() && here.waiting.is_empty() {
-        return Sources::new();
+        return gone;
     }
     let forms: BTreeMap<String, (&String, &String)> =
         base.iter().map(|b| (folded_form(b.0), b)).collect();
@@ -201,16 +242,29 @@ pub fn came_of(
     let mut waited: BTreeMap<&str, Vec<(&String, &Came)>> = BTreeMap::new();
     for (path, came) in was {
         let read = !came.hash.is_empty() && came.hash != EMPTY;
-        if read && waits(came, base.get(path)) {
+        if read && waits(came, path, base.get(path)) {
             waited.entry(&came.hash).or_default().push((path, came));
         }
     }
+    // One gone from here comes back with its bytes, or with its name.
+    let mut back: BTreeMap<String, Vec<(&String, &Came)>> = BTreeMap::new();
+    for (path, came) in &gone {
+        let name = folded_form(name_of(path));
+        back.entry(name).or_default().push((path, came));
+    }
+    let beside = Beside::of(was, base);
+    let folders = std::cell::OnceCell::new();
+    let nobodys = |path: &str| {
+        let folders = folders.get_or_init(|| folders_of(forms.keys()));
+        let dir = folded_form(dir_of(path));
+        !dir.is_empty() && !folders.contains(&dir)
+    };
     let mut out = Sources::new();
     let (mut room, mut room_like) = (MOST_OF_ALL, MOST_OF_ALL);
-    let mut say = |path: &str, sent_as: &str, over: Option<&String>| {
+    let mut say = |path: &str, sent_as: &str, over: Option<&String>, renamed: Option<&String>| {
         let hash = hash_here(path).unwrap_or_default().to_owned();
         let said = was.get(&old_name(path));
-        let said = said.filter(|c| waits(c, base_of(path)));
+        let said = said.filter(|c| waits(c, &old_name(path), base_of(path)));
         let mut of = Vec::new();
         if over.is_none() && agreed(path).is_some() {
             of.push(as_it_was(path));
@@ -220,21 +274,55 @@ pub fn came_of(
         let same = same.map(|p| ((*p).clone(), hash.clone()));
         let twins = waited.get(hash.as_str()).into_iter().flatten();
         let twins = twins.filter(|(p, _)| **p != old_name(path));
-        let twins: Vec<&Came> = twins.map(|(_, c)| *c).collect();
+        let mut twins: Vec<(&String, &Came)> = twins.copied().collect();
+        if over.is_none() && said.is_none() {
+            let back = back.get(&folded_form(name_of(path))).into_iter().flatten();
+            let back = back.filter(|(p, _)| twins.iter().all(|(t, _)| t != p));
+            let back: Vec<(&String, &Came)> = back.copied().collect();
+            twins.extend(back);
+        }
         let mut named: HashSet<Was> = of.iter().cloned().collect();
-        let before = said.into_iter().chain(twins.iter().copied());
+        let before = said.into_iter().chain(twins.iter().map(|t| t.1));
         let before: Vec<&Came> = before.collect();
+        // First seen beside files that wait: what is said of them is said of
+        // it, whose folder may be the one that hid them.
+        let near = beside.near(path, over.is_none() && said.is_none());
+        let all_near = beside.near(path, over.is_none());
+        let mut known = all_near.iter().flat_map(|n| &n.known);
+        let beside_one = before.iter().any(|c| c.beside) || known.any(|p| **p != old_name(path));
+        let since = before.iter().filter_map(|c| c.since);
+        let since = since.chain(near.iter().filter_map(|n| n.since)).min();
         let all = before.iter().flat_map(|c| c.of.iter().cloned());
         of.extend(all.chain(same).filter(|w| named.insert(w.clone())));
         // One seen before those were touched is none of them; nor is one
         // edited in place.
         let fresh = agreed(path).is_some() || said.is_none_or(|c| c.hash != hash);
-        let now = touched.iter().filter(|_| fresh && over.is_none());
-        let all = before.iter().flat_map(|c| &c.like).chain(now);
+        let fresh = fresh && over.is_none();
+        let strange = before.iter().any(|c| c.strange)
+            || fresh && touched.strange
+            || over.is_none() && said.is_none() && nobodys(path)
+            || near.iter().any(|n| n.strange);
+        let now = touched.all.iter().filter(|_| fresh && renamed.is_none());
+        let near = near.iter().flat_map(|n| &n.all);
+        let all = before.iter().flat_map(|c| &c.like).chain(near).chain(now);
         let all = all.filter(|w| named.insert((*w).clone()));
         let mut like: Vec<Was> = all.cloned().collect();
-        if of.is_empty() && like.is_empty() && over.is_some() {
+        // One written in while it waits was what it was.
+        let itself = said.filter(|c| c.hash != hash);
+        let itself = itself.map(|c| (old_name(path), c.hash.clone()));
+        let names = said.into_iter().flat_map(|c| c.waited.iter().cloned());
+        let names = names.chain(itself);
+        let names = names.chain(twins.iter().flat_map(|(p, c)| all_it_was(p, c)));
+        let now = touched.waited.iter().filter(|_| fresh);
+        let (it, mut met) = ((old_name(path), hash.clone()), HashSet::new());
+        let names = names.chain(now.cloned());
+        let names = names.filter(|w| *w != it && met.insert(w.clone()));
+        let mut waited: Vec<Was> = names.collect();
+        if of.is_empty() && like.is_empty() && waited.is_empty() && over.is_some() {
             return;
+        }
+        if waited.len() > MOST {
+            (like, waited) = (vec![too_many()], Vec::new());
         }
         for (all, room, most) in [
             (&mut of, &mut room, MOST),
@@ -251,30 +339,192 @@ pub fn came_of(
             over,
             of,
             like,
+            waited,
+            strange,
+            beside: beside_one,
+            renamed: renamed.cloned(),
+            gone: None,
+            since,
         };
         out.insert(sent_as.to_owned(), came);
     };
     for a in actions {
         match a {
-            Action::Upload { path, base } => say(path, path, base.as_ref()),
+            Action::Upload { path, base } => say(path, path, base.as_ref(), None),
+            // Not sent as a new file: kept for when it is written in before
+            // it crosses, and for what is made beside it.
+            Action::RenameRemote { from, to, .. } => say(to, to, None, Some(from)),
             // This side's file, sent as new under the copy's name.
             Action::Conflict { path, copy, .. } => {
-                say(path, copy, None);
-                say(path, path, base_of(path));
+                say(path, copy, None, None);
+                say(path, path, base_of(path), None);
             }
             _ => {}
         }
     }
     for path in here.waiting {
         if agreed(path).is_none() {
-            say(path, path, None);
+            say(path, path, None, None);
+        }
+    }
+    for (path, came) in &gone {
+        out.entry(path.clone()).or_insert_with(|| came.clone());
+    }
+    out
+}
+
+/// The files that never crossed and are not here any more, each with what was
+/// said of it: put over nothing now, and the oldest forgotten past
+/// [`MOST_GONE`].
+fn gone_from(was: &Sources, base: &BTreeMap<String, String>, here: Here<'_>) -> Sources {
+    let next = was.values().filter_map(|c| c.gone).max().unwrap_or(0);
+    let next = next.saturating_add(1);
+    let gone = was.iter().filter(|(p, c)| {
+        let waited = c.gone.is_some() || c.over.is_some() || waits(c, p, base.get(*p));
+        waited && (here.hash)(p).is_none()
+    });
+    let gone = gone.map(|(p, c)| {
+        let came = Came {
+            over: None,
+            renamed: None,
+            gone: Some(c.gone.unwrap_or(next)),
+            ..c.clone()
+        };
+        (p.clone(), came)
+    });
+    let mut gone: Sources = gone.collect();
+    let more = gone.len().saturating_sub(MOST_GONE);
+    if more > 0 {
+        let mut by_age: Vec<(Option<u32>, String)> =
+            gone.iter().map(|(p, c)| (c.gone, p.clone())).collect();
+        by_age.sort_unstable();
+        for (_, path) in by_age.into_iter().take(more) {
+            gone.remove(&path);
+        }
+    }
+    gone
+}
+
+/// What the files of one folder that wait may come from, together.
+#[derive(Default)]
+struct Near<'a> {
+    /// Those that are one both sides had.
+    known: Vec<&'a String>,
+    all: Vec<Was>,
+    named: HashSet<Was>,
+    since: Option<i64>,
+    strange: bool,
+}
+
+/// The new files that have not crossed, by their folders: those of each
+/// (the first), and with them those of the folders in it.
+struct Beside<'a>(BTreeMap<&'a str, Near<'a>>, BTreeMap<&'a str, Near<'a>>);
+
+fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn name_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
+impl<'a> Beside<'a> {
+    fn of(was: &'a Sources, base: &BTreeMap<String, String>) -> Self {
+        let mut out = Self(BTreeMap::new(), BTreeMap::new());
+        for (path, came) in was {
+            // Of those gone, only a folder that may be a hidden one's.
+            let left = came.gone.is_some() && !came.strange;
+            if left || came.over.is_some() || !waits(came, path, base.get(path)) {
+                continue;
+            }
+            let dir = dir_of(path);
+            let add = |near: &mut Near<'a>| {
+                near.strange |= came.strange;
+                near.known.extend((!came.of.is_empty()).then_some(path));
+                for w in came.of.iter().chain(&came.like) {
+                    if near.named.insert(w.clone()) {
+                        near.all.push(w.clone());
+                    }
+                }
+                near.since = near.since.into_iter().chain(came.since).min();
+            };
+            if !dir.is_empty() {
+                add(out.0.entry(dir).or_default());
+            }
+            let mut above = dir;
+            while !above.is_empty() {
+                add(out.1.entry(above).or_default());
+                above = dir_of(above);
+            }
+        }
+        out
+    }
+
+    /// Those in the folder of the file at `path` or in one within it, and
+    /// those of each folder above; none, not `asked`.
+    fn near(&self, path: &str, asked: bool) -> Vec<&Near<'a>> {
+        let dir = dir_of(path);
+        let mut out: Vec<&Near<'a>> = self.1.get(dir).filter(|_| asked).into_iter().collect();
+        let mut above = dir_of(dir);
+        while asked && !above.is_empty() {
+            out.extend(self.0.get(above));
+            above = dir_of(above);
+        }
+        out
+    }
+}
+
+/// What a file that waits at `path` is and was.
+fn all_it_was(path: &str, came: &Came) -> impl Iterator<Item = Was> {
+    let it = (path.to_owned(), came.hash.clone());
+    std::iter::once(it).chain(came.waited.iter().cloned())
+}
+
+/// Every folder the files `all` are in, those above each too.
+fn folders_of<'a>(all: impl Iterator<Item = &'a String>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for path in all {
+        let mut dir = dir_of(path);
+        while !dir.is_empty() && out.insert(dir.to_owned()) {
+            dir = dir_of(dir);
         }
     }
     out
 }
 
+/// What is said of the files `of` goes on where this device put them: what
+/// was at `from`, a file or a folder, is at `to` on both sides now. Of those
+/// themselves nothing is said any more.
+pub fn now_at(of: &mut Sources, from: &str, to: &str) {
+    let from = folded_form(from);
+    let move_it = |path: &mut String| {
+        let rest = folded_form(path).strip_prefix(&from).map(str::to_owned);
+        if let Some(rest) = rest.filter(|r| r.is_empty() || r.starts_with('/')) {
+            *path = format!("{to}{rest}");
+        }
+    };
+    of.retain(|path, came| {
+        let was_there = came.of.clone();
+        let all = (came.of.iter_mut()).chain(&mut came.like);
+        all.chain(&mut came.waited).for_each(|(p, _)| move_it(p));
+        came.renamed.iter_mut().for_each(move_it);
+        let mut each = came.of.iter().zip(&was_there);
+        !each.any(|(now, was)| now.0 != was.0 && now.0 == *path)
+    });
+}
+
 fn too_many() -> Was {
     (TOO_MANY.to_owned(), String::new())
+}
+
+/// What a new file may be of what was touched here.
+#[derive(Default)]
+struct Touched {
+    all: Vec<Was>,
+    /// What those that never crossed were ([`Came::waited`]), and whether one
+    /// was in a strange folder.
+    waited: Vec<Was>,
+    strange: bool,
 }
 
 /// The files touched here since both sides last agreed: edited, renamed,
@@ -287,9 +537,11 @@ fn touched(
     base: &BTreeMap<String, String>,
     here: Here<'_>,
     was: &Sources,
-) -> Vec<Was> {
+) -> Touched {
+    let mut touched = Touched::default();
     if base.is_empty() {
-        return vec![too_many()];
+        touched.all = vec![too_many()];
+        return touched;
     }
     let forms: BTreeMap<String, (&String, &String)> =
         base.iter().map(|b| (folded_form(b.0), b)).collect();
@@ -301,9 +553,23 @@ fn touched(
         })
         .collect();
     let mut named: HashSet<Was> = HashSet::new();
-    let mut out = Vec::new();
+    // One moved or written over that waits since an earlier pass as it is now
+    // was touched before it.
+    let waits_since = |at: &str| {
+        let came = was.get(at).filter(|c| waits(c, at, base.get(at)));
+        came.is_some_and(|c| !c.hash.is_empty() && (here.hash)(at) == Some(c.hash.as_str()))
+    };
+    let out = &mut touched.all;
     for a in actions {
         let path = match a {
+            Action::Upload { path: at, .. } if waits_since(at) => continue,
+            // A copy that waits is no reason for the other to be gone.
+            Action::RenameRemote { from, to, .. }
+                if waits_since(to)
+                    && was.get(to).and_then(|c| c.renamed.as_ref()) == Some(from) =>
+            {
+                continue;
+            }
             Action::Upload { path, .. }
             | Action::Conflict { path, .. }
             | Action::Agree { path, .. }
@@ -322,13 +588,19 @@ fn touched(
         }
     }
     for (path, came) in was {
+        // Told on the pass it went.
+        if came.gone.is_some() {
+            continue;
+        }
         let now = (here.hash)(path);
-        if now != Some(came.hash.as_str()) && waits(came, base.get(path)) {
+        if now != Some(came.hash.as_str()) && waits(came, path, base.get(path)) {
             let all = came.of.iter().chain(&came.like);
             out.extend(all.filter(|w| named.insert((*w).clone())).cloned());
+            touched.waited.extend(all_it_was(path, came));
+            touched.strange |= came.strange;
         }
     }
-    out
+    touched
 }
 
 /// The words a conflict's copy is named with ([`super::conflict_name`]), in
@@ -577,8 +849,8 @@ mod tests {
         let files = [("B.md", "#A edited")];
         let two = said(&[edit("B.md")], &["B.md"], &files, &one);
         assert_eq!(two["B.md"].of, [at("A.md")]);
-        assert!(waits(&two["B.md"], Some(&at("B.md").1)));
-        assert!(!waits(&two["B.md"], Some(&"#A.md".to_owned())));
+        assert!(waits(&two["B.md"], "B.md", Some(&at("B.md").1)));
+        assert!(!waits(&two["B.md"], "B.md", Some(&"#A.md".to_owned())));
         // Two names swapped, and an empty file, a copy of nothing.
         let files = [("A.md", "#B.md"), ("B.md", "#A.md")];
         let of = said(
@@ -852,5 +1124,158 @@ mod tests {
             Some("Notas/Vilões/Barão.md")
         );
         assert_eq!(put_back_from("Notas/Barão.md"), None);
+    }
+
+    /// A new note in the folder of files that wait: what is said of them is
+    /// said of it, and it was made as long ago as they were.
+    #[test]
+    fn a_new_file_beside_ones_that_wait_says_what_they_do() {
+        let base = BTreeMap::from([at("outra.md")]);
+        let waits = Came {
+            hash: "h".to_owned(),
+            of: vec![at("Mesa/x.md")],
+            waited: Vec::new(),
+            strange: false,
+            since: Some(3),
+            ..Came::default()
+        };
+        let was = Sources::from([("Fora/x.md".to_owned(), waits)]);
+        let here = Here {
+            waiting: &[],
+            hash: &|p| Some(if p == "Fora/x.md" { "h" } else { "h2" }),
+        };
+        for (new, beside) in [
+            ("Fora/novo.md", true),
+            ("Fora/Dentro/novo.md", true),
+            ("Longe/novo.md", false),
+            ("novo.md", false),
+        ] {
+            let said = came_of(&[up(new)], &base, here, &was);
+            let came = &said[new];
+            assert_eq!(came.like == vec![at("Mesa/x.md")], beside, "{new}");
+            assert_eq!(came.since, beside.then_some(3), "{new}");
+        }
+    }
+
+    /// A folder renamed here, and there: what was said of its files is said
+    /// of them at the new name, and nothing of the ones that only moved.
+    #[test]
+    fn what_is_said_of_files_follows_them() {
+        let one = |of: &[&str], like: &[&str]| Came {
+            of: of.iter().map(|p| at(p)).collect(),
+            like: like.iter().map(|p| at(p)).collect(),
+            waited: vec![at("Mesa/c.md")],
+            ..Came::default()
+        };
+        let mut of = Sources::from([
+            ("Nova/a.md".to_owned(), one(&["Mesa/a.md"], &[])),
+            ("Nova/b.md".to_owned(), one(&["Mesa/a.md"], &["Mesas/x.md"])),
+        ]);
+        now_at(&mut of, "Mesa", "Nova");
+        assert_eq!(of.len(), 1);
+        let b = &of["Nova/b.md"];
+        assert_eq!(b.of[0].0, "Nova/a.md");
+        assert_eq!(b.like[0].0, "Mesas/x.md");
+        assert_eq!(b.waited[0].0, "Nova/c.md");
+    }
+
+    /// One that did not cross and left the folder is what it was when it comes
+    /// back, by its name or by its bytes, however many passes later; no other
+    /// new file is.
+    #[test]
+    fn one_that_left_and_came_back_is_what_it_was() {
+        let base = base(&["a.md"]);
+        let pass = |now: &[(&str, &'static str)], was: &Sources| {
+            let actions: Vec<Action> = now.iter().map(|(p, _)| up(p)).collect();
+            let hash = |p: &str| match p {
+                "a.md" => Some("#a.md"),
+                _ => now.iter().find(|(at, _)| *at == p).map(|(_, h)| *h),
+            };
+            let here = Here {
+                waiting: &[],
+                hash: &hash,
+            };
+            came_of(&actions, &base, here, was)
+        };
+        let of = vec![at("S/x.md")];
+        let kept = Came {
+            hash: "#x".to_owned(),
+            of: of.clone(),
+            ..Came::default()
+        };
+        let was = Sources::from([("P/x.md".to_owned(), kept)]);
+        let mut left = pass(&[], &was);
+        assert_eq!(left["P/x.md"].gone, Some(1));
+        // Of the pass it went on, any new file may be it; no more after it.
+        assert_eq!(
+            like(&pass(&[("new.md", "#new")], &was), "new.md"),
+            ["S/x.md"]
+        );
+        for _ in 0..2 {
+            left = pass(&[("new.md", "#new")], &left);
+            assert!(left["new.md"].like.is_empty() && left["new.md"].of.is_empty());
+        }
+        for (path, hash, waited) in [
+            ("P/x.md", "#x", false),
+            ("P/x.md", "#edited", true),
+            ("x.md", "#edited", true),
+            ("Q/y.md", "#x", true),
+        ] {
+            let back = pass(&[(path, hash)], &left);
+            assert_eq!(back[path].of, of, "{path} {hash}");
+            let was = ("P/x.md".to_owned(), "#x".to_owned());
+            assert_eq!(back[path].waited.contains(&was), waited, "{path} {hash}");
+            assert_eq!(back[path].gone, None);
+        }
+        // The oldest are forgotten first.
+        let many = |n: usize| (format!("{n:04}.md"), Came::default());
+        let was: Sources = (0..MOST_GONE).map(many).chain(left).collect();
+        let now = pass(&[], &was);
+        assert_eq!(now.len(), MOST_GONE);
+        assert!(!now.contains_key("P/x.md") && now.contains_key("0500.md"));
+    }
+
+    /// One renamed that the server does not let go is touched on the pass it
+    /// was renamed on alone.
+    #[test]
+    fn one_that_waits_as_it_is_touches_nothing_new() {
+        let base = base(&["S/x.md", "a.md"]);
+        let moved = [Action::RenameRemote {
+            from: "S/x.md".to_owned(),
+            to: "G/x.md".to_owned(),
+            base: at("S/x.md").1,
+        }];
+        let new = |p: &str| [moved.to_vec(), vec![up(p)]].concat();
+        let hash = |p: &str| -> Option<&str> {
+            match p {
+                "G/x.md" => Some("#S/x.md"),
+                "a.md" => Some("#a.md"),
+                "S/x.md" => None,
+                "Q/other.md" => Some("#other"),
+                _ => Some("#new"),
+            }
+        };
+        let here = Here {
+            waiting: &[],
+            hash: &hash,
+        };
+        let one = came_of(&moved, &base, here, &Sources::new());
+        assert!(one["G/x.md"].strange && one["G/x.md"].of == [at("S/x.md")]);
+        // Beside it, what may be hidden with it; elsewhere, a new folder.
+        let two = came_of(&new("G/new.md"), &base, here, &one);
+        assert!(two["G/new.md"].strange);
+        assert_eq!(like(&two, "G/new.md"), ["S/x.md"]);
+        let two = came_of(&new("R/new.md"), &base, here, &one);
+        assert!(two["R/new.md"].like.is_empty());
+        // On the very pass, it may be the same folder.
+        let two = came_of(&new("R/new.md"), &base, here, &Sources::new());
+        assert_eq!(like(&two, "R/new.md"), ["S/x.md"]);
+        // A copy that waited beside the file it is of, which is gone now: the
+        // two look like a rename, and the new one may be that file, written in.
+        let copied = came_of(&[up("G/x.md")], &base, here, &Sources::new());
+        let two = came_of(&new("R/new.md"), &base, here, &copied);
+        assert_eq!(like(&two, "R/new.md"), ["S/x.md"]);
+        let three = came_of(&new("Q/other.md"), &base, here, &two);
+        assert!(three["Q/other.md"].like.is_empty());
     }
 }

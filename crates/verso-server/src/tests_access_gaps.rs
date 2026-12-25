@@ -712,3 +712,47 @@ fn a_tables_folder_restored_from_the_bin_is_the_table_it_was() {
         assert_eq!(db.table_count(&m.id, &bin).unwrap(), 0);
     });
 }
+
+/// What is hidden from one player alone stays hidden from her when she is
+/// taken out of the folder and let in again, or made to write in it for a
+/// while; what she alone was given does not come back (found by the shuffled
+/// orders, 2026-12-25, order 3062).
+#[test]
+fn what_is_hidden_from_one_player_alone_is_so_when_she_is_let_in_again() {
+    use crate::db::Role::{Editor, Reader};
+    block_on(async {
+        for by_role in [false, true] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            let of = |whole: &str, ana: &str| {
+                let rows = json!([{ "account": m.ana_id, "level": ana }]);
+                json!({ "kind": "set", "secret_name": null,
+                    "set": { "whole": whole, "rows": rows } })
+            };
+            let sets = [
+                ("Praça/Fonte.md", of("see", "none")),
+                ("Barão Zq.md", of("none", "see")),
+            ];
+            for (path, change) in sets {
+                let args = json!({ "paths": [path], "change": change });
+                let done = m.owner.call("access_set", args).await;
+                assert!(done.get("ok").is_some(), "{done}");
+            }
+            let db = &m.r.server.db;
+            if by_role {
+                db.grant(&m.id, &m.ana_id, Editor).unwrap();
+            } else {
+                db.revoke(&m.id, &m.ana_id).unwrap();
+            }
+            db.grant(&m.id, &m.ana_id, Reader).unwrap();
+            crate::campaign::forget(&m.r.server, &m.id);
+            for path in ["Praça/Fonte.md", "Barão Zq.md"] {
+                let read = m.ana.call("read_note", json!({ "path": path })).await;
+                assert!(read.get("err").is_some(), "{by_role} {path}: {read}");
+            }
+            let read = json!({ "path": "Praça/Fonte.md" });
+            let read = m.bia.call("read_note", read).await;
+            assert!(read.get("ok").is_some(), "{read}");
+        }
+    });
+}
