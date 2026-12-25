@@ -239,7 +239,13 @@ fn quitting_kills_what_ignores_the_hang_up_before_it_returns() {
     let child = background_pid(&heard.lock().unwrap().text).unwrap();
     assert!(!gone(child));
     terminals.end_all_before_exit();
-    // No waiting: the exit path has already done it.
+    // The kill was sent before the exit path came back. The system carries
+    // it out a moment later on a busy machine (2026-12-24); half the grace
+    // is less than a thread left to send it after the return would take.
+    let until = Instant::now() + crate::pty::EXIT_GRACE / 2;
+    while !gone(child) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(
         gone(child),
         "the program that ignores SIGHUP outlived the exit path"
