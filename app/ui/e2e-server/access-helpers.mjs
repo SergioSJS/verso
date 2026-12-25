@@ -236,11 +236,11 @@ export async function openNoteBy(page, name) {
   await expect(page.locator(".leaf:not([hidden])")).toBeVisible({ timeout: 30_000 });
 }
 
-/** A note opened and put in edit mode, as the sheets of the table are. */
+/** A note opened and put in edit mode, as the sheets of the table are; a phone's switch is one button, named by what it is in. */
 export async function openSheet(page, name) {
   await openNoteBy(page, name);
   await expect(page.locator(".leaf:not([hidden]) .note-sheet")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Editar", exact: true }).first().click();
+  await page.getByRole("button", { name: /^(Editar|Leitura\. Tocar para editar)$/ }).first().click();
   await expect(page.locator(".leaf:not([hidden]) .editor.live .cm-content")).toBeVisible();
 }
 

@@ -171,17 +171,7 @@ pub fn router(server: Arc<Server>) -> Router {
         // Everything else under /api/ is what an unknown route answers.
         .route("/api/{*rest}", any(crate::http::no_route))
         .route("/", page());
-    let table = match files {
-        Some(files) => table.fallback(move |uri: axum::http::Uri| {
-            let files = files.clone();
-            async move { files.serve(&uri, PAGE) }
-        }),
-        None => table.fallback_service(
-            tower_http::services::ServeDir::new(&ui)
-                .append_index_html_on_directories(false)
-                .fallback(tower_http::services::ServeFile::new(ui.join(PAGE))),
-        ),
-    };
+    let table = table.fallback_service(crate::http::window_files(&server));
     crate::http::guarded(table, server)
 }
 

@@ -28,8 +28,8 @@ export type LinkEvents = {
   down(): void;
   /** The server took the session (`session`) or the folder (`folder`) away. */
   gone(what: "session" | "folder", reason: string | null): void;
-  /** The server speaks another contract than this page: sync waits for the
-   *  page that matches (the window reloads itself once). */
+  /** The server's contract is too far from this page's: sync waits for the
+   *  page that matches. One release apart it goes on, as an app's does. */
   mismatch(): void;
 };
 
@@ -55,7 +55,8 @@ export class SyncLink {
   constructor(
     private folder: string,
     private events: LinkEvents,
-    private contract: () => string,
+    /** Whether this page speaks with a server of that hello (`api.ts`). */
+    private speaks: (hello: { contract?: string; contractVersion?: number }) => boolean,
     /** Whether the session is still there (`/api/state`), asked after a
      *  connection that closed before it opened. */
     private ask: () => Promise<SessionAnswer> = () => askSession(),
@@ -199,9 +200,7 @@ export class SyncLink {
       return;
     }
     if (m.hello) {
-      const hello = m.hello as { contract?: string };
-      const ours = this.contract();
-      if (ours && hello.contract && hello.contract !== ours) {
+      if (!this.speaks(m.hello as { contract?: string; contractVersion?: number })) {
         this.stopped = true;
         ws.close();
         this.events.mismatch();

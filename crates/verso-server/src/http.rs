@@ -318,26 +318,34 @@ fn page_route(
 /// What a visitor sees while the page cannot be read.
 const RETRY_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"2\"><title>Verso</title><p style=\"font:16px system-ui;margin:2em\">Verso is starting. Trying again in a moment&hellip; / O Verso est&aacute; iniciando. Tentando de novo j&aacute;&hellip;</p>";
 
-/// Every route of the server.
-pub fn router(server: Arc<Server>) -> Router {
-    let ui = server.config.ui_dir.clone();
-    let files = server.config.ui_files.clone();
-    // From the directory, or from memory where the host carries the files
-    // (a phone's app, ui_files.rs); the same page for a path that is none.
-    let static_files = match files.clone() {
+/// The window's own files, for every address no route answers; the page for
+/// a path that is none of them. From the directory, or from memory where the
+/// host carries them (a phone's app, `ui_files.rs`). Asked about each time,
+/// or kept for good when the name has a hash (`static_cache.rs`): an
+/// upgraded server is met by its own window. One place for a server and for
+/// an app that serves: the app's had no such rule, and a browser that kept
+/// the old `/main.js` could not open the window after an update (2026-12-24).
+pub(crate) fn window_files(server: &Server) -> Router {
+    let ui = &server.config.ui_dir;
+    match server.config.ui_files.clone() {
         Some(files) => Router::new().fallback(move |uri: axum::http::Uri| {
             let files = files.clone();
             async move { files.serve(&uri, PAGE) }
         }),
         None => Router::new().fallback_service(
-            tower_http::services::ServeDir::new(&ui)
+            tower_http::services::ServeDir::new(ui)
                 .append_index_html_on_directories(false)
                 .fallback(tower_http::services::ServeFile::new(ui.join(PAGE))),
         ),
-    };
-    // Revalidated each time, or kept for good when the name has a hash
-    // (static_cache.rs): an upgraded server is met by its own window.
-    let static_files = static_files.layer(middleware::from_fn(crate::static_cache::keep));
+    }
+    .layer(middleware::from_fn(crate::static_cache::keep))
+}
+
+/// Every route of the server.
+pub fn router(server: Arc<Server>) -> Router {
+    let ui = server.config.ui_dir.clone();
+    let files = server.config.ui_files.clone();
+    let static_files = window_files(&server);
     let router: Router<Arc<Server>> = Router::new()
         .route("/f/{folder}/{*path}", get(crate::files::file))
         .route("/api/ws", get(crate::rpc::upgrade))

@@ -28,7 +28,7 @@ const BURST: usize = 80;
 /// A file of the window as the tunnel asks it, for the player at `client`.
 fn chunk_request(n: usize, client: &str) -> String {
     format!(
-        "GET /assets/chunk-{n}.js HTTP/1.1\r\nHost: {NAME}\r\nX-Forwarded-For: {client}\r\nX-Forwarded-Proto: https\r\n\r\n"
+        "GET /chunks/chunk-{n}.js HTTP/1.1\r\nHost: {NAME}\r\nX-Forwarded-For: {client}\r\nX-Forwarded-Proto: https\r\n\r\n"
     )
 }
 
@@ -72,6 +72,7 @@ async fn cold_load(port: u16, client: String) -> (Vec<u16>, Vec<TcpStream>) {
 fn players_loading_cold_through_the_link_are_served_every_file() {
     run(async {
         let mut lab = lab();
+        chunks(&lab);
         lab.serve();
         let port = lab.local.link_open().unwrap();
         lab.local.set_link_origin(Some(ORIGIN)).unwrap();
@@ -139,6 +140,7 @@ fn closing_the_link_ends_its_kept_alive_connections() {
     const HELD: Duration = Duration::from_millis(300);
     run(async {
         let mut lab = lab();
+        chunks(&lab);
         lab.serve();
         let port = lab.local.link_open().unwrap();
         lab.local.set_link_origin(Some(ORIGIN)).unwrap();

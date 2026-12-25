@@ -10,7 +10,7 @@ import * as esbuild from "esbuild";
 const stubs = {
   "@tauri-apps/api/event": "export const emit = async (e, p) => void globalThis.__said.push([e, p]);",
   "@tauri-apps/api/mocks": "export const mockIPC = (f) => { globalThis.__ipc = f; }; export const mockWindows = () => {};",
-  "./api": "export const api = {}; export class ApiError extends Error {}; export const byApp = () => false; export const pageContract = () => ''; export const signedIn = async () => null;",
+  "./api": "export const api = {}; export class ApiError extends Error {}; export const byApp = () => false; export const pageContract = () => ''; export const takesContract = () => true; export const signedIn = async () => null;",
   "./offline/manager": "export const noNetwork = () => false; export const offline = { keeps: () => false, connectionDown() {}, connectionUp: async () => {}, mark() {}, roleIs() {}, folderOpened() {} };",
   "./offline/strings": "export const o = () => ({});",
   "./notice": "export const notice = () => {};",

@@ -12,33 +12,49 @@
 // on its way to the page, and the board's pieces are answered 404.
 
 import { expect, test } from "@playwright/test";
-import { ADMIN, api, invoke, openFolder, signedIn } from "./access-helpers.mjs";
+import { ADMIN, api, invoke, openFolder, openSheet, sheetDoc, signedIn } from "./access-helpers.mjs";
 
 test.use({ actionTimeout: 15_000 });
 
 const BOARD = JSON.stringify({ nodes: [{ id: "zq", type: "text", text: "zq", x: 0, y: 0, width: 200, height: 80 }], edges: [] });
 
-/** The page's link to the server, which can be cut, and come back to a
- *  server of another build. */
+/** The page's link to the server, which can be cut, held down, and come
+ *  back to a server of another build (`hello`: what its hello says else). */
 async function link(page) {
   const live = new Set();
-  const net = { commit: null };
+  const net = { commit: null, hello: {}, down: false, sent: [] };
   await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    if (net.down) return ws.close();
     const server = ws.connectToServer();
     live.add(ws);
     ws.onClose(() => {
       live.delete(ws);
       void server.close().catch(() => undefined);
     });
+    ws.onMessage((m) => {
+      if (typeof m === "string") net.sent.push(JSON.parse(m).cmd);
+      server.send(m);
+    });
     server.onMessage((m) => {
       if (net.commit && typeof m === "string" && m.includes('"hello"')) {
         const said = JSON.parse(m);
-        if (said.hello) return ws.send(JSON.stringify({ ...said, hello: { ...said.hello, commit: net.commit } }));
+        if (said.hello) return ws.send(JSON.stringify({ ...said, hello: { ...said.hello, ...net.hello, commit: net.commit } }));
       }
       ws.send(m);
     });
   });
   net.cut = () => Promise.all([...live].map((ws) => ws.close()));
+  net.stop = async () => {
+    net.down = true;
+    await page.context().setOffline(true);
+    await net.cut();
+    await page.evaluate(() => dispatchEvent(new Event("offline")));
+  };
+  net.start = async () => {
+    net.down = false;
+    await page.context().setOffline(false);
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+  };
   return net;
 }
 
@@ -109,4 +125,68 @@ test("a server back on another build is said, with the reload; a piece missing t
   await page.locator(".notify-bell:visible").first().click();
   await expect(page.getByRole("dialog", { name: /Notificações/ })).toBeVisible();
   await expect(page.getByText("O servidor foi atualizado")).toHaveCount(0);
+});
+
+/** A note open in the window, with what was typed in it while the server was
+ *  away, and the server coming back as `hello` says. */
+async function typedWhileAway(page, info, name, hello) {
+  const net = await link(page);
+  await signedIn(page, ADMIN.email, ADMIN.password);
+  const folder = await api(page, "POST", "/api/folders", { name: `${name} ${info.project.name} ${Date.now().toString(36)}` });
+  await openFolder(page, folder.id);
+  await invoke(page, "create_note", { name: "Diario", text: "# Diario\n\n" });
+  await expect(page.locator("#notes li").first()).toBeAttached({ timeout: 30_000 });
+  await openSheet(page, "Diario");
+  const typed = async (words) => {
+    await page.locator(".leaf:not([hidden]) .cm-content").click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(words);
+  };
+  await typed("com o servidor");
+  const file = async () => (await invoke(page, "read_note", { path: "Diario.md" })).text;
+  await expect.poll(file, { timeout: 20_000 }).toContain("com o servidor");
+  await page.evaluate(() => (window.__before = true));
+  await net.stop();
+  await page.waitForTimeout(500);
+  await typed(" e sem ele");
+  net.commit = "deadbeef";
+  net.hello = hello;
+  net.sent.length = 0;
+  await net.start();
+  return { file, net };
+}
+
+// The upgrade test of 2026-12-24: the page reloaded at once on a contract of
+// another build, and what was typed while the server was being updated, which
+// was in the page alone, went with it.
+test("what was typed while the server was being updated stays, goes to it, and the reload is offered", async ({ page }, info) => {
+  const { file } = await typedWhileAway(page, info, "Atualizado", { contract: "0123456789abcdef" });
+  await expect(page.locator(".notify-toasts").getByText("O servidor foi atualizado")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(file, { timeout: 30_000 }).toContain("com o servidor e sem ele");
+  expect(await sheetDoc(page)).toContain("com o servidor e sem ele");
+  expect(await page.evaluate(() => window.__before ?? null), "the page was never reloaded by itself").toBe(true);
+});
+
+test("a server too far from the page is said, and what is on the screen stays to be copied", async ({ page }, info) => {
+  const { net } = await typedWhileAway(page, info, "Longe", { contract: "0123456789abcdef", contractVersion: 9 });
+  await expect(page.getByText("O servidor está numa versão diferente desta página.").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(4_000);
+  expect(await page.evaluate(() => window.__before ?? null)).toBe(true);
+  expect(net.sent.filter((cmd) => cmd !== "open_server_folder"), "nothing is said to a server too far to be spoken with").toEqual([]);
+  expect(await sheetDoc(page)).toContain("com o servidor e sem ele");
+});
+
+// The same test: a browser that kept the main script of the build before
+// asks for a piece that is gone, and each reload found the same copy.
+test("a main script kept from the build before is fetched anew, and the window opens", async ({ page }) => {
+  let anew = false;
+  await page.route(/\/main\.js$/, (route) => {
+    if (route.request().resourceType() === "fetch") anew = true;
+    if (anew) return route.continue();
+    return route.fulfill({ contentType: "text/javascript", body: 'import "/chunks/gone-00000000.js";' });
+  });
+  await signedIn(page, ADMIN.email, ADMIN.password).catch(() => undefined);
+  await page.goto("/");
+  await expect(page.getByText("Escolha uma pasta deste servidor.")).toBeVisible({ timeout: 40_000 });
+  expect(anew).toBe(true);
 });

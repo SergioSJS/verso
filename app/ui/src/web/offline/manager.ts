@@ -15,7 +15,7 @@
 
 import { emit } from "@tauri-apps/api/event";
 import type { ContractError, FolderInfo, SyncStatus } from "../../bindings";
-import { pageContract, signedIn } from "../api";
+import { signedIn, speaksWith } from "../api";
 import { lang } from "../strings";
 import type { OfflineCore } from "./core";
 import { SyncLink } from "./link";
@@ -226,7 +226,7 @@ export class Offline {
         gone: (what, reason) => void this.gone(id, what, reason),
         mismatch: () => runner.syncer.problem("version", "the server speaks another contract than this page"),
       },
-      pageContract,
+      speaksWith,
     );
     const syncer = new Syncer({
       store,
@@ -574,7 +574,7 @@ export class Offline {
             reject({ kind: "failed", message: "the server speaks another contract than this page" });
           },
         },
-        pageContract,
+        speaksWith,
       );
       link.start();
       window.setTimeout(() => {

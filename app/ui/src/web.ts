@@ -308,7 +308,10 @@ void start().catch((e: unknown) => {
   }
   if (next.reload) {
     notice(w().failedReloading, "error", true);
-    setTimeout(() => location.reload(), 3000);
+    // The main script has one name in every build: a copy the browser kept
+    // of the build before asks for pieces that are gone, and a reload alone
+    // asks for it again. Fetched anew, it is the one the reload finds.
+    void fetch("/main.js", { cache: "reload", signal: AbortSignal.timeout(5000) }).catch(() => undefined).finally(() => setTimeout(() => location.reload(), 3000));
   } else {
     notice(w().failedReload, "error", true);
   }

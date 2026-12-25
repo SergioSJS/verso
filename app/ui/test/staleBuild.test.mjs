@@ -40,6 +40,20 @@ test("a build that changed before the window was up is said when it is", async (
   assert.deepEqual(s.said, ["say b"]);
 });
 
+test("a page of another contract is told at its first hello, and once", async () => {
+  const s = await fresh();
+  s.helloOf("b", true);
+  s.up();
+  s.helloOf("b", true);
+  assert.deepEqual(s.said, ["say b"]);
+  // One that knew its server is told as of any other build.
+  const known = await fresh();
+  known.helloOf("a");
+  known.up();
+  known.helloOf("b", true);
+  assert.deepEqual(known.said, ["unsay", "say b"]);
+});
+
 test("a missing piece reloads: after the new server's hello, or with it", async () => {
   const after = await fresh();
   after.helloOf("a");

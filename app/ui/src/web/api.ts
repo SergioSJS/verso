@@ -215,8 +215,25 @@ export function setSignedIn(a: Account): void {
   account = a;
 }
 
+const contractTag = (): HTMLMetaElement | null => document.querySelector<HTMLMetaElement>('meta[name="verso-contract"]');
+
 /** The contract this page was built with (`build-index.mjs --web` writes
- *  it in a meta tag): the server's must be the same (ADR 0073 item 2). */
+ *  it in a meta tag): a page just loaded has the server's (ADR 0073 item 2). */
 export function pageContract(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="verso-contract"]')?.content ?? "";
+  return contractTag()?.content ?? "";
+}
+
+/** Whether this page and a server whose hello says the contract's number
+ *  `theirs` take each other: the same or one apart, as an app and a server
+ *  of different releases do (`verso_contract::compat::takes`). */
+export function takesContract(theirs: unknown): boolean {
+  const ours = Number(contractTag()?.dataset["number"]);
+  return Number.isInteger(ours) && Math.abs(ours - (typeof theirs === "number" ? theirs : 0)) <= 1;
+}
+
+/** Whether this page speaks with the server of `hello`: the same contract,
+ *  or one it takes. */
+export function speaksWith(hello: { contract?: string; contractVersion?: number }): boolean {
+  const ours = pageContract();
+  return !ours || !hello.contract || hello.contract === ours || takesContract(hello.contractVersion);
 }

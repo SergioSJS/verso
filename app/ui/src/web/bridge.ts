@@ -16,7 +16,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { ContractError, DeletedServerFolder, FolderInfo } from "../bindings";
-import { api, ApiError, byApp, pageContract, signedIn } from "./api";
+import { api, ApiError, byApp, pageContract, signedIn, takesContract } from "./api";
 import { noNetwork, offline } from "./offline/manager";
 import { o } from "./offline/strings";
 import { notice } from "./notice";
@@ -129,6 +129,9 @@ let linkEnded = false;
 /** The server ended the session: the window is on its way to the sign-in
  *  page, takes nothing more into the device's copy, and connects no more. */
 let sessionOver = false;
+/** The server came back too far from this page to speak with it: the
+ *  connection is left closed until the person reloads. */
+let tooFar = false;
 /** Who waits for the connection to come up again: a read link's folder
  *  asked when the one before dropped. */
 const backUp: (() => void)[] = [];
@@ -287,9 +290,25 @@ function onMessage(data: string): void {
     return;
   }
   if (m.hello) {
-    const hello = m.hello as { contract: string; commit?: string };
+    const hello = m.hello as { contract: string; contractVersion?: number; commit?: string };
     if (pageContract() && hello.contract !== pageContract()) {
-      // A server updated under an open page: the page that matches it
+      // A server updated under a page in use. What was typed while it was
+      // away is in the page alone: a reload here lost it (2026-12-24). The
+      // page goes on as an app of another release does, gives back what it
+      // holds, and the window offers the reload (staleBuild.ts).
+      if (openedOnce && takesContract(hello.contractVersion)) {
+        helloOf(hello.commit, true);
+        return;
+      }
+      // Too far apart to speak: what is on the screen stays, to be copied,
+      // and nothing of it goes to the server.
+      if (openedOnce) {
+        tooFar = true;
+        ended(1006, "");
+        notice(w().newVersionStuck, "error");
+        return;
+      }
+      // A page that has shown nothing yet: the one that matches the server
       // is one reload away — once; a second mismatch is said, not looped.
       if (!sessionStorage.getItem("verso.reloadedFor")) {
         sessionStorage.setItem("verso.reloadedFor", hello.contract);
@@ -504,6 +523,7 @@ function connect(): void {
     if (retry === 1) void emit("server-gone", { url: location.origin, what: "connection", address: null, reason: null });
     // A folder kept on this device goes on from its copy (ADR 0092).
     wentDown();
+    if (tooFar) return;
     reconnect = window.setTimeout(connect, fullSaid ? FULL_RETRY : Math.min(30_000, 1000 * 2 ** Math.min(retry + quick, 5)));
   };
   ended = end;
@@ -514,7 +534,7 @@ function connect(): void {
 // made since then goes nowhere, and another takes its place.
 const STUCK = 2_000;
 addEventListener("online", () => {
-  if (socket === null || sessionOver || linkEnded) return;
+  if (socket === null || sessionOver || linkEnded || tooFar) return;
   if (open) return watch.look();
   if (connecting) {
     if (Date.now() - askedAt < STUCK) return;

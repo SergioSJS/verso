@@ -8,8 +8,9 @@
 // for the first time then said "Opening the board…" for good. Now the window
 // says the server was updated, with a button that reloads it when it suits
 // the person; and a piece that is missing reloads it by itself, once what is
-// open is saved: what was asked for can come no other way. (A contract that
-// changed reloads at once: `bridge.ts`.)
+// open is saved: what was asked for can come no other way. A contract that
+// changed is said the same way to a page in use (`bridge.ts`): it holds what
+// was typed while the server was away.
 
 /** What the window does of it, once it is up (web.ts). */
 export type Teller = {
@@ -29,10 +30,12 @@ let other: string | null = null;
 let missed = false;
 let teller: Teller | null = null;
 
-/** The server's hello named its commit. */
-export function helloOf(commit: unknown): void {
+/** The server's hello named its commit; `another`, that it is not the build
+ *  this page came from, even at its first hello (a page opened from the
+ *  device's copy, with the server away). */
+export function helloOf(commit: unknown, another = false): void {
   if (typeof commit !== "string" || commit === "") return;
-  served ??= commit;
+  served ??= another ? "" : commit;
   const now = commit === served ? null : commit;
   // The same server back: what did not come was the network's.
   const reload = missed && now !== null;
