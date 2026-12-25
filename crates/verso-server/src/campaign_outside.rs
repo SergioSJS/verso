@@ -119,6 +119,10 @@ const REMEMBERED_MOST: usize = 1024;
 pub struct Remembered {
     gone: Mutex<HashMap<String, Vec<Gone>>>,
     hid: Mutex<HashMap<String, Vec<Kept>>>,
+    /// The new files made through Verso a moment ago, by folder, with their
+    /// bytes (hash): the only ones a writer's step gives their folder's
+    /// access back to. A file found hidden and then written in is not one.
+    made: Mutex<HashMap<String, Vec<Made>>>,
     /// The files given a narrower access by another put over them, with the
     /// table as it was: whom to tell, once the step that found it is over.
     over: Mutex<HashMap<String, Vec<Over>>>,
@@ -134,9 +138,12 @@ const WRITER_WITHIN: Duration = Duration::from_secs(30);
 /// A new file's path, the set it was given, and when.
 type Kept = (String, NodeSet, Instant);
 
+/// A file made through Verso: its path, its bytes (hash), and when.
+type Made = (String, String, Instant);
+
 /// A file that went: its path (empty when the new files of the same step had
-/// its bytes, so that one of other bytes is not it), its bytes (hash), the
-/// set it had of its own, and when.
+/// its bytes, or it is there with others, so that one of other bytes is not
+/// it), its bytes (hash), the set it had of its own, and when.
 type Gone = ((String, String), NodeSet, Instant);
 
 impl Remembered {
@@ -168,6 +175,15 @@ impl Remembered {
         }
     }
 
+    /// The bytes a hidden file had before it changed in place: they may come
+    /// to another name on the next step. Never in the room of one that went.
+    fn keep_replaced(&self, folder: &str, hash: &str, set: NodeSet) {
+        let full = |list: &Vec<Gone>| list.len() >= REMEMBERED_MOST;
+        if !lock(&self.gone).get(folder).is_some_and(full) {
+            self.keep(folder, ("", hash), set);
+        }
+    }
+
     fn hidden(&self, folder: &str, path: &str, set: NodeSet) {
         let mut all = lock(&self.hid);
         let list = all.entry(folder.to_owned()).or_default();
@@ -179,15 +195,51 @@ impl Remembered {
         }
     }
 
-    /// Those of `written` kept hidden (or given a copy's access) a moment
-    /// ago, with the set they were given, let go.
-    fn written<'a>(&self, folder: &str, written: &HashSet<&'a str>) -> Vec<(&'a str, NodeSet)> {
+    /// The new file at `path`, of the bytes `hash`, was made through Verso.
+    pub(crate) fn made(&self, folder: &str, path: &str, hash: &str) {
+        let mut all = lock(&self.made);
+        let list = all.entry(folder.to_owned()).or_default();
+        list.retain(|(p, _, at)| p != path && at.elapsed() < WRITER_WITHIN);
+        list.push((path.to_owned(), hash.to_owned(), Instant::now()));
+        if list.len() > REMEMBERED_MOST {
+            let extra = list.len() - REMEMBERED_MOST;
+            list.drain(..extra);
+        }
+    }
+
+    /// Those of `written` that were made through Verso with the bytes they
+    /// have (`now`), and kept hidden (or given a copy's access) by another
+    /// step since, with the set they were given, let go.
+    fn written<'a>(
+        &self,
+        folder: &str,
+        written: &HashSet<&'a str>,
+        now: impl Fn(&str) -> Option<&'a str>,
+    ) -> Vec<(&'a str, NodeSet)> {
+        let made = {
+            let mut all = lock(&self.made);
+            let Some(list) = all.get_mut(folder) else {
+                return Vec::new();
+            };
+            let its =
+                |(p, h, at): &Made| at.elapsed() < WRITER_WITHIN && now(p) == Some(h.as_str());
+            let made: HashSet<&'a str> = written
+                .iter()
+                .filter(|w| list.iter().any(|m| m.0 == **w && its(m)))
+                .copied()
+                .collect();
+            list.retain(|(p, _, at)| at.elapsed() < WRITER_WITHIN && !written.contains(p.as_str()));
+            if list.is_empty() {
+                all.remove(folder);
+            }
+            made
+        };
         let mut all = lock(&self.hid);
         let Some(list) = all.get_mut(folder) else {
             return Vec::new();
         };
         list.retain(|(_, _, at)| at.elapsed() < WRITER_WITHIN);
-        let out: Vec<(&str, NodeSet)> = written
+        let out: Vec<(&str, NodeSet)> = made
             .iter()
             .filter_map(|w| {
                 list.iter()
@@ -218,10 +270,18 @@ pub fn followed(
     };
     let mut changed = false;
     // A file kept hidden here a moment ago, or given a copy's access, that
-    // its writer's step names: written through Verso, it follows its folder
-    // as every new note does — unless its access was changed since.
+    // its writer's step names: made through Verso, it follows its folder
+    // as every new note does — unless its access was changed since. One moved
+    // here by hand and then written in a window keeps what it was given.
     if !written.is_empty() {
-        for (path, given) in server.campaigns.gone_outside.written(folder, written) {
+        let now = |path: &str| {
+            let step = changes.iter().find(|(p, _, _)| p == path);
+            match step {
+                Some((_, bytes, _)) => bytes.as_ref().map(|(hash, _, _)| hash.as_str()),
+                None => known.get(path).map(|k| k.hash.as_str()),
+            }
+        };
+        for (path, given) in (server.campaigns.gone_outside).written(folder, written, now) {
             if veil
                 .own_set(path)
                 .is_some_and(|s| s.normalized() == given.clone().normalized())
@@ -310,7 +370,7 @@ pub fn followed(
         }
         for (path, _, hash) in &edited {
             let others = of.get(hash).map_or(&[][..], Vec::as_slice);
-            if let Some(set) = put_over(server, (folder, key), &veil, path, others) {
+            if let Some(set) = put_over(server, (folder, key), &veil, (path, hash), others) {
                 match server.db.access_put(folder, path, set) {
                     Ok(()) => {
                         changed = true;
@@ -329,9 +389,15 @@ pub fn followed(
         .map(|(p, _, _)| *p)
         .collect();
     let likely = verso_core::sync::Likely::new(lost.iter().map(|(p, _)| *p), &unpaired);
-    // Or have taken the name of one renamed and edited, which is a new file.
+    // Or have taken the name of one renamed and edited, which is a new file;
+    // or be its copy, taken for it, renamed.
     let hidden = |p: &str| covered(p) && hides(&veil.effective_set(p));
-    let mut retaken = Retaken::new(server, (folder, key), &edited, &unpaired, hidden);
+    let copied = new
+        .iter()
+        .filter(|(p, h, _)| !written.contains(p) && sure(h));
+    let copied = copied.filter_map(|(_, hash, from)| Some(((*from)?, *hash, *hash)));
+    let changed_names: Vec<(&str, &str, &str)> = edited.iter().copied().chain(copied).collect();
+    let mut retaken = Retaken::new(server, (folder, key), &changed_names, &unpaired, hidden);
     // And one whose folder hid it, under its name in another folder: that
     // folder renamed (`campaign_folders`).
     let mut moves: Vec<(&str, &str)> = Vec::new();
@@ -365,10 +431,16 @@ pub fn followed(
             }
         };
         let kept = |s: &NodeSet| narrower(s, &seen);
-        let mut set = olds
-            .iter()
-            .any(|o| veil.own_set(o).is_some_and(|s| kept(&s)))
-            .then(NodeSet::default);
+        // Those of its bytes that went, one of which it is: hidden by its
+        // folder counts too, but for what was written through Verso, which
+        // carried it.
+        let was = |o: &&&str| match veil.own_set(o) {
+            Some(set) => kept(&set),
+            None => covered(o) && !written.contains(path) && kept(&veil.effective_set(o)),
+        };
+        let hid: Vec<&str> = olds.iter().filter(was).copied().collect();
+        let mut set = (!hid.is_empty()).then(NodeSet::default);
+        moves.extend(hid.iter().map(|o| (*o, *path)));
         if set.is_none() && !written.contains(path) {
             // What it was made from, by its name: still there, or gone.
             let of = verso_core::sync::made_of(path);
@@ -401,6 +473,12 @@ pub fn followed(
             } else {
                 copy_of(&veil, path, &sources, &would)
             };
+            // Taken back out of the bin by hand, or a copy of one there.
+            let binned = crate::campaign_came::kept_by_the_bin(server, folder, &veil, hash);
+            if binned.iter().any(kept) {
+                let of = set.unwrap_or(seen);
+                set = Some(binned.iter().fold(of, |a, b| lowest(&a, b)));
+            }
         }
         if let Some(set) = set {
             match server.db.access_put(folder, path, set.clone()) {
@@ -413,6 +491,10 @@ pub fn followed(
                 Err(e) => crate::log::warn(&format!("keeping a file's access: {e}")),
             }
         }
+    }
+    for (path, was, _) in edited.iter().filter(|(path, _, _)| hidden(path)) {
+        let set = veil.effective_set(path);
+        (server.campaigns.gone_outside).keep_replaced(folder, was, set);
     }
     // What went and was not carried takes its access with it; its bytes
     // are remembered, for a new file of them a later step finds.
@@ -456,9 +538,9 @@ fn text_at(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
     read.ok().flatten()
 }
 
-/// The hidden files changed in place in one step, by their kind: another may
-/// have taken the name of one renamed and edited, and a new file that reads
-/// like it, more than what its name has now, is that one (`crate::alike`).
+/// The hidden files changed in place in one step, or renamed, by their kind:
+/// another may have taken the name of one renamed and edited, or be a copy of
+/// it, and a new file that reads like it may be that one (`crate::alike`).
 struct Retaken<'a> {
     server: &'a Server,
     key: &'a str,
@@ -475,25 +557,21 @@ impl<'a> Retaken<'a> {
     ) -> Self {
         let mut kinds: Vec<(Vec<&str>, Changed)> = Vec::new();
         for (path, was, _) in edited {
-            // Read only for a new file of its kind; a picture's bytes say
-            // nothing of it.
+            // Read only for a new file of its kind. A picture's past bytes
+            // are not kept: any new one may be it.
             let of_a_kind = |p: &str| verso_core::sync::one_kind(p, path);
-            if !verso_core::history::kept(path)
-                || !new.iter().any(|p| of_a_kind(p))
-                || !hidden(path)
-            {
+            if !new.iter().any(|p| of_a_kind(p)) || !hidden(path) {
                 continue;
             }
             let was = server.history.with(|s| s.bytes(folder, was)).ok().flatten();
             let was = was.and_then(|b| Pieces::of(&b));
-            let now = text_at(server, key, path).and_then(|b| Pieces::of(&b));
             let at = kinds.iter().position(|(all, _)| of_a_kind(all[0]));
             let at = at.unwrap_or_else(|| {
                 kinds.push((Vec::new(), Changed::default()));
                 kinds.len() - 1
             });
             kinds[at].0.push(path);
-            kinds[at].1.add(was, now);
+            kinds[at].1.add(was);
         }
         Self { server, key, kinds }
     }
@@ -515,19 +593,27 @@ impl<'a> Retaken<'a> {
     }
 }
 
-/// The narrower access of the file at `path`, whose bytes now are those the
-/// log knew at `others`: a hidden file moved or copied over it by
-/// hand. None, it keeps what it has. An empty file, or one that says nothing,
-/// is a copy of nothing.
+/// The narrower access of the file at `path`, whose bytes now (`hash`) are
+/// those the log knew at `others`, or of a file that went a while ago, or
+/// into the bin: a hidden file moved or copied over it by hand. None, it
+/// keeps what it has. An empty file, or one that says nothing, is a copy of
+/// nothing.
 fn put_over(
     server: &Server,
     (folder, key): (&str, &str),
     veil: &campaign::Veil,
-    path: &str,
+    (path, hash): (&str, &str),
     others: &[&str],
 ) -> Option<NodeSet> {
     let others: Vec<&str> = others.iter().copied().filter(|p| *p != path).collect();
-    if others.is_empty() {
+    let mut went = crate::campaign_came::kept_by_the_bin(server, folder, veil, hash);
+    let remembered = server.campaigns.gone_outside.of(folder).into_iter();
+    went.extend(
+        remembered
+            .filter(|((_, h), _)| h == hash)
+            .map(|(_, set)| set),
+    );
+    if others.is_empty() && went.is_empty() {
         return None;
     }
     let would = if campaign::note_like(path) || veil.own_set(path).is_some() || veil.inherits(path)
@@ -539,7 +625,8 @@ fn put_over(
             ..NodeSet::default()
         }
     };
-    let set = lowest(&copy_of(veil, path, &others, &would)?, &would);
+    let set = copy_of(veil, path, &others, &would).unwrap_or_else(|| would.clone());
+    let set = went.iter().fold(lowest(&set, &would), |a, b| lowest(&a, b));
     if !narrower(&set, &would) {
         return None;
     }
@@ -562,6 +649,8 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
     let Some(folder) = folder else {
         return;
     };
+    // What a window's own step found already, before the watcher came.
+    tell(server, &folder, key);
     let Some(veil) = campaign::veil_of(server, &folder) else {
         return;
     };
@@ -571,16 +660,20 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
         let Ok(Some(known)) = server.db.known(&folder, path) else {
             continue;
         };
-        let Some(bytes) = text_at(server, key, path) else {
+        let at = path.clone();
+        let read = move |ws: &mut verso_core::Workspace| Ok(ws.hash_with_revision(&at)?);
+        // One that is gone, or cannot be read: the room does not read it
+        // either.
+        let Ok(now) = server.service.with_key(key, read) else {
             continue;
         };
-        let hash = crate::sync::sha256(&bytes);
+        let hash = now.hash;
         if hash == known.hash {
             continue;
         }
         let others = server.db.paths_of(&folder, &hash).unwrap_or_default();
         let others: Vec<&str> = others.iter().map(String::as_str).collect();
-        let given = put_over(server, (&folder, key), &veil, path, &others);
+        let given = put_over(server, (&folder, key), &veil, (path, &hash), &others);
         let Some(set) = given else {
             continue;
         };

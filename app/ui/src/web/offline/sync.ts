@@ -23,7 +23,7 @@
 // and the bridge's WebSocket.
 
 import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
-import { appendMerge, cameOf, conflictName, type Files, isAnother, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
+import { appendMerge, cameOf, conflictName, type Files, hasAnothersBytes, isAnother, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
 import { merge as mergeByBlock, mergesByBlock } from "./blocks";
 import * as merged from "./merged";
 import { sha256 } from "./sha256";
@@ -741,14 +741,17 @@ export class Syncer {
     const kind = mergesByBlock(path);
     // Why a file that merges by block was a copy all the same.
     let why: string | null = null;
-    // Nor is one that may be another file put at this name (ADR 0113 K.2).
-    if (!reader && !isAnother(this.of, path) && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
+    // Nor is one that may be another file put at this name (ADR 0113 K.2), but
+    // where it begins with the template this device made it from.
+    const another = isAnother(this.of, path);
+    const made = baseHash === undefined && !hasAnothersBytes(this.of, path);
+    if (!reader && (!another || made) && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
       const mine = await this.mine(path);
       if (mine.hash !== planned) throw hold({ t: "again", path, message: "changed since it was read" });
       const appended = !mergesByAppend(path) ? null : baseHash !== undefined ? appendMerge(baseHash, mine.bytes, theirs.bytes) : templateMerge(template ?? "", mine.bytes, theirs.bytes);
       if (appended) return this.join(remote, local, state, path, appended, theirs, null);
       const b = baseHash ?? template ?? "";
-      const baseBytes = kind ? await this.store.base(this.id, b).catch(() => null) : null;
+      const baseBytes = kind && !another ? await this.store.base(this.id, b).catch(() => null) : null;
       if (kind && baseBytes && sha256(baseBytes) === b) {
         const a = this.authors.get(path);
         const who = [a?.by, a?.device].filter((x): x is string => !!x);
@@ -761,7 +764,7 @@ export class Syncer {
           const id = await this.store.putMerge(this.id, row).then(() => n).catch(() => null);
           return this.join(remote, local, state, path, m.bytes, theirs, { id, here: m.here, there: m.there, conflicts: m.conflicts });
         }
-      } else if (kind) why = "no_base";
+      } else if (kind && !another) why = "no_base";
     }
     // This device's version steps aside under the copy's name…
     await this.moveHere(path, copy);

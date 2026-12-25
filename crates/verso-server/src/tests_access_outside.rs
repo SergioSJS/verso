@@ -325,8 +325,45 @@ fn a_note_written_through_verso_found_first_by_the_watcher_follows_its_folder() 
                 .unwrap()
                 .unwrap();
         let (server, key) = (&m.r.server, key_of(&m));
+        // As its write leaves it said (`campaign_came::write`).
+        let hash = crate::sync::sha256("zq carta\n".as_bytes());
+        server.campaigns.gone_outside.made(&m.id, path, &hash);
         crate::sync::reconcile(server, &m.id, &key, Some(&admin.id), &named).unwrap();
         assert!(ana_sees(&mut m, path).await);
+    });
+}
+
+/// A hidden note moved by hand and, before the half minute a writer's step
+/// is waited for is over, written in at the table: moved, not made there.
+/// Nor is one made through Verso that another took the name of.
+#[test]
+fn a_note_moved_outside_and_then_written_in_a_window_stays_hidden() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
+        access(&mut m, "Praça/Carta Zq.md", "none").await;
+        outside(&m, &[], &["Praça/Carta Zq.md"]);
+        let path = "Praça/Carta velha.md";
+        by_hand(&m, path, "zq carta\n");
+        let named = [path.to_owned()];
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &named).unwrap();
+        assert!(!ana_sees(&mut m, path).await);
+        for (text, made) in [
+            ("zq carta\n", None),
+            ("zq carta, e mais\n", None),
+            ("zq carta, e muito mais\n", Some("outra\n")),
+        ] {
+            if let Some(made) = made {
+                let hash = crate::sync::sha256(made.as_bytes());
+                m.r.server.campaigns.gone_outside.made(&m.id, path, &hash);
+            }
+            let read = m.owner.call("read_note", json!({ "path": path })).await;
+            let args = json!({ "path": path, "text": text, "revision": read["ok"]["revision"] });
+            let done = m.owner.call("write_note", args).await;
+            assert!(done.get("ok").is_some(), "{done}");
+            assert!(!ana_sees(&mut m, path).await, "{text}");
+        }
     });
 }
 
@@ -557,6 +594,8 @@ fn a_note_written_through_verso_found_first_as_a_copy_follows_its_folder() {
                 .unwrap()
                 .unwrap();
         let (server, key) = (&m.r.server, key_of(&m));
+        let hash = crate::sync::sha256("zq diário\n".as_bytes());
+        server.campaigns.gone_outside.made(&m.id, path, &hash);
         crate::sync::reconcile(server, &m.id, &key, Some(&admin.id), &[path.to_owned()]).unwrap();
         assert_eq!(level(&mut m.ana, path).await.as_deref(), Some("see"));
     });

@@ -984,10 +984,8 @@ pub(crate) async fn command_in(
         crate::shares::scope_here(server, client).map_or_else(|| folder.clone(), |s| s.share);
     // A rename's folder and source, for the shares it may carry.
     let renaming = (cmd == "sync_rename").then(|| {
-        (
-            folder.clone(),
-            args.get("from").and_then(Value::as_str).map(str::to_owned),
-        )
+        let from = args.get("from").and_then(Value::as_str).map(str::to_owned);
+        (folder.clone(), from, player.clone())
     });
     let cmd = cmd.to_owned();
     // Moved, never copied: a piece of a file is a megabyte.
@@ -1265,11 +1263,11 @@ pub(crate) async fn command_in(
     }
     // A shared folder moved on a computer follows to where its files went
     // (ADR 0081 item 13).
-    if let (Ok((done, _)), Some((folder, Some(from)))) = (&answer, &renaming)
+    if let (Ok((done, _)), Some((folder, Some(from), player))) = (&answer, &renaming)
         && let Some(to) = done["path"].as_str()
         && let Ok(Some(f)) = server.db.folder(folder)
     {
-        crate::shares::synced_rename(server, &f, from, to);
+        crate::shares::synced_rename(server, &f, (from, to), player.as_deref());
     }
     answer
 }

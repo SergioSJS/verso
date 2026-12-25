@@ -205,7 +205,7 @@ export type Sources = Map<string, Came>;
 
 /** The most files a new one names, and the most names of all the new files
  *  of a pass together; past them, one name no file has, which hides it. Of
- *  those edited on its pass, `MOST_LIKE`: past it, none. */
+ *  those edited on its pass, `MOST_LIKE`. */
 const MOST = 200;
 const MOST_LIKE = 1_000;
 const MOST_OF_ALL = 10_000;
@@ -229,9 +229,15 @@ function addWas(of: Was[], more: Iterable<Was>): void {
   }
 }
 
-/** Whether the file here at `path`, changed on both sides, is another one put
- *  at its name, by its bytes: the two are not merged (the Rust `is_another`). */
+/** Whether the file here at `path`, changed on both sides, may be another one
+ *  put at its name: the two are not merged (the Rust `is_another`). */
 export function isAnother(of: Sources, path: string): boolean {
+  return (of.get(path)?.of.length ?? 0) > 0;
+}
+
+/** Whether it is another one's by its very bytes (the Rust
+ *  `has_anothers_bytes`). */
+export function hasAnothersBytes(of: Sources, path: string): boolean {
   const came = of.get(path);
   return came !== undefined && came.hash !== "" && came.of.some(([, was]) => was === came.hash);
 }
@@ -249,12 +255,18 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
   const out: Sources = new Map();
   if (actions.length === 0 && waiting.length === 0) return out;
   const forms = new Map(sorted(base.keys()).map((p) => [foldedForm(p), base.get(p)!]));
-  const agreed = (path: string): string | undefined => forms.get(foldedForm(path));
-  const asItWas = (path: string): Was => [path, agreed(path) ?? ""];
+  // Renamed there, and by this pass here before it is sent: the rest of the
+  // plan has its new name, and all that is known of it its old one.
+  const moved = new Map(actions.flatMap((a) => (a.t === "renameLocal" ? [[a.to, a.from] as const] : [])));
+  const oldName = (path: string): string => moved.get(path) ?? path;
+  const baseOf = (path: string): string | undefined => base.get(path) ?? base.get(oldName(path));
+  const agreed = (path: string): string | undefined => forms.get(foldedForm(oldName(path)));
+  const asItWas = (path: string): Was => [oldName(path), agreed(path) ?? ""];
   const gone: { path: string; of: Was[] }[] = [];
   const fresh: string[] = [];
   // Those edited in place, by their kind: another file may have taken the
-  // name of one of them.
+  // name of one of them. And those renamed: the bytes may be a copy's, and
+  // the file itself the new one, edited.
   const edited = new Map<string, Was[]>();
   const edit = (path: string, was: readonly Was[]): void => {
     for (const w of was) if (w[1] !== EMPTY) push(edited, kindOf(path), w);
@@ -264,8 +276,14 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
   for (const a of actions) {
     if (a.t === "deleteRemote" || (a.t === "agree" && a.hash === null)) gone.push({ path: a.path, of: [asItWas(a.path)] });
     else if (a.t === "download" && agreed(a.path) !== undefined && here(a.path) === null) gone.push({ path: a.path, of: [asItWas(a.path)] });
-    else if (a.t === "upload" && a.base === null) fresh.push(a.path);
+    else if (a.t === "upload" && a.base === null) {
+      fresh.push(a.path);
+      // Edited here and gone there: it comes back, unless another took its
+      // name.
+      if (agreed(a.path) !== undefined) edit(a.path, [asItWas(a.path)]);
+    }
     else if ((a.t === "upload" || a.t === "conflict" || a.t === "agree") && agreed(a.path) !== undefined) edit(a.path, [asItWas(a.path)]);
+    else if (a.t === "renameRemote" && agreed(a.from) !== undefined) edit(a.from, [asItWas(a.from)]);
   }
   // One that never crossed and is gone: what it came from is what the next
   // one of its name or kind may come from.
@@ -277,19 +295,21 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
   }
   fresh.push(...waiting.filter((p) => agreed(p) === undefined));
   const likely = likelyOf(gone, fresh);
-  // The files that are not here with the bytes they had, by those.
+  // The files that are not here with the bytes they had, by those; nor
+  // there, changed or gone, where a copy made here is of no file any more.
+  const there = new Set(actions.flatMap((a) => (a.t === "download" || a.t === "deleteLocal" ? [foldedForm(oldName(a.path))] : [])));
   const left = new Map<string, string[]>();
   for (const p of sorted(base.keys())) {
     const hash = base.get(p)!;
-    if (hash !== EMPTY && here(p) !== hash) push(left, hash, p);
+    if (hash !== EMPTY && (here(p) !== hash || there.has(foldedForm(p)))) push(left, hash, p);
   }
   let room = MOST_OF_ALL;
   let roomLike = MOST_OF_ALL;
   const say = (path: string, sentAs: string, over: string | null): void => {
-    const hash = here(path) ?? "";
+    const hash = here(oldName(path)) ?? "";
     let of: Was[] = [];
-    const before = was.get(path);
-    const said = before && waits(before, base.get(path)) ? before : null;
+    const before = was.get(oldName(path));
+    const said = before && waits(before, baseOf(path)) ? before : null;
     if (agreed(path) !== undefined) {
       if (over === null) addWas(of, [asItWas(path)]);
     } else if (said === null || said.hash !== hash) {
@@ -300,9 +320,9 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
     addWas(of, said?.of ?? []);
     addWas(
       of,
-      (left.get(hash) ?? []).filter((p) => p !== path).map((p): Was => [p, hash]),
+      (left.get(hash) ?? []).filter((p) => p !== oldName(path)).map((p): Was => [p, hash]),
     );
-    const like: Was[] = [];
+    let like: Was[] = [];
     if (over === null) {
       // Not of one seen before those were edited.
       const now = agreed(path) !== undefined || said === null || said.hash !== hash ? (edited.get(kindOf(path)) ?? []) : [];
@@ -313,10 +333,9 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
         named.add(key(w));
         like.push(w);
       }
-      if (like.length > Math.min(MOST_LIKE, roomLike)) like.length = 0;
     }
     if (of.length === 0 && over !== null) return;
-    if (of.length > Math.min(MOST, room)) of = [[TOO_MANY, ""]];
+    if (of.length > Math.min(MOST, room) || like.length > Math.min(MOST_LIKE, roomLike)) [of, like] = [[[TOO_MANY, ""]], []];
     room = Math.max(0, room - of.length);
     roomLike -= like.length;
     out.set(sentAs, { hash, ...(over === null ? {} : { over }), of, ...(like.length > 0 ? { like } : {}) });
@@ -326,7 +345,7 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
     // This side's file, sent as new under the copy's name; and by its own.
     else if (a.t === "conflict") {
       say(a.path, a.copy, null);
-      say(a.path, a.path, base.get(a.path) ?? null);
+      say(a.path, a.path, baseOf(a.path) ?? null);
     }
   }
   for (const p of waiting) if (agreed(p) === undefined) say(p, p, null);

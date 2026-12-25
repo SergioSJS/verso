@@ -949,8 +949,18 @@ pub fn device_deleted(
 /// time, so a shared folder moved on a computer arrives as its files, and
 /// the share follows once the folder it named is empty and gone — to
 /// where its files went.
-pub fn synced_rename(server: &Server, folder: &Folder, from: &str, to: &str) {
-    crate::campaign_folders::follow(server, &folder.id, [(from, to)]);
+///
+/// `player`: who moved it, when a player, who gives no access
+/// ([`crate::campaign_folders`]); a co-game-master does.
+pub fn synced_rename(
+    server: &Server,
+    folder: &Folder,
+    (from, to): (&str, &str),
+    player: Option<&str>,
+) {
+    if crate::campaign_came::gives(server, &folder.id, to, player) {
+        crate::campaign_folders::follow(server, &folder.id, [(from, to)]);
+    }
     let Ok(shares) = server.db.shares_of(&folder.id) else {
         return;
     };

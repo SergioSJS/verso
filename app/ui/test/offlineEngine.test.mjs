@@ -128,11 +128,14 @@ describe("the merge by block is the Rust engine's (ADR 0122)", () => {
   });
 });
 
-test("a file put over another is told by its bytes, and many edited on a pass are not named", () => {
+test("a file put over another is told by its bytes, or may be one that went; of many edited on a pass a new one says they are too many", () => {
   const over = (hash) => new Map([["B.md", { hash, over: "b", of: [["A.md", "a"]] }]]);
   assert.equal(engine.isAnother(over("a"), "B.md"), true);
-  // The day's note made on both sides while another went: they are joined.
-  assert.equal(engine.isAnother(over("other"), "B.md"), false);
+  assert.equal(engine.hasAnothersBytes(over("a"), "B.md"), true);
+  // The day's note made on both sides while another went may be that one, but
+  // for the template it begins with.
+  assert.equal(engine.isAnother(over("other"), "B.md"), true);
+  assert.equal(engine.hasAnothersBytes(over("other"), "B.md"), false);
   assert.equal(engine.isAnother(over("a"), "C.md"), false);
   for (const [n, named] of [
     [1000, 1000],
@@ -142,6 +145,6 @@ test("a file put over another is told by its bytes, and many edited on a pass ar
     const base = new Map(paths.map((p) => [p, `was ${p}`]));
     const plan = [...paths.map((path) => ({ t: "upload", path, base: `was ${path}` })), { t: "upload", path: "Nova.md", base: null }];
     const came = engine.cameOf(plan, base, [[], (p) => `now ${p}`], new Map()).get("Nova.md");
-    assert.deepEqual([came.of.length, came.like?.length ?? 0], [0, named]);
+    assert.deepEqual([came.of, came.like?.length ?? 0], [named ? [] : [["?", ""]], named]);
   }
 });

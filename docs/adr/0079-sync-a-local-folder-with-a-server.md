@@ -288,12 +288,14 @@ Accepted (2026-10-10, Status).
     ([0113](0113-one-access-model-for-a-table.md) K.2). They are kept in the
     sync's state (`from`) until the file has crossed, since it may cross on a
     later pass than the delete. A second list, `like`, names the files of its
-    kind edited in place in the same pass: one of them may be another file
-    that took the old name of this one, and the server tells by the words;
-    past 1,000 of them it names none.
-    A file changed on both sides (item 8) whose bytes here are those of
-    another file is not merged with the server's: it is another one put at
-    that name, and both are kept. `PROTOCOL` stays 2: a server of before
+    kind edited in place or renamed in the same pass: one of them may be
+    another file that took the old name of this one, or a copy taken for it,
+    and the server tells by the words; past 1,000 of them it says that they
+    are too many.
+    A file changed on both sides (item 8) that may be another one put at that
+    name is not merged with the server's, and both are kept; one that still
+    begins with the template this device made it from is joined, as item 8
+    says. `PROTOCOL` stays 2: a server of before
     ignores the arguments, and an app of before does not send them.*
 11. **The first sync** of a folder never deletes: a file on one side only
     is copied to the other; a file on both with the same hash is agreed;

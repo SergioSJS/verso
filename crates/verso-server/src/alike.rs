@@ -8,9 +8,12 @@
 //! before the device's pass, left no deletion to name: to the plan its old
 //! name was edited in place, as notes are all day long. A new note of the
 //! same pass as an edited one is seldom that note, so it is taken for it
-//! only where the words say so: it reads like what the old name had, and
-//! more so than what the old name has now. A note edited in place keeps its
-//! own words, and two notes of one template share only the template's.
+//! only where the words say it may be: it reads like what the old name had.
+//!
+//! In doubt it is the same. A new note of the template of a hidden one that
+//! was written in on the same pass is hidden with it: what the old name has
+//! now does not tell the two apart, since it may be the players' version of
+//! that note, all its words but the secret (the fifth review, 2026-12-25).
 //!
 //! Told by the pieces the two share: three words in a row (one, of a text
 //! shorter than that), and of a board each element's id and text. Where a
@@ -82,18 +85,18 @@ impl Pieces {
         shared * ONE_IN >= least && least > 0
     }
 
-    /// Whether the two are one text, but for a few words.
-    pub fn nearly(&self, other: &Self) -> bool {
-        let (shared, _) = self.shared(other);
-        let most = self.three.len().max(other.three.len());
-        self.alike(other) && shared * 4 >= most * 3
-    }
-
-    /// Whether `new` is this file, whose name has the text `now`: none, not
-    /// known.
-    pub fn is_now(&self, new: &Self, now: Option<&Self>) -> bool {
-        let of = |other: &Self| self.shared(other).0;
-        self.alike(new) && now.is_none_or(|now| of(new) > of(now))
+    /// Whether `new` has this whole text, but for a few words, and whatever
+    /// else.
+    pub fn is_in(&self, new: &Self) -> bool {
+        let one;
+        let (was, new) = if self.short || new.short {
+            one = (self.one(), new.one());
+            (&one.0, &one.1)
+        } else {
+            (&self.three, &new.three)
+        };
+        let kept = was.iter().filter(|p| new.contains(p)).count();
+        kept * 4 >= was.len() * 3 && kept > 0
     }
 }
 
@@ -101,30 +104,26 @@ impl Pieces {
 /// have taken: asked of every new one of the step, which may be as many.
 #[derive(Default)]
 pub(crate) struct Changed {
-    /// As each was, how many words it had, each once, and how many of its
-    /// pieces it still has, by one and by three; none, not read, before or now.
-    all: Vec<Option<(Pieces, usize, usize, usize)>>,
+    /// As each was, and how many words it had, each once; none, not read.
+    all: Vec<Option<(Pieces, usize)>>,
     by: HashMap<u64, Vec<usize>>,
 }
 
 impl Changed {
-    /// One more, as it was and as it is: none, not read.
-    pub fn add(&mut self, was: Option<Pieces>, now: Option<Pieces>) {
-        let read = was.zip(now).map(|(was, now)| {
-            let kept = |a: &HashSet<u64>, b: &HashSet<u64>| a.intersection(b).count();
-            let three = kept(&was.three, &now.three);
+    /// One more, as it was: none, not read.
+    pub fn add(&mut self, was: Option<Pieces>) {
+        let read = was.map(|was| {
             let words = was.one();
             for piece in words.union(&was.three) {
                 self.by.entry(*piece).or_default().push(self.all.len());
             }
-            let one = kept(&words, &now.one());
-            (was, words.len(), one, three)
+            (was, words.len())
         });
         self.all.push(read);
     }
 
-    /// Which of them, in the order they were added, `new` may be
-    /// ([`Pieces::is_now`]); every one, when it was not read.
+    /// Which of them, in the order they were added, `new` reads like
+    /// ([`Pieces::alike`]); every one, when it was not read.
     pub fn those(&self, new: Option<&Pieces>) -> Vec<usize> {
         let Some(new) = new else {
             return (0..self.all.len()).collect();
@@ -138,16 +137,16 @@ impl Changed {
         };
         let words = new.one();
         let (one, three) = (count(&words), count(&new.three));
-        let is = |(n, was): (usize, &Option<(Pieces, usize, usize, usize)>)| {
-            let Some((was, had, kept_one, kept_three)) = was else {
+        let is = |(n, was): (usize, &Option<(Pieces, usize)>)| {
+            let Some((was, had)) = was else {
                 return Some(n);
             };
-            let (shared, kept, least) = if was.short || new.short {
-                (one[n], *kept_one, words.len().min(*had))
+            let (shared, least) = if was.short || new.short {
+                (one[n], words.len().min(*had))
             } else {
-                (three[n], *kept_three, was.three.len().min(new.three.len()))
+                (three[n], was.three.len().min(new.three.len()))
             };
-            (shared > kept && shared * ONE_IN >= least).then_some(n)
+            (shared * ONE_IN >= least && least > 0).then_some(n)
         };
         self.all.iter().enumerate().filter_map(is).collect()
     }
@@ -239,53 +238,40 @@ mod tests {
         // Too short for three words in a row.
         assert!(of("# Barao\n").alike(&of("# Barao\n\nele e o vampiro\n")));
         assert!(!of("").alike(&of("ele e o vampiro\n")));
-        // The same text but for its last words, and no more than alike.
-        let more = format!("{BARON}\nE mais.\n");
-        assert!(of(BARON).nearly(&of(&more)));
-        assert!(!of(BARON).nearly(&of("# Barão verdadeiro\n\nEle é o vampiro da cripta.\n")));
+        // The whole text and more, and no more than alike.
+        let more = format!("{BARON}\nE mais, e muito mais do que se sabia dele.\n");
+        assert!(of(BARON).is_in(&of(&more)) && !of(&more).is_in(&of(BARON)));
+        assert!(!of(BARON).is_in(&of("# Barão verdadeiro\n\nEle é o vampiro da cripta.\n")));
+        assert!(of("# Barao\n").is_in(&of("# Barao\n\nele e o vampiro\n")));
+        assert!(!of("").is_in(&of("ele e o vampiro\n")));
         assert!(Pieces::of(&[0xff, 0xd8]).is_none());
     }
 
-    /// Two sheets of one template: each shares it, and neither is the other.
+    /// Of many at once, as one by one: those it reads like, and those not
+    /// read.
     #[test]
-    fn a_new_note_is_another_only_where_its_name_reads_less_like_it() {
-        let sheet = |who: &str, what: &str| {
-            format!(
-                "# {who}\n\n## Aparência\n\n{what}\n\n## Atributos\n\n- Força: 10\n- Destreza: 12\n\n## Segredo\n"
-            )
-        };
-        let baron = sheet("Barão", "Alto e pálido, veste negro, e manda na torre");
-        let edited = baron.replace("pálido", "muito pálido");
-        let landlady = sheet("Taverneira", "Baixa e risonha, de avental manchado");
-        let renamed = baron.replace("Barão", "Conde");
-        for (new, now, is) in [
-            // Written in, and another made of its template.
-            (&landlady, Some(&edited), false),
-            // Its name taken by that one, and by a text of its own.
-            (&renamed, Some(&landlady), true),
-            (&renamed, Some(&"a fonte está seca\n".to_owned()), true),
-            // Its name not known to have changed.
-            (&renamed, None, true),
-        ] {
-            let now = now.map(|n| of(n));
-            assert_eq!(of(&baron).is_now(&of(new), now.as_ref()), is, "{new}");
-            let Some(now) = now else { continue };
-            let mut all = Changed::default();
-            assert!(all.those(Some(&of(new))).is_empty());
-            all.add(
-                Some(of("outra nota, de outro assunto\n")),
-                Some(of("outra\n")),
-            );
-            all.add(Some(of(&baron)), Some(now));
-            let found = all.those(Some(&of(new)));
-            assert_eq!(found, if is { vec![1] } else { vec![] }, "{new}");
-        }
-        // Not read: it may be.
+    fn of_many_changed_those_a_new_one_reads_like() {
         let mut all = Changed::default();
-        all.add(Some(of(&baron)), Some(of(&baron)));
-        assert_eq!(all.those(None), [0]);
-        all.add(None, Some(of("x")));
-        assert_eq!(all.those(Some(&of(&landlady))), [1]);
+        assert!(all.those(Some(&of(BARON))).is_empty());
+        let others = ["outra nota, de outro assunto\n", "# Barao\n", ""];
+        all.add(Some(of(BARON)));
+        others.iter().for_each(|o| all.add(Some(of(o))));
+        for new in [
+            "# Conde\n\nEle é o vampiro que manda na torre, e mais.\n",
+            "a fonte da praça está seca\n",
+            "barao\n",
+            "",
+        ] {
+            let one = [BARON].iter().chain(&others).map(|o| of(o).alike(&of(new)));
+            let one: Vec<usize> = one
+                .enumerate()
+                .filter_map(|(n, is)| is.then_some(n))
+                .collect();
+            assert_eq!(all.those(Some(&of(new))), one, "{new}");
+        }
+        all.add(None);
+        assert_eq!(all.those(Some(&of("a fonte está seca\n"))), [4]);
+        assert_eq!(all.those(None), [0, 1, 2, 3, 4]);
     }
 
     #[test]

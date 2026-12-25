@@ -1450,6 +1450,10 @@ mod tests_sync_came_from;
 #[cfg(test)]
 mod tests_sync_data;
 #[cfg(test)]
+mod tests_sync_hidden;
+#[cfg(test)]
+mod tests_sync_hidden_disk;
+#[cfg(test)]
 mod tests_sync_merge;
 #[cfg(test)]
 mod tests_sync_rename;

@@ -15,12 +15,16 @@
 //! taken out of a hidden folder into a new one looks the same, and hides that
 //! new folder too, for the game master to show. The old folder keeps its
 //! access, for what is put there again.
+//!
+//! What the new folder is given never opens it to anyone it was closed to:
+//! for each player, the lower of what the two give. And only who may give an
+//! access brings one along: not a player's device.
 
 use std::collections::HashSet;
 
 use crate::campaign;
 use crate::campaign_came::{hides, one_name};
-use crate::campaign_outside::narrower;
+use crate::campaign_outside::{lowest, narrower};
 use crate::state::Server;
 
 /// The folders that may be one renamed, when the file at `from` is now at
@@ -68,10 +72,11 @@ pub fn follow<'a>(
             if !veil.in_table(old) || !veil.in_table(new) || veil.own_set(new).is_some() {
                 continue;
             }
-            let set = veil.effective_set(old);
-            if !hides(&set) || !narrower(&set, &veil.effective_set(new)) {
+            let (had, would) = (veil.effective_set(old), veil.effective_set(new));
+            if !hides(&had) || !narrower(&had, &would) {
                 continue;
             }
+            let set = lowest(&had, &would);
             let given = || -> Result<bool, String> {
                 let hidden = |p: &str| veil.own_set(p).is_some_and(|s| hides(&s));
                 let within = server.db.manifest_paths(folder)?;

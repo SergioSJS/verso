@@ -431,8 +431,11 @@ impl<'a> Look<'a> {
         }
         for (path, hash) in self.new.of {
             let had = self.had(path, Some(hash.as_str()).filter(|h| !h.is_empty()));
-            let hidden = had.iter().flatten().filter(|h| !h.own && h.hidden());
-            from.folders.extend(hidden.map(|h| h.at.clone()));
+            // A folder is given an access only by who may give one.
+            if self.player.is_none() {
+                let hidden = had.iter().flatten().filter(|h| !h.own && h.hidden());
+                from.folders.extend(hidden.map(|h| h.at.clone()));
+            }
             from.one_of(had);
         }
     }
@@ -520,13 +523,17 @@ impl<'a> Look<'a> {
     /// The files the new one is only if it reads like them: those the device
     /// says so of, and those renamed from its very name.
     fn reads_like(&self, from: &mut From) {
-        for (path, hash) in self.new.like.iter().take(verso_core::sync::MOST_LIKE) {
+        if self.new.like.len() > verso_core::sync::MOST_LIKE {
+            from.unknown = true;
+            return;
+        }
+        for (path, hash) in self.new.like {
             let had = self.had(path, Some(hash.as_str()).filter(|h| !h.is_empty()));
             // A player is not told, by how it came out, that the folder has a
             // file of those bytes they know nothing of.
             let known = had.as_ref().is_some_and(|h| !h.is_empty());
             let compared = (known || self.new.player.is_none()) && self.had_bytes(path, hash);
-            if self.would_hide(had.as_deref()) && (!compared || self.left_its_name(path, hash)) {
+            if self.would_hide(had.as_deref()) && (!compared || self.like(hash)) {
                 from.one_of(had);
             }
         }
@@ -545,25 +552,10 @@ impl<'a> Look<'a> {
                 continue;
             }
             let was = db.bytes_before(self.folder, to, seq).ok().flatten();
-            if self.like(was.as_deref().unwrap_or_default(), None) {
+            if self.like(was.as_deref().unwrap_or_default()) {
                 from.maybe(had);
             }
         }
-    }
-
-    /// Whether the new file is the one that had the bytes `hash` names at
-    /// `path`, a name that has others by now, or will: with those there, the
-    /// new one has to read more like it than they do.
-    fn left_its_name(&self, path: &str, hash: &str) -> bool {
-        // A picture edited, renamed and its name taken, all in one pass: its
-        // bytes say nothing of it.
-        if !verso_core::history::kept(path) {
-            return false;
-        }
-        let there = self.server.db.known(self.folder, path).ok().flatten();
-        let there = there.filter(|k| k.hash != hash);
-        let now = there.and_then(|_| Pieces::of(&self.text_at(path)?));
-        self.like(hash, now.as_ref())
     }
 
     /// Whether one of `had` would keep the new file from someone it would
@@ -590,10 +582,10 @@ impl<'a> Look<'a> {
         known.is_ok_and(|seq| seq.is_some())
     }
 
-    /// Whether the new file reads like the one whose bytes were `hash`, and
-    /// more so than `now`: by the folder's history, or a file of those bytes
-    /// there. Where either cannot be read, it is taken so.
-    fn like(&self, hash: &str, now: Option<&Pieces>) -> bool {
+    /// Whether the new file reads like the one whose bytes were `hash`: by
+    /// the folder's history, or a file of those bytes there. Where either
+    /// cannot be read, a picture's among them, it is taken so.
+    fn like(&self, hash: &str) -> bool {
         if self.blank() {
             return false;
         }
@@ -610,7 +602,7 @@ impl<'a> Look<'a> {
             .says
             .get_or_init(|| self.bytes().and_then(|b| Pieces::of(b)));
         match (new, old().and_then(|b| Pieces::of(&b))) {
-            (Some(new), Some(old)) => old.is_now(new, now),
+            (Some(new), Some(old)) => old.alike(new),
             _ => true,
         }
     }
@@ -723,7 +715,11 @@ impl<'a> Look<'a> {
         let mut found = Vec::new();
         for entry in bin.get(&folded(path)).into_iter().flatten() {
             if it(entry) {
-                found.push(self.of_bin(path, entry, "")?);
+                found.push(of_bin(
+                    (self.server, self.folder),
+                    self.veil,
+                    (path, entry, ""),
+                )?);
             }
         }
         let mut above = path;
@@ -732,7 +728,8 @@ impl<'a> Look<'a> {
             for entry in bin.get(&folded(dir)).into_iter().flatten() {
                 let whole = format!("{entry}{rest}");
                 if self.bin_holds(&whole)? && it(&whole) {
-                    found.push(self.of_bin(path, entry, rest)?);
+                    let of = (self.server, self.folder);
+                    found.push(of_bin(of, self.veil, (path, entry, rest))?);
                 }
             }
             above = dir;
@@ -750,40 +747,6 @@ impl<'a> Look<'a> {
         }
         let all = self.inside.get();
         Ok(all.is_some_and(|all| all.contains(&folded(path))))
-    }
-
-    /// What the bin's `entry` keeps of the file once at `path`, which is
-    /// `rest` inside it (empty: the entry itself).
-    fn of_bin(&self, path: &str, entry: &str, rest: &str) -> Result<Had, String> {
-        let (db, folder) = (&self.server.db, self.folder);
-        let whole = format!("{entry}{rest}");
-        // The nearest set, as in the folder it was.
-        let mut set = None;
-        let mut at = whole.as_str();
-        while set.is_none() && at.len() >= entry.len() {
-            set = db.access_of(folder, at)?;
-            at = at.rsplit_once('/').map_or("", |(dir, _)| dir);
-        }
-        let access = match set {
-            Some(set) => Kept::Set(set),
-            None if !self.veil.in_table(path) => Kept::Outside,
-            // An attachment no set covered (`campaign_cmds::after_write`).
-            None if !note_like(path) => Kept::Followed,
-            // A file deleted by itself keeps what it had, unless it was in no
-            // table; one of a folder that no set covered was hidden.
-            None if rest.is_empty() => Kept::Outside,
-            None => Kept::Set(NodeSet::default()),
-        };
-        // One deleted by itself took along what it followed: not its own,
-        // where that is what its folder gives still.
-        let own = matches!(&access, Kept::Set(set)
-            if self.veil.inherited_set(path).as_ref() != Some(&set.clone().normalized()));
-        Ok(Had {
-            at: path.to_owned(),
-            access,
-            own,
-            secret_name: db.name_is_secret(folder, &whole)?,
-        })
     }
 
     /// What the table keeps of the file at `path` now.
@@ -822,6 +785,91 @@ impl<'a> Look<'a> {
             Kept::Outside => true,
             Kept::Followed => false,
             Kept::Set(set) => set.of(who) >= Level::See,
+        }
+    }
+}
+
+/// What the bin's `entry` keeps of the file once at `path`, which is
+/// `rest` inside it (empty: the entry itself).
+fn of_bin(
+    (server, folder): (&Server, &str),
+    veil: &Veil,
+    (path, entry, rest): (&str, &str, &str),
+) -> Result<Had, String> {
+    let db = &server.db;
+    let whole = format!("{entry}{rest}");
+    // The nearest set, as in the folder it was.
+    let mut set = None;
+    let mut at = whole.as_str();
+    while set.is_none() && at.len() >= entry.len() {
+        set = db.access_of(folder, at)?;
+        at = at.rsplit_once('/').map_or("", |(dir, _)| dir);
+    }
+    let access = match set {
+        Some(set) => Kept::Set(set),
+        None if !veil.in_table(path) => Kept::Outside,
+        // An attachment no set covered (`campaign_cmds::after_write`).
+        None if !note_like(path) => Kept::Followed,
+        // A file deleted by itself keeps what it had, unless it was in no
+        // table; one of a folder that no set covered was hidden.
+        None if rest.is_empty() => Kept::Outside,
+        None => Kept::Set(NodeSet::default()),
+    };
+    // One deleted by itself took along what it followed: not its own,
+    // where that is what its folder gives still.
+    let own = matches!(&access, Kept::Set(set)
+        if veil.inherited_set(path).as_ref() != Some(&set.clone().normalized()));
+    Ok(Had {
+        at: path.to_owned(),
+        access,
+        own,
+        secret_name: db.name_is_secret(folder, &whole)?,
+    })
+}
+
+/// Whether who moved a file to `path` may give an access there: anyone but a
+/// player who does not run its table.
+pub fn gives(server: &Server, folder: &str, path: &str, player: Option<&str>) -> bool {
+    let runs =
+        |who| campaign::veil_of(server, folder).is_some_and(|v| v.facts().co_master_of(who, path));
+    player.is_none_or(runs)
+}
+
+/// What the bin kept of the files of the bytes `hash` names, wherever they
+/// are now: for a file taken back out of it by hand, which its record does
+/// not know. One that was as open as its folder says nothing.
+pub(crate) fn kept_by_the_bin(
+    server: &Server,
+    folder: &str,
+    veil: &Veil,
+    hash: &str,
+) -> Vec<NodeSet> {
+    let read = || -> Result<Vec<Had>, String> {
+        let gone = server.db.deleted_with(folder, hash, FOLLOWED)?;
+        if gone.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut found = Vec::new();
+        for entry in server.db.trash_records(folder)? {
+            for path in &gone {
+                if !entry.replaced && campaign::covers(&entry.original, path) {
+                    let rest = path.get(entry.original.len()..).unwrap_or_default();
+                    found.push(of_bin((server, folder), veil, (path, &entry.path, rest))?);
+                }
+            }
+        }
+        Ok(found)
+    };
+    match read() {
+        Ok(found) => (found.into_iter())
+            .filter_map(|had| match had.access {
+                Kept::Set(set) => Some(set),
+                Kept::Outside | Kept::Followed => None,
+            })
+            .collect(),
+        Err(e) => {
+            crate::log::warn(&format!("the access the bin kept of a file: {e}"));
+            vec![NodeSet::default()]
         }
     }
 }
@@ -883,7 +931,8 @@ pub fn write<T>(
     new: &New<'_>,
     write: impl FnOnce(&mut Workspace) -> Result<T, OpError>,
 ) -> Result<T, OpError> {
-    let born = if there(ws, new.path) {
+    let over = there(ws, new.path);
+    let born = if over {
         put_over(server, folder, ws, new)
     } else {
         born_as(server, folder, ws, new)
@@ -893,6 +942,14 @@ pub fn write<T>(
             .map_err(|e| OpError::Contract(verso_service::failed(e)))?;
     }
     let done = write(ws);
+    if !over && done.is_ok() && campaign::veil_of(server, folder).is_some() {
+        // Found first by the watcher's step, it is known for ours.
+        let read = |ws: &mut Workspace| ws.hash_with_revision(new.path).ok();
+        let hash = new.hash.map(str::to_owned);
+        if let Some(hash) = hash.or_else(|| read(ws).map(|r| r.hash)) {
+            server.campaigns.gone_outside.made(folder, new.path, &hash);
+        }
+    }
     if let Some(born) = &born {
         if done.is_ok() {
             let moves = born.was.iter().map(|from| (from.as_str(), new.path));
@@ -961,8 +1018,9 @@ pub fn created(
 }
 
 /// The other files of the name of the note the game master makes at `path`
-/// that have its text, but for a few words, with their bytes: *Save this note
-/// as a template* of a hidden one whose last words are not on the disk yet.
+/// whose text, but for a few words, is in it, with their bytes: *Save this
+/// note as a template* of a hidden one whose last words are not on the disk
+/// yet.
 fn same_named(
     server: &Server,
     folder: &str,
@@ -976,9 +1034,8 @@ fn same_named(
     let mut same = |at: &str| {
         let small = ws.file_len(at).is_some_and(|n| n <= crate::alike::MOST);
         let there = small.then(|| ws.read_file(at).ok()).flatten();
-        there
-            .and_then(|b| Pieces::of(&b))
-            .is_none_or(|t| t.nearly(&new))
+        let there = there.and_then(|b| Pieces::of(&b));
+        there.is_none_or(|t| t.is_in(&new))
     };
     let all = server.db.manifest(folder).unwrap_or_default();
     all.into_iter()

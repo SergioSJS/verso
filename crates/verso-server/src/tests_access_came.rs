@@ -86,6 +86,26 @@ pub(crate) async fn deleted(m: &mut Mesa, path: &str) -> String {
     bin.unwrap_or_else(|| panic!("{gone}")).to_owned()
 }
 
+/// Whether what a window heard has the word, in the clear or in a room's
+/// update, which is base64.
+pub(crate) fn told_of(heard: &[Value], word: &str) -> bool {
+    use base64::Engine;
+    fn strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+        match v {
+            Value::String(s) => out.push(s),
+            Value::Array(all) => all.iter().for_each(|v| strings(v, out)),
+            Value::Object(all) => all.values().for_each(|v| strings(v, out)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    heard.iter().for_each(|v| strings(v, &mut all));
+    let has = |b: Vec<u8>| b.windows(word.len()).any(|w| w == word.as_bytes());
+    let decoded = |s| base64::engine::general_purpose::STANDARD.decode(s);
+    all.iter()
+        .any(|s| s.contains(word) || decoded(s).is_ok_and(has))
+}
+
 pub(crate) async fn give(m: &mut Mesa, path: &str, whole: &str) {
     let args = json!({ "paths": [path], "change": set(whole) });
     let done = m.owner.call("access_set", args).await;

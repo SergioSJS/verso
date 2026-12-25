@@ -844,12 +844,14 @@ impl Side<'_> {
                 // Why a file that merges by block was a copy all the same.
                 let mut why = None;
                 // Nor is one that may be another file put at this name (ADR
-                // 0113 K.2).
+                // 0113 K.2), but where it begins with the template this
+                // computer made it from.
                 let another = engine::is_another(of, path);
+                let made = !engine::has_anothers_bytes(of, path);
                 if gate.put(path)
-                    && !another
                     && (engine::merges_by_append(path) || blocks::merges_by_block(path).is_some())
                     && let Some(base) = base
+                    && (!another || made && matches!(base, Base::Template(_)))
                     && let Some(planned) = hash_here(local, path)
                 {
                     // A note or a base: small, merged in memory.
@@ -875,11 +877,13 @@ impl Side<'_> {
                     }
                     // Then by block (ADR 0122), over the base kept here.
                     let (Base::Agreed(b) | Base::Template(b)) = &base;
-                    let merged = tokio::task::block_in_place(|| {
-                        super::merge::by_block(ctx, s, path, b, &mine, &theirs)
+                    let merged = (!another).then(|| {
+                        tokio::task::block_in_place(|| {
+                            super::merge::by_block(ctx, s, path, b, &mine, &theirs)
+                        })
                     });
                     match merged {
-                        Ok((m, base_bytes)) => {
+                        Some(Ok((m, base_bytes))) => {
                             let note = tokio::task::block_in_place(|| {
                                 super::merge::record(
                                     ctx,
@@ -899,7 +903,8 @@ impl Side<'_> {
                                 (there, version),
                             );
                         }
-                        Err(reason) => why = Some(reason),
+                        Some(Err(reason)) => why = Some(reason),
+                        None => {}
                     }
                 }
                 // A file this device may not send: its edit was set aside as

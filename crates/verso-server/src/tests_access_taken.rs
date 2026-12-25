@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::tests::block_on;
 use crate::tests_access_came::{
-    ana_reads, b64, bytes_of, deleted, give, kept_from_ana, new_note, put_over,
+    ana_reads, b64, bytes_of, deleted, give, kept_from_ana, new_note, put_over, told_of,
 };
 use crate::tests_access_came_from::{EDITED, OTHERS, WORDS, diary, sent, step};
 use crate::tests_access_gaps::{praca, set};
@@ -21,7 +21,7 @@ use crate::tests_campaign::{Mesa, PNG, Win, mesa};
 
 /// `bytes` laid at `path` by another program on the server's disk, over
 /// whatever is there.
-fn laid(m: &Mesa, path: &str, bytes: &[u8]) {
+pub(crate) fn laid(m: &Mesa, path: &str, bytes: &[u8]) {
     use std::io::Write;
     let mut f = tempfile::NamedTempFile::new_in(m.r.campanha()).unwrap();
     f.write_all(bytes).unwrap();
@@ -29,12 +29,12 @@ fn laid(m: &Mesa, path: &str, bytes: &[u8]) {
 }
 
 /// Taken from `path` by another program.
-fn taken(m: &Mesa, path: &str) {
+pub(crate) fn taken(m: &Mesa, path: &str) {
     let mut root = verso_fs::Root::open(m.r.campanha(), Vec::new()).unwrap();
     let _report = root.trash(std::path::Path::new(path)).unwrap();
 }
 
-fn moved(m: &Mesa, from: &str, to: &str) {
+pub(crate) fn moved(m: &Mesa, from: &str, to: &str) {
     let mut root = verso_fs::Root::open(m.r.campanha(), Vec::new()).unwrap();
     let _report = root
         .rename(std::path::Path::new(from), std::path::Path::new(to))
@@ -47,7 +47,7 @@ async fn made(w: &mut Win, path: &str, bytes: &[u8]) {
     assert!(done.get("ok").is_some(), "{done}");
 }
 
-fn key_of(m: &Mesa) -> String {
+pub(crate) fn key_of(m: &Mesa) -> String {
     let keys = verso_service::lock(&m.r.server.keys).clone();
     keys.into_iter().find(|(_, f)| *f == m.id).unwrap().0
 }
@@ -107,8 +107,9 @@ fn who_is_in_the_room_of_a_note_another_is_put_over_never_hears_it() {
         taken(&m, &path);
         let both = (&[open.clone()][..], &[path][..]);
         crate::state::changed_by_hand(&m.r.server, &key_of(&m), both);
-        let heard = serde_json::to_string(&m.ana.listen(1500).await).unwrap();
-        assert!(!heard.contains("vampiro"), "{heard}");
+        let heard = m.ana.listen(1500).await;
+        assert!(!told_of(&heard, "vampiro"), "{heard:?}");
+        let heard = serde_json::to_string(&heard).unwrap();
         assert!(heard.contains("collab-closed"), "{heard}");
         kept_from_ana(&mut m, &open).await;
     });
@@ -216,10 +217,10 @@ fn what_the_window_makes_of_a_hidden_file_is_hidden() {
 }
 
 /// Two notes of one template, the hidden one written in on the pass the open
-/// one is made on, whichever crosses first. The hidden one renamed, and the
-/// other put at its name, stays hidden.
+/// one is made on: nothing tells that from the hidden one renamed, with the
+/// players' version of it at its name. The new one waits, hidden.
 #[test]
-fn a_note_of_the_template_of_a_hidden_one_edited_is_open() {
+fn a_note_of_the_template_of_a_hidden_one_edited_waits_hidden() {
     block_on(async {
         let sheet = |who: &str, what: &str| {
             format!(
@@ -241,11 +242,7 @@ fn a_note_of_the_template_of_a_hidden_one_edited_is_open() {
             let new = if taken { &more } else { &open };
             let like = [(path.as_str(), was.as_str())];
             sent(&mut m.owner, ("Praça/Outra.md", new), &[], &like).await;
-            if taken {
-                kept_from_ana(&mut m, "Praça/Outra.md").await;
-            } else {
-                ana_reads(&mut m, "Praça/Outra.md").await;
-            }
+            kept_from_ana(&mut m, "Praça/Outra.md").await;
         }
     });
 }

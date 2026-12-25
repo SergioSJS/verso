@@ -500,6 +500,8 @@ mod tests_access_cmds;
 #[cfg(test)]
 mod tests_access_doors;
 #[cfg(test)]
+mod tests_access_doubt;
+#[cfg(test)]
 mod tests_access_gaps;
 #[cfg(test)]
 mod tests_access_outside;
