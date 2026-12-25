@@ -642,3 +642,68 @@ fn a_scene_shape_is_adopted_once_and_never_overwritten_by_adopting() {
         Some("new")
     );
 }
+
+/// A release before cannot open the database once this one changed it, and
+/// nothing rebuilds it (the upgrade test of 2026-12-24): a copy as it was is
+/// kept beside it, whole. A new database, and
+/// one already of this schema, are not copied.
+#[test]
+fn a_database_of_a_schema_before_is_copied_as_it_was_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = schema_15();
+    old.execute(
+        "INSERT INTO settings (key, value) VALUES ('zq', 'antes')",
+        [],
+    )
+    .unwrap();
+    let live = dir.path().join("server.sqlite");
+    old.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+        .unwrap();
+    let copy = before::path(dir.path(), 15);
+
+    let db = Db::open(dir.path()).unwrap();
+    assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
+    drop(db);
+    let was = Connection::open(&copy).unwrap();
+    let version: i64 = was
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    let kept: String = was
+        .query_row("SELECT value FROM settings WHERE key = 'zq'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!((version, kept.as_str()), (15, "antes"));
+    drop(was);
+    let there = |path: &std::path::Path| {
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).is_ok()
+    };
+    assert!(there(&copy));
+
+    // Opened again at this schema, and a database made new: no copy.
+    drop(Db::open(dir.path()).unwrap());
+    assert!(!there(&before::path(dir.path(), SCHEMA)));
+    let fresh = tempfile::tempdir().unwrap();
+    drop(Db::open(fresh.path()).unwrap());
+    assert!(!there(&before::path(fresh.path(), 0)));
+
+    // No copy can be made: the server opens all the same, and says so.
+    let stuck = tempfile::tempdir().unwrap();
+    crate::data::ensure_dir(&stuck.path().join("server.sqlite.schema.part")).unwrap();
+    let live = stuck.path().join("server.sqlite");
+    old.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+        .unwrap();
+    let db = Db::open(stuck.path()).unwrap();
+    assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
+
+    // Written, and not put in its place: what was written is not left
+    // there, taking the room the change of schema needs.
+    let stuck = tempfile::tempdir().unwrap();
+    crate::data::ensure_dir(&before::path(stuck.path(), 15).join("x")).unwrap();
+    let live = stuck.path().join("server.sqlite");
+    old.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+        .unwrap();
+    let db = Db::open(stuck.path()).unwrap();
+    assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
+    assert!(!there(&stuck.path().join("server.sqlite.schema.part")));
+}

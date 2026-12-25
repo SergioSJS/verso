@@ -487,7 +487,7 @@ impl Db {
     /// Open the database in `dir`, creating it at the first start.
     pub fn open(dir: &Path) -> R<Self> {
         let path = dir.join("server.sqlite");
-        let mut db = Self::from(Connection::open(&path).map_err(e)?)?;
+        let mut db = Self::made(Connection::open(&path).map_err(e)?, Some(dir))?;
         // The accounts' hashes are for this server's user alone
         // (threat-model.md, gap 13), whatever the umask made them.
         for name in ["server.sqlite", "server.sqlite-wal", "server.sqlite-shm"] {
@@ -514,7 +514,13 @@ impl Db {
         Self::from(Connection::open_in_memory().map_err(e)?)
     }
 
-    fn from(mut conn: Connection) -> R<Self> {
+    fn from(conn: Connection) -> R<Self> {
+        Self::made(conn, None)
+    }
+
+    /// The database of `conn` at this release's schema; one of a release
+    /// before is copied in `dir` first (`before.rs`).
+    fn made(mut conn: Connection, dir: Option<&Path>) -> R<Self> {
         // NORMAL in WAL: a crash or a power cut never corrupts the
         // database, and may lose the last commits before it — what a
         // reconciliation finds again on the disk for sync's log, and a
@@ -575,6 +581,9 @@ impl Db {
         .map(|(_, sql)| *sql)
         .collect();
         if !steps.is_empty() {
+            if let Some(dir) = dir.filter(|_| version > 0) {
+                before::keep(&conn, dir, version, SCHEMA);
+            }
             let tx = conn.transaction().map_err(e)?;
             tx.execute_batch(&steps).map_err(e)?;
             let ended = if version < 10 {
@@ -1423,6 +1432,7 @@ impl Db {
 }
 
 mod access;
+mod before;
 pub use access::words_of;
 mod audit;
 mod campaign;

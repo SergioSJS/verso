@@ -180,6 +180,44 @@ pub fn owner_only(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// An empty file at `path` that only its owner reads, from the moment it is
+/// there: for a copy of the server's database to be written into (ADR 0073
+/// item 2). What stood there is gone.
+pub fn empty_private(path: &Path) -> io::Result<()> {
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    drop(open.open(path)?);
+    owner_only(path)
+}
+
+/// The bytes the server's user can still write where `dir` is.
+pub fn free_bytes(dir: &Path) -> io::Result<u64> {
+    crate::space::free_bytes(dir)
+}
+
+/// A file of the server's own that is of no use any more, deleted; one that
+/// is not there, or cannot be, is left so.
+pub fn take_away(path: &Path) {
+    let _ = std::fs::remove_file(path);
+}
+
+/// `from`, written whole by somebody else, put in the place of `to` in the
+/// same directory: on the disk before the name changes, and the name too.
+/// Opened to write, which Windows asks for a file to be flushed.
+pub fn put_in_place(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(from)?
+        .sync_all()?;
+    crate::os::rename(from, to)?;
+    to.parent().map_or(Ok(()), crate::os::sync_dir)
+}
+
 /// Whether the process can create a file in `dir`: a probe file made and
 /// removed at once. The mode bits say nothing of it (the user, the groups,
 /// a read-only mount, a share); only trying does. `Err` carries why —
@@ -300,6 +338,35 @@ mod tests {
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         owner_only(&dir.path().join("server.sqlite-wal")).unwrap();
+    }
+
+    /// A copy is its owner's alone from the start, takes the place of the one
+    /// before whole, and leaves nothing under its other name.
+    #[test]
+    fn a_file_written_by_another_is_put_in_place_whole_and_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let (part, copy) = (dir.path().join("a.part"), dir.path().join("a"));
+        std::fs::write(&part, "left by a try before, and longer").unwrap();
+        std::fs::write(&copy, "old").unwrap();
+        empty_private(&part).unwrap();
+        assert_eq!(std::fs::read(&part).unwrap(), b"");
+        std::fs::write(&part, "new").unwrap();
+        put_in_place(&part, &copy).unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), b"new");
+        assert!(!part.exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&copy).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        assert!(put_in_place(&part, &copy).is_err());
+        assert!(free_bytes(dir.path()).unwrap() > 0);
+        std::fs::write(&part, "of no use").unwrap();
+        take_away(&part);
+        take_away(&part);
+        assert!(!part.exists());
+        assert_eq!(std::fs::read(&copy).unwrap(), b"new");
     }
 
     /// A directory the process cannot write says so by trying, and the probe
