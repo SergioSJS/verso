@@ -45,12 +45,14 @@ pub mod blocks;
 mod boards;
 mod came_of;
 mod keys;
+mod moved_folder;
 pub use append::{append_merge, merges_by_append, template_merge};
 pub use came_of::{
-    Came, Here, Likely, MOST, MOST_LIKE, Sources, TOO_MANY, Was, came_of, has_anothers_bytes,
-    is_another, is_conflict_copy, made_of, one_kind, put_back_from, waits,
+    Came, Here, MOST, MOST_LIKE, Sources, TOO_MANY, Was, came_of, holds, is_another,
+    is_conflict_copy, made_of, may_be_another, put_back_from, waits,
 };
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
+pub use moved_folder::{base_at, folder_now, folders_gone};
 pub use verso_index::bases;
 pub mod remote;
 

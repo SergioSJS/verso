@@ -30,6 +30,7 @@ mod kept;
 pub(crate) mod live;
 pub(crate) mod merge;
 mod seat;
+mod tables;
 mod task;
 mod transfer;
 pub(crate) mod universo;
@@ -1075,6 +1076,15 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         &known.moved,
         &copy_name,
     );
+    // The folder of a table renamed here goes first, whole, and what is left
+    // is planned again on what the server has then.
+    let here = (&mut state, &local);
+    let followed = || tables::follow(&*remote, here, &plan.actions);
+    if tokio::task::block_in_place(followed).map_err(transfer::contract_of)? {
+        save(ctx, s, &mut state, known);
+        l.known = None;
+        return Box::pin(pass(ctx, s, l)).await;
+    }
     // A name's other Unicode form held by another file (spec Q7), or a
     // name on the server another file there holds in another case (spec
     // Q8): listed, the same one on every pass, never sent or fetched to be

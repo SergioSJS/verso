@@ -161,6 +161,16 @@ fn labels(ctx: &Ctx, s: &Syncer, path: &str) -> Labels {
     }
 }
 
+/// The bytes `hash` names, of a base this device keeps or of a template a
+/// note was made from since the last pass.
+pub(super) fn kept(ctx: &Ctx, s: &Syncer, hash: &str) -> Option<Vec<u8>> {
+    let is_it = |t: &&String| sha256(t.as_bytes()) == hash;
+    if let Some(made) = lock(&s.templates).iter().find(is_it) {
+        return Some(made.clone().into_bytes());
+    }
+    open(ctx.config.as_deref(), &s.key)?.get(hash).ok()?
+}
+
 /// The three versions merged by block (B4): `base` is the hash both sides
 /// last agreed on (or the template's), `mine` this device's file as the
 /// pass read it, `theirs` the server's. `Err`: why not — the copy is made,

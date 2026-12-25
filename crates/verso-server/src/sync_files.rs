@@ -181,6 +181,15 @@ pub(super) fn put(
         // it, rather than after its last piece; its temporary file beside
         // where it will land.
         let (p, _) = as_kept(server, folder, &path, inside)?;
+        let sent = p.clone();
+        let left = move |ws: &mut Workspace| {
+            Ok(crate::campaign_left::table_was_there(
+                server, folder, ws, &sent,
+            ))
+        };
+        if base.is_none() && server.service.with_key(key, left)? {
+            return Err(refused(verso_contract::TABLE_LEFT));
+        }
         let hold = crate::quota::reserve(server, key, &p, size)?;
         let staged = server.service.with_key(key, move |ws| Ok(ws.stage(&p)?))?;
         let upload = Arc::new(Mutex::new(Upload {
@@ -280,21 +289,6 @@ pub(super) fn put(
                 return Err(form_taken());
             }
             let revision = is_now(ws, &p, base.as_deref())?;
-            // The version this write replaces goes to the bin first, when
-            // its bytes differ (ADR 0080 item 12): an outside program's
-            // stale save, carried here by sync, can be undone (F18).
-            let kept = match &base {
-                Some(old) if *old != new_hash => match ws.keep_replaced(&p) {
-                    Ok(kept) => Some(kept),
-                    Err(e) => {
-                        crate::log::warn(&format!(
-                            "sync: the version of {p} a write by {said} replaces was not kept: {e}"
-                        ));
-                        None
-                    }
-                },
-                _ => None,
-            };
             // A file that may be one the table had under another name is
             // given its access before anyone can read it.
             let staged = std::cell::RefCell::new(Some(staged));
@@ -310,6 +304,25 @@ pub(super) fn put(
                 hash: (size > 0).then_some(bytes.as_str()),
                 bytes: &read,
                 player,
+                away: true,
+            };
+            if crate::campaign_came::taken_out(server, folder, ws, &new) {
+                return Err(refused(verso_contract::KEPT_AT_TABLE).into());
+            }
+            // The version this write replaces goes to the bin first, when
+            // its bytes differ (ADR 0080 item 12): an outside program's
+            // stale save, carried here by sync, can be undone (F18).
+            let kept = match &base {
+                Some(old) if *old != new_hash => match ws.keep_replaced(&p) {
+                    Ok(kept) => Some(kept),
+                    Err(e) => {
+                        crate::log::warn(&format!(
+                            "sync: the version of {p} a write by {said} replaces was not kept: {e}"
+                        ));
+                        None
+                    }
+                },
+                _ => None,
             };
             let written = crate::campaign_came::write(server, folder, ws, &new, |ws| {
                 let file = staged.borrow_mut().take().ok_or_else(|| refused("no such file"))?;

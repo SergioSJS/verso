@@ -281,22 +281,28 @@ Accepted (2026-10-10, Status).
     local batch are sent as a rename, which the server applies as one;
     otherwise they are a delete and a create. The links a rename in Verso
     rewrites are edits of other notes and sync as such.
-    *2026-12-25 — such a create names the files it may be, and an upload over
-    another file's name those whose bytes it has (`of`, an optional argument
-    of `sync_put`: pairs of a path and the hash it had when both sides last
-    agreed), so that a table's server gives it the access they had
-    ([0113](0113-one-access-model-for-a-table.md) K.2). They are kept in the
-    sync's state (`from`) until the file has crossed, since it may cross on a
-    later pass than the delete. A second list, `like`, names the files of its
-    kind edited in place or renamed in the same pass: one of them may be
-    another file that took the old name of this one, or a copy taken for it,
-    and the server tells by the words; past 1,000 of them it says that they
-    are too many.
-    A file changed on both sides (item 8) that may be another one put at that
-    name is not merged with the server's, and both are kept; one that still
-    begins with the template this device made it from is joined, as item 8
-    says. `PROTOCOL` stays 2: a server of before
+    *2026-12-25 — so that a table's server gives such a create the access the
+    file had ([0113](0113-one-access-model-for-a-table.md) K.2), `sync_put`
+    has two optional arguments, each a list of pairs of a path and the hash it
+    had when both sides last agreed: `of`, the files the new one is by its own
+    name or its very bytes, said also of an upload over another file's name;
+    and `like`, every other file touched on the device since then — edited,
+    renamed, deleted or brought back. They are kept in the sync's state
+    (`from`) until the file has crossed, since it may cross on a later pass
+    than the delete. Past 200 names in the first or 1,000 in the second, or in
+    a folder just linked with files already in it, a list says only that it
+    cannot name them. A file changed on both sides (item 8) that is another
+    one put at that name is not merged with the server's, and both are kept;
+    one made on both sides from one template is joined, as item 8 says, when
+    it holds the whole template. `PROTOCOL` stays 2: a server of before
     ignores the arguments, and an app of before does not send them.*
+    *2026-12-25, also — the folder of a table renamed on the device crosses as
+    a rename of that folder (the window's `rename_entry`), before its files:
+    file by file, the table stayed at the old name and its files were in none.
+    A file the table keeps from someone who would read it outside is refused
+    there (`kept_at_table`), and so is one sent to the old name of a table
+    renamed or deleted on the server (`table_left`): it stays here, with its
+    reason (item 13).*
 11. **The first sync** of a folder never deletes: a file on one side only
     is copied to the other; a file on both with the same hash is agreed;
     with different hashes it is a conflict (item 8). The space is shown

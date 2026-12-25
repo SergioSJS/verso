@@ -89,6 +89,72 @@ fn a_folder_inside_one_players_is_not_given_what_anothers_had() {
     });
 }
 
+/// The notes of two folders, each kept from one player, put into a new one on
+/// a computer: whichever arrives first, it is kept from both, until the game
+/// master shows it.
+#[test]
+fn a_new_folder_of_notes_of_two_is_kept_from_whom_either_was() {
+    block_on(async {
+        for first in [0, 1] {
+            let mut m = mesa().await;
+            give(&mut m, "", "see").await;
+            let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
+            let mut notes = Vec::new();
+            for (dir, who) in [("Sem Ana", &ana), ("Sem Bia", &bia)] {
+                let text = format!("{dir}\n");
+                let at = format!("{dir}/Carta de {dir}");
+                notes.push((new_note(&mut m.owner, &at, &text).await, text));
+                rows(&mut m, dir, "see", &[(who, "none")]).await;
+            }
+            notes.rotate_left(first);
+            for (from, text) in &notes {
+                let to = from.replacen("Sem ", "Cartas/", 1);
+                let base = crate::sync::sha256(text.as_bytes());
+                let args = json!({ "from": from, "to": to, "base": base });
+                let done = m.owner.call("sync_rename", args).await;
+                assert!(done.get("ok").is_some(), "{done}");
+            }
+            let new = new_note(&mut m.owner, "Cartas/Nova", WORDS).await;
+            kept_from_ana(&mut m, &new).await;
+            let read = m.bia.call("read_note", json!({ "path": new })).await;
+            assert!(read.get("err").is_some(), "{first} {read}");
+            give(&mut m, "Cartas", "see").await;
+            ana_reads(&mut m, &new).await;
+        }
+    });
+}
+
+/// One folder, its accents written together or apart: one access, and of two
+/// kept apart, the lowest.
+#[test]
+fn a_folders_access_is_that_of_its_name_whichever_way_its_accents_are_written() {
+    block_on(async {
+        let (one, two) = ("Vil\u{f5}es", "Vilo\u{303}es");
+        for (from, to) in [(one, two), (two, one)] {
+            let mut m = mesa().await;
+            give(&mut m, "", "see").await;
+            let db = &m.r.server.db;
+            let set = |whole| crate::access::NodeSet {
+                whole,
+                ..crate::access::NodeSet::default()
+            };
+            let seen = set(crate::access::Level::See);
+            let at = |dir: &str| format!("{dir}/Bar\u{e3}o.md");
+            db.access_put(&m.id, from, set(crate::access::Level::None))
+                .unwrap();
+            let of = |m: &Mesa, path: &str| {
+                crate::campaign::forget(&m.r.server, &m.id);
+                let veil = crate::campaign::veil_of(&m.r.server, &m.id).unwrap();
+                veil.effective_set(path)
+            };
+            assert_eq!(of(&m, &at(to)).whole, crate::access::Level::None);
+            // Set once more, by the other: that one alone counts.
+            db.access_put(&m.id, to, seen.clone()).unwrap();
+            assert_eq!(of(&m, &at(from)), seen);
+        }
+    });
+}
+
 /// A file a player sends gives no folder an access: what the game master puts
 /// there next is the table's.
 #[test]

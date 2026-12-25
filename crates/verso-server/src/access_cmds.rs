@@ -319,10 +319,16 @@ fn info(
                 && !facts.migrated.contains(&pk)
                 && let Some(s) = facts.sets.get(&pk)
             {
-                let is_folder = server
-                    .service
-                    .with_key(key, |ws| Ok(ws.is_folder(p)))
-                    .unwrap_or(false);
+                let there = |ws: &mut verso_core::Workspace| {
+                    let folder = ws.is_folder(p);
+                    Ok((folder, folder || ws.file_len(p).is_some()))
+                };
+                let (is_folder, there) = server.service.with_key(key, there).unwrap_or_default();
+                // The old name of a hidden folder keeps its set, for what is
+                // put there again (`campaign_left`): nobody's exception.
+                if !there {
+                    continue;
+                }
                 out.push(AccessException {
                     path: p.clone(),
                     folder: is_folder,

@@ -30,7 +30,12 @@ const TERMINAL_NOT_ALLOWED = "the terminal was not allowed";
 /** A server's words to a device whose session it ended. */
 const SIGN_IN_FIRST = "sign in first";
 
-export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed" | "errSignedOut"> = {
+/** Why a file is not moved out of its table, and why a new one is not taken
+ *  where a table was (the contract's words, ADR 0113 K.2). */
+export const KEPT_AT_TABLE = "hidden from someone of its table, and outside it they would read it: show it to them first";
+export const TABLE_LEFT = "the table this folder was of has another name now, or was deleted";
+
+export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errKeptAtTable" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed" | "errSignedOut"> = {
   "you may only read this folder": "errReadOnly",
   "you may not create files here": "errNoCreate",
   "you may not rename this": "errNoRename",
@@ -42,6 +47,9 @@ export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRena
   // A move out of a shared folder is a deletion for that share (the same
   // amendment).
   "only the folder's owner moves files out of a shared folder": "errOwnerMovesOut",
+  // What a table hides stays in it: outside, whoever reads the folder reads
+  // it (ADR 0113 K.2).
+  [KEPT_AT_TABLE]: "errKeptAtTable",
   // The terminal (app/src-tauri/src/terminal.rs): the switch off, a window
   // of loose files, and Cancelar on the host's own dialog (2026-11-19: the
   // last one said "that path cannot name a file", with the English after).

@@ -15,14 +15,11 @@
 //! - a rename the walk is sure of — the one file gone and the one new file
 //!   of the same bytes — carries the file's access along, as a move does
 //!   (ADR 0113 K.2);
-//! - a new file the walk cannot pair for sure (several gone or new of its
-//!   bytes; or one that may be, by its name or its kind, a file gone and
-//!   edited since, as `verso_core::sync::Likely` says) is born hidden when
-//!   one of those gone was kept from someone the new file would be shown to:
-//!   it may be that file. So is one that reads like a file changed in place
-//!   in the same step, which another may have taken the name of
-//!   (`crate::alike`). Any other new file follows its folder, as every
-//!   new file does;
+//! - any other new file is born hidden when a hidden one was touched by hand
+//!   — changed, renamed, or gone — in the same step or in the minutes before
+//!   ([`Remembered`]): it may be that one, renamed and edited, or have its
+//!   words, and nothing here guesses that it is not. With none touched it
+//!   follows its folder, as every new file does;
 //! - a file gone otherwise takes the access it had of its own with it;
 //! - a new file of the bytes of a file still in the table — a copy made by
 //!   hand on the server's disk — takes that file's access (the maintainer,
@@ -38,8 +35,8 @@
 //! in two steps — on Windows a file is renamed by `link` then `unlink`, and
 //! the old name can be read gone after the listing was taken, before the
 //! new name was in it (2026-11-06) — the walk is not sure, and the new file
-//! is born hidden: one no one wrote through Verso, of the bytes of a file
-//! kept from someone that went outside a while ago (`Remembered`). The
+//! is born hidden: one no one wrote through Verso, a while after a file
+//! kept from someone went. The
 //! rename's middle, two names for one file, is a copy: the new name takes
 //! the old one's access, and keeps it once the old name has gone.
 
@@ -50,9 +47,9 @@ use std::time::{Duration, Instant};
 use verso_service::lock;
 
 use crate::access::{Level, NodeSet};
-use crate::alike::{Changed, Pieces};
 use crate::campaign;
-use crate::campaign_came::hides;
+use crate::campaign_came::{drawing_at, hides};
+use crate::campaign_left;
 use crate::db::{Known, Recorded};
 use crate::state::Server;
 
@@ -100,7 +97,7 @@ pub fn look_again(
 /// How long the bytes of a file kept from someone that went outside Verso
 /// are remembered: past a rename's two steps — the watcher's next batch,
 /// a device's next question, its five-minute scan.
-const REMEMBERED: Duration = Duration::from_secs(10 * 60);
+pub(crate) const REMEMBERED: Duration = Duration::from_secs(10 * 60);
 
 /// The most remembered per folder: the oldest go first.
 const REMEMBERED_MOST: usize = 1024;
@@ -115,9 +112,13 @@ const REMEMBERED_MOST: usize = 1024;
 /// may record a window's write before the write's own step does (C3), and
 /// a note written through Verso is then found, by nobody — its writer's
 /// step gives it back its folder's access.
+///
+/// And every hidden file touched by hand, by folder, for as long: while one
+/// is remembered, a new file found on the disk is born hidden.
 #[derive(Default)]
 pub struct Remembered {
     gone: Mutex<HashMap<String, Vec<Gone>>>,
+    touched: Mutex<HashMap<String, Vec<Kept>>>,
     hid: Mutex<HashMap<String, Vec<Kept>>>,
     /// The new files made through Verso a moment ago, by folder, with their
     /// bytes (hash): the only ones a writer's step gives their folder's
@@ -173,6 +174,28 @@ impl Remembered {
             let extra = list.len() - REMEMBERED_MOST;
             list.drain(..extra);
         }
+    }
+
+    /// The hidden file at `path`, kept from someone by `set`, was touched by
+    /// hand. One of each folder and access says as much as all of them.
+    fn touch(&self, folder: &str, path: &str, set: NodeSet) {
+        let dir = |p: &str| p.rsplit_once('/').map(|(dir, _)| dir.to_owned());
+        let mut all = lock(&self.touched);
+        let list = all.entry(folder.to_owned()).or_default();
+        list.retain(|(p, s, _)| *s != set || dir(p) != dir(path));
+        list.push((path.to_owned(), set, Instant::now()));
+    }
+
+    /// The hidden files touched by hand a short while ago.
+    fn touched(&self, folder: &str) -> Vec<(String, NodeSet)> {
+        let mut all = lock(&self.touched);
+        let Some(list) = all.get_mut(folder) else {
+            return Vec::new();
+        };
+        list.retain(|(_, _, at)| at.elapsed() < REMEMBERED);
+        list.iter()
+            .map(|(p, s, _)| (p.clone(), s.clone()))
+            .collect()
     }
 
     /// The bytes a hidden file had before it changed in place: they may come
@@ -265,6 +288,19 @@ pub fn followed(
     (changes, gone, written): (&[Recorded], &[(String, String)], &HashSet<&str>),
     (known, moved): (&HashMap<String, Known>, &HashMap<String, String>),
 ) {
+    if campaign::veil_of(server, folder).is_none() {
+        return;
+    }
+    // A table's own folder renamed: the table first, then the rest as if it
+    // had been there.
+    let went = server.campaigns.gone_outside.of(folder).into_iter();
+    let went: Vec<(String, String)> = went.map(|(of, _)| of).collect();
+    let found = (changes, gone, written);
+    let step = campaign_left::renamed_by_hand(server, (folder, key), found, known, &went);
+    let (changes, gone, known) = match &step {
+        Some((changes, gone, known)) => (&changes[..], &gone[..], known),
+        None => (changes, gone, known),
+    };
     let Some(veil) = campaign::veil_of(server, folder) else {
         return;
     };
@@ -334,8 +370,6 @@ pub fn followed(
             }
         }
     }
-    // One renamed *and* edited has other bytes: told by the names, of the
-    // files gone whose bytes no new file has.
     let sure = |hash: &str| {
         new_of.get(hash) == Some(&1) && gone_of.get(hash).is_some_and(|o| o.len() == 1)
     };
@@ -347,13 +381,6 @@ pub fn followed(
         veil.in_table(p)
             && (campaign::note_like(p) || veil.own_set(p).is_some() || veil.inherits(p))
     };
-    let mut lost: Vec<(&str, NodeSet)> = gone
-        .iter()
-        .filter(|(p, h)| !written.contains(p.as_str()) && !found_again(h) && covered(p))
-        .map(|(p, _)| (p.as_str(), veil.effective_set(p)))
-        .collect();
-    let before = remembered.iter().filter(|((p, _), _)| !p.is_empty());
-    lost.extend(before.map(|((p, _), s)| (p.as_str(), s.clone())));
     // Those changed in place: another file may have been put over one.
     let edited: Vec<(&str, &str, &str)> = changes
         .iter()
@@ -383,24 +410,23 @@ pub fn followed(
             }
         }
     }
-    let unpaired: Vec<&str> = new
-        .iter()
-        .filter(|(p, hash, _)| !written.contains(p) && !sure(hash))
-        .map(|(p, _, _)| *p)
-        .collect();
-    let likely = verso_core::sync::Likely::new(lost.iter().map(|(p, _)| *p), &unpaired);
-    // Or have taken the name of one renamed and edited, which is a new file;
-    // or be its copy, taken for it, renamed.
+    // The hidden files touched by hand: a new one may be any, or have its
+    // words.
     let hidden = |p: &str| covered(p) && hides(&veil.effective_set(p));
-    let copied = new
-        .iter()
-        .filter(|(p, h, _)| !written.contains(p) && sure(h));
-    let copied = copied.filter_map(|(_, hash, from)| Some(((*from)?, *hash, *hash)));
-    let changed_names: Vec<(&str, &str, &str)> = edited.iter().copied().chain(copied).collect();
-    let mut retaken = Retaken::new(server, (folder, key), &changed_names, &unpaired, hidden);
-    // And one whose folder hid it, under its name in another folder: that
-    // folder renamed (`campaign_folders`).
-    let mut moves: Vec<(&str, &str)> = Vec::new();
+    let left = went.iter().copied().filter(|p| !written.contains(p));
+    let changed_there = edited.iter().map(|(p, _, _)| *p);
+    for path in left.chain(changed_there).filter(|p| hidden(p)) {
+        let set = veil.effective_set(path);
+        (server.campaigns.gone_outside).touch(folder, path, set);
+    }
+    let touched = if found.is_empty() {
+        Vec::new()
+    } else {
+        server.campaigns.gone_outside.touched(folder)
+    };
+    // And one whose folder hid it, in another folder: that folder renamed
+    // (`campaign_folders`).
+    let mut moves: Vec<(Option<&str>, &str)> = Vec::new();
     let mut carried: Vec<&str> = Vec::new();
     for (path, hash, from) in &new {
         if !veil.in_table(path) {
@@ -410,7 +436,7 @@ pub fn followed(
         if let (true, Some(from)) = (sure(hash), from) {
             carried.push(from);
             changed |= carry(server, folder, &veil, (from, path));
-            moves.push((from, path));
+            moves.push((Some(from), path));
             continue;
         }
         if veil.own_set(path).is_some() {
@@ -440,16 +466,16 @@ pub fn followed(
         };
         let hid: Vec<&str> = olds.iter().filter(was).copied().collect();
         let mut set = (!hid.is_empty()).then(NodeSet::default);
-        moves.extend(hid.iter().map(|o| (*o, *path)));
+        moves.extend(hid.iter().map(|o| (Some(*o), *path)));
         if set.is_none() && !written.contains(path) {
             // What it was made from, by its name: still there, or gone.
             let of = verso_core::sync::made_of(path);
             let twin = crate::campaign_came::duplicate_of(path);
             let is_there = |o: &String| known.contains_key(o) && !went.contains(o.as_str());
             let made = crate::campaign_came::made_out_of(path, |at| {
-                known.contains_key(at)
-                    && text_at(server, key, at)
-                        .is_some_and(|text| crate::campaign_came::is_drawing(&text))
+                let asked = at.to_owned();
+                let drawing = move |ws: &mut verso_core::Workspace| Ok(drawing_at(ws, &asked));
+                known.contains_key(at) && server.service.with_key(key, drawing).unwrap_or(true)
             });
             let sources: Vec<&str> = [&of, &twin]
                 .into_iter()
@@ -459,15 +485,12 @@ pub fn followed(
                 .map(String::as_str)
                 .chain(still_of.get(hash).into_iter().flatten().copied())
                 .collect();
-            let one: Vec<&str> = (likely.those(path))
-                .filter(|n| kept(&lost[*n].1))
-                .map(|n| lost[n].0)
-                .collect();
-            moves.extend(one.iter().map(|was| (*was, *path)));
+            let those = touched.iter().filter(|(_, s)| kept(s));
+            let those: Vec<&str> = those.map(|(p, _)| p.as_str()).collect();
+            moves.extend(those.iter().map(|was| (Some(*was), *path)));
             set = if remembered.iter().any(|((_, h), s)| h == hash && kept(s))
-                || !one.is_empty()
-                || (of.as_ref()).is_some_and(|o| !is_there(o) && !lost.iter().any(|(p, _)| p == o))
-                || (retaken.of(path).iter()).any(|was| kept(&veil.effective_set(was)))
+                || !those.is_empty()
+                || of.as_ref().is_some_and(|o| !is_there(o))
             {
                 Some(NodeSet::default())
             } else {
@@ -536,61 +559,6 @@ fn text_at(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
         Ok(small.then(|| ws.read_file(&at).ok()).flatten())
     });
     read.ok().flatten()
-}
-
-/// The hidden files changed in place in one step, or renamed, by their kind:
-/// another may have taken the name of one renamed and edited, or be a copy of
-/// it, and a new file that reads like it may be that one (`crate::alike`).
-struct Retaken<'a> {
-    server: &'a Server,
-    key: &'a str,
-    kinds: Vec<(Vec<&'a str>, Changed)>,
-}
-
-impl<'a> Retaken<'a> {
-    fn new(
-        server: &'a Server,
-        (folder, key): (&'a str, &'a str),
-        edited: &[(&'a str, &'a str, &'a str)],
-        new: &[&str],
-        hidden: impl Fn(&str) -> bool,
-    ) -> Self {
-        let mut kinds: Vec<(Vec<&str>, Changed)> = Vec::new();
-        for (path, was, _) in edited {
-            // Read only for a new file of its kind. A picture's past bytes
-            // are not kept: any new one may be it.
-            let of_a_kind = |p: &str| verso_core::sync::one_kind(p, path);
-            if !new.iter().any(|p| of_a_kind(p)) || !hidden(path) {
-                continue;
-            }
-            let was = server.history.with(|s| s.bytes(folder, was)).ok().flatten();
-            let was = was.and_then(|b| Pieces::of(&b));
-            let at = kinds.iter().position(|(all, _)| of_a_kind(all[0]));
-            let at = at.unwrap_or_else(|| {
-                kinds.push((Vec::new(), Changed::default()));
-                kinds.len() - 1
-            });
-            kinds[at].0.push(path);
-            kinds[at].1.add(was);
-        }
-        Self { server, key, kinds }
-    }
-
-    /// The names of those the new file at `path` may be.
-    fn of(&mut self, path: &str) -> Vec<&'a str> {
-        let all = self.kinds.iter();
-        let mut all = all.filter(|(names, _)| verso_core::sync::one_kind(names[0], path));
-        let Some((names, changed)) = all.next() else {
-            return Vec::new();
-        };
-        let new = text_at(self.server, self.key, path);
-        if new.as_ref().is_some_and(|b| crate::alike::blank(path, b)) {
-            return Vec::new();
-        }
-        let new = new.and_then(|b| Pieces::of(&b));
-        let those = changed.those(new.as_ref());
-        those.into_iter().map(|n| names[n]).collect()
-    }
 }
 
 /// The narrower access of the file at `path`, whose bytes now (`hash`) are

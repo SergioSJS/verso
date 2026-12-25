@@ -294,6 +294,21 @@ impl Remote for Universo {
         })
     }
 
+    /// The folder's tables, as the window asks for them.
+    fn tables(&self) -> Result<Vec<String>> {
+        let (answer, _) = self.ask("campaign_status", json!({}), None)?;
+        let all = answer["tables"].as_array().into_iter().flatten();
+        let roots = all.filter_map(|t| t["root"].as_str());
+        Ok(roots.map(str::to_owned).collect())
+    }
+
+    /// The window's own command: the table, its shares and the links to it go
+    /// along.
+    fn rename_table(&self, from: &str, to: &str) -> Result<String> {
+        let (answer, _) = self.ask("rename_entry", json!({ "from": from, "to": to }), None)?;
+        Ok(answer["path"].as_str().unwrap_or(to).to_owned())
+    }
+
     /// `access_get` with `brief`: what the server's one judgement says this
     /// device may do with each path, 500 at a time. A server that does not
     /// know `brief` answers whole `AccessInfo`s (or refuses a folder with

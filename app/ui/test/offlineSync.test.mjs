@@ -215,7 +215,7 @@ describe("working offline and coming back", () => {
     await d.write("Barão.md", "ele é o vampiro");
     await d.write("foto.png", "x");
     await d.sync();
-    s.came.length = 0;
+    s.like.length = 0;
     await d.move("Barão.md", "Conde.md");
     await d.write("Conde.md", "ele é o vampiro da torre");
     await d.write("nova.png", "y");
@@ -223,7 +223,11 @@ describe("working offline and coming back", () => {
     await d.sync();
     assert.equal(serverText(s, "Conde.md"), "ele é o vampiro da torre");
     assert.equal(serverText(s, "Barão.md"), null);
-    assert.deepEqual(s.came, [["Conde.md", ["Barão.md"]]]);
+    // A picture made there meanwhile, too: nothing says that it is not.
+    assert.deepEqual(s.like, [
+      ["Conde.md", ["Barão.md"]],
+      ["nova.png", ["Barão.md"]],
+    ]);
   });
 
   // A folder with no room refused the new file, and held every deletion that
@@ -246,11 +250,11 @@ describe("working offline and coming back", () => {
     await d.move("Conde.md", "Duque.md");
     await d.write("Duque.md", "ele é o vampiro do castelo");
     s.refuse = null;
-    s.came.length = 0;
+    s.like.length = 0;
     d.syncer.reconnected();
     await d.sync();
     assert.equal(serverText(s, "Outra.md"), null);
-    assert.deepEqual(s.came, [
+    assert.deepEqual(s.like, [
       ["Duque.md", ["Outra.md", "Barão.md"]],
       ["Já nova.md", ["Barão.md"]],
     ]);
@@ -266,10 +270,10 @@ describe("working offline and coming back", () => {
     s.remove("Barão.md");
     await d.move("Barão.md", "Conde.md");
     await d.write("Conde.md", "ele é o vampiro da torre");
-    s.came.length = 0;
+    s.like.length = 0;
     d.syncer.reconnected();
     await d.sync();
-    assert.deepEqual(s.came, [["Conde.md", ["Barão.md"]]]);
+    assert.deepEqual(s.like, [["Conde.md", ["Barão.md"]]]);
   });
 
   test("a file deleted there that an edit here brings back says it is itself", async () => {
@@ -337,7 +341,7 @@ describe("working offline and coming back", () => {
     assert.deepEqual(s.came, [[copy, ["Aberta.md", "Barão.md"]]]);
   });
 
-  test("a new file names apart those of its kind edited on its pass", async () => {
+  test("a new file names every file touched on its pass", async () => {
     const s = new FakeServer();
     const d = device(s);
     await d.write("Barão.md", "ele é o vampiro");
@@ -348,10 +352,11 @@ describe("working offline and coming back", () => {
     await d.write("Barão.md", "um nobre simpático");
     await d.write("mapa.png", "m2");
     s.came.length = 0;
+    s.like.length = 0;
     d.syncer.reconnected();
     await d.sync();
     assert.deepEqual(s.came, []);
-    assert.deepEqual(s.like, [["Conde.md", ["Barão.md"]]]);
+    assert.deepEqual(s.like, [["Conde.md", ["Barão.md", "mapa.png"]]]);
   });
 });
 

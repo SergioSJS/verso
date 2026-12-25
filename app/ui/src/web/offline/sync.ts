@@ -23,7 +23,8 @@
 // and the bridge's WebSocket.
 
 import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
-import { appendMerge, cameOf, conflictName, type Files, hasAnothersBytes, isAnother, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
+import { appendMerge, cameOf, conflictName, type Files, holds, isAnother, LARGEST, mayBeAnother, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
+import { KEPT_AT_TABLE, TABLE_LEFT } from "../../errorKinds";
 import { merge as mergeByBlock, mergesByBlock } from "./blocks";
 import * as merged from "./merged";
 import { sha256 } from "./sha256";
@@ -107,6 +108,12 @@ type Refusal =
 
 const hold = (r: Refusal): Refusal => r;
 
+const reasonOf = (message: string): string => {
+  if (message.includes(KEPT_AT_TABLE)) return "kept_at_table";
+  if (message.includes(TABLE_LEFT)) return "table_left";
+  return /only read/i.test(message) ? "reader" : "failed";
+};
+
 function ofServer(path: string, e: unknown): Refusal {
   const err = (e ?? {}) as Partial<WireError>;
   const message = err.message ?? String(e);
@@ -120,8 +127,9 @@ function ofServer(path: string, e: unknown): Refusal {
     case "quota":
       return { t: "file", path, reason: "quota", message };
     case "refused":
-      // A reader's change is refused by the role (the server's words).
-      return { t: "file", path, reason: /only read/i.test(message) ? "reader" : "failed", message };
+      // A reader's change is refused by the role (the server's words); what a
+      // table hides stays in it, and a table goes with its folder.
+      return { t: "file", path, reason: reasonOf(message), message };
     case "unreachable":
       return { t: "connection", error: { kind: "unreachable", message, transport: true } };
     default:
@@ -741,17 +749,18 @@ export class Syncer {
     const kind = mergesByBlock(path);
     // Why a file that merges by block was a copy all the same.
     let why: string | null = null;
-    // Nor is one that may be another file put at this name (ADR 0113 K.2), but
-    // where it begins with the template this device made it from.
-    const another = isAnother(this.of, path);
-    const made = baseHash === undefined && !hasAnothersBytes(this.of, path);
-    if (!reader && (!another || made) && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
+    // Nor is another file put at this name (ADR 0113 K.2).
+    if (!reader && !isAnother(this.of, path) && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
       const mine = await this.mine(path);
       if (mine.hash !== planned) throw hold({ t: "again", path, message: "changed since it was read" });
-      const appended = !mergesByAppend(path) ? null : baseHash !== undefined ? appendMerge(baseHash, mine.bytes, theirs.bytes) : templateMerge(template ?? "", mine.bytes, theirs.bytes);
-      if (appended) return this.join(remote, local, state, path, appended, theirs, null);
       const b = baseHash ?? template ?? "";
-      const baseBytes = kind && !another ? await this.store.base(this.id, b).catch(() => null) : null;
+      const kept = await this.store.base(this.id, b).catch(() => null);
+      // One made here while other files were touched may be one of those:
+      // joined where it holds its template still.
+      const itsOwn = baseHash !== undefined || !mayBeAnother(this.of, path) || (kept !== null && holds(mine.bytes, kept));
+      const appended = !itsOwn || !mergesByAppend(path) ? null : baseHash !== undefined ? appendMerge(baseHash, mine.bytes, theirs.bytes) : templateMerge(template ?? "", mine.bytes, theirs.bytes);
+      if (appended) return this.join(remote, local, state, path, appended, theirs, null);
+      const baseBytes = kind && itsOwn ? kept : null;
       if (kind && baseBytes && sha256(baseBytes) === b) {
         const a = this.authors.get(path);
         const who = [a?.by, a?.device].filter((x): x is string => !!x);
@@ -764,7 +773,7 @@ export class Syncer {
           const id = await this.store.putMerge(this.id, row).then(() => n).catch(() => null);
           return this.join(remote, local, state, path, m.bytes, theirs, { id, here: m.here, there: m.there, conflicts: m.conflicts });
         }
-      } else if (kind && !another) why = "no_base";
+      } else if (kind && itsOwn) why = "no_base";
     }
     // This device's version steps aside under the copy's name…
     await this.moveHere(path, copy);

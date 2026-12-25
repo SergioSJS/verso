@@ -868,6 +868,43 @@ impl Db {
         .map_err(e)
     }
 
+    /// The last file renamed out of the folder `dir`, and to where.
+    pub fn last_renamed_out_of(&self, folder: &str, dir: &str) -> R<Option<(i64, String)>> {
+        // `0` is what follows `/`.
+        self.reader()
+            .query_row(
+                "SELECT seq, path FROM changes WHERE folder = ?1 AND renamed_from > ?2 || '/'
+                   AND renamed_from < ?2 || '0' AND NOT substr(path, 1, length(?2) + 1) = ?2 || '/'
+                 ORDER BY seq DESC LIMIT 1",
+                params![folder, dir],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(e)
+    }
+
+    /// Whether any file was in the folder `dir` at the time `at`, by the log.
+    pub fn had_files(&self, folder: &str, dir: &str, at: i64) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM changes c WHERE folder = ?1 AND path > ?2 || '/'
+                   AND path < ?2 || '0' AND at < ?3 AND deleted = 0
+                   AND NOT EXISTS (SELECT 1 FROM changes l WHERE l.folder = ?1
+                     AND l.path = c.path AND l.seq > c.seq AND l.at < ?3))",
+                params![folder, dir, at],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// As if everything a folder's log holds had been done an hour before.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn an_hour_later_for_tests(&self, folder: &str) -> R<()> {
+        let sql = "UPDATE changes SET at = at - 3600 WHERE folder = ?1";
+        self.conn().execute(sql, [folder]).map_err(e)?;
+        Ok(())
+    }
+
     /// The bytes a folder's files take as sync last saw them — kept by
     /// every write and deletion, between the index's walks — and the
     /// size of `path` (or `path.md`) among them; `None` before the folder

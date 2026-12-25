@@ -569,10 +569,14 @@ impl Db {
     }
 
     /// `from` (a note or a folder) was renamed or moved to `to`: the state
-    /// of what it holds, and the tables rooted in it, follow.
+    /// of what it holds, and the tables rooted in it, follow, over what the
+    /// name kept of a folder that left it (`campaign_left`).
     pub fn campaign_move(&self, folder: &str, from: &str, to: &str) -> R<usize> {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(e)?;
+        if from != to && !to.is_empty() {
+            drop_state_under(&tx, folder, to)?;
+        }
         let under = under_sql(from);
         let mut touched = 0;
         for (table, column) in [

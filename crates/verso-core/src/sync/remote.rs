@@ -282,6 +282,27 @@ pub trait Remote: Send + Sync {
         }
     }
 
+    /// The folders that are more there than their files, by their names: a
+    /// campaign table is kept at its folder's (ADR 0110). None on a cloud.
+    ///
+    /// # Errors
+    /// Whatever the remote failed with.
+    fn tables(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    /// Rename a folder whole, with what is kept at its name
+    /// ([`Remote::tables`]): where it is now.
+    ///
+    /// # Errors
+    /// A remote that has none refuses; whatever else it failed with.
+    fn rename_table(&self, _from: &str, _to: &str) -> Result<String> {
+        Err(RemoteError::new(
+            RemoteErrorKind::Failed,
+            "no table is kept there",
+        ))
+    }
+
     /// The file's bytes into `sink`, in order. The remote verifies what it
     /// can (size, its own checksum) before it says it is read.
     ///

@@ -135,20 +135,23 @@ fn a_hidden_note_renamed_and_edited_whose_name_is_taken_is_hidden() {
 }
 
 /// The game master writes in a hidden note, and makes one for the players,
-/// in one pass: that one is open.
+/// in one pass: that one may have the other's words, and waits hidden. The
+/// next one is open.
 #[test]
-fn a_new_note_made_while_a_hidden_one_is_written_is_open() {
-    let (r, _owner, gm) = notes();
+fn a_new_note_made_while_a_hidden_one_is_written_waits_hidden() {
+    let (r, owner, gm) = notes();
     write(&gm, BARON.0, EDITED.as_bytes());
-    write(
-        &gm,
-        "Notas/Feira.md",
-        b"# Feira\n\nabre no domingo de manha\n",
-    );
-    sync(&gm);
+    let fair = b"# Feira\n\nabre no domingo de manha\n";
+    write(&gm, "Notas/Feira.md", fair);
+    let mut link = kept(&gm);
+    on(&gm, &mut link);
+    write(&gm, "Notas/Fonte.md", b"# Fonte\n\nseca\n");
+    on(&gm, &mut link);
+    let there = |path: &str| told(&r).iter().any(|(p, _)| p == path);
     assert!(leaks(&r).is_empty());
-    let told = told(&r);
-    assert!(told.iter().any(|(p, _)| p == "Notas/Feira.md"), "{told:?}");
+    assert!(!there("Notas/Feira.md") && there("Notas/Fonte.md"));
+    let read = json!({ "path": "Notas/Feira.md" });
+    assert!(owner.call("read_text", read).is_ok());
 }
 
 /// Copied over an open one, the hidden one staying where it is; and taken
@@ -193,8 +196,10 @@ fn a_hidden_folder_copied_or_renamed_on_a_computer_is_hidden() {
         assert!(leaks(&r).is_empty(), "{later}: {:?}", leaks(&r));
     }
 
-    // Its files put into a folder that is there, and open: that one stays so.
+    // Its files put into a folder that was there, and open: that one stays so.
     let (r, _owner, gm) = table(&all, &sets);
+    let server = r.server.upgrade().unwrap();
+    server.db.an_hour_later_for_tests(&r.folder).unwrap();
     renamed(&gm, "Segredos/Barao.md", "Notas/Barao.md");
     sync(&gm);
     write(&gm, "Notas/Feira.md", b"# Feira\n");
@@ -306,13 +311,7 @@ fn a_note_made_on_both_sides_is_joined_though_another_went() {
     let text = format!("{template}no telefone\n");
     let args = json!({ "name": "Diario/2026-12-25", "text": text });
     owner.call("create_note", args).unwrap();
-    let dir = gm.ctx.config.clone();
-    let mut state = verso_core::sync::load(dir.as_deref(), &gm.key)
-        .unwrap()
-        .unwrap();
-    let made = verso_core::history::sha256(template.as_bytes());
-    state.made.insert(day.to_owned(), made);
-    verso_core::sync::save(dir.as_deref(), &gm.key, &state).unwrap();
+    gm.s.made_from_template(day, template);
     deleted(&gm, "Notas/Velha.md");
     sync(&gm);
     let both = text_of(&gm, day);

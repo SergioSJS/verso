@@ -113,9 +113,9 @@ export class FakeServer {
     // The files a file may come from: said with its first piece alone (ADR
     // 0113 K.2), each with the hash it had.
     if (of) this.came.push([path, of.map(([p]) => p)]);
-    // Those it may come from only if it reads like them.
+    // Every other file touched there on its pass.
     if (like) this.like.push([path, like.map(([p]) => p)]);
-    if ([...(of ?? []), ...(like ?? [])].some(([, h]) => !/^[0-9a-f]{64}$/.test(h))) throw err("failed", "a file named without its bytes");
+    if ([...(of ?? []), ...(like ?? [])].some(([p, h]) => !(p === "?" && h === "") && !/^[0-9a-f]{64}$/.test(h))) throw err("failed", "a file named without its bytes");
     this.maybeRefuse("put", path);
     if (offset === 0) this.up.set(path, []);
     const parts = this.up.get(path);

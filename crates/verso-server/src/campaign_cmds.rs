@@ -27,6 +27,7 @@ use verso_service::lock;
 use crate::access::{Action, Door, Kind, Right};
 use crate::auth::Who;
 use crate::campaign;
+use crate::campaign_left;
 use crate::db::{Audience, Grant, Role};
 use crate::rpc::{arg, blocking, to_value};
 use crate::state::Server;
@@ -1291,6 +1292,9 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
     };
     let mut touched = false;
     let mut moves: Vec<(String, String)> = Vec::new();
+    // Its hidden folders keep their access at the names they leave too.
+    let hidden = |path: &str| campaign_left::folders(server, folder, &before, path);
+    let mut left = Vec::new();
     match cmd {
         "rename_entry" | "rename_note" => {
             if let (Some(from), Some(to)) = (args["from"].as_str(), answer["path"].as_str()) {
@@ -1306,6 +1310,7 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
         }
         "delete_entry" | "delete_note" => {
             if let Some(path) = args["path"].as_str() {
+                left = hidden(path);
                 // Into the bin, what the file kept at the table goes with
                 // it, for a restore to give back (`Db::campaign_binned`).
                 if let Some(bin) = answer["path"].as_str().filter(|b| crate::trash::in_bin(b)) {
@@ -1332,35 +1337,16 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
         }
         _ => {}
     }
-    // A file moved keeps the access it had (ADR 0113 K.2): one that had a
-    // set of its own takes it along with its path; one that followed its
-    // folder takes along what it followed, as a set of its own, so that a
-    // move never changes who sees it. `before` is the table as it was.
-    let carried: Vec<(String, crate::access::NodeSet)> = moves
+    for (from, _) in moves
         .iter()
-        .filter_map(|(from, to)| Some((to.clone(), before.inherited_set(from)?)))
-        .collect();
-    for (from, to) in moves {
-        touched |= server.db.campaign_move(folder, &from, &to).unwrap_or(0) > 0;
-    }
-    if touched || !carried.is_empty() {
-        campaign::forget(server, folder);
-    }
-    if !carried.is_empty()
-        && let Some(after) = campaign::veil_of(server, folder)
+        .filter(|(a, b)| campaign::key(a) != campaign::key(b))
     {
-        let mut changed = false;
-        for (to, set) in carried {
-            if after.in_table(&to) && after.effective_set(&to) != set {
-                match server.db.access_put(folder, &to, set) {
-                    Ok(()) => changed = true,
-                    Err(e) => crate::log::warn(&format!("keeping the access of a moved file: {e}")),
-                }
-            }
-        }
-        if changed {
-            campaign::forget(server, folder);
-        }
+        left.extend(hidden(from));
+    }
+    touched |= campaign_left::moved(server, folder, &before, &moves);
+    campaign_left::keep(server, folder, &left);
+    if touched {
+        campaign::forget(server, folder);
     }
 }
 
@@ -1424,16 +1410,28 @@ pub(crate) fn losing(cmd: &str, args: &Value) -> Vec<String> {
 /// tells their devices the old names are gone — the notes of a folder, the
 /// whole table's and the attachments their notes open too. Only a folder
 /// with per-player logs needs it; the others' shared log tells everyone.
-pub fn before_write(server: &Server, folder: &str, key: &str, cmd: &str, args: &Value) {
+///
+/// # Errors
+/// What a table keeps from someone who would read it where it goes is
+/// refused ([`campaign_left::stay`]).
+pub fn before_write(
+    server: &Server,
+    folder: &str,
+    key: &str,
+    cmd: &str,
+    args: &Value,
+) -> Result<(), ContractError> {
     let named = losing(cmd, args);
+    campaign_left::stay(server, (folder, key), (cmd, args), &named)?;
     if named.is_empty() || !campaign::veil_of(server, folder).is_some_and(|v| v.restricted()) {
-        return;
+        return Ok(());
     }
     for (path, accounts) in crate::campaign_sync::seers_under(server, folder, key, &named) {
         if let Err(e) = server.db.campaign_gone_add(folder, &path, &accounts) {
             crate::log::warn(&format!("remembering who saw a note that goes: {e}"));
         }
     }
+    Ok(())
 }
 
 /// The write `before_write` ran for did not happen: what it remembered of
@@ -1461,16 +1459,15 @@ pub fn drop_if_failed<T>(
     result
 }
 
-/// A device is about to delete or rename `path` (`field` of the command
-/// `cmd`): [`before_write`].
+/// A device is about to delete or rename (`cmd`) what `args` names:
+/// [`before_write`].
 pub fn device_will(
     server: &Server,
     (folder, key): (&str, &str),
     cmd: &str,
-    field: &str,
-    path: &str,
-) {
-    before_write(server, folder, key, cmd, &json!({ field: path }));
+    args: &Value,
+) -> Result<(), ContractError> {
+    before_write(server, folder, key, cmd, args)
 }
 
 /// A device did: what the table keeps of the path follows ([`after_write`]),

@@ -24,7 +24,7 @@ use serde_json::json;
 use super::tests_live_table::{Browser, browser};
 use super::tests_sync::{Device, Running, changed, device, files, kept, on, read, serve, write};
 use super::tests_sync_came::{deleted, give, renamed};
-use super::tests_sync_hidden_disk::Disk;
+use super::tests_sync_hidden_disk::{Disk, walked};
 
 const WORD: &str = "vampiro";
 
@@ -69,6 +69,10 @@ struct File {
     /// Its name when both sides last agreed; none, made since.
     was: Option<String>,
     hidden: bool,
+    /// Its secret was written since: the server knows no hidden file here.
+    /// Taken out of the hidden folder by itself, it is an open note, or a
+    /// new one, to every side ("What stays"); it goes with its folder only.
+    unsaid: bool,
     edited: bool,
     copied: Copied,
 }
@@ -100,8 +104,15 @@ struct Table {
     rng: Rng,
     /// The folders hidden from the players, whatever their names became.
     secret: BTreeSet<String>,
+    /// The names this absence gave them, which the server has not heard of.
+    away: BTreeSet<String>,
+    /// The names both sides last agreed on: a file put at one of another is
+    /// an edit of that one to every side.
+    taken: BTreeSet<String>,
     fresh: u32,
     did: String,
+    /// The last file moved by hand was found under its new name already.
+    found: bool,
 }
 
 /// Lines every note of the table shares: they are made from one template.
@@ -121,6 +132,8 @@ impl Table {
             ("Segredos/Cripta", true, false),
             ("Do Caio", true, false),
             ("Da Bia", false, false),
+            ("Mundo", false, false),
+            ("Mundo/Oculto", true, false),
         ] {
             let n = all.len();
             let own = if own { " própria" } else { "" };
@@ -142,6 +155,7 @@ impl Table {
         let who = owner.call("access_get", who).unwrap();
         let bia = who[0]["players"][0]["id"].as_str().unwrap().to_owned();
         give(&owner, "Segredos", "none", &[]);
+        give(&owner, "Mundo/Oculto", "none", &[]);
         give(&owner, "Do Caio", "see", &[(&bia, "none")]);
         give(&owner, "Da Bia", "none", &[(&bia, "see")]);
         for (path, _) in all.iter().filter(|(p, _)| p.contains("própria")) {
@@ -156,7 +170,7 @@ impl Table {
             Hands::Away(Box::new(gm), Box::new(link))
         };
         let bia = browser(&r, &r.reader);
-        let secret = ["Segredos", "Segredos/Cripta", "Do Caio"].map(str::to_owned);
+        let secret = ["Segredos", "Segredos/Cripta", "Do Caio", "Mundo/Oculto"].map(str::to_owned);
         let mut t = Self {
             r,
             owner,
@@ -164,8 +178,11 @@ impl Table {
             hands,
             rng,
             secret: secret.into_iter().collect(),
+            away: BTreeSet::new(),
+            taken: BTreeSet::new(),
             fresh: 0,
             did: format!("seed {seed}\n"),
+            found: false,
         };
         t.pass();
         t.put("Notas/M9 própria.png", &format!("PNG {WORD} 9"));
@@ -193,7 +210,8 @@ impl Table {
 
     /// A picture's bytes are no text, whatever they say.
     fn put(&mut self, path: &str, text: &str) {
-        let start: &[u8] = if ext(path) == ".png" { b"\xff" } else { b"" };
+        let picture = matches!(ext(path), ".png" | ".webp");
+        let start: &[u8] = if picture { b"\xff" } else { b"" };
         let bytes = [start, text.as_bytes()].concat();
         match &mut self.hands {
             Hands::Away(gm, _) => write(gm, path, &bytes),
@@ -214,7 +232,13 @@ impl Table {
     fn go(&mut self, from: &str, to: &str) {
         self.say(&format!("{from} -> {to}"));
         let steps = self.rng.below(8);
+        self.found = steps < 2 && matches!(self.hands, Hands::Disk(_));
         match &mut self.hands {
+            // A note is renamed to a note: as another kind, saved so.
+            Hands::Away(gm, _) if ext(from) != ext(to) => {
+                write(gm, to, &read(gm, from).unwrap());
+                deleted(gm, from);
+            }
             Hands::Away(gm, _) => renamed(gm, from, to),
             Hands::Disk(disk) if steps > 1 => disk.rename(from, to),
             Hands::Disk(disk) => {
@@ -263,14 +287,7 @@ impl Table {
                 }
                 changed(gm, &[]);
             }
-            Hands::Disk(_) => {
-                self.owner.call("reindex", json!({})).unwrap();
-                let server = self.r.server.upgrade().unwrap();
-                let of = |(k, f): (&String, &String)| (*f == self.r.folder).then(|| k.clone());
-                let key = verso_service::lock(&server.keys).iter().find_map(of);
-                let (folder, key) = (&self.r.folder, key.unwrap());
-                verso_server::sync::reconcile(&server, folder, &key, None, &[]).unwrap();
-            }
+            Hands::Disk(_) => walked(&self.r, &self.owner),
         }
     }
 
@@ -283,7 +300,8 @@ impl Table {
             let text = self.owner.call("read_text", json!({ "path": path }));
             let text = text.map(|t| t["text"].as_str().unwrap_or_default().to_owned());
             let text = text.unwrap_or_else(|_| self.text(path));
-            assert!(!text.contains(WORD), "{path} is told\n{}\n{text}", self.did);
+            let kept = || format!("{}hidden: {}", self.did, self.hidden());
+            assert!(!text.contains(WORD), "{path} is told\n{}\n{text}", kept());
         }
         for path in self.files() {
             if self.text(&path).contains(WORD) {
@@ -297,6 +315,9 @@ impl Table {
     /// A few actions with no server, and a window's meanwhile; then a pass.
     fn absence(&mut self) {
         let by_hand = matches!(self.hands, Hands::Disk(_));
+        // What there is was there a while ago: no folder of it is a new one.
+        let server = self.r.server.upgrade().unwrap();
+        server.db.an_hour_later_for_tests(&self.r.folder).unwrap();
         let window = self.rng.one_in(3);
         if window && by_hand {
             // On the one disk: first, or its file may be gone.
@@ -313,6 +334,7 @@ impl Table {
                 let file = File {
                     was,
                     hidden,
+                    unsaid: false,
                     edited,
                     copied,
                 };
@@ -320,14 +342,25 @@ impl Table {
             })
             .collect();
         let names: BTreeSet<String> = here.keys().cloned().collect();
-        let count = 1 + self.rng.below(5);
-        for _ in 0..count {
-            if !self.action(&mut here, &names) {
-                break;
-            }
+        self.taken.clone_from(&names);
+        self.actions(&mut here, &names);
+        if !by_hand && self.rng.one_in(4) {
+            self.cut();
+            self.actions(&mut here, &names);
         }
+        // A name none of its files kept is no folder the server heard of.
+        let away = std::mem::take(&mut self.away);
+        let used = |d: &String| here.keys().any(|p| p.starts_with(&format!("{d}/")));
+        self.secret.retain(|d| !away.contains(d) || used(d));
         if window && !by_hand {
-            self.window(&names);
+            // Of those there still: a pass cut may have carried some away.
+            let state = self.owner.call("sync_state", json!({})).unwrap();
+            let there = state["files"].as_array().unwrap().iter();
+            let there: BTreeSet<&str> = there.filter_map(|f| f["path"].as_str()).collect();
+            self.window(&(names.into_iter().filter(|p| there.contains(p.as_str()))).collect());
+        }
+        if !by_hand && self.rng.one_in(8) {
+            self.another_computer();
         }
         self.pass();
         self.check();
@@ -335,23 +368,85 @@ impl Table {
         self.check();
         self.later();
         self.check();
+        if std::env::var("VERSO_TRACE").is_ok() {
+            let hidden = self.hidden();
+            self.say(&format!("hidden: {hidden}"));
+        }
     }
 
-    /// One action here; false, the absence ends with it.
-    fn action(&mut self, here: &mut BTreeMap<String, File>, names: &BTreeSet<String>) -> bool {
+    /// The access the table keeps: what is hidden from everyone, and what is
+    /// some player's.
+    fn hidden(&self) -> String {
+        let all = self.owner.call("campaign_status", json!({})).unwrap();
+        let notes = all["notes"].as_array().unwrap().iter();
+        let of = notes.map(|n| {
+            let path = n["path"].as_str().unwrap_or_default();
+            format!(
+                "{path} ({})",
+                n["audience"]["kind"].as_str().unwrap_or_default()
+            )
+        });
+        of.collect::<Vec<_>>().join(", ")
+    }
+
+    fn actions(&mut self, here: &mut BTreeMap<String, File>, names: &BTreeSet<String>) {
+        for _ in 0..=self.rng.below(5) {
+            self.action(here, names);
+        }
+    }
+
+    /// A pass in which what goes crosses and what comes does not: the folder
+    /// has no room for it.
+    fn cut(&mut self) {
+        self.say("a pass cut: no room there");
+        let room = |bytes| {
+            let server = self.r.server.upgrade().unwrap();
+            server.db.set_quota(&self.r.folder, bytes).unwrap();
+        };
+        room(Some(1));
+        self.pass();
+        self.check();
+        let room = |bytes| {
+            let server = self.r.server.upgrade().unwrap();
+            server.db.set_quota(&self.r.folder, bytes).unwrap();
+        };
+        room(None);
+    }
+
+    /// The folder as it is here copied to a new computer, which knows of no
+    /// pass, and linked there first.
+    fn another_computer(&mut self) {
+        self.say("another computer, with a copy of the folder");
+        let new = device(&self.r, &self.r.owner, &[]);
+        let Hands::Away(gm, _) = &self.hands else {
+            return;
+        };
+        for path in files(gm) {
+            write(&new, &path, &read(gm, &path).unwrap());
+        }
+        let mut link = kept(&new);
+        if on(&new, &mut link).paused.is_some() {
+            new.s.confirm();
+            on(&new, &mut link);
+        }
+        self.check();
+    }
+
+    /// One action here.
+    fn action(&mut self, here: &mut BTreeMap<String, File>, names: &BTreeSet<String>) {
         let all: Vec<String> = here.keys().cloned().collect();
         let Some(path) = self.rng.pick(&all).cloned() else {
-            return false;
+            return;
         };
         let file = here[&path].clone();
-        if file.copied == Copied::ByName {
-            return true;
+        if file.copied == Copied::ByName || file.unsaid {
+            return;
         }
         let copied = file.copied != Copied::No;
         // A file at a name another had when both sides last agreed: written
         // in, it is an edit of that one to every side ("What stays").
         let may_edit = !copied && (file.was.as_ref() == Some(&path) || !names.contains(&path));
-        match self.rng.below(10) {
+        match self.rng.below(14) {
             0 | 1 => {
                 let to = self.elsewhere(&path);
                 self.rename(here, &path, &to);
@@ -381,8 +476,9 @@ impl Table {
                 let other = self.rng.pick(&all).cloned().unwrap_or_default();
                 let edited = file.edited || here[&other].edited;
                 let copied = copied || here[&other].copied != Copied::No;
-                if other == path || edited || copied || ext(&other) != ext(&path) {
-                    return true;
+                let unsaid = here[&other].unsaid;
+                if other == path || edited || copied || unsaid || ext(&other) != ext(&path) {
+                    return;
                 }
                 let middle = format!("Notas/{}", self.name(ext(&path)));
                 self.rename(here, &path, &middle);
@@ -413,10 +509,10 @@ impl Table {
                     0 => format!("{dir}/{} cópia{}", stem(name), ext(name)),
                     1 => format!("Nova/{name}"),
                     _ if path.contains("própria") => self.elsewhere(&path),
-                    _ => return true,
+                    _ => return,
                 };
                 if here.contains_key(&to) || names.contains(&to) {
-                    return true;
+                    return;
                 }
                 self.say(&format!("copied {path} -> {to}"));
                 let text = self.text(&path);
@@ -433,9 +529,51 @@ impl Table {
                 here.insert(to, copy);
             }
             9 if self.rng.one_in(2) => self.out_of_the_bin(here, names),
-            _ => return self.folder(here),
+            // A secret written in a folder that hides it: a new note, or an
+            // open one moved there for it.
+            10 | 11 => {
+                let within = |d: &&String| here.keys().any(|p| p.starts_with(&format!("{d}/")));
+                let dirs: Vec<String> = self.secret.iter().filter(within).cloned().collect();
+                let Some(dir) = self.rng.pick(&dirs).cloned() else {
+                    return;
+                };
+                let to = format!("{dir}/{}", self.a_name(here, ".md"));
+                if here.contains_key(&to) || names.contains(&to) {
+                    return;
+                }
+                let moved = may_edit && !file.hidden && ext(&path) == ".md";
+                let text = if moved && self.rng.one_in(2) {
+                    self.rename(here, &path, &to);
+                    // As open there as it was: a move changes nobody's sight.
+                    if self.found {
+                        return;
+                    }
+                    let more = self.rng.line();
+                    format!("{}\nele é o {WORD} {more}\n", self.text(&to))
+                } else {
+                    body(&mut self.rng, &to, true)
+                };
+                self.make(here, &to, Some(text));
+            }
+            // Kept as another kind of file.
+            12 => {
+                let other = match ext(&path) {
+                    ".md" => ".txt",
+                    ".txt" => ".md",
+                    ".png" => ".webp",
+                    _ => ".png",
+                };
+                let to = self.elsewhere(&format!("{}{other}", stem(&path)));
+                if here.contains_key(&to) || names.contains(&to) {
+                    return;
+                }
+                self.rename(here, &path, &to);
+                if may_edit {
+                    self.edit(here, &to);
+                }
+            }
+            _ => self.folder(here),
         }
-        true
     }
 
     /// By hand, a file taken back out of the bin, under another name.
@@ -458,22 +596,17 @@ impl Table {
         let file = File {
             was: None,
             hidden: self.text(&to).contains(WORD),
+            unsaid: false,
             edited: false,
             copied: Copied::ByBytes,
         };
         here.insert(to, file);
     }
 
-    /// A folder renamed, all of it; the absence ends with it, so that a file
-    /// of it still has its name (`campaign_folders`).
-    fn folder(&mut self, here: &BTreeMap<String, File>) -> bool {
-        let still = here.iter().filter(|(p, f)| f.was.as_ref() == Some(p));
-        let dirs: BTreeSet<&str> = still
-            .filter_map(|(p, _)| Some(p.rsplit_once('/')?.0))
-            .collect();
-        let dirs: Vec<&str> = dirs.into_iter().collect();
-        let Some(dir) = self.rng.pick(&dirs).map(|d| (*d).to_owned()) else {
-            return true;
+    /// A folder renamed, or one above it, all of it.
+    fn folder(&mut self, here: &mut BTreeMap<String, File>) {
+        let Some(dir) = self.a_folder(here.keys()) else {
+            return;
         };
         let to = format!("P{}", self.name(""));
         self.say(&format!("folder {dir} -> {to}"));
@@ -481,20 +614,60 @@ impl Table {
             Hands::Away(gm, _) => renamed(gm, &dir, &to),
             Hands::Disk(disk) => disk.rename(&dir, &to),
         }
-        let within = format!("{dir}/");
-        let moved = |d: &String| (*d == dir).then(|| to.clone());
-        let deeper = |d: &String| Some(format!("{to}/{}", d.strip_prefix(&within)?));
-        let more: Vec<String> = (self.secret.iter())
-            .filter_map(|d| moved(d).or_else(|| deeper(d)))
-            .collect();
-        self.secret.extend(more);
-        false
+        let all = std::mem::take(here);
+        here.extend((all.into_iter()).map(|(p, f)| (rebased(&p, &dir, &to), f)));
+        let more = self.also_hidden(&dir, &to);
+        self.away.extend(more);
     }
 
+    /// One of the folders `files` are in, or of those above them.
+    fn a_folder<'a>(&mut self, files: impl Iterator<Item = &'a String>) -> Option<String> {
+        let mut dirs: BTreeSet<&str> = BTreeSet::new();
+        for path in files {
+            let ends = path.match_indices('/').map(|(at, _)| at);
+            dirs.extend(ends.map(|at| &path[..at]));
+        }
+        let dirs: Vec<&str> = dirs.into_iter().collect();
+        self.rng.pick(&dirs).map(|d| (*d).to_owned())
+    }
+
+    /// The hidden folders of `dir`, itself one, are at `to` too: the names
+    /// they have there.
+    fn also_hidden(&mut self, dir: &str, to: &str) -> Vec<String> {
+        let within = format!("{dir}/");
+        let moved = |d: &&String| *d == dir || d.starts_with(&within);
+        let more = self.secret.iter().filter(moved);
+        let more: Vec<String> = more.map(|d| rebased(d, dir, to)).collect();
+        self.secret.extend(more.iter().cloned());
+        more
+    }
+
+    /// A name for a new file: its own, or one a file in another folder has.
+    fn a_name(&mut self, here: &BTreeMap<String, File>, ext: &str) -> String {
+        let all: Vec<String> = here.keys().cloned().collect();
+        let other = self.rng.pick(&all).filter(|_| self.fresh.is_multiple_of(3));
+        let other = other.filter(|p| p.ends_with(ext) && !p.contains("própria"));
+        match other {
+            Some(path) => path.rsplit('/').next().unwrap_or(path).to_owned(),
+            None => self.name(ext),
+        }
+    }
     fn elsewhere(&mut self, path: &str) -> String {
         let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
         let dirs = [dir, "Notas", "Da Bia", "Nova", "Nova/Sala"];
         let dir = (*self.rng.pick(&dirs).unwrap()).to_owned();
+        // Often the name of another file, in another folder.
+        let all = self.files();
+        let named = |p: &&String| ext(p) == ext(path) && !p.contains("própria");
+        let all: Vec<String> = all.iter().filter(named).cloned().collect();
+        if self.rng.one_in(3)
+            && let Some(other) = self.rng.pick(&all)
+        {
+            let to = format!("{dir}/{}", other.rsplit('/').next().unwrap_or(other));
+            if !all.contains(&to) && !self.taken.contains(&to) {
+                return to;
+            }
+        }
         format!("{dir}/{}", self.name(ext(path)))
     }
 
@@ -519,17 +692,18 @@ impl Table {
     fn make(&mut self, here: &mut BTreeMap<String, File>, path: &str, text: Option<String>) {
         self.say(&format!(
             "made {path}{}",
-            if text.is_some() {
-                ", the players' version"
-            } else {
-                ""
+            match &text {
+                Some(text) if text.contains(WORD) => ", a secret",
+                Some(_) => ", the players' version",
+                None => "",
             }
         ));
         let text = text.unwrap_or_else(|| body(&mut self.rng, path, false));
         self.put(path, &text);
         let file = File {
             was: None,
-            hidden: false,
+            hidden: text.contains(WORD),
+            unsaid: text.contains(WORD),
             edited: true,
             copied: Copied::No,
         };
@@ -543,7 +717,32 @@ impl Table {
         let Some(path) = self.rng.pick(&all).map(|p| (*p).clone()) else {
             return;
         };
-        match self.rng.below(4) {
+        match self.rng.below(7) {
+            // A folder, or one above it.
+            4 | 5 => {
+                let Some(dir) = self.a_folder(names.iter()) else {
+                    return;
+                };
+                let to = format!("Q{}", self.name(""));
+                self.say(&format!("window: folder {dir} -> {to}"));
+                let args = json!({ "from": dir, "to": to });
+                self.owner.call("rename_entry", args).unwrap();
+                self.also_hidden(&dir, &to);
+                if let Hands::Disk(disk) = &mut self.hands {
+                    disk.seen_all(&dir, Some(&to));
+                }
+            }
+            6 => {
+                let Some(dir) = self.a_folder(names.iter()) else {
+                    return;
+                };
+                self.say(&format!("window: deleted folder {dir}"));
+                let args = json!({ "path": dir });
+                self.owner.call("delete_entry", args).unwrap();
+                if let Hands::Disk(disk) = &mut self.hands {
+                    disk.seen_all(&dir, None);
+                }
+            }
             0 | 1 => {
                 self.say(&format!("window: edited {path}"));
                 let read = self
@@ -594,6 +793,14 @@ impl Table {
         if let Hands::Disk(disk) = &mut self.hands {
             disk.seen(path, now);
         }
+    }
+}
+
+/// `path` with the folder `from` it is in, or is, named `to`.
+fn rebased(path: &str, from: &str, to: &str) -> String {
+    match path.strip_prefix(from) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
+        _ => path.to_owned(),
     }
 }
 

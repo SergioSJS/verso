@@ -128,23 +128,34 @@ describe("the merge by block is the Rust engine's (ADR 0122)", () => {
   });
 });
 
-test("a file put over another is told by its bytes, or may be one that went; of many edited on a pass a new one says they are too many", () => {
-  const over = (hash) => new Map([["B.md", { hash, over: "b", of: [["A.md", "a"]] }]]);
-  assert.equal(engine.isAnother(over("a"), "B.md"), true);
-  assert.equal(engine.hasAnothersBytes(over("a"), "B.md"), true);
-  // The day's note made on both sides while another went may be that one, but
-  // for the template it begins with.
-  assert.equal(engine.isAnother(over("other"), "B.md"), true);
-  assert.equal(engine.hasAnothersBytes(over("other"), "B.md"), false);
-  assert.equal(engine.isAnother(over("a"), "C.md"), false);
+test("a file put over another is that one, a new one may be any touched on its pass; of many, it says they are too many", () => {
+  const said = (came) => new Map([["B.md", { hash: "b", of: [], ...came }]]);
+  const A = [["A.md", "a"]];
+  for (const [came, is, may] of [
+    [{ of: A }, true, true],
+    [{ of: A, over: "o" }, true, true],
+    // The day's note made on both sides while another was touched may be that
+    // one, but where it holds the template it was made from.
+    [{ like: A }, false, true],
+    [{ like: A, over: "o" }, true, true],
+    [{}, false, false],
+  ]) {
+    assert.deepEqual([engine.isAnother(said(came), "B.md"), engine.mayBeAnother(said(came), "B.md")], [is, may], JSON.stringify(came));
+  }
+  assert.equal(engine.isAnother(said({ of: A }), "C.md"), false);
+  const holds = (text, template) => engine.holds(enc.encode(text), enc.encode(template));
+  assert.equal(holds("# Dia\r\n\n## Manhã\n\nchuva\n", "# Dia\n\n## Manhã\n"), true);
+  assert.equal(holds("## Manhã\n\n# Dia\n", "# Dia\n\n## Manhã\n"), false);
+  assert.equal(holds("# Dia\n", "\n"), false);
   for (const [n, named] of [
     [1000, 1000],
-    [1001, 0],
+    [1001, 1],
   ]) {
     const paths = Array.from({ length: n }, (_, i) => `N${i}.md`);
     const base = new Map(paths.map((p) => [p, `was ${p}`]));
     const plan = [...paths.map((path) => ({ t: "upload", path, base: `was ${path}` })), { t: "upload", path: "Nova.md", base: null }];
     const came = engine.cameOf(plan, base, [[], (p) => `now ${p}`], new Map()).get("Nova.md");
-    assert.deepEqual([came.of, came.like?.length ?? 0], [named ? [] : [["?", ""]], named]);
+    assert.deepEqual([came.of, came.like.length], [[], named]);
+    assert.equal(came.like[0][0], named === 1 ? "?" : "N0.md");
   }
 });

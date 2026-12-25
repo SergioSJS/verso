@@ -14,7 +14,7 @@ await esbuild.build({
   outfile: "test/.bundles/errorKinds.test-bundle.mjs",
   logLevel: "error",
 });
-const { REFUSALS: R, signedOutOf, terminalNotAllowed, PHONE, isTableClosed, caseTwin, isTransport, consoleLine, errorParts, levelOf, redact } = await import("./.bundles/errorKinds.test-bundle.mjs");
+const { REFUSALS: R, KEPT_AT_TABLE, TABLE_LEFT, signedOutOf, terminalNotAllowed, PHONE, isTableClosed, caseTwin, isTransport, consoleLine, errorParts, levelOf, redact } = await import("./.bundles/errorKinds.test-bundle.mjs");
 
 describe("The case refusal is told by its kind", () => {
   test("the contract's case_twin is a case twin, whatever its text", () => {
@@ -87,6 +87,7 @@ describe("A closed table is a state to wait out", () => {
 describe("The refusals worded by the right a person lacks", () => {
   test("each of the server's sentences has a string", () => {
     assert.deepEqual(Object.keys(R).filter((k) => !k.includes("terminal") && k !== "sign in first").sort(), [
+      "hidden from someone of its table, and outside it they would read it: show it to them first",
       "only the folder's owner deletes here",
       "only the folder's owner moves files out of a shared folder",
       "you may not create files here",
@@ -95,6 +96,14 @@ describe("The refusals worded by the right a person lacks", () => {
       "you may not rename this",
       "you may only read this folder",
     ]);
+  });
+  test("what a table keeps is said with the server's own words (ADR 0113 K.2)", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const contract = await readFile(new URL("../../../crates/verso-contract/src/lib.rs", import.meta.url), "utf8");
+    for (const [name, words] of Object.entries({ KEPT_AT_TABLE, TABLE_LEFT })) {
+      const said = contract.match(new RegExp(`${name}: &str =\\s*"([^"]+)"`))?.[1];
+      assert.equal(said, words, name);
+    }
   });
   test("outside a table the owner's rule says why, not 'you may not' (ADR 0113 B, amended 2026-10-31)", () => {
     assert.equal(R["only the folder's owner deletes here"], "errOwnerDeletes");

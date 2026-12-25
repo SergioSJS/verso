@@ -26,6 +26,7 @@ pub mod campaign;
 pub mod campaign_came;
 pub mod campaign_cmds;
 mod campaign_folders;
+mod campaign_left;
 pub mod campaign_move;
 pub mod campaign_outside;
 pub mod campaign_serve;

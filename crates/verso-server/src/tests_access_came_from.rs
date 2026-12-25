@@ -140,9 +140,10 @@ fn a_hidden_notes_bytes_back_under_another_name_are_hidden() {
 }
 
 /// Renamed and edited, its old name taken by another file on the same pass:
-/// the device can name it only as a file edited in place. The words say.
+/// the device can name it only as a file touched there. Nothing said of the
+/// new ones tells which has its words, so every one is hidden.
 #[test]
-fn a_new_note_that_reads_like_a_hidden_one_edited_is_hidden() {
+fn a_new_file_of_a_pass_that_touched_a_hidden_one_is_hidden() {
     block_on(async {
         let mut m = mesa().await;
         praca(&mut m).await;
@@ -152,7 +153,19 @@ fn a_new_note_that_reads_like_a_hidden_one_edited_is_hidden() {
         kept_from_ana(&mut m, "Praça/Conde.md").await;
         // The game master writes in a hidden note, and makes one for all.
         sent(&mut m.owner, ("Praça/Aviso.md", OTHERS), &[], &like).await;
-        ana_reads(&mut m, "Praça/Aviso.md").await;
+        kept_from_ana(&mut m, "Praça/Aviso.md").await;
+        // Where only open ones were touched, it follows its folder.
+        let open = bytes_of(&mut m, "Praça/Fonte.md").await;
+        let open = String::from_utf8(open).unwrap();
+        let open = [("Praça/Fonte.md", open.as_str())];
+        sent(
+            &mut m.owner,
+            ("Praça/Aberto.md", "a feira abre cedo\n"),
+            &[],
+            &open,
+        )
+        .await;
+        ana_reads(&mut m, "Praça/Aberto.md").await;
         // Its other bytes on the server already: the history has them.
         let was = bytes_of(&mut m, &path).await;
         let over = put_over(&mut m.owner, (&path, Some(&was)), OTHERS.as_bytes(), &[]).await;
@@ -380,8 +393,9 @@ fn a_hidden_note_moved_by_hand_on_the_servers_disk_stays_hidden() {
         made_by_hand(&m, "Praça/Aviso.md", OTHERS);
         made_by_hand(&m, &path, "o que todos sabem\n");
         step(&m, &[&path, "Praça/Conde.md", "Praça/Aviso.md"]);
+        // Which has its words, nothing says.
         kept_from_ana(&mut m, "Praça/Conde.md").await;
-        ana_reads(&mut m, "Praça/Aviso.md").await;
+        kept_from_ana(&mut m, "Praça/Aviso.md").await;
     });
 }
 

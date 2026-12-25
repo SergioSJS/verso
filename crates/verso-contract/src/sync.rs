@@ -161,7 +161,9 @@ pub struct SyncRefused {
     /// `case_twin_there` (two names on the server that differ only in
     /// case: this computer keeps one, spec Q8), `name_invalid`,
     /// `scene_old_server` (a board with a scene, and a server of a release
-    /// that would show it whole to its players), `changed` or `failed`.
+    /// that would show it whole to its players), `table_left` (a new file at
+    /// the old name of a table's folder), `kept_at_table` (hidden there, and
+    /// taken out of it), `changed` or `failed`.
     pub reason: String,
     pub message: String,
 }

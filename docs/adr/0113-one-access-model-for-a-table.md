@@ -706,195 +706,146 @@ choice.
    (`copy_of`). This revises the 2026-11-05 rule above, where a new file of
    the bytes of a file still there was born hidden.
    *As built 2026-12-25:* **the same two rules for a file that a device or a
-   window sends.** Found by the rehearsal of the jump from 0.9.0-beta.4: a
-   hidden note renamed (or moved) and edited on the game master's computer
-   before a pass reaches the server as a deletion and a new file
+   window sends, or that is made by hand on the server's disk.** Found by the
+   rehearsal of the jump from 0.9.0-beta.4: a hidden note renamed (or moved)
+   and edited on the game master's computer before a pass reaches the server
+   as a deletion and a new file
    ([0079](0079-sync-a-local-folder-with-a-server.md) item 10), and the new
-   one followed its folder: the players read it. So did a conflict's copy of
-   a hidden file, one deleted on the server that an edit made away from it
-   brought back, and a *Duplicate* of a hidden note. A new file is now given
-   the narrowest access of every file it may be, never more than its folder
-   gives, before it is written (`campaign_came.rs`). **In doubt, hidden:** a
-   note hidden by mistake is shown with one click, a secret told is told. No
-   rule below tries to hide less by guessing that a new file is not the hidden
-   one; each that did opened a way out (the fifth review, 2026-12-25). What it
-   may be:
-   - **the files the device names with it** (`of`,
-     `verso_core::sync::came_of`), each by its path **and the bytes it had**
-     when both sides last agreed: of the files gone since then — deleted
-     here, deleted on both sides, or gone here and changed there — those of
-     its name, whatever the folder or the extension, and every one of its
-     kind (plain text is one kind), less, when one has its very name, those
-     whose name another new file has; and any file that had the new one's
-     bytes and is no longer as it was, here or on the server (a copy made
-     while the table wrote in the original). The answer is
-     kept in the sync's state until the new file has crossed, which may be
-     passes later (a name the server refuses, no room, a link cut), and is
-     asked again when other bytes are there by then. Past 200 names it says
-     only that they are too many;
-   - **a file the device edited or renamed in the same pass, if the new one
-     reads like what it was** (`like`, beside `of`): a hidden note renamed and
-     edited while another file took its old name leaves no deletion to name;
-     nor does one renamed and edited beside a copy of it, which the plan takes
-     for the file itself, renamed. The words say (`alike.rs`): one in five of
-     the pieces of the shorter text, three words in a row each (of a board,
-     its elements), is enough to read alike. What the old name has now is not
-     asked: it may be the players' version of that very note, all its words but
-     the secret. Compared by the server with the bytes its history keeps;
-     where either cannot be read, a picture's among them, it is taken for the
-     same. Past 1,000 such files in one pass it says that they are too many;
-   - **a file that left this very name by a rename**, if the new one reads
-     like it: *Save again* in a window that missed the rename;
-   - **the file its own name says it was made from**: a conflict's copy
-     (*(conflict, …)*), a past version put beside its note (*(version
-     2026-12-25 …)*), an entry restored beside another (*(restored
-     2026-12-25)*), in either language, so one sent by an older app is
-     covered as well; and **what a window makes of a file**, whose words are
-     in it: the board made of a drawing (*X.canvas* of *X.excalidraw.md*, or
-     of a drawing *X.md*), the notes of a PDF (*X — Notes*, *X — Anotações*);
-   - **the file the bin keeps of that very path**, alone or inside a folder
-     that was deleted whole;
-   - **the file a duplicate is of**, by the name it gets beside it (*Barão
-     cópia*, *Barão copy 2*, *Barão - Copy (2)*, *Barão (copy 2)*), its own
-     or that of a folder above it, a new note put in the copy of a hidden
-     folder too; or by the bytes: of a file with an access of its own, of one
-     of its very name, and, with none of those bytes there any more, of one
-     the bin keeps. A note the game master saves as a template with words not
-     on the disk yet is told by its name and by a text that has the note's in
-     it, but for a few words (three in four of its pieces), whatever else;
+   one followed its folder: the players read it. So did a conflict's copy of a
+   hidden file, one deleted on the server that an edit made away from it
+   brought back, and a *Duplicate* of a hidden note.
+
+   **The rule: a new file says which files were touched on its device since
+   both sides last agreed — edited, renamed, deleted or brought back — and if
+   any of them is hidden from someone, or cannot be found, the new one is born
+   with the narrowest access of them all.** Nothing is guessed. Six reviews of
+   a rule that told the hidden file by its name, its kind or its words each
+   found an order of ordinary actions that passed it by. **In doubt, hidden:**
+   a note hidden by mistake is shown with one click, a secret told is told.
+
+   What is known for sure counts by itself, whatever was touched:
+   - **what the device says the file is** (`of`,
+     `verso_core::sync::came_of`; the others touched go in `like`): each file
+     by its path **and the bytes it had**, kept in the sync's state until the
+     new one has crossed, which may be passes later (a name the server
+     refuses, no room, a link cut). Past 1,000 touched files, or in a folder
+     just linked with files already in it, it says only that it cannot name
+     them: then the new file is hidden when the table hides anything;
+   - **the file its own name says it was made from**: a conflict's copy, a
+     past version put beside its note, an entry restored beside another, in
+     either language, so one sent by an older app is covered as well; and what
+     a window makes of a file (the board of a drawing, the notes of a PDF);
+   - **the file the bin keeps of that very path**, alone or in a folder
+     deleted whole; and one renamed away from this very name, when the new one
+     reads like it (*Save again* in a window that missed the rename);
+   - **the file a duplicate is of**, by the name it gets, its own or that of a
+     folder above it, or by its bytes;
    - **the file whose past it is**: a version restored, or copied as a new
      note, from the history, of a file that is gone too.
 
    Which file a name was is told by the bytes, in the folder's log
-   (`changes`, asked by path since schema 35 and by bytes since 36): from the
-   last change that left those bytes at that path, followed through its
-   renames to where it is now or to the bin, where the entry of those very
-   bytes is the one. A name may have been a hidden note's and be an open
-   one's now. Where the log does not know the bytes, every file that had the
-   name counts; where it does, and that file is nowhere now, it is one nobody
-   knows, and the new file waits hidden.
+   (`changes`, asked by path since schema 35 and by bytes since 36), followed
+   through its renames to where it is now or to the bin. Where the log does
+   not know the bytes, every file that had the name counts; where it does, and
+   that file is nowhere now, it is one nobody knows.
 
    **A file put over another one's name** — a hidden note renamed to an open
    one's, two names swapped, away from the server — is an edit to the sync.
-   Where its bytes are those of a file that is no longer as it was, the
-   device names that file; the server finds by itself the one whose bytes
-   they are, for a copy put over another and for an app of before. The one in
-   place takes the narrower access, as a rename in Verso carries it; the
-   players who saw the name are told it went (`campaign_came::put_over`,
-   `access_cmds::narrowed`). From a player's device too, by the files that
-   player sees: what is kept from another of the table is not opened to that
-   one by it, and the file stays the player's. **By hand on the server's
-   disk** the same (`campaign_outside::put_over`), told by the bytes; whoever
-   may not see the file any more leaves its live room before the room hears
-   the new text (`before_the_rooms`). What an earlier step saw leave counts
-   there for ten minutes, in memory: the bytes of a hidden file that went, or
-   that another took the place of; and those the bin has a record of, for a
-   file taken back out of it by hand. Where both sides had changed the name,
-   and the file here may be another one, the device does **not** merge the
-   two: a hidden note's words would be joined to an open one's
-   (`verso_core::sync::is_another`). It keeps them apart, as a conflict; only
-   a file that still begins with the template this device made it from, and
-   has not another's very bytes, is joined after it (the note of a day, made
-   on two devices).
+   Where its bytes are those of a file that is no longer as it was, or of one
+   that waits to cross, the device names it; the server finds by itself the
+   one whose bytes they are. The one in place takes the narrower access, and
+   the players who saw the name are told it went (`campaign_came::put_over`,
+   `access_cmds::narrowed`). Where both sides had changed the name, the device
+   does **not** merge the two (`verso_core::sync::is_another`): they stay
+   apart, as a conflict. A note made on both sides from one template is still
+   joined, when it holds the whole template.
 
-   **A folder renamed on a device, or by hand on the server's disk,** crosses
-   as its files. A file its folder hid, that arrives under the same name in
-   another folder, brings to that folder the access of the one it left
-   (`campaign_folders.rs`), when the new one has none of its own and every
-   other file in it is hidden: a note put in it later followed the folder
-   above, in the open. It is given, for each player, the lower of what the two
-   folders give: never more than the new one gave (a note moved from Ana's
-   folder into Bia's opened to Ana what was put beside it). The old folder
-   keeps its own access, for what is put there again. A folder that holds the
-   old one, at any height, is not it renamed. And only a file sent by who may
-   give an access brings one to a folder: not by a player's device.
+   **By hand on the server's disk** the same: any new file is hidden when a
+   hidden one was changed, renamed or taken away in the same step of the
+   watcher or in the ten minutes before (`campaign_outside.rs`). One found and
+   hidden so is given its folder's access back only when it was made through
+   Verso, with those bytes. Whoever may not see a file any more leaves its
+   live room before the room hears the new text.
 
-   **Outside Verso** (2026-11-05, above) "a new file it cannot pair for sure"
-   includes one renamed *and* edited: told by the same names and kinds
-   (`verso_core::sync::Likely`), among the files gone whose bytes no new file
-   has; and by its words, among the hidden ones edited in place, or taken for
-   renamed, in the same step. Several files gone and new of the same bytes
-   count by what their folder hid them from too. A file found and kept hidden
-   so is given its folder's access back by a window's step only when it was
-   **made** through Verso, with those bytes: until 2026-12-25 any write in the
-   half minute after did, so that a hidden note moved by hand and then edited
-   in a window came out in the open (found by the shuffled actions, below).
+   **A hidden folder renamed on a device, or by hand,** crosses as its files:
+   the new folder is given the access of the one they left
+   (`campaign_folders.rs`), the lowest of them all when they left several,
+   unless it had files before, more than ten minutes ago, and one of them
+   follows it. An open note put in it meanwhile stays open, by itself. A
+   folder somebody gave an access keeps it. **The old name stays hidden**,
+   however the folder went, in a window too (`campaign_left.rs`): what a
+   computer that was away sends there is hidden with it.
+
+   **The table's own folder** renamed on a device or by hand takes the table
+   along, with its shares and links, as a rename in a window does: left at the
+   old name, every file of it was in no table, and read by whoever reads the
+   server's folder. What a device sends to the old name of a table a window
+   renamed or deleted is refused, and stays on the device.
+
+   **A hidden file does not leave its table** to where someone it is kept from
+   would read it: outside a table nothing is hidden. A window's move is
+   refused, and so is a device's, which keeps the file and says why (*show it
+   first, or leave it at the table*). To a place only the owner reads, it goes.
 
    **The past of a file that is gone** is told to a player who edits its
-   folder only if they saw it: the access a hidden note had went to the bin
-   with it, and its name, following the folder, opened its versions to them
-   (`campaign_came::past_told`). The bin has to keep that very file, by its
-   last bytes, and nothing may have taken the name since. A file a player
-   makes begins a past of its own there, whatever bytes it has, unless the
-   one that went was one they saw to the end (`begins_anew`): their own note,
-   deleted and brought back, has its versions again.
+   folder only if they saw it (`campaign_came::past_told`). A file a player
+   makes there begins a past of its own, unless the one that went was one they
+   saw to the end (`begins_anew`).
 
    Chosen in the code by the AI, the maintainer's to change:
-   (i) **a new note written in the same pass a hidden one is deleted waits
-   hidden**, for the game master to show, and so do **a new file at the very
-   name of a hidden one still in the bin**, and **one that reads like a hidden
-   one edited or renamed in the same pass** — a new note of the same template
-   among them. One in five was chosen to err to the hidden side: a new note of
-   the same words as an open one's is not touched, since only a file that
-   would hide it is compared. **A new folder that receives, away from a
-   window, a note taken
-   out of a hidden one** is hidden with it: it cannot be told from the hidden
-   folder renamed;
+   (i) **a new file of a pass, or of ten minutes by hand, in which a hidden
+   one was touched waits hidden**, a picture too, and so does a new file at
+   the very name of a hidden one still in the bin, for the game master to
+   show; what is made after that pass follows its folder. So does **a new
+   folder that receives a note taken out of a hidden one**: it cannot be told
+   from the hidden folder renamed;
    (ii) a file named by the device, or by a name Verso gives a conflict's or a
-   version's copy, that the server finds nowhere hides the new one, as "too
-   many" does; a duplicate's name, a restored entry's or the bin's, that may
-   be anyone's, counts only when the file is known;
+   version's copy, that the server finds nowhere hides the new one; a
+   duplicate's name, a restored entry's or the bin's, that may be anyone's,
+   counts only when the file is known;
    (iii) for a file a **player** makes, only the files that player sees count:
-   the others are as unknown, so that no answer tells there is a hidden one,
-   by its bytes (a picture attached to a table's folder included) or by a
-   guess sent as `like`. The player keeps what the folder gives them of their
-   own file. A
+   the others are as unknown, so that no answer tells there is a hidden one.
+   The player keeps what the folder gives them of their own file. A
    **co-game-master** sees the table whole: every file of it counts;
    (iv) an original hidden only by its folder does not count by its bytes
-   under another name, unlike a copy found on the server's disk (above) —
-   every note made from a template kept in a hidden folder would be hidden —,
-   and a file with no word in it, or none but its own title, is a copy of
-   nothing;
+   under another name — every note made from a template kept in a hidden
+   folder would be hidden —, and a file with no word in it, or none but its
+   own title, is a copy of nothing;
    (v) an attachment no set covers is seen through the notes that show it
    (item 3), and is given a set of its own only when that hides it from
-   someone. Its deletion no longer writes one down: restored from the bin, a
-   picture seen through a note came back hidden from the players;
+   someone;
    (vi) **a picture sent to the table's chat is sent to be seen**, whatever
    file has its bytes;
    (vii) a file that takes a hidden one's own access keeps it as **its own**,
-   even in a folder that hides it too, for when the folder is shown.
+   even in a folder that hides it too, for when the folder is shown;
+   (viii) a hidden file taken out of its table is refused, not shown nor
+   hidden: outside a table there is nothing to hide it with.
 
-   What stays, each of a file changed **away from the server**, by hand or in
-   an app; what is done in Verso's window at the table is not among them:
-   - an app of before sends no `of`, so its renamed and edited file follows
+   What stays:
+   - an app of before names no file, so its renamed and edited file follows
      the folder until the app is updated;
-   - a file whose deletion had crossed in an earlier pass, brought back later
-     under another name *and* edited, is a new file;
+   - **a secret the server never had**: written away from it in an open note,
+     or in one put in a hidden folder and taken out of it again before the
+     pass;
    - a hidden note put over an open one's name *and* edited before the pass is
      an edit of the open one, to every side;
-   - a copy made on a device, or by hand, of a hidden note that stays as it
-     is, given a name of its own and written in before the pass: it is how a
-     players' version is made, and is a new note;
-   - a hidden note renamed and rewritten, less than one in five of it left,
-     whose old name another file took in the same pass; and one that was empty
-     when it was renamed;
-   - of two notes of the very same bytes, one hidden renamed while the open
-     one is deleted in the same pass, which of the two it was;
-   - bytes that come back after the bin was emptied: nothing keeps whose they
-     were;
+   - a copy of a hidden note that stays as it is, given a name of its own and
+     written in: it is how a players' version is made, and is a new note;
+   - a file whose deletion had crossed in an earlier pass, or whose bytes the
+     bin no longer has, brought back later under another name and edited;
+   - a hidden note taken out of its table away from the server, renamed *and*
+     rewritten past recognition; and, by hand, any hidden file taken out of
+     its table, or the table's files moved up into the folder's root;
+   - a hidden scene or a `[!secret]` block **inside an open file** that is
+     moved out of its table: the file goes, whole;
+   - by hand, the new name of a hidden note found, edited, in a step before
+     the old one goes; and a file put over another, read directly in the
+     moments before the watcher's step (a live room never hears it);
+   - a hidden folder renamed away from the server with an open note put in it,
+     when the pass is cut between the two for more than ten minutes: its files
+     stay hidden, and what is put there later is open;
    - a board made from a hidden data file, whose name the person chooses, and
-     a token's picture or a video's still made from a hidden file;
-   - a file put over another by hand on the server's disk, read directly in
-     the moments before the watcher's step; a live room never hears it.
-
-   And on the hidden side: an open note undone to a text that a hidden copy
-   of it holds, an open one renamed while the hidden one takes its name, two
-   notes of one name whose template nobody has written in yet, a new note made
-   away from the server on the pass a hidden one of its template was edited or
-   renamed, every new file of a pass that edits more than 1,000 (or whose
-   edited files times its new ones pass 10,000), and a new picture on the pass
-   a hidden one was changed, all wait with the padlock. An attachments folder
-   made by moving a picture out of a hidden folder is hidden with it.
+     a token's picture or a video's still made from a hidden file.
 
    `[OPEN]` **What a note had while it was hidden.** A player who may edit a
    note is told every version of its past, those of the time it was hidden
@@ -904,24 +855,24 @@ choice.
    the maintainer's to decide; the author's proposal is that a player is told
    only the versions from when the note was last shown to them on.
 
-   Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs` and
-   `tests_sync_came_from.rs`, against a real server; `tests_access_came.rs`,
-   `tests_access_came_from.rs`, `tests_access_taken.rs`,
-   `tests_access_outside.rs`, `tests_access_doubt.rs` and
-   `tests_access_gaps.rs`; the browser's twin by the shared vectors
-   (`app/ui/test/sync-vectors.json`, `came`) and
+   Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`,
+   `tests_sync_came_from.rs` and `tests_sync_came_ways.rs`, against a real
+   server; `tests_access_came.rs`, `tests_access_came_from.rs`,
+   `tests_access_taken.rs`, `tests_access_outside.rs`,
+   `tests_access_doubt.rs` and `tests_access_gaps.rs`; the browser's twin by
+   the shared vectors (`app/ui/test/sync-vectors.json`, `came`) and
    `app/ui/test/offlineSync.test.mjs`.
 
-   Five reviews each found an order of ordinary actions nobody had thought of.
-   So a generator thinks of them (`app/src-tauri/src/tests_sync_hidden.rs`):
+   Each review found an order of ordinary actions nobody had thought of. So a
+   generator thinks of them (`app/src-tauri/src/tests_sync_hidden.rs`):
    against a real server, files renamed, edited, swapped, copied, deleted, put
-   over one another and taken out of the bin, folders renamed, on a computer
-   away from the server with a window at the table meanwhile, and by hand on
-   the server's disk; only the hidden files have a word, and no player's
-   device may be told of a file with it. It runs a few orders in every check
-   (`VERSO_SEEDS=from..to` runs others), and leaves out what "What stays"
-   lists. **A change to this rule is run against some hundreds of orders
-   before it is committed.**
+   over one another and taken out of the bin, folders renamed, a pass cut, on
+   a computer away from the server with a window at the table and another
+   computer meanwhile, and by hand on the server's disk; only the hidden files
+   have a word, and no player's device may be told of a file with it. It runs
+   a few orders in every check (`VERSO_SEEDS=from..to` runs others), and
+   leaves out what "What stays" lists. **A change to this rule is run against
+   some hundreds of orders before it is committed.**
 3. **An attachment with an explicit access and a file that embeds it.** Not
    asked; *chosen in the code*, `[DECIDED 2026-10-31]`: an **explicit access on the
    attachment wins**; with none, it follows the notes and boards that embed or

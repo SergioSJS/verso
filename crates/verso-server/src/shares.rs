@@ -959,8 +959,10 @@ pub fn synced_rename(
     player: Option<&str>,
 ) {
     if crate::campaign_came::gives(server, &folder.id, to, player) {
-        crate::campaign_folders::follow(server, &folder.id, [(from, to)]);
+        crate::campaign_folders::follow(server, &folder.id, [(Some(from), to)]);
     }
+    let there = |root: &str| exists_folder(server, folder, root).unwrap_or(true);
+    crate::campaign_left::emptied(server, &folder.id, (from, to), there);
     let Ok(shares) = server.db.shares_of(&folder.id) else {
         return;
     };

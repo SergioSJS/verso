@@ -53,6 +53,14 @@ fn of_remote(path: &str, e: RemoteError) -> Refusal {
         _ if e.message.contains(crate::compat::SCENE_SHOWN) => {
             Refusal::File(path.to_owned(), "scene_old_server".to_owned(), e.message)
         }
+        // What a table hides stays in it, and a table goes with its folder
+        // (ADR 0113 K.2): the file waits here.
+        _ if e.message.contains(verso_contract::TABLE_LEFT) => {
+            Refusal::File(path.to_owned(), "table_left".to_owned(), e.message)
+        }
+        _ if e.message.contains(verso_contract::KEPT_AT_TABLE) => {
+            Refusal::File(path.to_owned(), "kept_at_table".to_owned(), e.message)
+        }
         // The remote answered: that file is not readable there now.
         _ => Refusal::File(path.to_owned(), "failed".to_owned(), e.message),
     }
@@ -843,15 +851,11 @@ impl Side<'_> {
                 };
                 // Why a file that merges by block was a copy all the same.
                 let mut why = None;
-                // Nor is one that may be another file put at this name (ADR
-                // 0113 K.2), but where it begins with the template this
-                // computer made it from.
-                let another = engine::is_another(of, path);
-                let made = !engine::has_anothers_bytes(of, path);
+                // Nor is another file put at this name (ADR 0113 K.2).
                 if gate.put(path)
                     && (engine::merges_by_append(path) || blocks::merges_by_block(path).is_some())
                     && let Some(base) = base
-                    && (!another || made && matches!(base, Base::Template(_)))
+                    && !engine::is_another(of, path)
                     && let Some(planned) = hash_here(local, path)
                 {
                     // A note or a base: small, merged in memory.
@@ -864,8 +868,18 @@ impl Side<'_> {
                         hash: hash.clone(),
                         size,
                     };
+                    // One made here while other files were touched may be one
+                    // of those: joined where it holds its template still.
+                    let its_own = match &base {
+                        Base::Template(made) if engine::may_be_another(of, path) => {
+                            super::merge::kept(ctx, s, made)
+                                .is_some_and(|made| engine::holds(&mine, &made))
+                        }
+                        _ => true,
+                    };
                     // Two appends first: they need no base kept.
-                    if let Some(joined) = appended(path, &base, &mine, &theirs) {
+                    let joined = its_own.then(|| appended(path, &base, &mine, &theirs));
+                    if let Some(joined) = joined.flatten() {
                         return self.join(
                             known,
                             local,
@@ -877,7 +891,7 @@ impl Side<'_> {
                     }
                     // Then by block (ADR 0122), over the base kept here.
                     let (Base::Agreed(b) | Base::Template(b)) = &base;
-                    let merged = (!another).then(|| {
+                    let merged = its_own.then(|| {
                         tokio::task::block_in_place(|| {
                             super::merge::by_block(ctx, s, path, b, &mine, &theirs)
                         })

@@ -41,10 +41,18 @@ pub const MOVED: &str = verso_contract::TABLE_MOVED;
 
 /// The key a path is looked up by: case folded, the separators of any
 /// system made `/`, and `.` and `..` resolved as the path reads (a `..`
-/// that would leave the folder is dropped), so that every name that
-/// reaches a file reaches the same state (fails closed).
+/// that would leave the folder is dropped), its accents composed (a Mac may
+/// write them apart), so that every name that reaches a file reaches the
+/// same state (fails closed).
 #[must_use]
 pub fn key(path: &str) -> String {
+    let composed;
+    let path = if path.is_ascii() {
+        path
+    } else {
+        composed = verso_core::sync::folded_form(path);
+        &composed
+    };
     let mut parts: Vec<String> = Vec::new();
     for p in path.replace('\\', "/").split('/') {
         match p {

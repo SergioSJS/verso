@@ -232,12 +232,14 @@ pub(super) fn facts_in(conn: &Connection, folder: &str) -> R<AccessFacts> {
         .map_err(e)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(e)?;
-    facts.sets = std::sync::Arc::new(
-        sets_of(&rows_of(conn, folder)?)
-            .into_iter()
-            .map(|(path, set)| (crate::campaign::key(&path), set))
-            .collect(),
-    );
+    // Of two spellings of one name, each with a set, what both give.
+    let mut sets = HashMap::new();
+    for (path, set) in sets_of(&rows_of(conn, folder)?) {
+        sets.entry(crate::campaign::key(&path))
+            .and_modify(|s| *s = crate::campaign_outside::lowest(s, &set))
+            .or_insert(set);
+    }
+    facts.sets = std::sync::Arc::new(sets);
     // A path whose only rows are the `none` the migration wrote for a note
     // the table had hidden is no exception anyone made.
     let mut st = conn
@@ -300,11 +302,7 @@ fn current(facts: &AccessFacts, path: &str) -> NodeSet {
 /// folder above does not decide for.
 fn put_set(conn: &Connection, folder: &str, path: &str, set: NodeSet) -> R<()> {
     let set = set.normalized();
-    conn.execute(
-        "DELETE FROM campaign_access WHERE folder = ?1 AND path = ?2",
-        params![folder, path],
-    )
-    .map_err(e)?;
+    drop_set(conn, folder, path)?;
     let put = |account: Option<&str>, level: Level| -> R<()> {
         conn.execute(
             "INSERT INTO campaign_access (folder, path, account, level) VALUES (?1, ?2, ?3, ?4)",
@@ -321,6 +319,22 @@ fn put_set(conn: &Connection, folder: &str, path: &str, set: NodeSet) -> R<()> {
     for (account, level) in &set.rows {
         put(Some(account), *level)?;
     }
+    Ok(())
+}
+
+/// The set of `path` deleted, and of its name with the accents written the
+/// other way: one of the two alone would be what nobody can change.
+fn drop_set(conn: &Connection, folder: &str, path: &str) -> R<()> {
+    use unicode_normalization::UnicodeNormalization as _;
+    let (apart, composed): (String, String) = match path.is_ascii() {
+        true => (path.to_owned(), path.to_owned()),
+        false => (path.nfd().collect(), path.nfc().collect()),
+    };
+    conn.execute(
+        "DELETE FROM campaign_access WHERE folder = ?1 AND path IN (?2, ?3, ?4)",
+        params![folder, path, apart, composed],
+    )
+    .map_err(e)?;
     Ok(())
 }
 
@@ -577,6 +591,32 @@ impl Db {
         tx.commit().map_err(e)
     }
 
+    /// The same, of a folder given what the one it may have been hid
+    /// (`campaign_folders`), by nobody's choice: marked so, for another it may
+    /// have been to narrow it more, until someone chooses.
+    pub fn access_give(&self, folder: &str, path: &str, set: NodeSet) -> R<()> {
+        self.access_put(folder, path, set)?;
+        self.conn()
+            .execute(
+                "UPDATE campaign_access SET migrated = 2 WHERE folder = ?1 AND path = ?2",
+                params![folder, path],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// Whether the set kept at `path` was given it so ([`Db::access_give`]).
+    pub fn access_given(&self, folder: &str, path: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_access
+                   WHERE folder = ?1 AND path = ?2 AND migrated = 2)",
+                params![folder, path],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
     /// The accounts the table at `root` gave `right` (K.6).
     pub fn campaign_right_players(&self, folder: &str, root: &str, right: Right) -> R<Vec<String>> {
         let conn = self.reader();
@@ -731,13 +771,7 @@ impl Db {
 
     /// *Follow the folder*: the set of `path` is deleted.
     pub fn access_follow(&self, folder: &str, path: &str) -> R<()> {
-        self.conn()
-            .execute(
-                "DELETE FROM campaign_access WHERE folder = ?1 AND path = ?2",
-                params![folder, path],
-            )
-            .map_err(e)?;
-        Ok(())
+        drop_set(&self.conn(), folder, path)
     }
 
     /// Nothing is kept of the file at `path` any more: neither a set nor a
@@ -773,6 +807,38 @@ impl Db {
             .collect::<rusqlite::Result<Rows>>()
             .map_err(e)?;
         Ok(sets_of(&rows).remove(path))
+    }
+
+    /// The sets kept at `path` and under it, by path.
+    pub fn access_under(&self, folder: &str, path: &str) -> R<Vec<(String, NodeSet)>> {
+        let within = format!("{path}/");
+        let here = |p: &String| *p == path || p.starts_with(&within);
+        let all = sets_of(&rows_of(&self.reader(), folder)?).into_iter();
+        Ok(all.filter(|(p, _)| here(p)).collect())
+    }
+
+    /// Whether the bin keeps the access of any file.
+    pub fn bin_has_access(&self, folder: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_access
+                  WHERE folder = ?1 AND substr(path, 1, 7) = '.trash/')",
+                [folder],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// Whether what the bin holds at `path` has a table in it.
+    pub fn bin_has_table(&self, folder: &str, path: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaigns_binned
+                  WHERE folder = ?1 AND (root = ?2 OR substr(root, 1, length(?3)) = ?3))",
+                params![folder, path, format!("{path}/")],
+                |r| r.get(0),
+            )
+            .map_err(e)
     }
 
     /// Whether the name of the file at `path` is a secret, in the bin too.

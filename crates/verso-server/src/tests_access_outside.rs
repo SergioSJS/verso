@@ -94,8 +94,8 @@ fn a_rename_outside_verso_carries_the_files_access() {
 
 /// Two files of the same bytes renamed at once: which new is which old
 /// the walk cannot tell, and the old ones were hidden by access of their
-/// own — the new ones are born hidden. A file new outside with no such
-/// file gone keeps its folder's access, as every new file does.
+/// own — the new ones are born hidden. A file new outside before any hidden
+/// one was touched keeps its folder's access, as every new file does.
 #[test]
 fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
     crate::tests::block_on(async {
@@ -112,6 +112,8 @@ fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
             f.persist(m.r.campanha().join("Praça").join("Aviso.md"))
                 .unwrap();
         }
+        let aviso = ["Praça/Aviso.md".to_owned()];
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &aviso).unwrap();
         outside(
             &m,
             &[
@@ -120,14 +122,7 @@ fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
             ],
             &[],
         );
-        crate::sync::reconcile(
-            &m.r.server,
-            &m.id,
-            &key_of(&m),
-            None,
-            &["Praça/Aviso.md".to_owned()],
-        )
-        .unwrap();
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &aviso).unwrap();
         for path in ["Praça/Três Zq.md", "Praça/Quatro Zq.md"] {
             assert!(!ana_sees(&mut m, path).await, "{path}");
         }

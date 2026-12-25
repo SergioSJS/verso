@@ -196,20 +196,20 @@ export type Was = [path: string, hash: string];
 /** Where a file that has not crossed yet may come from. `hash`: its bytes
  *  when this was said (empty: not known). `over`: for a file put over
  *  another, the bytes the server has at its path; once they are others, it
- *  has crossed. `of`, none: it was new before anything went. `like`: those
- *  it may come from only if it reads like them. */
+ *  has crossed. `of`: what it is by its name or its bytes. `like`: every
+ *  other file touched here on its pass; it may be any, or have its words. */
 export type Came = { hash: string; over?: string; of: Was[]; like?: Was[] };
 
 /** The files that have not crossed yet, each with those it may come from. */
 export type Sources = Map<string, Came>;
 
-/** The most files a new one names, and the most names of all the new files
- *  of a pass together; past them, one name no file has, which hides it. Of
- *  those edited on its pass, `MOST_LIKE`. */
+/** The most files a new one is by its name or bytes, the most touched on its
+ *  pass it names, and the most names of all the new files of a pass
+ *  together, of each list; past them, one name no file has. */
 const MOST = 200;
 const MOST_LIKE = 1_000;
 const MOST_OF_ALL = 10_000;
-const TOO_MANY = "?";
+const TOO_MANY: Was = ["?", ""];
 
 /** The hash of a file with no bytes: a copy of nothing. */
 const EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -220,37 +220,39 @@ export function waits(came: Came, now: string | undefined): boolean {
   return now === came.over;
 }
 
-/** `more` of the files a new one may be, each once; one past `MOST` is
- *  enough to say that they are too many. */
-function addWas(of: Was[], more: Iterable<Was>): void {
-  for (const was of more) {
-    if (of.length > MOST) return;
-    if (!of.some(([p, h]) => p === was[0] && h === was[1])) of.push(was);
-  }
-}
-
-/** Whether the file here at `path`, changed on both sides, may be another one
- *  put at its name: the two are not merged (the Rust `is_another`). */
+/** Whether the file here at `path`, changed on both sides, is another one put
+ *  at its name: the two are not merged (the Rust `is_another`). */
 export function isAnother(of: Sources, path: string): boolean {
-  return (of.get(path)?.of.length ?? 0) > 0;
+  const came = of.get(path);
+  return came !== undefined && (came.of.length > 0 || (came.over !== undefined && (came.like?.length ?? 0) > 0));
 }
 
-/** Whether it is another one's by its very bytes (the Rust
- *  `has_anothers_bytes`). */
-export function hasAnothersBytes(of: Sources, path: string): boolean {
-  const came = of.get(path);
-  return came !== undefined && came.hash !== "" && came.of.some(([, was]) => was === came.hash);
+/** Whether one new to both sides may be another, or have one's words: it is
+ *  joined with the server's only where it still holds its template (the Rust
+ *  `may_be_another`). */
+export function mayBeAnother(of: Sources, path: string): boolean {
+  return isAnother(of, path) || (of.get(path)?.like?.length ?? 0) > 0;
+}
+
+/** Whether `text` still has every line of `template` that says something, in
+ *  their order; no template that says nothing is held (the Rust `holds`). */
+export function holds(text: Uint8Array, template: Uint8Array): boolean {
+  const lines = (b: Uint8Array): string[] => new TextDecoder().decode(b).split("\n").map((l) => l.trim()).filter((l) => l !== "");
+  const asked = lines(template);
+  let at = 0;
+  for (const l of lines(text)) if (l === asked[at]) at++;
+  return asked.length > 0 && at === asked.length;
 }
 
 /** For each file that is not on the server yet as it is here, the files it
- *  may come from (the Rust `came_of`, ADR 0113 K.2): a file renamed and
- *  edited before a pass is a deletion and a new file here, and the server
- *  gives the new one the narrowest access of those named, so that what a
- *  table had hidden does not come out in the open. One put over another file
- *  is named only where its bytes are those a third one had. `waiting`: the
- *  new files the plan leaves out; `here`: the hash of a file of the folder
- *  (empty: not read; null: not there); `was`: what this said on the last
- *  pass of those that did not cross on it. */
+ *  may come from (the Rust `came_of`, ADR 0113 K.2): every file touched here
+ *  since both sides last agreed, whose narrowest access the server gives a
+ *  new one, so that what a table had hidden does not come out in the open;
+ *  and apart, what it is by its name or its bytes. One put over another file
+ *  names only the one whose bytes it has. `waiting`: the new files the plan
+ *  leaves out; `here`: the hash of a file of the folder (empty: not read;
+ *  null: not there); `was`: what this said on the last pass of those that did
+ *  not cross on it. */
 export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, string>, [waiting, here]: [readonly string[], (path: string) => string | null], was: Sources): Sources {
   const out: Sources = new Map();
   if (actions.length === 0 && waiting.length === 0) return out;
@@ -262,39 +264,34 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
   const baseOf = (path: string): string | undefined => base.get(path) ?? base.get(oldName(path));
   const agreed = (path: string): string | undefined => forms.get(foldedForm(oldName(path)));
   const asItWas = (path: string): Was => [oldName(path), agreed(path) ?? ""];
-  const gone: { path: string; of: Was[] }[] = [];
-  const fresh: string[] = [];
-  // Those edited in place, by their kind: another file may have taken the
-  // name of one of them. And those renamed: the bytes may be a copy's, and
-  // the file itself the new one, edited.
-  const edited = new Map<string, Was[]>();
-  const edit = (path: string, was: readonly Was[]): void => {
-    for (const w of was) if (w[1] !== EMPTY) push(edited, kindOf(path), w);
-  };
-  // Gone here and still there, gone on both sides, or gone here and changed
-  // there, which brings it back.
-  for (const a of actions) {
-    if (a.t === "deleteRemote" || (a.t === "agree" && a.hash === null)) gone.push({ path: a.path, of: [asItWas(a.path)] });
-    else if (a.t === "download" && agreed(a.path) !== undefined && here(a.path) === null) gone.push({ path: a.path, of: [asItWas(a.path)] });
-    else if (a.t === "upload" && a.base === null) {
-      fresh.push(a.path);
-      // Edited here and gone there: it comes back, unless another took its
-      // name.
-      if (agreed(a.path) !== undefined) edit(a.path, [asItWas(a.path)]);
+  const key = (w: Was): string => `${w[1]} ${w[0]}`;
+  const add = (to: Was[], named: Set<string>, more: Iterable<Was>): void => {
+    for (const w of more) {
+      if (named.has(key(w))) continue;
+      named.add(key(w));
+      to.push(w);
     }
-    else if ((a.t === "upload" || a.t === "conflict" || a.t === "agree") && agreed(a.path) !== undefined) edit(a.path, [asItWas(a.path)]);
-    else if (a.t === "renameRemote" && agreed(a.from) !== undefined) edit(a.from, [asItWas(a.from)]);
+  };
+  // Edited, renamed, gone, or brought back by an edit. A folder nothing was
+  // ever agreed on does not know what was.
+  const touched: Was[] = [];
+  if (base.size === 0) touched.push(TOO_MANY);
+  else {
+    const named = new Set<string>();
+    for (const a of actions) {
+      if (a.t === "renameLocal" || a.t === "deleteLocal") continue;
+      // One only the other side changed; gone here, it comes back.
+      if (a.t === "download" && here(a.path) !== null) continue;
+      const path = a.t === "renameRemote" ? a.from : a.path;
+      if (agreed(path) !== undefined) add(touched, named, [asItWas(path)]);
+    }
+    // One that never crossed, gone from its name or another there: any new
+    // file may be it.
+    for (const p of sorted(was.keys())) {
+      const came = was.get(p)!;
+      if (here(p) !== came.hash && waits(came, base.get(p))) add(touched, named, [...came.of, ...(came.like ?? [])]);
+    }
   }
-  // One that never crossed and is gone: what it came from is what the next
-  // one of its name or kind may come from.
-  for (const p of sorted(was.keys())) {
-    const { of, like } = was.get(p)!;
-    if (here(p) !== null) continue;
-    if (of.length > 0) gone.push({ path: p, of });
-    edit(p, like ?? []);
-  }
-  fresh.push(...waiting.filter((p) => agreed(p) === undefined));
-  const likely = likelyOf(gone, fresh);
   // The files that are not here with the bytes they had, by those; nor
   // there, changed or gone, where a copy made here is of no file any more.
   const there = new Set(actions.flatMap((a) => (a.t === "download" || a.t === "deleteLocal" ? [foldedForm(oldName(a.path))] : [])));
@@ -303,41 +300,36 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
     const hash = base.get(p)!;
     if (hash !== EMPTY && (here(p) !== hash || there.has(foldedForm(p)))) push(left, hash, p);
   }
+  // And those that wait, by their bytes: a new file, or one put over
+  // another, that has them is that one.
+  const waited = new Map<string, string[]>();
+  for (const p of sorted(was.keys())) {
+    const came = was.get(p)!;
+    if (came.hash !== "" && came.hash !== EMPTY && waits(came, base.get(p))) push(waited, came.hash, p);
+  }
   let room = MOST_OF_ALL;
   let roomLike = MOST_OF_ALL;
   const say = (path: string, sentAs: string, over: string | null): void => {
     const hash = here(oldName(path)) ?? "";
-    let of: Was[] = [];
     const before = was.get(oldName(path));
     const said = before && waits(before, baseOf(path)) ? before : null;
-    if (agreed(path) !== undefined) {
-      if (over === null) addWas(of, [asItWas(path)]);
-    } else if (said === null || said.hash !== hash) {
-      // Not seen before, or other bytes at the path since: it may be
-      // another file.
-      likely(path, of);
-    }
-    addWas(of, said?.of ?? []);
-    addWas(
-      of,
-      (left.get(hash) ?? []).filter((p) => p !== oldName(path)).map((p): Was => [p, hash]),
-    );
+    let of: Was[] = [];
+    const named = new Set<string>();
+    if (over === null && agreed(path) !== undefined) add(of, named, [asItWas(path)]);
+    const twins = (waited.get(hash) ?? []).filter((p) => p !== oldName(path)).map((p) => was.get(p)!);
+    const told = said ? [said, ...twins] : twins;
+    for (const c of told) add(of, named, c.of);
+    add(of, named, (left.get(hash) ?? []).filter((p) => p !== oldName(path)).map((p): Was => [p, hash]));
     let like: Was[] = [];
-    if (over === null) {
-      // Not of one seen before those were edited.
-      const now = agreed(path) !== undefined || said === null || said.hash !== hash ? (edited.get(kindOf(path)) ?? []) : [];
-      const key = (w: Was): string => `${w[1]} ${w[0]}`;
-      const named = new Set(of.map(key));
-      for (const w of [...(said?.like ?? []), ...now]) {
-        if (w[0] === path || named.has(key(w))) continue;
-        named.add(key(w));
-        like.push(w);
-      }
-    }
-    if (of.length === 0 && over !== null) return;
-    if (of.length > Math.min(MOST, room) || like.length > Math.min(MOST_LIKE, roomLike)) [of, like] = [[[TOO_MANY, ""]], []];
+    for (const c of told) add(like, named, c.like ?? []);
+    // One seen before those were touched is none of them; nor is one edited
+    // in place.
+    if (over === null && (agreed(path) !== undefined || said === null || said.hash !== hash)) add(like, named, touched);
+    if (of.length === 0 && like.length === 0 && over !== null) return;
+    if (of.length > Math.min(MOST, room)) of = [TOO_MANY];
+    if (like.length > Math.min(MOST_LIKE, roomLike)) like = [TOO_MANY];
     room = Math.max(0, room - of.length);
-    roomLike -= like.length;
+    roomLike = Math.max(0, roomLike - like.length);
     out.set(sentAs, { hash, ...(over === null ? {} : { over }), of, ...(like.length > 0 ? { like } : {}) });
   };
   for (const a of actions) {
@@ -356,47 +348,6 @@ function push<T>(to: Map<string, T[]>, key: string, one: T): void {
   const all = to.get(key);
   if (all) all.push(one);
   else to.set(key, [one]);
-}
-
-/** Which of the files gone a new one may be, by their names alone: the ones
- *  of its own name (a file moved), and then only those of its kind that no
- *  new file has the name of; with none of its name, every one of its kind.
- *  One of its name with another extension, either way. */
-function likelyOf(gone: readonly { path: string; of: Was[] }[], fresh: readonly string[]): (path: string, out: Was[]) => void {
-  const taken = new Set(fresh.map(nameOf));
-  const byName = new Map<string, Was[][]>();
-  const byStem = new Map<string, Was[][]>();
-  const byKind = new Map<string, Was[][]>();
-  const left = new Map<string, Was[][]>();
-  for (const g of gone) {
-    const name = nameOf(g.path);
-    const [stem, kind] = stemAndKind(name);
-    if (!taken.has(name)) push(left, kind, g.of);
-    push(byStem, stem, g.of);
-    push(byKind, kind, g.of);
-    push(byName, name, g.of);
-  }
-  return (path, out) => {
-    const name = nameOf(path);
-    const [stem, kind] = stemAndKind(name);
-    const same = byName.get(name);
-    for (const of of [...(same ?? []), ...(byStem.get(stem) ?? []), ...((same ? left : byKind).get(kind) ?? [])]) {
-      if (out.length > MOST) return;
-      addWas(out, of);
-    }
-  };
-}
-
-const kindOf = (path: string): string => stemAndKind(nameOf(path))[1];
-
-const nameOf = (path: string): string => folded(path.slice(path.lastIndexOf("/") + 1));
-
-/** A name without its extension, and what kind of file it is: the
- *  extension, all that hold plain text being one. */
-function stemAndKind(name: string): [stem: string, kind: string] {
-  const at = name.lastIndexOf(".");
-  const [stem, ext] = at > 0 ? [name.slice(0, at), name.slice(at)] : [name, ""];
-  return [stem, ["", ".md", ".markdown", ".txt"].includes(ext) ? ".md" : ext];
 }
 
 type Named = {

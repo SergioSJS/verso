@@ -142,9 +142,11 @@ async fn run(
             let full = scope.to_full_write(&p)?;
             args["path"] = json!(full);
             // The files a new one may come from, in the owner's paths too:
-            // one the share cannot name is a file nobody knows.
+            // one the share cannot name is a file nobody knows, and what is
+            // said of too many is no file's name.
             for named in ["of", "like"] {
-                for of in args[named].as_array_mut().into_iter().flatten() {
+                let all = args[named].as_array_mut().into_iter().flatten();
+                for of in all.filter(|of| of[0] != verso_core::sync::TOO_MANY) {
                     let there = of[0].as_str().and_then(|p| scope.to_full(p).ok());
                     *of = json!([there.unwrap_or_default(), of[1]]);
                 }

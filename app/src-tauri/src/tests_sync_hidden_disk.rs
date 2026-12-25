@@ -9,7 +9,20 @@ use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use serde_json::json;
 use verso_fs::Root;
+
+use super::tests_live_table::Browser;
+use super::tests_sync::Running;
+
+/// The server looks at the folder, as its watcher makes it.
+pub(super) fn walked(r: &Running, owner: &Browser) {
+    owner.call("reindex", json!({})).unwrap();
+    let server = r.server.upgrade().unwrap();
+    let of = |(k, f): (&String, &String)| (*f == r.folder).then(|| k.clone());
+    let key = verso_service::lock(&server.keys).iter().find_map(of);
+    verso_server::sync::reconcile(&server, &r.folder, &key.unwrap(), None, &[]).unwrap();
+}
 
 /// The folder, and what each file of it holds: whatever is done to it, by
 /// hand or in a window, is told here too.
@@ -118,9 +131,21 @@ impl Disk {
         let was = self.all.remove(path);
         if let Some((to, bytes)) = now {
             // Of a picture renamed, its own.
-            let picture = to.ends_with(".png");
+            let picture = to.ends_with(".png") || to.ends_with(".webp");
             let bytes = was.filter(|_| picture).unwrap_or_else(|| bytes.to_vec());
             self.all.insert(to.to_owned(), bytes);
         }
+    }
+
+    /// A folder a window gave another name, or deleted.
+    pub(super) fn seen_all(&mut self, dir: &str, to: Option<&str>) {
+        let all = std::mem::take(&mut self.all).into_iter();
+        let within = format!("{dir}/");
+        let now = |path: String| match (path.strip_prefix(&within), to) {
+            (None, _) => Some(path),
+            (Some(rest), Some(to)) => Some(format!("{to}/{rest}")),
+            (Some(_), None) => None,
+        };
+        self.all = all.filter_map(|(p, b)| Some((now(p)?, b))).collect();
     }
 }

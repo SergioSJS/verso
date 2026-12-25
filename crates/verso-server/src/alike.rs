@@ -19,7 +19,7 @@
 //! shorter than that), and of a board each element's id and text. Where a
 //! file cannot be read, it is taken for the same: hidden is the lesser harm.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hasher as _};
 
 use serde_json::Value;
@@ -100,58 +100,6 @@ impl Pieces {
     }
 }
 
-/// Files changed in place on one step, each of whose names another file may
-/// have taken: asked of every new one of the step, which may be as many.
-#[derive(Default)]
-pub(crate) struct Changed {
-    /// As each was, and how many words it had, each once; none, not read.
-    all: Vec<Option<(Pieces, usize)>>,
-    by: HashMap<u64, Vec<usize>>,
-}
-
-impl Changed {
-    /// One more, as it was: none, not read.
-    pub fn add(&mut self, was: Option<Pieces>) {
-        let read = was.map(|was| {
-            let words = was.one();
-            for piece in words.union(&was.three) {
-                self.by.entry(*piece).or_default().push(self.all.len());
-            }
-            (was, words.len())
-        });
-        self.all.push(read);
-    }
-
-    /// Which of them, in the order they were added, `new` reads like
-    /// ([`Pieces::alike`]); every one, when it was not read.
-    pub fn those(&self, new: Option<&Pieces>) -> Vec<usize> {
-        let Some(new) = new else {
-            return (0..self.all.len()).collect();
-        };
-        let count = |pieces: &HashSet<u64>| {
-            let mut shared = vec![0_usize; self.all.len()];
-            for n in pieces.iter().filter_map(|p| self.by.get(p)).flatten() {
-                shared[*n] += 1;
-            }
-            shared
-        };
-        let words = new.one();
-        let (one, three) = (count(&words), count(&new.three));
-        let is = |(n, was): (usize, &Option<(Pieces, usize)>)| {
-            let Some((was, had)) = was else {
-                return Some(n);
-            };
-            let (shared, least) = if was.short || new.short {
-                (one[n], words.len().min(*had))
-            } else {
-                (three[n], was.three.len().min(new.three.len()))
-            };
-            (shared * ONE_IN >= least && least > 0).then_some(n)
-        };
-        self.all.iter().enumerate().filter_map(is).collect()
-    }
-}
-
 /// Whether the file at `path` says nothing yet: no word of a text but its
 /// own name, which a new note is born with; no element of a board. Every new
 /// board, and every new note of a name, has the same bytes.
@@ -213,7 +161,7 @@ fn elements(text: &str) -> Option<HashSet<u64>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Changed, Pieces, blank};
+    use super::{Pieces, blank};
 
     fn of(text: &str) -> Pieces {
         Pieces::of(text.as_bytes()).unwrap()
@@ -245,33 +193,6 @@ mod tests {
         assert!(of("# Barao\n").is_in(&of("# Barao\n\nele e o vampiro\n")));
         assert!(!of("").is_in(&of("ele e o vampiro\n")));
         assert!(Pieces::of(&[0xff, 0xd8]).is_none());
-    }
-
-    /// Of many at once, as one by one: those it reads like, and those not
-    /// read.
-    #[test]
-    fn of_many_changed_those_a_new_one_reads_like() {
-        let mut all = Changed::default();
-        assert!(all.those(Some(&of(BARON))).is_empty());
-        let others = ["outra nota, de outro assunto\n", "# Barao\n", ""];
-        all.add(Some(of(BARON)));
-        others.iter().for_each(|o| all.add(Some(of(o))));
-        for new in [
-            "# Conde\n\nEle é o vampiro que manda na torre, e mais.\n",
-            "a fonte da praça está seca\n",
-            "barao\n",
-            "",
-        ] {
-            let one = [BARON].iter().chain(&others).map(|o| of(o).alike(&of(new)));
-            let one: Vec<usize> = one
-                .enumerate()
-                .filter_map(|(n, is)| is.then_some(n))
-                .collect();
-            assert_eq!(all.those(Some(&of(new))), one, "{new}");
-        }
-        all.add(None);
-        assert_eq!(all.those(Some(&of("a fonte está seca\n"))), [4]);
-        assert_eq!(all.those(None), [0, 1, 2, 3, 4]);
     }
 
     #[test]

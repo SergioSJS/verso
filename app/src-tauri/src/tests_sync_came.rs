@@ -245,26 +245,26 @@ fn what_was_open_stays_open() {
     );
 }
 
-/// A hidden note deleted and a new one written in one pass: they may be one
-/// file, so the new one is hidden, for the game master to show — of another
-/// kind, it cannot be.
+/// A hidden note deleted and new files made in one pass: any may be it, or
+/// have its words, whatever its kind, so each is hidden, for the game master
+/// to show. What is made after that pass is open.
 #[test]
-fn a_new_note_in_the_pass_a_hidden_one_went_waits_hidden_and_a_picture_does_not() {
+fn the_new_files_of_the_pass_a_hidden_note_went_on_wait_hidden() {
     let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
     deleted(&gm, "Notas/Barao.md");
     write(&gm, "Notas/Nova.md", b"# Nova\n");
     write(&gm, "Notas/Foto.png", b"uma foto");
     let mut link = kept(&gm);
     on(&gm, &mut link);
-    let mut open = told(&r);
-    open.sort();
-    assert_eq!(
-        open,
-        ["Notas/Aberta.md", "Notas/Foto.png", "Notas/Mapa.txt"]
-    );
+    assert_eq!(told(&r), OPEN);
     assert!(held(&owner, "Notas/Nova.md"));
     // The deletion crossed too.
     assert!(!held(&owner, "Notas/Barao.md"));
+    write(&gm, "Notas/Outra.md", b"# Outra\n");
+    on(&gm, &mut link);
+    let mut open = told(&r);
+    open.sort();
+    assert_eq!(open, [OPEN[0], OPEN[1], "Notas/Outra.md"]);
 }
 
 /// The new name was one the server refuses: the deletion crossed at once

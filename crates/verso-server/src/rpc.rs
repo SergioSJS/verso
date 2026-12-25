@@ -1381,7 +1381,7 @@ pub(crate) async fn folder_run(
             crate::collab::write_all(&s, &key)?;
             before = crate::window_moves::before(&s, &key, &n, &args);
             // The players who see what goes, remembered while it is there.
-            crate::campaign_cmds::before_write(&s, &folder_id, &key, &n, &args);
+            crate::campaign_cmds::before_write(&s, &folder_id, &key, &n, &args)?;
         }
         // A window's move, its files kept for its own reconciliation.
         let mut kept: Option<crate::sync::Moving> = None;

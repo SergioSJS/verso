@@ -1098,7 +1098,7 @@ pub(crate) async fn command_in(
                     let path = as_kept_file(&s, (&folder, &key), &named, &*inside)?;
                     let p = path.clone();
                     // The players who see it, remembered while it is there.
-                    cc::device_will(&s, (&folder, &key), "sync_delete", "path", &path);
+                    cc::device_will(&s, (&folder, &key), &cmd, &json!({ "path": path }))?;
                     let before =
                         crate::window_moves::before_of(&s, &key, std::slice::from_ref(&path));
                     let (sd, fd) = (Arc::clone(&s), folder.clone());
@@ -1157,7 +1157,8 @@ pub(crate) async fn command_in(
                 let (to, other) = as_kept(&s, &folder, &to, &*inside)?;
                 let mut before = crate::window_moves::Before::default();
                 if !same {
-                    cc::device_will(&s, (&folder, &key), "sync_rename", "from", &from);
+                    let named = json!({ "from": from, "to": to });
+                    cc::device_will(&s, (&folder, &key), &cmd, &named)?;
                     before = crate::window_moves::before_of(&s, &key, std::slice::from_ref(&from));
                 }
                 let (f, t) = (from.clone(), to.clone());

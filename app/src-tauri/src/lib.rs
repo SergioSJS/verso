@@ -1448,6 +1448,8 @@ mod tests_sync_came;
 #[cfg(test)]
 mod tests_sync_came_from;
 #[cfg(test)]
+mod tests_sync_came_ways;
+#[cfg(test)]
 mod tests_sync_data;
 #[cfg(test)]
 mod tests_sync_hidden;
