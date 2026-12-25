@@ -69,6 +69,17 @@ const COMPUTE: &str = "echo verso-$((40+2))\r";
 #[cfg(windows)]
 const COMPUTE: &str = "Write-Output ('verso-' + (40+2))\r";
 
+/// The shell answers what `types` types ([`COMPUTE`]). Typed again while it
+/// does not: a login shell's startup files may throw away what was typed
+/// before it reads its first line, and on a loaded machine they take many
+/// seconds (five tests at once, 2026-12-25).
+fn answers(heard: &Arc<Mutex<Heard>>, types: impl Fn()) -> bool {
+    (0..12).any(|_| {
+        types();
+        wait_for(heard, 5, |h| h.text.contains("verso-42"))
+    })
+}
+
 /// Typed into, it answers; resized, it is told.
 #[test]
 fn a_shell_answers_what_is_typed_and_learns_its_size() {
@@ -76,9 +87,8 @@ fn a_shell_answers_what_is_typed_and_learns_its_size() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let pty = Pty::spawn(start(Some(dir.path().to_path_buf())), Box::new(|| {})).unwrap();
     assert!(pty.attach(sink(&heard)));
-    pty.write(COMPUTE.as_bytes().to_vec());
     assert!(
-        wait_for(&heard, 30, |h| h.text.contains("verso-42")),
+        answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())),
         "{}",
         heard.lock().unwrap().text
     );
@@ -120,6 +130,7 @@ fn the_shell_starts_in_its_directory_and_keeps_accents() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let pty = Pty::spawn(start(Some(dir.path().to_path_buf())), Box::new(|| {})).unwrap();
     pty.attach(sink(&heard));
+    assert!(answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())));
     pty.write("printf 'em:%s\\n' \"$(basename \"$PWD\")\"; echo \"$LANG\"; printf 'ok-%s\\n' 'você, pôr, à'\r".as_bytes().to_vec());
     assert!(
         wait_for(&heard, 30, |h| h.text.contains("ok-você, pôr, à")),
@@ -185,8 +196,7 @@ fn a_closed_terminal_leaves_no_process_of_its_tree() {
     pty.attach(sink(&heard));
     // Typed once the shell reads its line (a prompt's theme may redraw over
     // keys typed ahead).
-    pty.write(COMPUTE.as_bytes().to_vec());
-    assert!(wait_for(&heard, 30, |h| h.text.contains("verso-42")));
+    assert!(answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())));
     pty.write(BACKGROUND.as_bytes().to_vec());
     assert!(
         wait_for(&heard, 30, |h| background_pid(&h.text).is_some()),
@@ -224,10 +234,11 @@ fn quitting_kills_what_ignores_the_hang_up_before_it_returns() {
             sink(&heard),
         )
         .unwrap();
-    terminals
-        .write("main", &opened.id, COMPUTE.to_owned())
-        .unwrap();
-    assert!(wait_for(&heard, 30, |h| h.text.contains("verso-42")));
+    let types = || {
+        let typed = terminals.write("main", &opened.id, COMPUTE.to_owned());
+        typed.unwrap();
+    };
+    assert!(answers(&heard, types));
     terminals
         .write(
             "main",
@@ -262,8 +273,7 @@ fn a_terminal_is_busy_while_a_program_runs_in_it() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let pty = Pty::spawn(start(Some(dir.path().to_path_buf())), Box::new(|| {})).unwrap();
     pty.attach(sink(&heard));
-    pty.write(COMPUTE.as_bytes().to_vec());
-    assert!(wait_for(&heard, 30, |h| h.text.contains("verso-42")));
+    assert!(answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())));
     #[cfg(unix)]
     {
         assert!(!pty.busy(), "an idle shell is not busy");
@@ -308,10 +318,11 @@ fn a_reloaded_window_finds_its_terminal_again() {
         .unwrap();
     assert_eq!(opened.at, TerminalAt::Folder);
     assert!(!opened.shell.is_empty() && !opened.shell.contains('/'));
-    terminals
-        .write("main", &opened.id, COMPUTE.to_owned())
-        .unwrap();
-    assert!(wait_for(&first, 30, |h| h.text.contains("verso-42")));
+    let types = || {
+        let typed = terminals.write("main", &opened.id, COMPUTE.to_owned());
+        typed.unwrap();
+    };
+    assert!(answers(&first, types));
     // Another live window does not take it.
     let other = Arc::new(Mutex::new(Heard::default()));
     let err = terminals
