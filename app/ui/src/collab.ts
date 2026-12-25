@@ -31,6 +31,7 @@ import { commands, type Capabilities, type CollabJoin, type CollabOracle, type C
 import { ValueWrites } from "./collabValue";
 import { valueWritten } from "./live/valueWritten";
 import { redact } from "./errorKinds";
+import { oldServerOf } from "./oldServer";
 import { note } from "./report";
 import { baseOf, type Held, joined } from "./roomHandover";
 import type { RoomSide, TextChange, VisitedRoom } from "./roomWrites";
@@ -61,8 +62,13 @@ export async function roomsHere(): Promise<boolean> {
   return (await canCollab()) && (!(await syncedSide()) || liveAllowed());
 }
 
-/** Why a synced folder's note is local now (ADR 0082 item 14). */
-export type LocalWhy = "offline" | "paused" | "off" | "setting";
+/** Why a synced folder's note is local now (ADR 0082 item 14); `old`, a
+ *  board with a scene its server is too old to have. */
+export type LocalWhy = "offline" | "paused" | "off" | "setting" | "old";
+
+/** Whether the app kept a scene from a server that would show it whole to
+ *  its players (`oldServer.ts`). */
+const sceneKept = (message: string): boolean => oldServerOf(message)?.of === "scene";
 
 /** The window's folder's sync, as `verso:sync-state` says it. */
 export type SyncState = { on: boolean; state: string; role: string; live: boolean };
@@ -713,7 +719,10 @@ export abstract class RoomSession {
     if (this.closedLocally) return;
     // A synced note whose link is not ready (the status says connected a
     // moment before the host's live link is) stays local and asks again.
-    if (this.synced && r.status !== "ok" && r.error.kind === "unavailable") return this.rejoinLater();
+    if (this.synced && r.status !== "ok" && r.error.kind === "unavailable") {
+      if (sceneKept(r.error.message) && this.why !== "old") this.goLocal("old");
+      return this.rejoinLater();
+    }
     if (r.status !== "ok" || joinsNothing(r.data)) return this.handlers.closed();
     // A reader whose document took the disk's text meanwhile is not kept.
     const touched = this.reader && this.readerTouched;
@@ -798,6 +807,21 @@ export abstract class RoomSession {
     if (outOfRoom(this.refusal)) {
       void this.backIn();
       return;
+    }
+    // A scene the server is too old to have: said, for it is the person who
+    // has the server to update. A synced folder's board keeps it, with all
+    // that was drawn, on this computer and out of the room, and asks for the
+    // room again as one whose link is not ready.
+    if (sceneKept(this.refusal)) {
+      this.handlers.refused?.(this.refusal);
+      if (this.synced) {
+        note("WARN", `room ${this.path}: a scene is kept from an older server, the board goes on here`);
+        this.outbox = this.queue();
+        void commands.collabLeave(this.path);
+        this.goLocal("old");
+        this.rejoinLater();
+        return;
+      }
     }
     if (!this.keepsSceneOnRefusal()) {
       this.logRefusal(this.refusal);

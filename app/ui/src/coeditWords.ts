@@ -8,8 +8,9 @@ import { onPhone } from "./screen/phoneWords";
 // in words — never a colour alone — in pt-BR and English: the state in the
 // tab and the status bar, and the sentences a screen reader hears.
 
-/** Why a synced folder's note is local now. */
-export type Why = "offline" | "paused" | "off" | "setting";
+/** Why a synced folder's note is local now; `old`: a scene its server is
+ *  too old to have. */
+export type Why = "offline" | "paused" | "off" | "setting" | "old";
 
 /** What a live file is, as the sentences name it: a note, a board, any
  *  other file (ADR 0082 item 12). */
@@ -29,6 +30,7 @@ const pt = {
     paused: "local — sincronização pausada",
     off: "local — sincronização desligada",
     setting: "local — edição junto desligada",
+    old: "local — servidor antigo",
   } as Record<Why, string>,
   catching: "pondo em dia…",
   // A server's window whose link dropped: nothing of it is local.
@@ -41,6 +43,7 @@ const pt = {
     paused: "a sincronização foi pausada",
     off: "a sincronização foi desligada",
     setting: "editar junto foi desligado para esta pasta",
+    old: "o servidor precisa ser atualizado para receber a cena",
   } as Record<Why, string>,
   wentLocal: (because: string) => `A nota agora é local: ${because}; seu texto está salvo neste computador.`,
   back: "A nota está ao vivo de novo.",
@@ -82,6 +85,7 @@ const en: typeof pt = {
     paused: "local — sync paused",
     off: "local — sync off",
     setting: "local — editing together off",
+    old: "local — old server",
   },
   catching: "catching up…",
   down: "offline",
@@ -93,6 +97,7 @@ const en: typeof pt = {
     paused: "sync was paused",
     off: "sync was turned off",
     setting: "editing together was turned off for this folder",
+    old: "the server has to be updated to take the scene",
   },
   wentLocal: (because) => `The note is now local: ${because}; your text is saved on this computer.`,
   back: "The note is live again.",

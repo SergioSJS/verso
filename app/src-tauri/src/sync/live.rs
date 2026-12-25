@@ -301,6 +301,13 @@ async fn join(
     window: &str,
     path: &str,
 ) -> Result<Value, Value> {
+    // A board whose scene the server may not have stays on this computer,
+    // out of the room, until the server is updated.
+    if let Some(why) = remote.no_scenes()
+        && tokio::task::block_in_place(|| scene_here(ctx, s, path))
+    {
+        return Err(unavailable(&why));
+    }
     let began = tokio::time::Instant::now();
     catch_up(ctx, s, path).await;
     let caught = began.elapsed();
@@ -389,6 +396,16 @@ async fn catch_up(ctx: &Ctx, s: &Syncer, path: &str) {
         })
         .await;
     }
+}
+
+/// Whether the local file of `path` is a board with a scene or a token.
+fn scene_here(ctx: &Ctx, s: &Syncer, path: &str) -> bool {
+    let p = path.to_owned();
+    crate::compat::is_board(path)
+        && ctx
+            .service
+            .with_key(&s.key, move |ws| Ok(ws.read_with_revision(&p)?.0))
+            .is_ok_and(|bytes| verso_core::canvas_keys::holds_a_cut(&bytes))
 }
 
 /// Whether the local file of `path` is what both sides last agreed on, or

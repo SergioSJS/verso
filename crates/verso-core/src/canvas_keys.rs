@@ -66,6 +66,28 @@ pub const NODE_GONE: [&str; 1] = ["secret"];
 /// (`canvas_scene`, `canvas_token`).
 pub const NODE_CUT: [&str; 2] = ["scene", "token"];
 
+/// Whether `bytes` — a board's file, or a message that carries some of its
+/// elements — hold an object under one of the keys [`NODE_CUT`] names: a
+/// scene, a token. A server of a release before these served a node's
+/// `verso` whole, so what a scene hides reached its players: an app sends
+/// it none (`compat.rs` of the app). Read from the bytes, not parsed: a
+/// live edit carries an element's JSON inside a Yjs update, as it is. A
+/// quote inside a card's text is escaped there and never matches.
+#[must_use]
+pub fn holds_a_cut(bytes: &[u8]) -> bool {
+    NODE_CUT.iter().any(|key| {
+        let name = format!("\"{key}\"");
+        let mut found = bytes
+            .windows(name.len())
+            .enumerate()
+            .filter(|(_, w)| *w == name.as_bytes());
+        found.any(|(at, _)| {
+            let after = bytes[at + name.len()..].iter();
+            after.filter(|b| !b.is_ascii_whitespace()).take(2).eq(b":{")
+        })
+    })
+}
+
 /// The keys of an edge's `verso` a player is served as written (an edge
 /// that touches a node left out is left out with it).
 pub const EDGE_SERVED: [&str; 15] = [
@@ -568,5 +590,27 @@ mod tests {
         let mut bare = json!({ "id": "a", "type": "text" });
         lay_back(Kind::Node, &was, &mut bare);
         assert_eq!(bare["verso"], json!({ "zqtoken": 3 }));
+    }
+
+    #[test]
+    fn a_scene_or_a_token_is_found_in_a_file_and_in_a_message_and_a_text_about_one_is_not() {
+        for held in [
+            r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1}}}]}"#,
+            "{\"verso\": {\n\t\"token\" : {\n \"hp\": 3}}}",
+            "\u{1}\u{8f}garbage{\"customData\":{\"canvas\":{\"verso\":{\"scene\":{}}}}}\u{2}",
+        ] {
+            assert!(holds_a_cut(held.as_bytes()), "{held}");
+        }
+        let about =
+            json!({ "nodes": [{ "id": "a", "type": "text", "text": r#"{"scene":{"a":1}}"# }] });
+        for plain in [
+            about.to_string(),
+            r#"{"scene":"day","token":null}"#.to_owned(),
+            r#"{"scenes":{"a":1}}"#.to_owned(),
+            r#"{"verso":{"scene""#.to_owned(),
+            String::new(),
+        ] {
+            assert!(!holds_a_cut(plain.as_bytes()), "{plain}");
+        }
     }
 }

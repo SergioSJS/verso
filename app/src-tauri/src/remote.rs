@@ -240,6 +240,9 @@ pub(crate) struct Remote {
     /// The server's release, as its hello says it: what a command it does
     /// not know yet is told with.
     version: String,
+    /// Whether the server cuts what a scene hides before a player is served
+    /// a board (`compat::cuts_scenes`): to one that does not, no scene goes.
+    scenes: bool,
     /// The owner's own window at a folder this computer serves (ADR 0117
     /// D4 Q3): the connection is in memory, the files are asked of the
     /// server in process, and the key of this computer's folder it sat
@@ -310,6 +313,12 @@ impl Remote {
         self.answer(cmd, asked).await
     }
 
+    /// The refusal of a scene, where the server would show it whole to its
+    /// players (`compat::scene_refused`).
+    pub(crate) fn no_scenes(&self) -> Option<String> {
+        (!self.scenes).then(|| crate::compat::scene_refused(&self.version))
+    }
+
     /// The question put on the connection now, in the order of the calls
     /// (the server takes a window's room updates in the order they reach
     /// it, ADR 0083 item 14); its answer is waited for with [`Self::answer`].
@@ -319,6 +328,11 @@ impl Remote {
         mut args: Value,
         piece: Option<Vec<u8>>,
     ) -> Result<Asked, Value> {
+        if let Some(why) = self.no_scenes()
+            && crate::compat::brings_a_scene(&args)
+        {
+            return Err(json!({ "kind": "refused", "message": why }));
+        }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
@@ -1070,6 +1084,7 @@ where
         dead,
         binary,
         version: hello["version"].as_str().unwrap_or("?").to_owned(),
+        scenes: crate::compat::cuts_scenes(&hello),
         seat,
     });
     Ok((remote, heard_rx, hello))

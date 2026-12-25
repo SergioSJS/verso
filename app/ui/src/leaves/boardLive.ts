@@ -22,9 +22,10 @@ import { localSaid } from "../coeditWords";
 import { BOARD_VERSION, parseCanvas, type CanvasDoc } from "../board/model";
 import { changedOutside, takeOutsideIn as mergeOutside } from "../board/outside";
 import { patchFromCanvas } from "../board/roomModel";
-import { fail } from "../errors";
+import { fail, oldServerLine } from "../errors";
 import { leavesOf } from "../layout/spaces";
 import { opening } from "../opening";
+import { flash } from "../notify";
 import { presenceOpened } from "../notify/presence";
 import { boardText, t } from "../strings";
 import { flashSaved } from "../quietStatus";
@@ -105,6 +106,14 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     // whose a thing is.
     refused: (why) => {
       const lang = document.documentElement.lang;
+      // A scene an older server may not have, said where it is seen: the
+      // person has the server to update. A synced folder's stays here.
+      const old = oldServerLine(why);
+      if (old) {
+        ui.status.textContent = old;
+        flash("warning", t.sceneNotSent, old);
+        return;
+      }
       ui.status.textContent = refusedMoveLine(why, lang) ?? refusedAreaLine(why, lang) ?? refusedInsideLine(why, lang) ?? refusedLine();
     },
     local: (why) => void this.boardWentLocal(why),

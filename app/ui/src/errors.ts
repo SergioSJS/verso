@@ -6,6 +6,7 @@ import { type ContractError } from "./bindings";
 import { ui } from "./dom";
 import { ANSWERS, PHONE, REFUSALS, isTransport, REACH, caseTwin, dueToSay, errorParts, levelOf, toConsole } from "./errorKinds";
 import { keepFailuresWith, reachSentence } from "./reach";
+import { oldServerOf } from "./oldServer";
 import { note } from "./report";
 import { boardText, t } from "./strings";
 
@@ -53,6 +54,12 @@ export function nameTaken(text: string): void {
   ui.status.textContent = `${t.error}: ${text}`;
   note("INFO", text);
 }
+/** What an older server refused, in the interface's language; null for any
+ *  other message (`oldServer.ts`). */
+export function oldServerLine(message: string): string | null {
+  const old = oldServerOf(message);
+  return old && (old.of === "scene" ? t.errSceneOldServer : t.errOldServer).replace("{v}", old.version);
+}
 /** An error of the core said in the interface's language. */
 export function errorSentence(e: ContractError | unknown): string {
   if (caseTwin(e)) return `${t.error}: ${t.caseTwinName}`;
@@ -62,6 +69,8 @@ export function errorSentence(e: ContractError | unknown): string {
   if (kind === "unavailable" && isTransport(e)) return `${t.error}: ${message}`;
   // The address is the whole message: said once, in the sentence.
   if (kind === REACH) return `${t.error}: ${reachSentence(message)}`;
+  const old = oldServerLine(message);
+  if (old) return `${t.error}: ${old}`;
   // A refusal that names the right the person lacks: that, whole, in the
   // interface's language (the core's English adds nothing).
   const lacks = kind === "refused" ? REFUSALS[message] : undefined;

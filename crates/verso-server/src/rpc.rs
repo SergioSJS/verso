@@ -239,6 +239,7 @@ async fn run(
         "contract": server.contract,
         "contractVersion": verso_contract::compat::VERSION,
         "sync": server.sync(),
+        "scenes": server.cuts_scenes(),
         "account": crate::api::account_json(&who.account),
     }});
     // A device older than the sync this server follows is told so in the

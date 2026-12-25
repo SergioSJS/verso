@@ -412,6 +412,9 @@ pub struct Server {
     /// `verso_core::sync::PROTOCOL`, unless [`Server::speak_sync`] set an
     /// older one.
     sync: std::sync::atomic::AtomicU32,
+    /// Whether its hello says it cuts what a scene hides from the players:
+    /// always, unless [`Server::speak_of_scenes`] says otherwise.
+    scenes: std::sync::atomic::AtomicBool,
     /// Set when this is "this app is a server" (ADR 0096) and not a
     /// dedicated server: the one local owner, the phones paired to it, the
     /// folders ticked, the addresses served.
@@ -443,6 +446,20 @@ impl Server {
     pub fn speak_sync(&self, version: u32) {
         self.sync
             .store(version.min(verso_core::sync::PROTOCOL), Ordering::Relaxed);
+    }
+
+    /// Whether what a scene hides is cut before a player is served it: what
+    /// the hello says, so that an app never sends a scene to a server of a
+    /// release that would show it whole (2026-12-24).
+    #[must_use]
+    pub fn cuts_scenes(&self) -> bool {
+        self.scenes.load(Ordering::Relaxed)
+    }
+
+    /// Say nothing of scenes, as a server of a release before them, or say
+    /// it again, as one updated: an app is tested against it.
+    pub fn speak_of_scenes(&self, cuts: bool) {
+        self.scenes.store(cuts, Ordering::Relaxed);
     }
 
     pub fn new(config: Config, db: Db, contract: String, commit: String) -> Arc<Self> {
@@ -515,6 +532,7 @@ impl Server {
             signin_links: Mutex::new(HashMap::new()),
             runtime: std::sync::OnceLock::new(),
             sync: std::sync::atomic::AtomicU32::new(verso_core::sync::PROTOCOL),
+            scenes: std::sync::atomic::AtomicBool::new(true),
             history,
             this: std::sync::OnceLock::new(),
             local,

@@ -206,6 +206,11 @@ impl Remote for Universo {
             Condition::Absent => None,
             Condition::Version(v) => Some(v.as_str()),
         };
+        // A scene is not sent to a server that would show it whole to its
+        // players: looked for in each piece, with the end of the one before.
+        let refused = self.socket.no_scenes();
+        let refused = refused.filter(|_| crate::compat::is_board(path));
+        let mut seen: Vec<u8> = Vec::new();
         let mut offset = 0_u64;
         let mut first = true;
         loop {
@@ -216,6 +221,13 @@ impl Remote for Universo {
                 None => return Err(changed()),
             };
             first = false;
+            if let Some(why) = &refused {
+                seen.extend_from_slice(&piece);
+                if verso_core::canvas_keys::holds_a_cut(&seen) {
+                    return Err(RemoteError::new(RemoteErrorKind::Failed, why.clone()));
+                }
+                seen.drain(..seen.len().saturating_sub(64));
+            }
             let end = offset + piece.len() as u64;
             let (answer, _) = self.ask(
                 "sync_put",

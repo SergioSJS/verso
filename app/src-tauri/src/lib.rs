@@ -1404,6 +1404,8 @@ mod tests;
 #[cfg(test)]
 mod tests_cloud;
 #[cfg(test)]
+mod tests_compat;
+#[cfg(test)]
 mod tests_dns_tls;
 #[cfg(test)]
 mod tests_folder_bin;

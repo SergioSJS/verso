@@ -89,6 +89,7 @@ function roomState({ drawn, shadow = false }) {
  *  synced folder); the room's epoch and state; the link up or down. */
 let side;
 let calls;
+const OLD = "the server runs Verso 0.9.0-beta.4, which would show its players what a scene hides: update the server";
 beforeEach(() => {
   side = { host: "server", epoch: "e1", state: roomState({ drawn: true }), up: true };
   calls = [];
@@ -98,9 +99,11 @@ beforeEach(() => {
     if (cmd === "capabilities") return { can: ["collab"], host: side.host };
     if (cmd === "collab_join") {
       if (!side.up) throw { kind: "unavailable", message: "offline" };
+      if (side.sceneHere) throw { kind: "unavailable", message: OLD };
       return { kind: "board", epoch: side.epoch, update: side.state, revision: "r", rolls: [], user: "Mestre" };
     }
     if (cmd === "collab_update" && !side.up) throw { kind: "unavailable", message: "offline" };
+    if (cmd === "collab_update" && side.old) throw { kind: "refused", message: OLD };
     return null;
   };
 });
@@ -290,4 +293,53 @@ test("whoever joins is told to the others at once, and told again after a refuse
   assert.deepEqual(seen(), [[s.doc.clientID, "Mestre"]], "here once, under its new name only");
   others.destroy();
   s.leave();
+});
+
+// The review of the upgrade's fixes, 2026-12-24: a game master who made a
+// scene on a live board, his server still of the release before, had the
+// board read again from it, the scene gone with all he drew beside it.
+test("a scene an old server may not have: a synced folder's board keeps it, local, and asks for the room again; a server window's says why", async () => {
+  const timers = globalThis.setTimeout;
+  const waits = [];
+  const draw = (s) => s.doc.getMap("elements").set("s1", JSON.stringify({ ...rect("s1"), customData: { canvas: { verso: { scene: {} } } } }));
+  const joinToo = async (path, log) => {
+    const s = await c.joinBoard(path, { ...handlers(log), local: (why) => log.push(`local:${why}`), refused: (why) => log.push(`refused:${why === OLD}`) }, true);
+    assert.ok(s, "joined");
+    return s;
+  };
+  side.host = "desktop";
+  side.old = true;
+  const log = [];
+  const s = await joinToo("Cena.canvas", log);
+  calls.length = 0;
+  globalThis.setTimeout = (f, ms, ...a) => {
+    if (ms >= 1500) waits.push(f);
+    return timers(f, ms >= 1500 ? 2 ** 30 : ms, ...a);
+  };
+  try {
+    draw(s);
+    await settle();
+    assert.deepEqual(log, ["refused:true", "local:old"], "said, and local: never closed");
+    assert.equal(s.open && !s.live, true);
+    assert.ok(s.doc.getMap("elements").has("s1"), "the scene is still on the board");
+    assert.ok(calls.includes("collab_leave"), "out of the room on the server too");
+    assert.equal(c.liveLine({ kind: "local", why: s.why }, "pt-BR"), "local — servidor antigo");
+    // What is drawn meanwhile stays here, and is not sent.
+    calls.length = 0;
+    s.doc.getMap("elements").set("s2", JSON.stringify(rect("s2")));
+    await settle();
+    assert.equal(calls.includes("collab_update"), false);
+  } finally {
+    globalThis.setTimeout = timers;
+  }
+  assert.equal(waits.length > 0, true, "the room is asked for again");
+  s.leave();
+
+  side.host = "server";
+  c.forgetCapabilities();
+  const said = [];
+  const w = await joinToo("Janela.canvas", said);
+  draw(w);
+  await settle();
+  assert.deepEqual(said, ["refused:true", "closed:rejected"], "the server's own file: read again, with the reason said");
 });

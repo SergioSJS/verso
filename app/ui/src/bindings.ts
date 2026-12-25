@@ -5728,8 +5728,9 @@ export type SyncRefused = {
 	/**
 	 *  `reader`, `quota`, `placeholder`, `too_large`, `name_taken`,
 	 *  `case_twin_there` (two names on the server that differ only in
-	 *  case: this computer keeps one, spec Q8), `name_invalid`, `changed`
-	 *  or `failed`.
+	 *  case: this computer keeps one, spec Q8), `name_invalid`,
+	 *  `scene_old_server` (a board with a scene, and a server of a release
+	 *  that would show it whole to its players), `changed` or `failed`.
 	 */
 	reason: string,
 	message: string,

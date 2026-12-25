@@ -48,6 +48,11 @@ fn of_remote(path: &str, e: RemoteError) -> Refusal {
         RemoteErrorKind::NameInvalid => {
             Refusal::File(path.to_owned(), "name_invalid".to_owned(), e.message)
         }
+        // A board with a scene, and a server that would show it whole to its
+        // players: it waits here for the server's update.
+        _ if e.message.contains(crate::compat::SCENE_SHOWN) => {
+            Refusal::File(path.to_owned(), "scene_old_server".to_owned(), e.message)
+        }
         // The remote answered: that file is not readable there now.
         _ => Refusal::File(path.to_owned(), "failed".to_owned(), e.message),
     }
