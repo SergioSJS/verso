@@ -1,0 +1,265 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A hidden file never comes out in the open under another name (ADR 0113
+//! K.2, as built 2026-12-25), against a real server: the game master's
+//! synced folder sends, as a new file, one the table had hidden — renamed
+//! and edited before a pass, a conflict's copy, brought back by an edit
+//! after it was deleted there — and the player is told nothing of it. Found
+//! by the rehearsal of the jump from beta.4: the players read it.
+
+use std::io::Write as _;
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::tests_live_table::{Browser, browser};
+use super::tests_sync::{Device, Running, changed, device, files, kept, on, serve, sync, write};
+
+/// The files a served folder starts with, one folder down at most.
+pub(super) fn furnish(at: &Path, files: &[(&str, &str)]) {
+    for (name, text) in files {
+        let (dir, name) = name.rsplit_once('/').unwrap_or(("", name));
+        // The folder first, made once.
+        if !dir.is_empty()
+            && let Ok(made) = tempfile::Builder::new()
+                .prefix(dir)
+                .rand_bytes(0)
+                .tempdir_in(at)
+        {
+            let _ = made.keep();
+        }
+        let mut f = tempfile::Builder::new()
+            .prefix(name)
+            .rand_bytes(0)
+            .tempfile_in(at.join(dir))
+            .unwrap();
+        f.write_all(text.as_bytes()).unwrap();
+        f.keep().unwrap();
+    }
+}
+
+fn give(owner: &Browser, path: &str, whole: &str, rows: &[(&str, &str)]) {
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|(a, l)| json!({ "account": a, "level": l }))
+        .collect();
+    let change =
+        json!({ "kind": "set", "secret_name": null, "set": { "whole": whole, "rows": rows } });
+    owner
+        .call("access_set", json!({ "paths": [path], "change": change }))
+        .unwrap();
+}
+
+/// A table whose folder the players see, with a file hidden from them in
+/// it, the game master's computer in step with it.
+fn table(hidden: &str, text: &str) -> (Running, Browser, Device) {
+    let r = serve(&[
+        (hidden, text),
+        ("Notas/Aberta.md", "# Aberta\n\ntodos leem\n"),
+        ("Notas/Mapa.txt", "um mapa\n"),
+    ]);
+    let owner = browser(&r, &r.owner);
+    owner.call("reindex", json!({})).unwrap();
+    owner.call("campaign_make", json!({ "root": "" })).unwrap();
+    owner
+        .call("campaign_settings", json!({ "root": "", "open": true }))
+        .unwrap();
+    give(&owner, "Notas", "see", &[]);
+    give(&owner, hidden, "none", &[]);
+    let gm = device(&r, &r.owner, &[]);
+    sync(&gm);
+    // The list as the disk has it now, after what the pass wrote.
+    changed(&gm, &[]);
+    assert!(files(&gm).iter().any(|p| p == hidden));
+    (r, owner, gm)
+}
+
+/// The names a player's device, new to the folder, is told.
+fn told(r: &Running) -> Vec<String> {
+    let bia = device(r, &r.reader, &[]);
+    sync(&bia);
+    changed(&bia, &[]);
+    files(&bia)
+}
+
+fn renamed(d: &Device, from: &str, to: &str) {
+    let (f, t) = (from.to_owned(), to.to_owned());
+    d.ctx
+        .service
+        .with_key(&d.key, move |ws| Ok(ws.rename_entry(&f, &t).map(|_| ())?))
+        .unwrap();
+    changed(d, &[from, to]);
+}
+
+fn deleted(d: &Device, path: &str) {
+    let p = path.to_owned();
+    d.ctx
+        .service
+        .with_key(&d.key, move |ws| Ok(ws.delete_entry(&p).map(|_| ())?))
+        .unwrap();
+    changed(d, &[path]);
+}
+
+fn held(owner: &Browser, path: &str) -> bool {
+    owner.call("read_text", json!({ "path": path })).is_ok()
+}
+
+const OPEN: [&str; 2] = ["Notas/Aberta.md", "Notas/Mapa.txt"];
+
+#[test]
+fn a_hidden_note_renamed_and_edited_before_a_pass_stays_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    assert_eq!(told(&r), OPEN);
+    renamed(&gm, "Notas/Barao.md", "Notas/Conde.md");
+    write(
+        &gm,
+        "Notas/Conde.md",
+        b"# Conde\n\nele e o vampiro da torre\n",
+    );
+    sync(&gm);
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert!(!held(&owner, "Notas/Barao.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+#[test]
+fn a_hidden_note_moved_and_edited_keeps_who_saw_it() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    let bia = r
+        .server
+        .upgrade()
+        .unwrap()
+        .db
+        .account_by_email("bia@casa.lan")
+        .unwrap()
+        .unwrap()
+        .id;
+    give(&owner, "Notas/Barao.md", "none", &[(&bia, "see")]);
+    renamed(&gm, "Notas/Barao.md", "Notas/Vilões/Barao.md");
+    write(&gm, "Notas/Vilões/Barao.md", b"# Barao\n\nmorreu\n");
+    sync(&gm);
+    // Bia saw it, and sees it; the rest of the table still does not.
+    assert!(told(&r).iter().any(|p| p == "Notas/Vilões/Barao.md"));
+    let kept = owner
+        .call("access_get", json!({ "paths": ["Notas/Vilões/Barao.md"] }))
+        .unwrap();
+    assert_eq!(kept[0]["set"]["whole"], "none", "{kept}");
+}
+
+#[test]
+fn a_conflicts_copy_of_a_hidden_file_is_hidden() {
+    let (r, owner, gm) = table("Notas/Plano.txt", "o plano\n");
+    // Both sides change it, a kind no merge joins: the copy goes up as new.
+    let read = owner
+        .call("read_text", json!({ "path": "Notas/Plano.txt" }))
+        .unwrap();
+    owner
+        .call(
+            "write_text",
+            json!({ "path": "Notas/Plano.txt", "text": "o plano do servidor\n", "revision": read["revision"] }),
+        )
+        .unwrap();
+    write(&gm, "Notas/Plano.txt", b"o plano do computador\n");
+    sync(&gm);
+    changed(&gm, &[]);
+    let copy = files(&gm)
+        .into_iter()
+        .find(|p| super::sync::is_conflict_copy(p))
+        .expect("a conflict's copy");
+    assert!(held(&owner, &copy));
+    assert_eq!(told(&r), OPEN);
+}
+
+#[test]
+fn a_hidden_file_deleted_there_and_brought_back_by_an_edit_is_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    owner
+        .call("delete_entry", json!({ "path": "Notas/Barao.md" }))
+        .unwrap();
+    write(&gm, "Notas/Barao.md", b"# Barao\n\nele ainda e o vampiro\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Barao.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+#[test]
+fn a_hidden_file_renamed_there_while_edited_here_is_hidden_under_both_names() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    // Renamed and changed there: a pass that starts anew knows no rename.
+    let to = owner
+        .call(
+            "rename_entry",
+            json!({ "from": "Notas/Barao.md", "to": "Notas/Conde" }),
+        )
+        .unwrap();
+    assert_eq!(to["path"], "Notas/Conde.md");
+    let read = owner
+        .call("read_note", json!({ "path": "Notas/Conde.md" }))
+        .unwrap();
+    owner
+        .call(
+            "write_note",
+            json!({ "path": "Notas/Conde.md", "text": "# Conde\n\no vampiro\n", "revision": read["revision"] }),
+        )
+        .unwrap();
+    write(&gm, "Notas/Barao.md", b"# Barao\n\neditado longe\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Barao.md"));
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+/// A copy made on the computer, in Verso or in its file manager.
+#[test]
+fn a_copy_of_a_hidden_note_made_here_is_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    write(
+        &gm,
+        "Notas/Barao cópia.md",
+        b"# Barao\n\nele e o vampiro, dois\n",
+    );
+    write(&gm, "Notas/Conde.md", b"# Barao\n\nele e o vampiro\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Barao cópia.md"));
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert_eq!(told(&r), OPEN);
+}
+
+/// What everyone sees stays so: a rename and an edit of an open note, and a
+/// new note where nothing hidden went, follow the folder.
+#[test]
+fn what_was_open_stays_open() {
+    let (r, _owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    renamed(&gm, "Notas/Aberta.md", "Notas/Publica.md");
+    write(&gm, "Notas/Publica.md", b"# Publica\n\ntodos leem ainda\n");
+    write(&gm, "Notas/Nova.md", b"# Nova\n");
+    sync(&gm);
+    assert_eq!(
+        told(&r),
+        ["Notas/Mapa.txt", "Notas/Nova.md", "Notas/Publica.md"]
+    );
+}
+
+/// A hidden note deleted and a new one written in one pass: they may be one
+/// file, so the new one is hidden, for the game master to show — of another
+/// kind, it cannot be.
+#[test]
+fn a_new_note_in_the_pass_a_hidden_one_went_waits_hidden_and_a_picture_does_not() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    deleted(&gm, "Notas/Barao.md");
+    write(&gm, "Notas/Nova.md", b"# Nova\n");
+    write(&gm, "Notas/Foto.png", b"uma foto");
+    let mut link = kept(&gm);
+    on(&gm, &mut link);
+    let mut open = told(&r);
+    open.sort();
+    assert_eq!(
+        open,
+        ["Notas/Aberta.md", "Notas/Foto.png", "Notas/Mapa.txt"]
+    );
+    assert!(held(&owner, "Notas/Nova.md"));
+    // The deletion crossed too, after it.
+    assert!(!held(&owner, "Notas/Barao.md"));
+}

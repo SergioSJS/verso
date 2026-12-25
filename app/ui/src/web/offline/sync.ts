@@ -23,7 +23,7 @@
 // and the bridge's WebSocket.
 
 import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
-import { appendMerge, conflictName, type Files, LARGEST, mergesByAppend, newState, plan, type State, templateMerge } from "./engine";
+import { appendMerge, cameOf, conflictName, type Files, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge } from "./engine";
 import { merge as mergeByBlock, mergesByBlock } from "./blocks";
 import * as merged from "./merged";
 import { sha256 } from "./sha256";
@@ -48,7 +48,7 @@ export interface Remote {
   state(): Promise<{ head: number; files: { path: string; hash: string; size: number }[] }>;
   changes(since: number): Promise<{ head: number; changes: Change[]; more: boolean }>;
   read(path: string, offset: number): Promise<{ size: number; done: boolean; hash: string | null; bytes: Uint8Array }>;
-  put(args: { path: string; offset: number; size: number; hash: string; base: string | null }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
+  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: string[] }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
   delete(path: string, base: string): Promise<void>;
   rename(from: string, to: string, base: string): Promise<{ path?: string }>;
 }
@@ -82,7 +82,7 @@ export class WireRemote implements Remote {
     const a = (await this.wire("sync_read", { path, offset })) as { size?: number; done?: boolean; hash?: string | null; data?: string };
     return { size: a.size ?? 0, done: a.done === true, hash: a.hash ?? null, bytes: a.data ? fromBase64(a.data) : new Uint8Array(0) };
   }
-  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null }, bytes: Uint8Array) {
+  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: string[] }, bytes: Uint8Array) {
     const a = (await this.wire("sync_put", { ...args, data: toBase64(bytes) })) as { done?: boolean; path?: string };
     return { done: a.done === true, ...(a.path ? { path: a.path } : {}) };
   }
@@ -187,6 +187,8 @@ export class Syncer {
   private authors = new Map<string, { by: string | null; device: string | null }>();
   private again = new Map<string, number>();
   private confirmed = 0;
+  /** The files each new file of this pass's plan may come from. */
+  private of: Sources = new Map();
   paused = false;
   stopped = false;
   /** Changes this device has sent (a file, a deletion, a rename, a copy, a
@@ -461,10 +463,14 @@ export class Syncer {
       });
       return { actions: 0, paused: n, again: 0 };
     }
+    // The files each new file may come from, told with it: the access they
+    // have at a table is not lost with their name (ADR 0113 K.2).
+    const { actions, of } = cameOf(planned.actions, state.base);
+    this.of = of;
     const reader = this.opts.kept.role === "reader";
     let sending = 0;
     let receiving = 0;
-    for (const a of planned.actions) {
+    for (const a of actions) {
       if (a.t === "upload" || a.t === "deleteRemote" || a.t === "renameRemote") sending++;
       else if (a.t === "download" || a.t === "deleteLocal" || a.t === "renameLocal") receiving++;
       else if (a.t === "conflict") {
@@ -486,7 +492,7 @@ export class Syncer {
     // The paths whose base this pass moved: their bytes are kept to merge by
     // (ADR 0122 item 3).
     const moved = new Set<string>();
-    for (const action of planned.actions) {
+    for (const action of actions) {
       if (this.stopped || this.paused) break;
       const touches: string[] =
         action.t === "renameRemote" || action.t === "renameLocal" ? [action.from, action.to] : action.t === "conflict" ? [action.path, action.copy] : [action.path];
@@ -498,7 +504,9 @@ export class Syncer {
       } catch (e) {
         refusal = this.refusal(e, touches[0] ?? "");
       }
-      if (refusal) for (const p of touches) stuck.add(p);
+      // A new file that did not cross holds back the deletions of those it
+      // may come from: the next pass names them again.
+      if (refusal) for (const p of touches) for (const q of [p, ...(of.get(p) ?? [])]) stuck.add(q);
       if (!refusal) {
         done++;
         for (const p of touches) {
@@ -673,7 +681,8 @@ export class Syncer {
     let offset = 0;
     for (;;) {
       const end = Math.min(size, offset + this.piece);
-      const a = await this.remote.put({ path, offset, size, hash: f.hash, base }, f.bytes.subarray(offset, end));
+      const from = base === null && offset === 0 ? this.of.get(path) : undefined;
+      const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...(from ? { of: from } : {}) }, f.bytes.subarray(offset, end));
       if (a.done) {
         // The server took it: what it holds now is what was sent, and that
         // is the base, as the desktop's upload records it. Edited here

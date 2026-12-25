@@ -37,6 +37,7 @@ export class FakeServer {
     /** A test makes the next calls refuse as the server does. */
     this.refuse = null;
     this.calls = [];
+    this.came = [];
     this.piece = piece;
   }
 
@@ -106,8 +107,11 @@ export class FakeServer {
     return { size: f.bytes.length, done: offset + bytes.length >= f.bytes.length, hash: offset === 0 ? f.hash : null, bytes };
   }
 
-  async put({ path, offset, size, hash, base }, bytes) {
+  async put({ path, offset, size, hash, base, of }, bytes) {
     this.tick("put");
+    // The files a new one may come from: said with its first piece alone,
+    // while the server still has them (ADR 0113 K.2).
+    if (of) this.came.push([path, of, of.filter((p) => this.files.has(p))]);
     this.maybeRefuse("put", path);
     if (offset === 0) this.up.set(path, []);
     const parts = this.up.get(path);

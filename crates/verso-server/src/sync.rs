@@ -932,7 +932,9 @@ pub(crate) async fn command_in(
     };
     // Whose eyes a table's veil is for this command.
     let viewer = who.account.id.clone();
-    let writes = crate::access::Door::of(server, who, client)?.sends_whole_cap();
+    let sender = crate::access::Door::of(server, who, client)?;
+    let writes = sender.sends_whole_cap();
+    let player = sender.veiled().then(|| who.account.id.clone());
     // The device's name, as its session keeps it: two devices of one
     // account told apart in the log and in the folder's change log.
     let device = match &who.via {
@@ -1077,7 +1079,7 @@ pub(crate) async fn command_in(
                     device: device.as_deref(),
                     ..Author::default()
                 },
-                (&replacer, &said_by),
+                (&replacer, &said_by, player.as_deref()),
                 (args, &*inside),
                 data,
             ),
@@ -1429,6 +1431,13 @@ fn as_kept_file(
 /// What a device's change may reach: everything for a whole folder's
 /// window, the shared folder for a share's.
 pub(crate) type Inside<'a> = &'a (dyn Fn(&str) -> bool + Send + Sync);
+
+/// The spelling the server keeps for `path` ([`as_kept_anywhere`]).
+pub(crate) fn kept_name(server: &Server, folder: &str, path: &str) -> Result<String, String> {
+    as_kept_anywhere(server, folder, path)
+        .map(|(kept, _)| kept)
+        .map_err(|e| e.message)
+}
 
 fn as_kept_anywhere(
     server: &Server,

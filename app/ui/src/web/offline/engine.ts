@@ -186,6 +186,38 @@ export function plan(local: Files, remote: Files, state: Pick<State, "base">, co
   return { actions, pause: many && !confirmed ? deletions : null, held: named.held };
 }
 
+/** New files, each with the files it may come from. */
+export type Sources = Map<string, string[]>;
+
+/** For each file `actions` sends as new, the files it may come from (the
+ *  Rust `came_of`, ADR 0113 K.2): a file renamed and edited before a pass
+ *  is a deletion and a new file here, and the server gives the new one the
+ *  narrowest access of those named, so that what a table had hidden does not
+ *  come out in the open. The deletions named go last. */
+export function cameOf(actions: Action[], base: ReadonlyMap<string, string>): { actions: Action[]; of: Sources } {
+  const gone = actions.flatMap((a) => (a.t === "deleteRemote" ? [a.path] : []));
+  const forms = new Set([...base.keys()].map(foldedForm));
+  const of: Sources = new Map();
+  for (const a of actions) {
+    if (a.t !== "upload" || a.base !== null) continue;
+    const from = forms.has(foldedForm(a.path)) ? [a.path] : likely(a.path, gone);
+    if (from.length > 0) of.set(a.path, from);
+  }
+  const named = new Set([...of.values()].flat());
+  const last = (a: Action): boolean => a.t === "deleteRemote" && named.has(a.path);
+  return { actions: [...actions.filter((a) => !last(a)), ...actions.filter(last)], of };
+}
+
+/** The files of `gone` the new one at `path` may be: those of its own name,
+ *  else every one of its kind. */
+function likely(path: string, gone: readonly string[]): string[] {
+  const name = (p: string): string => folded(p.slice(p.lastIndexOf("/") + 1));
+  const kind = (n: string): string => (n.lastIndexOf(".") > 0 ? n.slice(n.lastIndexOf(".")) : "");
+  const mine = name(path);
+  const same = gone.filter((g) => name(g) === mine);
+  return same.length > 0 ? same : gone.filter((g) => kind(name(g)) === kind(mine));
+}
+
 type Named = {
   local: Files;
   remote: Files;

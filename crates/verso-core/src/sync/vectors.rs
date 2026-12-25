@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Action, FileState, Files, State, append_merge, conflict_name, merges_by_append, plan,
+    Action, FileState, Files, State, append_merge, came_of, conflict_name, merges_by_append, plan,
     template_merge,
 };
 
@@ -160,6 +160,8 @@ fn plans() -> Vec<Value> {
             false,
             &|path: &str, taken: &BTreeSet<String>| conflict_name(path, DEVICE, WHEN, pt, taken),
         );
+        let mut after = p.actions.clone();
+        let of = came_of(&mut after, &base);
         out.push(json!({
             "local": pairs(&local),
             "remote": pairs(&remote),
@@ -168,6 +170,10 @@ fn plans() -> Vec<Value> {
             "pt": pt,
             "actions": p.actions.iter().map(action).collect::<Vec<_>>(),
             "pause": p.pause,
+            "came": {
+                "of": of,
+                "actions": after.iter().map(action).collect::<Vec<_>>(),
+            },
             "held": p.held.iter().map(|h| json!({"path": h.path, "here": h.here, "case": h.case})).collect::<Vec<_>>(),
         }));
     }

@@ -732,3 +732,37 @@ fn an_attachment_a_file_they_see_shows_is_told_as_seen_by_them() {
         assert!(!has("Anexos/zqfechado.png"), "{listed}");
     });
 }
+
+/// A note kept only for its secret name has no access of its own: it follows
+/// its folder, and the game master's window is not told it is hidden.
+#[test]
+fn a_note_with_a_secret_name_alone_is_told_as_its_folder_shows_it() {
+    block_on(async {
+        let mut m = mesa().await;
+        let set = |whole: &str| json!({ "kind": "set", "set": { "whole": whole, "rows": [] }, "secret_name": null });
+        let done = m
+            .owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Mundo Zq"], "change": set("see") }),
+            )
+            .await;
+        assert!(done.get("ok").is_some(), "{done}");
+        let note = "Mundo Zq/Cripta Zq.md";
+        m.r.server
+            .db
+            .campaign_secret_name(&m.id, note, true)
+            .unwrap();
+        crate::campaign::forget(&m.r.server, &m.id);
+        let status = m.owner.call("campaign_status", json!({})).await;
+        let notes = status["ok"]["notes"].as_array().unwrap();
+        let told = |p: &str| notes.iter().find(|n| n["path"] == p).cloned().unwrap();
+        // The folder's own access is told too: the window reads it for the
+        // files that have none.
+        assert_eq!(told("Mundo Zq")["audience"]["kind"], "table", "{status}");
+        let kept = told(note);
+        assert_eq!(kept["secret_name"], true, "{kept}");
+        assert_eq!(kept["audience"]["kind"], "table", "{kept}");
+        assert_eq!(kept["released"], true, "{kept}");
+    });
+}

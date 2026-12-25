@@ -56,15 +56,7 @@ pub(super) fn serve(files: &[(&str, &str)]) -> Running {
         .rand_bytes(0)
         .tempdir_in(folders.path())
         .unwrap();
-    for (name, text) in files {
-        let mut f = tempfile::Builder::new()
-            .prefix(*name)
-            .rand_bytes(0)
-            .tempfile_in(campanha.path())
-            .unwrap();
-        f.write_all(text.as_bytes()).unwrap();
-        f.keep().unwrap();
-    }
+    super::tests_sync_came::furnish(campanha.path(), files);
     let config = verso_server::config::Config::from_env(
         &Loopback,
         &verso_server::config::Defaults {

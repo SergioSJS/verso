@@ -229,17 +229,17 @@ impl Remote for Universo {
                 seen.drain(..seen.len().saturating_sub(64));
             }
             let end = offset + piece.len() as u64;
-            let (answer, _) = self.ask(
-                "sync_put",
-                json!({
-                    "path": path,
-                    "offset": offset,
-                    "size": meta.size,
-                    "hash": meta.hash,
-                    "base": base,
-                }),
-                Some(piece),
-            )?;
+            let mut args = json!({
+                "path": path,
+                "offset": offset,
+                "size": meta.size,
+                "hash": meta.hash,
+                "base": base,
+            });
+            if offset == 0 && !meta.of.is_empty() {
+                args["of"] = json!(meta.of);
+            }
+            let (answer, _) = self.ask("sync_put", args, Some(piece))?;
             if answer["done"] == true {
                 return Ok(Written {
                     path: answer["path"].as_str().unwrap_or(path).to_owned(),
@@ -271,6 +271,14 @@ impl Remote for Universo {
                 "a rename names the version it moves",
             ));
         };
+        // Another kind of file made a board by its name: its bytes, already
+        // there, were never looked at for a scene (`write`).
+        if let Some(why) = self.socket.no_scenes()
+            && crate::compat::is_board(to)
+            && !crate::compat::is_board(from)
+        {
+            return Err(RemoteError::new(RemoteErrorKind::Failed, why));
+        }
         let (answer, _) = self.ask(
             "sync_rename",
             json!({ "from": from, "to": to, "base": base }),

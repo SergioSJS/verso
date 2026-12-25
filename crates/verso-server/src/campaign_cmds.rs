@@ -793,12 +793,15 @@ async fn status(
                         .filter(|id| editors.contains(*id) || veil.may_edit(&n.path, id))
                         .cloned()
                         .collect();
+                    // What holds for it now: a note kept only for its secret
+                    // name follows its folder, and is not a hidden one.
+                    let (audience, grant) = crate::db::words_of(&veil.effective_set(&n.path));
                     CampaignNote {
                         path: n.path.clone(),
-                        released: n.audience.any() || n.grant != Grant::None,
-                        audience: audience_of(&n.audience),
+                        released: audience.any() || grant != Grant::None,
+                        audience: audience_of(&audience),
                         secret_name: n.secret_name,
-                        grant: grant_of(&n.grant),
+                        grant: grant_of(&grant),
                         sees,
                         edits,
                     }
@@ -1251,14 +1254,19 @@ fn close_out(server: &Server, folder: &str) {
 /// before its own has followed it (ADR 0113 K.2). Until 2026-11-05 the
 /// table followed only after the session was free, and a player asking
 /// then read a hidden note moved into a folder it sees (the audit's
-/// `tests_access_gaps`). Any other command runs as the service runs it.
+/// `tests_access_gaps`). A new file is given what it is a copy of has, the
+/// same way ([`crate::campaign_came`]; `player`: the player who makes it).
+/// Any other command runs as the service runs it.
 pub fn carrying(
     server: &Server,
     (service, client): (&verso_service::Service, &str),
     folder: &str,
-    cmd: &str,
+    (cmd, player): (&str, Option<&str>),
     args: Value,
 ) -> Result<Value, ContractError> {
+    if cmd == "create_file" {
+        return crate::campaign_came::created(server, (service, client), folder, player, args);
+    }
     if !matches!(cmd, "rename_note" | "rename_entry" | "move_entries") {
         return service
             .dispatch(client, cmd, args)

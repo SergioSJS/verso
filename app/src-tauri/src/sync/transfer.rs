@@ -344,7 +344,8 @@ impl Source for DiskSource<'_> {
 /// Send this computer's file at `path`; the hash sent, its size, and what
 /// the remote says it left (the path it landed at — the spelling the
 /// remote keeps for the name, which may be this computer's in another
-/// Unicode form, spec Q7 — and its version).
+/// Unicode form, spec Q7 — and its version). `of`: for a new file, the
+/// files it may come from.
 fn upload(
     ctx: &Ctx,
     s: &Syncer,
@@ -352,6 +353,7 @@ fn upload(
     known: &Known,
     path: &str,
     base: Option<&str>,
+    of: &engine::Sources,
 ) -> Result<(String, u64, Written), Refusal> {
     let p = path.to_owned();
     // Larger than sync carries — grown since the pass listed it — is
@@ -396,6 +398,10 @@ fn upload(
     let meta = Meta {
         size,
         hash: hashed.hash.clone(),
+        of: match base {
+            None => of.get(path).cloned().unwrap_or_default(),
+            Some(_) => Vec::new(),
+        },
     };
     let sent = tokio::task::block_in_place(|| remote.write(path, &condition, &meta, &mut source));
     match sent {
@@ -584,6 +590,8 @@ pub(super) struct Side<'a> {
     pub(super) s: &'a Syncer,
     pub(super) remote: &'a dyn Remote,
     pub(super) gate: Gate<'a>,
+    /// The files each new file of the plan may come from.
+    pub(super) of: engine::Sources,
 }
 
 impl Side<'_> {
@@ -650,6 +658,7 @@ impl Side<'_> {
             s,
             remote,
             ref gate,
+            ref of,
         } = *self;
         let hash_here = |local: &Files, p: &str| local.get(p).map(|f| f.hash.clone());
         match action {
@@ -663,7 +672,8 @@ impl Side<'_> {
                 if !gate.put(path) {
                     return Err(unshared_or_reader(state, known, path));
                 }
-                let (hash, size, written) = upload(ctx, s, remote, known, path, base.as_deref())?;
+                let (hash, size, written) =
+                    upload(ctx, s, remote, known, path, base.as_deref(), of)?;
                 // Under the spelling the server keeps for the name (spec
                 // Q7), which may be this computer's in another form.
                 known.remove(&engine::spelled_there(&known.files, path));
@@ -939,7 +949,7 @@ impl Side<'_> {
                 if !gate.put(copy) {
                     return Err(reader_refusal(copy));
                 }
-                let (hash, size, written) = upload(ctx, s, remote, known, copy, None)?;
+                let (hash, size, written) = upload(ctx, s, remote, known, copy, None, of)?;
                 known.put(
                     written.path,
                     FileState {
@@ -991,7 +1001,7 @@ impl Side<'_> {
         state.seen.remove(path);
         local.insert(path.to_owned(), here);
         s.crossed_with(ctx, "merged", path, None, merged, None);
-        let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base))?;
+        let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base), &self.of)?;
         known.remove(&engine::spelled_there(&known.files, path));
         known.put(
             written.path,

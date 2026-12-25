@@ -382,7 +382,7 @@ fn copy_of(
 }
 
 /// For each player and the whole table, the lower level of `a` and `b`.
-fn lowest(a: &NodeSet, b: &NodeSet) -> NodeSet {
+pub(crate) fn lowest(a: &NodeSet, b: &NodeSet) -> NodeSet {
     let rows = a
         .rows
         .keys()
@@ -398,7 +398,7 @@ fn lowest(a: &NodeSet, b: &NodeSet) -> NodeSet {
 
 /// Whether `a` keeps someone from more than `b` does: a lower level for the
 /// whole table, or for any player either names.
-fn narrower(a: &NodeSet, b: &NodeSet) -> bool {
+pub(crate) fn narrower(a: &NodeSet, b: &NodeSet) -> bool {
     a.whole < b.whole
         || a.rows
             .keys()

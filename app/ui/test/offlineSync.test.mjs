@@ -204,6 +204,47 @@ describe("working offline and coming back", () => {
     assert.equal(serverText(s, "novo.md"), "texto");
     assert.equal(serverText(s, "velho.md"), null);
     assert.ok(s.calls.includes("rename"));
+    assert.deepEqual(s.came, [], "a rename carries its access itself");
+  });
+
+  // A hidden note came out in the open to a table's players (the rehearsal
+  // of 2026-12-25): renamed and edited, it is a deletion and a new file.
+  test("renamed and edited offline, the new file says which it may be, while the server has it", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.write("foto.png", "x");
+    await d.sync();
+    s.came.length = 0;
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    await d.write("nova.png", "y");
+    // The new file refused, the old one stays: the next pass names it again.
+    s.refuse = (cmd, path) => cmd === "put" && path === "Conde.md";
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Barão.md"), "ele é o vampiro");
+    s.refuse = null;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Conde.md"), "ele é o vampiro da torre");
+    assert.equal(serverText(s, "Barão.md"), null);
+    assert.deepEqual(s.came, [
+      ["Conde.md", ["Barão.md"], ["Barão.md"]],
+      ["Conde.md", ["Barão.md"], ["Barão.md"]],
+    ]);
+  });
+
+  test("a file deleted there that an edit here brings back says it is itself", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("x.md", "1");
+    await d.sync();
+    s.remove("x.md");
+    await d.write("x.md", "2");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, [["x.md", ["x.md"], []]]);
   });
 });
 

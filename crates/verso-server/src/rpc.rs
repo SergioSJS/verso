@@ -1371,6 +1371,7 @@ pub(crate) async fn folder_run(
     let c = client.to_owned();
     let n = name.to_owned();
     let folder_id = folder.to_owned();
+    let player = veiled.then(|| who.account.id.clone());
     let by = crate::trash::by_name(who, None);
     // `_moving`: a window's move kept until its reconciliation, below.
     let (answer, _moving) = blocking(move || {
@@ -1416,7 +1417,8 @@ pub(crate) async fn folder_run(
             } else {
                 // A move carries the table's state in the same session.
                 let (answer, moving) = crate::sync::moving(&s, &key, (&n, &moved_args), || {
-                    crate::campaign_cmds::carrying(&s, (&service, &c), &folder_id, &n, args)
+                    let cmd = (n.as_str(), player.as_deref());
+                    crate::campaign_cmds::carrying(&s, (&service, &c), &folder_id, cmd, args)
                 });
                 kept = moving;
                 #[cfg(test)]

@@ -22,6 +22,7 @@ pub mod board_scene;
 pub mod board_sight;
 pub mod board_undo;
 pub mod campaign;
+pub mod campaign_came;
 pub mod campaign_cmds;
 pub mod campaign_move;
 pub mod campaign_outside;

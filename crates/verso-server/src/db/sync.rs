@@ -730,6 +730,31 @@ impl Db {
             .map_err(e)
     }
 
+    /// The files of the bytes `hash` names.
+    pub fn paths_of(&self, folder: &str, hash: &str) -> R<Vec<String>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare("SELECT path FROM manifest WHERE folder = ?1 AND hash = ?2")
+            .map_err(e)?;
+        st.query_map([folder, hash], |r| r.get::<_, String>(0))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
+    /// The name the log says the file at `path` was last renamed to.
+    pub fn renamed_to(&self, folder: &str, path: &str) -> R<Option<String>> {
+        self.reader()
+            .query_row(
+                "SELECT path FROM changes WHERE folder = ?1 AND renamed_from = ?2
+                 ORDER BY seq DESC LIMIT 1",
+                params![folder, path],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(e)
+    }
+
     /// The bytes a folder's files take as sync last saw them — kept by
     /// every write and deletion, between the index's walks — and the
     /// size of `path` (or `path.md`) among them; `None` before the folder

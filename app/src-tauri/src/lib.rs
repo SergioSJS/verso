@@ -1444,6 +1444,8 @@ mod tests_sync1;
 #[cfg(test)]
 mod tests_sync_access;
 #[cfg(test)]
+mod tests_sync_came;
+#[cfg(test)]
 mod tests_sync_data;
 #[cfg(test)]
 mod tests_sync_merge;

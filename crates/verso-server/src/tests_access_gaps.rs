@@ -549,6 +549,84 @@ fn a_copy_of_a_hidden_notes_version_is_as_hidden_as_the_note() {
     });
 }
 
+/// *Duplicate* of a hidden note in a folder the players see: as hidden as
+/// the note, by the name the copy gets or by its bytes; a secret name goes
+/// with it. A copy of an open one, a file with new bytes, and a template
+/// hidden only by its folder leave the new file to its own folder.
+#[test]
+fn a_duplicate_of_a_hidden_note_is_as_hidden_as_the_note() {
+    use base64::Engine as _;
+    let b64 = |t: &str| base64::engine::general_purpose::STANDARD.encode(t);
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        let read = m.owner.call("read_text", json!({ "path": path })).await;
+        let text = read["ok"]["text"].as_str().unwrap().to_owned();
+        m.r.server
+            .db
+            .campaign_secret_name(&m.id, &path, true)
+            .unwrap();
+        for (copy, bytes) in [
+            ("Praça/Diário Zq cópia.md", text.clone()),
+            // Edited before it is written; and under a name of its own.
+            ("Praça/Diário Zq copy 2.md", format!("{text}zq mais\n")),
+            ("Praça/Outro Zq.md", text.clone()),
+        ] {
+            let made = m
+                .owner
+                .call(
+                    "create_file",
+                    json!({ "path": copy, "base64": b64(&bytes) }),
+                )
+                .await;
+            assert_eq!(made["ok"], copy, "{made}");
+            still_hidden(&mut m, copy).await;
+        }
+        let secret = |p: &str| m.r.server.db.name_is_secret(&m.id, p).unwrap();
+        assert!(secret("Praça/Diário Zq cópia.md"));
+        assert!(!secret("Praça/Fonte.md"));
+        // One that is there already is refused, and nothing of it changes.
+        let again = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Praça/Fonte.md", "base64": b64(&text) }),
+            )
+            .await;
+        assert_eq!(again["err"]["kind"], "exists", "{again}");
+        let fonte = m
+            .ana
+            .call("read_note", json!({ "path": "Praça/Fonte.md" }))
+            .await;
+        assert!(fonte.get("ok").is_some(), "{fonte}");
+        let agua = fonte["ok"]["text"].as_str().unwrap().to_owned();
+        let modelo = "# Modelo Zq\n";
+        let kept = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Modelos Zq/Modelo.md", "base64": b64(modelo) }),
+            )
+            .await;
+        assert!(kept.get("ok").is_some(), "{kept}");
+        for (open, bytes) in [
+            ("Praça/Fonte cópia.md", agua.as_str()),
+            ("Praça/Nova Zq.md", "zq nova\n"),
+            ("Praça/Do modelo.md", modelo),
+            ("Praça/Vazia.md", ""),
+        ] {
+            let made = m
+                .owner
+                .call("create_file", json!({ "path": open, "base64": b64(bytes) }))
+                .await;
+            assert_eq!(made["ok"], open, "{made}");
+            let seen = m.ana.call("read_note", json!({ "path": open })).await;
+            assert!(seen.get("ok").is_some(), "{open}: {seen}");
+        }
+    });
+}
+
 /// A folder that holds a table, deleted and restored: the table comes back
 /// with it as it was — its state, its rights, its log — so its players see
 /// what they saw (the maintainer, 2026-11-05); emptied from the bin, the

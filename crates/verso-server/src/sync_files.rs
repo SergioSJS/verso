@@ -159,7 +159,7 @@ pub(super) fn put(
     client: &str,
     (folder, key): (&str, &str),
     by: Author<'_>,
-    (replacer, said): (&str, &str),
+    (replacer, said, player): (&str, &str, Option<&str>),
     (mut args, inside): (Value, Inside<'_>),
     data: Option<Bytes>,
 ) -> Result<Value, ContractError> {
@@ -168,6 +168,7 @@ pub(super) fn put(
     let size: u64 = arg(&args, "size")?;
     let hash: String = arg(&args, "hash")?;
     let base: Option<String> = arg(&args, "base")?;
+    let of: Option<Vec<String>> = arg(&args, "of")?;
     let piece = piece_of(&mut args, data)?;
     drop(args);
     if size > LARGEST {
@@ -188,6 +189,7 @@ pub(super) fn put(
             size,
             hash: hash.clone(),
             base: base.clone(),
+            of: of.unwrap_or_default(),
             hold,
         }));
         let mut up = lock(&server.transfers.up);
@@ -243,12 +245,12 @@ pub(super) fn put(
             None
         } else {
             let sha = std::mem::take(&mut u.sha);
-            let hold = u.hold.take();
-            u.staged.take().map(|staged| (staged, sha, hold))
+            let (hold, of) = (u.hold.take(), std::mem::take(&mut u.of));
+            u.staged.take().map(|staged| (staged, sha, hold, of))
         }
     };
     drop(piece);
-    let Some((staged, sha, hold)) = complete else {
+    let Some((staged, sha, hold, of)) = complete else {
         return Ok(json!({ "done": false }));
     };
     drop_it();
@@ -263,6 +265,7 @@ pub(super) fn put(
     let p = path.clone();
     let new_hash = hash.clone();
     let (head, landed) = {
+        let bytes = hash.clone();
         let (landed, quick, kept) = server.service.with_key(key, move |ws| {
             // New, under the other form of a name a file holds: taken.
             if other && base.is_none() && now(ws, &p)?.is_some() {
@@ -284,7 +287,30 @@ pub(super) fn put(
                 },
                 _ => None,
             };
-            let written = ws.write_staged(&p, staged, revision.as_deref())?;
+            // A new file that may be one the table had under another name
+            // is given its access before anyone can read it.
+            let born = (base.is_none())
+                .then(|| {
+                    let new = crate::campaign_came::New {
+                        path: &p,
+                        of: &of,
+                        hash: (size > 0).then_some(bytes.as_str()),
+                        player,
+                    };
+                    crate::campaign_came::born(server, folder, &new)
+                })
+                .flatten();
+            if let Some(born) = &born {
+                crate::campaign_came::give(server, folder, &p, born)
+                    .map_err(verso_service::failed)?;
+            }
+            let written = ws
+                .write_staged(&p, staged, revision.as_deref())
+                .inspect_err(|_| {
+                    if let Some(born) = &born {
+                        crate::campaign_came::take_back(server, folder, &p, born);
+                    }
+                })?;
             // The written file's own time: the next walk skips it.
             let quick = quick_of(&written, size).unwrap_or_else(|| format!("{size}:0"));
             Ok((on_disk(ws, &p), quick, kept))

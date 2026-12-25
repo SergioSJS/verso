@@ -154,6 +154,8 @@ pub(crate) struct Upload {
     pub(crate) size: u64,
     pub(crate) hash: String,
     pub(crate) base: Option<String>,
+    /// The files a new one may come from (`crate::campaign_came`).
+    pub(crate) of: Vec<String>,
     /// The room the file holds in its folder's quota until it lands or
     /// goes (`crate::quota::reserve`).
     pub(crate) hold: Option<crate::quota::Hold>,

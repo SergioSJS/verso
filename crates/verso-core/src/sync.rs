@@ -43,8 +43,10 @@ use serde::{Deserialize, Serialize};
 mod append;
 pub mod blocks;
 mod boards;
+mod came_of;
 mod keys;
 pub use append::{append_merge, merges_by_append, template_merge};
+pub use came_of::{Sources, came_of, conflict_of, is_conflict_copy};
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
 pub use verso_index::bases;
 pub mod remote;

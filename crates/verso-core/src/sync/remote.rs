@@ -179,6 +179,9 @@ pub struct Meta {
     /// The SHA-256 of the bytes, which the remote may keep with the file
     /// (S3's metadata) so that another device need not read it to know it.
     pub hash: String,
+    /// For a new file, the files it may come from ([`super::came_of`]),
+    /// whose access at a table it must not lose: a `UniVerso` alone is told.
+    pub of: Vec<String>,
 }
 
 /// Where a write's bytes come from: the file on this computer, a piece at

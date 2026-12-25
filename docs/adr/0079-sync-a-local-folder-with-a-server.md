@@ -281,6 +281,11 @@ Accepted (2026-10-10, Status).
     local batch are sent as a rename, which the server applies as one;
     otherwise they are a delete and a create. The links a rename in Verso
     rewrites are edits of other notes and sync as such.
+    *2026-12-25 — such a create names the files it may be (`of`, an optional
+    argument of `sync_put`), and goes before those deletes, so that a table's
+    server gives it the access they had
+    ([0113](0113-one-access-model-for-a-table.md) K.2). `PROTOCOL` stays 2: a server of
+    before ignores the argument, and an app of before does not send it.*
 11. **The first sync** of a folder never deletes: a file on one side only
     is copied to the other; a file on both with the same hash is agreed;
     with different hashes it is a conflict (item 8). The space is shown

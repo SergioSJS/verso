@@ -176,6 +176,47 @@ fn a_scene_never_goes_to_a_server_that_would_show_it_whole() {
     assert_eq!(read(&b, "Longe.canvas").as_deref(), Some(far.as_slice()));
 }
 
+/// A file of another kind that holds a scene is on the server already, and
+/// a new name makes a board of it there: that waits for the update as well.
+#[test]
+fn a_file_with_a_scene_renamed_a_board_waits_for_the_server_too() {
+    let r = serve(&[]);
+    r.server.upgrade().unwrap().speak_of_scenes(false);
+    let a = device(&r, &r.owner, &[]);
+    write(&a, "Mapa.txt", SCENE.as_bytes());
+    let mut la = kept(&a);
+    on(&a, &mut la);
+    a.ctx
+        .service
+        .with_key(&a.key, |ws| {
+            Ok(ws.rename_entry("Mapa.txt", "Mapa.canvas").map(|_| ())?)
+        })
+        .unwrap();
+    changed(&a, &["Mapa.txt", "Mapa.canvas"]);
+    on(&a, &mut la);
+    let b = device(&r, &r.owner, &[]);
+    let mut lb = kept(&b);
+    on(&b, &mut lb);
+    assert_eq!(read(&b, "Mapa.canvas"), None);
+    let status = a.s.status();
+    assert!(
+        status
+            .refused
+            .iter()
+            .any(|f| f.reason == "scene_old_server"),
+        "{:?}",
+        status.refused
+    );
+    assert_eq!(read(&a, "Mapa.canvas").as_deref(), Some(SCENE.as_bytes()));
+
+    r.server.upgrade().unwrap().speak_of_scenes(true);
+    let mut la = kept(&a);
+    on(&a, &mut la);
+    on(&b, &mut lb);
+    assert_eq!(read(&b, "Mapa.canvas").as_deref(), Some(SCENE.as_bytes()));
+    assert_eq!(read(&b, "Mapa.txt"), None);
+}
+
 /// The same server, of this release: the scene crosses.
 #[test]
 fn a_scene_goes_to_a_server_that_cuts_it() {

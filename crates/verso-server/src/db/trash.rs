@@ -54,6 +54,21 @@ impl Db {
         .map_err(e)
     }
 
+    /// Where in the bin the last file deleted at `original` is — the file
+    /// itself, not a version a write replaced.
+    pub fn trash_of(&self, folder: &str, original: &str) -> R<Option<String>> {
+        self.reader()
+            .query_row(
+                "SELECT path FROM trash
+                 WHERE folder = ?1 AND original = ?2 AND replaced = 0
+                 ORDER BY COALESCE(deleted, seen) DESC, path DESC LIMIT 1",
+                params![folder, original],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(e)
+    }
+
     pub fn put_trash_record(&self, folder: &str, r: &TrashRecord) -> R<()> {
         self.conn()
             .execute(

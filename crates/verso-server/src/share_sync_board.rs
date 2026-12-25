@@ -77,6 +77,8 @@ pub(crate) struct Up {
     size: u64,
     hash: String,
     base: Option<String>,
+    /// The files a new board may come from (`crate::campaign_came`).
+    of: Value,
     at: Instant,
 }
 
@@ -385,6 +387,7 @@ impl Cx<'_> {
                         size,
                         hash: hash.clone(),
                         base: base.clone(),
+                        of: args["of"].take(),
                         at: Instant::now(),
                     },
                 );
@@ -408,10 +411,10 @@ impl Cx<'_> {
             if (u.bytes.len() as u64) < size {
                 None
             } else {
-                up.remove(&place).map(|u| u.bytes)
+                up.remove(&place).map(|u| (u.bytes, u.of))
             }
         };
-        let Some(theirs) = complete else {
+        let Some((theirs, of)) = complete else {
             return Ok((json!({ "done": false }), None));
         };
         if sha256(&theirs) != hash {
@@ -443,7 +446,7 @@ impl Cx<'_> {
         };
         let args = json!({
             "path": full, "offset": 0, "size": written.len(),
-            "hash": sha256(&written), "base": own,
+            "hash": sha256(&written), "base": own, "of": of,
         });
         let done = command_in(
             self.server,

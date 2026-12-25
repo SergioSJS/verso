@@ -55,6 +55,18 @@ describe("the plan is the Rust engine's, case by case", () => {
   });
 });
 
+describe("the files a new file may come from are the Rust engine's, case by case", () => {
+  test("every picture's plan, the deletions it names last", () => {
+    let named = 0;
+    for (const [i, v] of vectors.plans.entries()) {
+      const got = engine.cameOf(v.actions, new Map(v.base.map((b) => [b.path, b.hash])));
+      assert.deepEqual({ of: Object.fromEntries(got.of), actions: got.actions }, v.came, `plan ${i}`);
+      named += got.of.size;
+    }
+    assert.ok(named > 50, `the pictures say something: ${named}`);
+  });
+});
+
 describe("the names of a conflict's copy", () => {
   test(`${vectors.names.length} names`, () => {
     for (const v of vectors.names) {

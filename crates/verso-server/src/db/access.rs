@@ -740,6 +740,38 @@ impl Db {
         Ok(())
     }
 
+    /// The set kept at `path` itself, in the bin too.
+    pub fn access_of(&self, folder: &str, path: &str) -> R<Option<NodeSet>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare("SELECT account, level FROM campaign_access WHERE folder = ?1 AND path = ?2")
+            .map_err(e)?;
+        let rows = st
+            .query_map(params![folder, path], |r| {
+                Ok((
+                    path.to_owned(),
+                    r.get::<_, Option<String>>(0)?,
+                    level_of(&r.get::<_, String>(1)?),
+                ))
+            })
+            .map_err(e)?
+            .collect::<rusqlite::Result<Rows>>()
+            .map_err(e)?;
+        Ok(sets_of(&rows).remove(path))
+    }
+
+    /// Whether the name of the file at `path` is a secret, in the bin too.
+    pub fn name_is_secret(&self, folder: &str, path: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_files
+                  WHERE folder = ?1 AND path = ?2 AND secret_name = 1)",
+                params![folder, path],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
     /// Whether the file at `path` has a set of its own (not one it follows).
     pub fn access_has_own(&self, folder: &str, path: &str) -> R<bool> {
         self.reader()

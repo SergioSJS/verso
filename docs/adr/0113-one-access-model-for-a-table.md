@@ -705,6 +705,40 @@ choice.
    each player, and the whole table, at the lowest level any of them gives
    (`copy_of`). This revises the 2026-11-05 rule above, where a new file of
    the bytes of a file still there was born hidden.
+   *As built 2026-12-25:* **the same two rules for a file a synced device
+   sends.** Found by the rehearsal of the jump from 0.9.0-beta.4: a hidden
+   note renamed (or moved) and edited on the game master's computer before a
+   pass reaches the server as a deletion and a new file
+   ([0079](0079-sync-a-local-folder-with-a-server.md) item 10), and the new
+   one followed its folder: the players read it. So did a conflict's copy of
+   a hidden file, and one deleted on the server that an edit made away from
+   it brought back. The device now names, with a new file, the files it may
+   come from (`of`, `verso_core::sync::came_of`), sends the new files before
+   it asks for those deletions, and the server gives the new file the
+   narrowest access of them all — as they are now, as its bin keeps them, or
+   under the name its log says they went to — before the file is written
+   (`campaign_came.rs`). A conflict's copy says what it is a copy of in its
+   own name, so one sent by an older app is covered as well. Chosen in the
+   code by the AI, the maintainer's to change: (i) the files it may come from
+   are the gone ones of the same name, else every gone one of the same
+   extension, so **a new note written in the same pass a hidden one is
+   deleted waits hidden**, for the game master to show; (ii) a name the
+   server finds nowhere hides the file; (iii) it is never given more than its
+   new folder gives; (iv) a player's own file keeps, for that player, what
+   the folder gives them. What stays: an app of before sends no `of`, so its
+   renamed and edited file still follows the folder until the app is updated.
+   **A copy made through Verso** — *Duplicate* in a window, or a copy on a
+   synced computer — was open the same way, in the hidden note's own folder.
+   It is told by the name a duplicate gets (*Barão cópia*, *Barão copy 2*,
+   *Barão - Copy (2)*, beside the file) or by the bytes of a file with an
+   access of its own, and takes the narrowest, never more than its folder
+   gives. Chosen in the code: an original hidden only by its folder does not
+   count by its bytes, unlike a copy found on the server's disk (above) —
+   every note made from a template kept in a hidden folder would be hidden —,
+   and an empty file is a copy of nothing.
+   Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`, against
+   a real server; `tests_access_gaps.rs` (a duplicate); the browser's twin by the shared vectors
+   (`app/ui/test/sync-vectors.json`, `came`).
 3. **An attachment with an explicit access and a file that embeds it.** Not
    asked; *chosen in the code*, `[DECIDED 2026-10-31]`: an **explicit access on the
    attachment wins**; with none, it follows the notes and boards that embed or

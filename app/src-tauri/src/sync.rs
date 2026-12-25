@@ -18,6 +18,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use verso_contract::{FolderQuota, SyncLogEntry, SyncRefused, SyncStatus, SyncVersions};
 use verso_core::servers;
+pub(crate) use verso_core::sync::is_conflict_copy;
 use verso_core::sync::{self as engine, Action, FileState, Files, Seen, remote as rem};
 
 use super::*;
@@ -1074,6 +1075,12 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         &known.moved,
         &copy_name,
     );
+    // The files each new file may come from, told with it: the access they
+    // have at a table is not lost with their name (ADR 0113 K.2).
+    let of = engine::came_of(
+        &mut plan.actions,
+        &planned_from.as_ref().unwrap_or(&state).base,
+    );
     // A name's other Unicode form held by another file (spec Q7), or a
     // name on the server another file there holds in another case (spec
     // Q8): listed, the same one on every pass, never sent or fetched to be
@@ -1134,6 +1141,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             open,
             rights: &rights,
         },
+        of,
     };
     let (mut sending, mut receiving) = (0_u32, 0_u32);
     for a in &plan.actions {
@@ -1197,6 +1205,15 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         let result = on.carry_out(known, &mut local, &mut state, &action);
         if result.is_err() {
             stuck.extend(touches.iter().map(|p| (*p).to_owned()));
+            // A new file that did not cross holds back the deletions of
+            // those it may come from: the next pass names them again.
+            stuck.extend(
+                touches
+                    .iter()
+                    .filter_map(|p| on.of.get(*p))
+                    .flatten()
+                    .cloned(),
+            );
         }
         match result {
             Ok(()) => {
@@ -1348,12 +1365,6 @@ fn again(s: &Syncer, path: &str) -> bool {
     } else {
         true
     }
-}
-
-/// A conflict's copy, by its name (item 8), in either language.
-pub(crate) fn is_conflict_copy(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    name.contains(" (conflict, ") || name.contains(" (conflito, ")
 }
 
 /// The state written, unless the sync was turned off meanwhile.
