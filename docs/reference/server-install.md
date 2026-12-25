@@ -981,6 +981,20 @@ with the server stopped, put it in the place of `server.sqlite` and delete
 `server.sqlite-wal` and `server.sqlite-shm`, which belong to the database it
 replaces.
 
+**The copy alone does not bring back the folders**, which stay as the new
+version left them, and it knows nothing of what was done since the update.
+On a server with a table that means two things, both seen by the players:
+
+- What was hidden since the update is shown again where its folder is shown.
+- 0.9.0-beta.4 and before do not know scenes, and give the players a board
+  with one whole: the map under the fog, the walls, the tokens hidden from
+  them.
+
+So go back with the backup of both directories when there is one. With the
+copy alone, before the old version starts, take out of the folders the boards
+that have a scene and the files hidden since the update; put them back once
+the server is updated again.
+
 The copy is made only when the disk has room for it twice over; the log says
 when it was not. It is never deleted by the server and holds what the
 database holds, the accounts' password hashes too: it is readable by the

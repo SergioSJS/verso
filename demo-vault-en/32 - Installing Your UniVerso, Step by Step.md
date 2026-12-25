@@ -388,7 +388,7 @@ docker compose up -d
 
 **The order: the server first, then the apps.** A new server answers the apps of the version before; a new app on an old server works, but waits for it where the server does not know how yet: a board with a scene, for one, stays on your computer until the server is updated. In the browser, whoever has the window open sees **The server was updated** and reloads when it suits them; what they typed meanwhile goes to the server first.
 
-**Going back to the version before** takes the backup: the new version changes the database of the accounts, and the one before cannot open it. The server keeps a copy of it as it was beside it (`server.sqlite.schema-` and a number) and says where in the log.
+**Going back to the version before** takes the backup: the new version changes the database of the accounts, and the one before cannot open it. The server keeps a copy of it as it was beside it (`server.sqlite.schema-` and a number) and says where in the log; it brings back the accounts, not the folders, so for a table only the backup will do: without it, the players may see what was hidden after the update.
 
 ---
 
