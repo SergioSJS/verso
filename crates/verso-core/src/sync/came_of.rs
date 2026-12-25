@@ -38,7 +38,7 @@
 //!
 //! Told to a server only: a cloud keeps no access.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -59,7 +59,8 @@ pub struct Came {
     pub over: Option<String>,
     /// None: it was new before anything went.
     pub of: Vec<Was>,
-    /// Those it may come from only if it reads like them.
+    /// Those edited in place on its pass, whose name another may have taken:
+    /// it comes from one only if it reads like it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub like: Vec<Was>,
 }
@@ -79,7 +80,12 @@ pub type Sources = BTreeMap<String, Came>;
 /// many ([`TOO_MANY`]).
 pub const MOST: usize = 200;
 
-/// The most names said of all the new files of a pass together.
+/// The most files edited on its pass a new one names: past it, none. That one
+/// of so many was renamed, edited, and its name taken is far less likely than
+/// a search and replace, and every new file of that day would be hidden.
+pub const MOST_LIKE: usize = 1_000;
+
+/// The most names said of all the new files of a pass together, of each list.
 const MOST_OF_ALL: usize = 10_000;
 
 /// Said in place of too many names: no file's name (sync refuses it), so
@@ -114,13 +120,14 @@ pub fn waits(came: &Came, now: Option<&String>) -> bool {
     now == came.over.as_ref()
 }
 
-/// Whether the file here at `path`, changed on both sides, may be another one
-/// put at its name: what the server has there is not merged into it, nor it
-/// into that — a hidden note's words would be in an open one. It goes beside,
-/// as a conflict's copy, which names what it may be.
+/// Whether the file here at `path`, changed on both sides, is another one put
+/// at its name, by its bytes: what the server has there is not merged into
+/// it, nor it into that — a hidden note's words would be in an open one. It
+/// goes beside, as a conflict's copy, which names what it may be.
 #[must_use]
 pub fn is_another(of: &Sources, path: &str) -> bool {
-    of.get(path).is_some_and(|c| !c.of.is_empty())
+    of.get(path)
+        .is_some_and(|c| !c.hash.is_empty() && c.of.iter().any(|(_, was)| *was == c.hash))
 }
 
 /// For each file that is not on the server yet as it is here, the files it
@@ -199,7 +206,7 @@ pub fn came_of(
         }
     }
     let mut out = Sources::new();
-    let mut room = MOST_OF_ALL;
+    let (mut room, mut room_like) = (MOST_OF_ALL, MOST_OF_ALL);
     let mut say = |path: &str, sent_as: &str, over: Option<&String>| {
         let hash = (here.hash)(path).unwrap_or_default().to_owned();
         let mut of = Vec::new();
@@ -227,15 +234,21 @@ pub fn came_of(
             let now = edited.get(&kind(path)).filter(|_| fresh);
             let now = now.into_iter().flatten();
             let other = |w: &&Was| w.0 != path && !of.contains(w);
-            add(&mut like, before.chain(now).filter(other).cloned());
+            let mut named = HashSet::new();
+            let all = before.chain(now).filter(other);
+            like = all.filter(|w| named.insert(*w)).cloned().collect();
+            if like.len() > MOST_LIKE.min(room_like) {
+                like.clear();
+            }
         }
         if of.is_empty() && over.is_some() {
             return;
         }
-        if of.len().max(like.len()) > MOST || of.len() + like.len() > room {
-            (of, like) = (vec![(TOO_MANY.to_owned(), String::new())], Vec::new());
+        if of.len() > MOST.min(room) {
+            of = vec![(TOO_MANY.to_owned(), String::new())];
         }
-        room = room.saturating_sub(of.len() + like.len());
+        room = room.saturating_sub(of.len());
+        room_like -= like.len();
         let over = over.cloned();
         let came = Came {
             hash,
@@ -616,8 +629,12 @@ mod tests {
         let files = [("B.md", "mine")];
         let of = said(&plan, &["A.md", "B.md"], &files, &Sources::new());
         assert!(!is_another(&of, "B.md"));
-        // Two made apart: this one may be the one that went.
+        // Two made apart, as the note of a day on two devices: not the one
+        // that went, unless it has its bytes.
         let of = said(&plan, &["A.md"], &files, &Sources::new());
+        assert!(!is_another(&of, "B.md"));
+        assert_eq!(of["B.md (copy)"].of, [at("A.md")]);
+        let of = said(&plan, &["A.md"], &[("B.md", "#A.md")], &Sources::new());
         assert!(is_another(&of, "B.md"));
         let of = said(&[both("B.md")], &[], &files, &Sources::new());
         assert!(!is_another(&of, "B.md"));
@@ -690,6 +707,23 @@ mod tests {
         let of = plain(&plan, &from);
         assert!(of.values().map(|c| c.of.len()).sum::<usize>() <= MOST_OF_ALL + of.len());
         assert_eq!(of["n99.md"].of, too_many);
+    }
+
+    /// A search and replace in the whole folder, and a new file: of so many
+    /// edited it names none, and is not hidden for it.
+    #[test]
+    fn too_many_edited_on_a_pass_are_not_named() {
+        for (n, all) in [(MOST_LIKE, true), (MOST_LIKE + 1, false)] {
+            let names: Vec<String> = (0..n).map(|n| format!("{n:04}.md")).collect();
+            let from: Vec<&str> = names.iter().map(String::as_str).collect();
+            let mut plan: Vec<Action> = from.iter().map(|p| edit(p)).collect();
+            plan.extend((0..20).map(|n| up(&format!("Z{n:02}.md"))));
+            let of = plain(&plan, &from);
+            assert_eq!(of["Z00.md"].like.len(), if all { n } else { 0 });
+            assert!(of.values().all(|c| c.of.is_empty()));
+            let said: usize = of.values().map(|c| c.like.len()).sum();
+            assert_eq!(said, if all { MOST_OF_ALL } else { 0 });
+        }
     }
 
     #[test]

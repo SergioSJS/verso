@@ -44,12 +44,13 @@
 //! the old one's access, and keeps it once the old name has gone.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use verso_service::lock;
 
 use crate::access::{Level, NodeSet};
+use crate::alike::{Changed, Pieces};
 use crate::campaign;
 use crate::campaign_came::hides;
 use crate::db::{Known, Recorded};
@@ -118,7 +119,13 @@ const REMEMBERED_MOST: usize = 1024;
 pub struct Remembered {
     gone: Mutex<HashMap<String, Vec<Gone>>>,
     hid: Mutex<HashMap<String, Vec<Kept>>>,
+    /// The files given a narrower access by another put over them, with the
+    /// table as it was: whom to tell, once the step that found it is over.
+    over: Mutex<HashMap<String, Vec<Over>>>,
 }
+
+/// A file another was put over, and the table before.
+type Over = (String, Arc<campaign::Veil>);
 
 /// How long a new file kept hidden (or given a copy's access) waits for
 /// its writer's own step.
@@ -287,23 +294,47 @@ pub fn followed(
         .collect();
     let before = remembered.iter().filter(|((p, _), _)| !p.is_empty());
     lost.extend(before.map(|((p, _), s)| (p.as_str(), s.clone())));
-    // One of the files changed in place in this step may have taken the name
-    // of one renamed and edited: a new file that reads like it is that one.
-    let edited: Vec<(&str, &str, NodeSet)> = changes
+    // Those changed in place: another file may have been put over one.
+    let edited: Vec<(&str, &str, &str)> = changes
         .iter()
-        .filter(|(path, _, _)| !written.contains(path.as_str()) && covered(path))
+        .filter(|(path, _, _)| !written.contains(path.as_str()) && veil.in_table(path))
         .filter_map(|(path, now, _)| {
             let (was, (hash, _, _)) = (known.get(path)?, now.as_ref()?);
-            (was.hash != *hash)
-                .then(|| (path.as_str(), was.hash.as_str(), veil.effective_set(path)))
+            (was.hash != *hash).then_some((path.as_str(), was.hash.as_str(), hash.as_str()))
         })
         .collect();
+    if !edited.is_empty() {
+        let mut of: HashMap<&str, Vec<&str>> = HashMap::new();
+        for (path, k) in known {
+            of.entry(&k.hash).or_default().push(path);
+        }
+        for (path, _, hash) in &edited {
+            let others = of.get(hash).map_or(&[][..], Vec::as_slice);
+            if let Some(set) = put_over(server, (folder, key), &veil, path, others) {
+                match server.db.access_put(folder, path, set) {
+                    Ok(()) => {
+                        changed = true;
+                        let mut over = lock(&server.campaigns.gone_outside.over);
+                        let all = over.entry(folder.to_owned()).or_default();
+                        all.push(((*path).to_owned(), Arc::clone(&veil)));
+                    }
+                    Err(e) => crate::log::warn(&format!("narrowing a file's access: {e}")),
+                }
+            }
+        }
+    }
     let unpaired: Vec<&str> = new
         .iter()
         .filter(|(p, hash, _)| !written.contains(p) && !sure(hash))
         .map(|(p, _, _)| *p)
         .collect();
     let likely = verso_core::sync::Likely::new(lost.iter().map(|(p, _)| *p), &unpaired);
+    // Or have taken the name of one renamed and edited, which is a new file.
+    let hidden = |p: &str| covered(p) && hides(&veil.effective_set(p));
+    let mut retaken = Retaken::new(server, (folder, key), &edited, &unpaired, hidden);
+    // And one whose folder hid it, under its name in another folder: that
+    // folder renamed (`campaign_folders`).
+    let mut moves: Vec<(&str, &str)> = Vec::new();
     let mut carried: Vec<&str> = Vec::new();
     for (path, hash, from) in &new {
         if !veil.in_table(path) {
@@ -313,6 +344,7 @@ pub fn followed(
         if let (true, Some(from)) = (sure(hash), from) {
             carried.push(from);
             changed |= carry(server, folder, &veil, (from, path));
+            moves.push((from, path));
             continue;
         }
         if veil.own_set(path).is_some() {
@@ -342,21 +374,29 @@ pub fn followed(
             let of = verso_core::sync::made_of(path);
             let twin = crate::campaign_came::duplicate_of(path);
             let is_there = |o: &String| known.contains_key(o) && !went.contains(o.as_str());
+            let made = crate::campaign_came::made_out_of(path, |at| {
+                known.contains_key(at)
+                    && text_at(server, key, at)
+                        .is_some_and(|text| crate::campaign_came::is_drawing(&text))
+            });
             let sources: Vec<&str> = [&of, &twin]
                 .into_iter()
                 .flatten()
+                .chain(&made)
                 .filter(|o| is_there(o))
                 .map(String::as_str)
                 .chain(still_of.get(hash).into_iter().flatten().copied())
                 .collect();
+            let one: Vec<&str> = (likely.those(path))
+                .filter(|n| kept(&lost[*n].1))
+                .map(|n| lost[n].0)
+                .collect();
+            moves.extend(one.iter().map(|was| (*was, *path)));
             set = if remembered.iter().any(|((_, h), s)| h == hash && kept(s))
-                || likely.those(path).any(|n| kept(&lost[n].1))
+                || !one.is_empty()
                 || (of.as_ref()).is_some_and(|o| !is_there(o) && !lost.iter().any(|(p, _)| p == o))
-                || edited.iter().any(|(was, bytes, s)| {
-                    kept(s)
-                        && verso_core::sync::one_kind(was, path)
-                        && reads_like(server, (folder, key), path, bytes)
-                }) {
+                || (retaken.of(path).iter()).any(|was| kept(&veil.effective_set(was)))
+            {
                 Some(NodeSet::default())
             } else {
                 copy_of(&veil, path, &sources, &would)
@@ -403,21 +443,162 @@ pub fn followed(
     if changed {
         campaign::forget(server, folder);
     }
+    crate::campaign_folders::follow(server, folder, moves);
 }
 
-/// Whether the file at `path` now reads like the one whose bytes were
-/// `hash`, by the folder's history. Where either cannot be read, it is taken
-/// so (`crate::alike`).
-fn reads_like(server: &Server, (folder, key): (&str, &str), path: &str, hash: &str) -> bool {
-    let old = server.history.with(|s| s.bytes(folder, hash));
+/// The bytes of the file at `path` now, few enough to compare.
+fn text_at(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
     let at = path.to_owned();
-    let new = server.service.with_key(key, move |ws| {
+    let read = server.service.with_key(key, move |ws| {
         let small = ws.file_len(&at).is_some_and(|n| n <= crate::alike::MOST);
         Ok(small.then(|| ws.read_file(&at).ok()).flatten())
     });
-    match (old, new) {
-        (Ok(Some(old)), Ok(Some(new))) => crate::alike::alike(&old, &new),
-        _ => true,
+    read.ok().flatten()
+}
+
+/// The hidden files changed in place in one step, by their kind: another may
+/// have taken the name of one renamed and edited, and a new file that reads
+/// like it, more than what its name has now, is that one (`crate::alike`).
+struct Retaken<'a> {
+    server: &'a Server,
+    key: &'a str,
+    kinds: Vec<(Vec<&'a str>, Changed)>,
+}
+
+impl<'a> Retaken<'a> {
+    fn new(
+        server: &'a Server,
+        (folder, key): (&'a str, &'a str),
+        edited: &[(&'a str, &'a str, &'a str)],
+        new: &[&str],
+        hidden: impl Fn(&str) -> bool,
+    ) -> Self {
+        let mut kinds: Vec<(Vec<&str>, Changed)> = Vec::new();
+        for (path, was, _) in edited {
+            // Read only for a new file of its kind; a picture's bytes say
+            // nothing of it.
+            let of_a_kind = |p: &str| verso_core::sync::one_kind(p, path);
+            if !verso_core::history::kept(path)
+                || !new.iter().any(|p| of_a_kind(p))
+                || !hidden(path)
+            {
+                continue;
+            }
+            let was = server.history.with(|s| s.bytes(folder, was)).ok().flatten();
+            let was = was.and_then(|b| Pieces::of(&b));
+            let now = text_at(server, key, path).and_then(|b| Pieces::of(&b));
+            let at = kinds.iter().position(|(all, _)| of_a_kind(all[0]));
+            let at = at.unwrap_or_else(|| {
+                kinds.push((Vec::new(), Changed::default()));
+                kinds.len() - 1
+            });
+            kinds[at].0.push(path);
+            kinds[at].1.add(was, now);
+        }
+        Self { server, key, kinds }
+    }
+
+    /// The names of those the new file at `path` may be.
+    fn of(&mut self, path: &str) -> Vec<&'a str> {
+        let all = self.kinds.iter();
+        let mut all = all.filter(|(names, _)| verso_core::sync::one_kind(names[0], path));
+        let Some((names, changed)) = all.next() else {
+            return Vec::new();
+        };
+        let new = text_at(self.server, self.key, path);
+        if new.as_ref().is_some_and(|b| crate::alike::blank(path, b)) {
+            return Vec::new();
+        }
+        let new = new.and_then(|b| Pieces::of(&b));
+        let those = changed.those(new.as_ref());
+        those.into_iter().map(|n| names[n]).collect()
+    }
+}
+
+/// The narrower access of the file at `path`, whose bytes now are those the
+/// log knew at `others`: a hidden file moved or copied over it by
+/// hand. None, it keeps what it has. An empty file, or one that says nothing,
+/// is a copy of nothing.
+fn put_over(
+    server: &Server,
+    (folder, key): (&str, &str),
+    veil: &campaign::Veil,
+    path: &str,
+    others: &[&str],
+) -> Option<NodeSet> {
+    let others: Vec<&str> = others.iter().copied().filter(|p| *p != path).collect();
+    if others.is_empty() {
+        return None;
+    }
+    let would = if campaign::note_like(path) || veil.own_set(path).is_some() || veil.inherits(path)
+    {
+        veil.effective_set(path)
+    } else {
+        NodeSet {
+            whole: Level::See,
+            ..NodeSet::default()
+        }
+    };
+    let set = lowest(&copy_of(veil, path, &others, &would)?, &would);
+    if !narrower(&set, &would) {
+        return None;
+    }
+    let text = text_at(server, key, path);
+    if text.is_some_and(|b| crate::alike::blank(path, &b)) {
+        return None;
+    }
+    crate::log::line(
+        "INFO",
+        &format!("a file hidden from someone was put over another by hand in {folder}"),
+    );
+    Some(set)
+}
+
+/// Before anyone in a room hears of what changed on the disk (`changed`):
+/// a hidden file put over an open one takes that one from who may not see
+/// it, who leaves its room.
+pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
+    let folder = verso_service::lock(&server.keys).get(key).cloned();
+    let Some(folder) = folder else {
+        return;
+    };
+    let Some(veil) = campaign::veil_of(server, &folder) else {
+        return;
+    };
+    // The others are told apart by the folder's step, which reads them once.
+    let in_a_room = |p: &&String| veil.in_table(p) && server.rooms.get(key, p).is_some();
+    for path in changed.iter().filter(in_a_room) {
+        let Ok(Some(known)) = server.db.known(&folder, path) else {
+            continue;
+        };
+        let Some(bytes) = text_at(server, key, path) else {
+            continue;
+        };
+        let hash = crate::sync::sha256(&bytes);
+        if hash == known.hash {
+            continue;
+        }
+        let others = server.db.paths_of(&folder, &hash).unwrap_or_default();
+        let others: Vec<&str> = others.iter().map(String::as_str).collect();
+        let given = put_over(server, (&folder, key), &veil, path, &others);
+        let Some(set) = given else {
+            continue;
+        };
+        if let Err(e) = server.db.access_put(&folder, path, set) {
+            crate::log::warn(&format!("narrowing a file's access: {e}"));
+            continue;
+        }
+        campaign::forget(server, &folder);
+        crate::access_cmds::narrowed(server, (&folder, key), Some(Arc::clone(&veil)), path);
+    }
+}
+
+/// Who lost a file another was put over is told, the step that found it over
+/// and the folder's lock free.
+pub fn tell(server: &Server, folder: &str, key: &str) {
+    let all = lock(&server.campaigns.gone_outside.over).remove(folder);
+    for (path, before) in all.into_iter().flatten() {
+        crate::access_cmds::narrowed(server, (folder, key), Some(before), &path);
     }
 }
 

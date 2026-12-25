@@ -188,9 +188,14 @@ pub fn recorded(
                     // change, equal to them, would make none).
                     Ok(bytes) if crate::sync::sha256(&bytes) != *hash => Ok(()),
                     Ok(bytes) => {
-                        let apart = by.account.is_some_and(|who| {
-                            crate::campaign_came::made_by_player(server, folder, path, who)
-                        });
+                        let begins = |who| {
+                            let anew = |ws: &mut verso_core::Workspace| {
+                                let at = (path.as_str(), who);
+                                Ok(crate::campaign_came::begins_anew(server, folder, ws, at))
+                            };
+                            server.service.with_key(key, anew).unwrap_or(true)
+                        };
+                        let apart = by.account.is_some_and(begins);
                         server
                             .history
                             .with(|s| {

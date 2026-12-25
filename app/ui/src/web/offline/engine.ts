@@ -204,8 +204,10 @@ export type Came = { hash: string; over?: string; of: Was[]; like?: Was[] };
 export type Sources = Map<string, Came>;
 
 /** The most files a new one names, and the most names of all the new files
- *  of a pass together; past them, one name no file has, which hides it. */
+ *  of a pass together; past them, one name no file has, which hides it. Of
+ *  those edited on its pass, `MOST_LIKE`: past it, none. */
 const MOST = 200;
+const MOST_LIKE = 1_000;
 const MOST_OF_ALL = 10_000;
 const TOO_MANY = "?";
 
@@ -227,10 +229,11 @@ function addWas(of: Was[], more: Iterable<Was>): void {
   }
 }
 
-/** Whether the file here at `path`, changed on both sides, may be another one
- *  put at its name: the two are not merged (the Rust `is_another`). */
+/** Whether the file here at `path`, changed on both sides, is another one put
+ *  at its name, by its bytes: the two are not merged (the Rust `is_another`). */
 export function isAnother(of: Sources, path: string): boolean {
-  return (of.get(path)?.of.length ?? 0) > 0;
+  const came = of.get(path);
+  return came !== undefined && came.hash !== "" && came.of.some(([, was]) => was === came.hash);
 }
 
 /** For each file that is not on the server yet as it is here, the files it
@@ -281,6 +284,7 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
     if (hash !== EMPTY && here(p) !== hash) push(left, hash, p);
   }
   let room = MOST_OF_ALL;
+  let roomLike = MOST_OF_ALL;
   const say = (path: string, sentAs: string, over: string | null): void => {
     const hash = here(path) ?? "";
     let of: Was[] = [];
@@ -298,19 +302,23 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
       of,
       (left.get(hash) ?? []).filter((p) => p !== path).map((p): Was => [p, hash]),
     );
-    let like: Was[] = [];
+    const like: Was[] = [];
     if (over === null) {
       // Not of one seen before those were edited.
       const now = agreed(path) !== undefined || said === null || said.hash !== hash ? (edited.get(kindOf(path)) ?? []) : [];
-      const named = (w: Was): boolean => of.some(([p, h]) => p === w[0] && h === w[1]);
-      addWas(
-        like,
-        [...(said?.like ?? []), ...now].filter((w) => w[0] !== path && !named(w)),
-      );
+      const key = (w: Was): string => `${w[1]} ${w[0]}`;
+      const named = new Set(of.map(key));
+      for (const w of [...(said?.like ?? []), ...now]) {
+        if (w[0] === path || named.has(key(w))) continue;
+        named.add(key(w));
+        like.push(w);
+      }
+      if (like.length > Math.min(MOST_LIKE, roomLike)) like.length = 0;
     }
     if (of.length === 0 && over !== null) return;
-    if (Math.max(of.length, like.length) > MOST || of.length + like.length > room) [of, like] = [[[TOO_MANY, ""]], []];
-    room = Math.max(0, room - of.length - like.length);
+    if (of.length > Math.min(MOST, room)) of = [[TOO_MANY, ""]];
+    room = Math.max(0, room - of.length);
+    roomLike -= like.length;
     out.set(sentAs, { hash, ...(over === null ? {} : { over }), of, ...(like.length > 0 ? { like } : {}) });
   };
   for (const a of actions) {

@@ -286,7 +286,7 @@ fn unb64(s: &str) -> Result<Vec<u8>, ContractError> {
 }
 
 impl Rooms {
-    fn get(&self, key: &str, path: &str) -> Option<Arc<Mutex<Room>>> {
+    pub(crate) fn get(&self, key: &str, path: &str) -> Option<Arc<Mutex<Room>>> {
         lock(&self.map)
             .get(&(key.to_owned(), path.to_owned()))
             .map(Arc::clone)

@@ -19,12 +19,12 @@ use crate::tests_access_review::{editor, let_create};
 use crate::tests_campaign::{Mesa, PNG, Win, mesa, strings};
 
 const DIARY: &str = "Praça/Diário Zq";
-const WORDS: &str = "zq o barão é o vampiro que manda na torre\n";
-const EDITED: &str = "zq o conde é o vampiro que manda na torre e na cripta\n";
-const OTHERS: &str = "a fonte da praça está seca há dez anos\n";
+pub(crate) const WORDS: &str = "zq o barão é o vampiro que manda na torre\n";
+pub(crate) const EDITED: &str = "zq o conde é o vampiro que manda na torre e na cripta\n";
+pub(crate) const OTHERS: &str = "a fonte da praça está seca há dez anos\n";
 
 /// The hidden note, with words to tell it by.
-async fn diary(m: &mut Mesa) -> String {
+pub(crate) async fn diary(m: &mut Mesa) -> String {
     let path = new_note(&mut m.owner, DIARY, WORDS).await;
     give(m, &path, "none").await;
     kept_from_ana(m, &path).await;
@@ -33,7 +33,12 @@ async fn diary(m: &mut Mesa) -> String {
 
 /// A device's new file at `path`, one of `of`, or one of `like` if it reads
 /// like it.
-async fn sent(w: &mut Win, (path, text): (&str, &str), of: &[(&str, &str)], like: &[(&str, &str)]) {
+pub(crate) async fn sent(
+    w: &mut Win,
+    (path, text): (&str, &str),
+    of: &[(&str, &str)],
+    like: &[(&str, &str)],
+) {
     let sha = |t: &str| crate::sync::sha256(t.as_bytes());
     let named = |all: &[(&str, &str)]| -> Vec<Value> {
         all.iter().map(|(p, t)| json!([p, sha(t)])).collect()
@@ -66,7 +71,7 @@ fn made_by_hand(m: &Mesa, path: &str, text: &str) {
             .is_ok()
     );
 }
-fn step(m: &Mesa, paths: &[&str]) {
+pub(crate) fn step(m: &Mesa, paths: &[&str]) {
     let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
     let keys = verso_service::lock(&m.r.server.keys).clone();
     let key = keys.iter().find(|(_, f)| **f == m.id).unwrap().0;
@@ -154,10 +159,9 @@ fn a_new_note_that_reads_like_a_hidden_one_edited_is_hidden() {
         assert_eq!(over["ok"]["done"], true, "{over}");
         sent(&mut m.owner, ("Praça/Duque.md", EDITED), &[], &like).await;
         kept_from_ana(&mut m, "Praça/Duque.md").await;
-        // Too many to be told apart.
-        let many: Vec<String> = (0..201).map(|n| format!("Praça/{n}.md")).collect();
-        let many: Vec<(&str, &str)> = many.iter().map(|p| (p.as_str(), OTHERS)).collect();
-        sent(&mut m.owner, ("Praça/Muitos.md", "um\n"), &[], &many).await;
+        // One the server knows nothing of.
+        let none = [("Praça/Nunca.md", OTHERS)];
+        sent(&mut m.owner, ("Praça/Muitos.md", "um\n"), &[], &none).await;
         kept_from_ana(&mut m, "Praça/Muitos.md").await;
     });
 }

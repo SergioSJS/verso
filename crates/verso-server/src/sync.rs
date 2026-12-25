@@ -189,8 +189,11 @@ pub fn reconcile_by(
     paths: &[String],
 ) -> Result<i64, ContractError> {
     let one = one_at_a_time(server, folder);
-    let _only = lock(&one);
-    reconcile_held(server, folder, key, by, paths, &HashMap::new())
+    let only = lock(&one);
+    let head = reconcile_held(server, folder, key, by, paths, &HashMap::new());
+    drop(only);
+    crate::campaign_outside::tell(server, folder, key);
+    head
 }
 
 /// [`reconcile_by`] after a move made in a window (a rename, a folder's,

@@ -792,6 +792,21 @@ impl Server {
     }
 }
 
+/// What the watcher found changed on the disk: who may not see it any more
+/// leaves its room, its room hears it, and the folder's log for sync has it
+/// (ADR 0079 item 4). What the server wrote itself is in the log already,
+/// under who wrote it.
+pub(crate) fn changed_by_hand(
+    server: &Server,
+    key: &str,
+    (changed, removed): (&[String], &[String]),
+) {
+    crate::campaign_outside::before_the_rooms(server, key, changed);
+    crate::collab::changed_outside(server, key, changed, removed);
+    let paths: Vec<String> = changed.iter().chain(removed).cloned().collect();
+    crate::sync::reconcile_key(server, key, None, &paths);
+}
+
 /// The service's events, to the windows that show the folder.
 struct ServerEvents {
     server: std::sync::Weak<Server>,
@@ -833,12 +848,7 @@ impl verso_service::Events for ServerEvents {
                 let server = Arc::clone(&s);
                 let c = changed.clone();
                 rt.spawn_blocking(move || {
-                    crate::collab::changed_outside(&server, &c.key, &c.changed, &c.removed);
-                    // And the folder's log for sync (ADR 0079 item 4).
-                    // What the server wrote itself is in the log already,
-                    // under who wrote it.
-                    let paths: Vec<String> = c.changed.iter().chain(&c.removed).cloned().collect();
-                    crate::sync::reconcile_key(&server, &c.key, None, &paths);
+                    changed_by_hand(&server, &c.key, (&c.changed, &c.removed));
                     if let Ok(payload) = serde_json::to_value(&c) {
                         crate::readers::push_folder_changed(&server, &c.key, &readers, &payload);
                     }

@@ -127,3 +127,21 @@ describe("the merge by block is the Rust engine's (ADR 0122)", () => {
     assert.equal(blocks.mergesByBlock(".md"), null);
   });
 });
+
+test("a file put over another is told by its bytes, and many edited on a pass are not named", () => {
+  const over = (hash) => new Map([["B.md", { hash, over: "b", of: [["A.md", "a"]] }]]);
+  assert.equal(engine.isAnother(over("a"), "B.md"), true);
+  // The day's note made on both sides while another went: they are joined.
+  assert.equal(engine.isAnother(over("other"), "B.md"), false);
+  assert.equal(engine.isAnother(over("a"), "C.md"), false);
+  for (const [n, named] of [
+    [1000, 1000],
+    [1001, 0],
+  ]) {
+    const paths = Array.from({ length: n }, (_, i) => `N${i}.md`);
+    const base = new Map(paths.map((p) => [p, `was ${p}`]));
+    const plan = [...paths.map((path) => ({ t: "upload", path, base: `was ${path}` })), { t: "upload", path: "Nova.md", base: null }];
+    const came = engine.cameOf(plan, base, [[], (p) => `now ${p}`], new Map()).get("Nova.md");
+    assert.deepEqual([came.of.length, came.like?.length ?? 0], [0, named]);
+  }
+});

@@ -950,9 +950,7 @@ pub fn device_deleted(
 /// the share follows once the folder it named is empty and gone — to
 /// where its files went.
 pub fn synced_rename(server: &Server, folder: &Folder, from: &str, to: &str) {
-    crate::campaign_came::folder_moved(server, &folder.id, (from, to), |dir| {
-        exists_folder(server, folder, dir).unwrap_or(true)
-    });
+    crate::campaign_folders::follow(server, &folder.id, [(from, to)]);
     let Ok(shares) = server.db.shares_of(&folder.id) else {
         return;
     };

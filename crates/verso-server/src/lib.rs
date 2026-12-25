@@ -25,6 +25,7 @@ pub mod board_undo;
 pub mod campaign;
 pub mod campaign_came;
 pub mod campaign_cmds;
+mod campaign_folders;
 pub mod campaign_move;
 pub mod campaign_outside;
 pub mod campaign_serve;
@@ -506,6 +507,8 @@ mod tests_access_outside;
 mod tests_access_review;
 #[cfg(test)]
 mod tests_access_sync;
+#[cfg(test)]
+mod tests_access_taken;
 #[cfg(test)]
 mod tests_attach;
 #[cfg(test)]

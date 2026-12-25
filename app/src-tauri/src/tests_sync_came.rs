@@ -17,18 +17,21 @@ use serde_json::{Value, json};
 use super::tests_live_table::{Browser, browser};
 use super::tests_sync::{Device, Running, changed, device, files, kept, on, serve, sync, write};
 
-/// The files a served folder starts with, one folder down at most.
+/// The files a served folder starts with.
 pub(super) fn furnish(at: &Path, files: &[(&str, &str)]) {
     for (name, text) in files {
         let (dir, name) = name.rsplit_once('/').unwrap_or(("", name));
-        // The folder first, made once.
-        if !dir.is_empty()
-            && let Ok(made) = tempfile::Builder::new()
-                .prefix(dir)
+        // The folders first, each made once.
+        let mut above = at.to_owned();
+        for one in dir.split('/').filter(|d| !d.is_empty()) {
+            let made = tempfile::Builder::new()
+                .prefix(one)
                 .rand_bytes(0)
-                .tempdir_in(at)
-        {
-            let _ = made.keep();
+                .tempdir_in(&above);
+            if let Ok(made) = made {
+                let _ = made.keep();
+            }
+            above.push(one);
         }
         let mut f = tempfile::Builder::new()
             .prefix(name)

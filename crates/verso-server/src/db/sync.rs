@@ -800,18 +800,6 @@ impl Db {
             .map_err(e)
     }
 
-    /// Whether the log says the file at `from` was renamed to `to`.
-    pub fn was_renamed(&self, folder: &str, from: &str, to: &str) -> R<bool> {
-        self.reader()
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM changes
-                   WHERE folder = ?1 AND renamed_from = ?2 AND path = ?3)",
-                params![folder, from, to],
-                |r| r.get(0),
-            )
-            .map_err(e)
-    }
-
     /// How the file at `path` in change `after` first left that name: the
     /// change, and the name it took (none: deleted). A rename is recorded as
     /// the old name gone and then the new one, in one step: the deletion of a

@@ -203,3 +203,129 @@ fn a_hidden_folder_copied_or_renamed_on_a_computer_is_hidden() {
     let told = told(&r);
     assert!(told.iter().any(|(p, _)| p == "Notas/Feira.md"), "{told:?}");
 }
+
+/// One note taken out of a hidden folder, its last, to a new one: neither is
+/// opened by it, for what is written there later. Nor is a new folder in a
+/// hidden one, by the access of a shown one beside it.
+#[test]
+fn the_last_note_moved_out_of_a_hidden_folder_does_not_open_it() {
+    let lich = b"# Lich\n\noutro vampiro\n";
+    let all = [("Segredos/Barao.md", BARON.1), OPEN];
+    let sets = [("", "see"), ("Segredos", "none")];
+    for later in [false, true] {
+        let (r, owner, gm) = table(&all, &sets);
+        renamed(&gm, "Segredos/Barao.md", "Arquivo/Barao.md");
+        if later {
+            sync(&gm);
+        }
+        write(&gm, "Segredos/Lich.md", lich);
+        sync(&gm);
+        assert!(leaks(&r).is_empty(), "{later}: {:?}", leaks(&r));
+        let args = json!({ "name": "Segredos/Outro", "text": "# Outro\n\nvampiro\n" });
+        owner.call("create_note", args).unwrap();
+        assert!(leaks(&r).is_empty(), "{later}: {:?}", leaks(&r));
+    }
+
+    let all = [
+        ("Cripta/Mapa.md", BARON.1),
+        ("Cripta/Sala/Placa.md", OPEN.1),
+    ];
+    let sets = [("", "see"), ("Cripta", "none"), ("Cripta/Sala", "see")];
+    let (r, _owner, gm) = table(&all, &sets);
+    renamed(&gm, "Cripta/Sala/Placa.md", "Cripta/Fundo/Placa.md");
+    sync(&gm);
+    write(&gm, "Cripta/Fundo/Lich.md", lich);
+    sync(&gm);
+    assert!(leaks(&r).is_empty(), "{:?}", leaks(&r));
+}
+
+/// A hidden folder renamed on the computer, not all of it as it was; a note
+/// is made in it at the table later.
+#[test]
+fn a_hidden_folder_renamed_on_a_computer_hides_what_is_put_in_it_later() {
+    let cases = [
+        ("edited", "Segredos", "Antigos"),
+        ("all edited", "Segredos", "Antigos"),
+        ("an empty folder in it", "Segredos", "Antigos"),
+        ("one of a hidden one", "Segredos/Viloes", "Notas/Viloes"),
+    ];
+    for (how, from, to) in cases {
+        let (baron, count) = (format!("{from}/Barao.md"), format!("{from}/Conde.md"));
+        let all = [
+            (baron.as_str(), BARON.1),
+            (count.as_str(), "# Conde\n\nmora na torre\n"),
+            OPEN,
+        ];
+        let sets = [("", "see"), ("Segredos", "none")];
+        let (r, owner, gm) = table(&all, &sets);
+        if how.starts_with("an empty") {
+            let args = json!({ "path": "Segredos/Mapas" });
+            owner.call("create_folder", args).unwrap();
+        }
+        renamed(&gm, from, to);
+        if how.ends_with("edited") {
+            let at = format!("{to}/Conde.md");
+            write(&gm, &at, b"# Conde\n\nmora na torre alta\n");
+        }
+        if how == "all edited" {
+            write(&gm, &format!("{to}/Barao.md"), EDITED.as_bytes());
+        }
+        sync(&gm);
+        assert!(leaks(&r).is_empty(), "{how}: {:?}", leaks(&r));
+        let name = format!("{to}/Lich");
+        let args = json!({ "name": name, "text": "# Lich\n\noutro vampiro\n" });
+        owner.call("create_note", args).unwrap();
+        assert!(leaks(&r).is_empty(), "{how}: {:?}", leaks(&r));
+    }
+}
+
+/// More notes than are named changed in one pass, a search and replace: the
+/// new one is as open as its folder.
+#[test]
+fn a_new_note_among_many_edited_ones_is_open() {
+    let names: Vec<String> = (0..201).map(|n| format!("Notas/N{n:03}.md")).collect();
+    let all: Vec<(&str, &str)> = names.iter().map(|p| (p.as_str(), "texto\n")).collect();
+    let (r, _owner, gm) = table(&all, &[("", "see")]);
+    for path in &names {
+        write(&gm, path, format!("texto de {path}\n").as_bytes());
+    }
+    write(&gm, "Notas/Feira.md", b"# Feira\n\nabre no domingo\n");
+    sync(&gm);
+    let told = told(&r);
+    assert!(told.iter().any(|(p, _)| p == "Notas/Feira.md"));
+}
+
+/// The day's note, made on both sides from one template, is joined though
+/// another note was deleted on the same pass.
+#[test]
+fn a_note_made_on_both_sides_is_joined_though_another_went() {
+    let day = "Diario/2026-12-25.md";
+    let template = "# 2026-12-25\n\n";
+    let (_r, owner, gm) = table(&[("Notas/Velha.md", "velha\n"), OPEN], &[("", "see")]);
+    write(&gm, day, format!("{template}no computador\n").as_bytes());
+    let text = format!("{template}no telefone\n");
+    let args = json!({ "name": "Diario/2026-12-25", "text": text });
+    owner.call("create_note", args).unwrap();
+    let dir = gm.ctx.config.clone();
+    let mut state = verso_core::sync::load(dir.as_deref(), &gm.key)
+        .unwrap()
+        .unwrap();
+    let made = verso_core::history::sha256(template.as_bytes());
+    state.made.insert(day.to_owned(), made);
+    verso_core::sync::save(dir.as_deref(), &gm.key, &state).unwrap();
+    deleted(&gm, "Notas/Velha.md");
+    sync(&gm);
+    let both = text_of(&gm, day);
+    assert!(both.contains("no computador") && both.contains("no telefone"));
+    assert_eq!(
+        files(&gm)
+            .iter()
+            .filter(|p| p.starts_with("Diario/"))
+            .count(),
+        1
+    );
+}
+
+fn text_of(d: &Device, path: &str) -> String {
+    text(d, path).unwrap_or_default()
+}
