@@ -169,6 +169,7 @@ pub(super) fn put(
     let hash: String = arg(&args, "hash")?;
     let base: Option<String> = arg(&args, "base")?;
     let of: Option<Vec<verso_core::sync::Was>> = arg(&args, "of")?;
+    let like: Option<Vec<verso_core::sync::Was>> = arg(&args, "like")?;
     let piece = piece_of(&mut args, data)?;
     drop(args);
     if size > LARGEST {
@@ -190,6 +191,7 @@ pub(super) fn put(
             hash: hash.clone(),
             base: base.clone(),
             of: of.unwrap_or_default(),
+            like: like.unwrap_or_default(),
             hold,
         }));
         let mut up = lock(&server.transfers.up);
@@ -245,12 +247,13 @@ pub(super) fn put(
             None
         } else {
             let sha = std::mem::take(&mut u.sha);
-            let (hold, of) = (u.hold.take(), std::mem::take(&mut u.of));
+            let hold = u.hold.take();
+            let of = (std::mem::take(&mut u.of), std::mem::take(&mut u.like));
             u.staged.take().map(|staged| (staged, sha, hold, of))
         }
     };
     drop(piece);
-    let Some((staged, sha, hold, of)) = complete else {
+    let Some((staged, sha, hold, (of, like))) = complete else {
         return Ok(json!({ "done": false }));
     };
     drop_it();
@@ -265,11 +268,13 @@ pub(super) fn put(
     let p = path.clone();
     let new_hash = hash.clone();
     // Another file put over the one there may narrow who sees it.
-    let over = base.is_some() && !of.is_empty();
-    let before = over.then(|| crate::campaign::veil_of(server, folder));
-    let (head, landed) = {
-        let bytes = hash.clone();
-        let (landed, quick, kept) = server.service.with_key(key, move |ws| {
+    let before = base
+        .is_some()
+        .then(|| crate::campaign::veil_of(server, folder));
+    let (head, landed) =
+        {
+            let bytes = hash.clone();
+            let (landed, quick, kept) = server.service.with_key(key, move |ws| {
             // New, under the other form of a name a file holds: taken.
             if other && base.is_none() && now(ws, &p)?.is_some() {
                 return Err(form_taken());
@@ -292,34 +297,43 @@ pub(super) fn put(
             };
             // A file that may be one the table had under another name is
             // given its access before anyone can read it.
+            let staged = std::cell::RefCell::new(Some(staged));
+            let read = || {
+                let mut staged = staged.borrow_mut();
+                let file = staged.as_mut().filter(|_| size <= crate::alike::MOST)?;
+                file.contents().ok()
+            };
             let new = crate::campaign_came::New {
                 path: &p,
                 of: &of,
+                like: &like,
                 hash: (size > 0).then_some(bytes.as_str()),
+                bytes: &read,
                 player,
             };
             let written = crate::campaign_came::write(server, folder, ws, &new, |ws| {
-                Ok(ws.write_staged(&p, staged, revision.as_deref())?)
+                let file = staged.borrow_mut().take().ok_or_else(|| refused("no such file"))?;
+                Ok(ws.write_staged(&p, file, revision.as_deref())?)
             })?;
             // The written file's own time: the next walk skips it.
             let quick = quick_of(&written, size).unwrap_or_else(|| format!("{size}:0"));
             Ok((on_disk(ws, &p), quick, kept))
         })?;
-        if let Some(kept) = &kept {
-            crate::trash::replaced(server, folder, kept, &path, replacer);
-        }
-        let head = reconcile_paths(
-            server,
-            folder,
-            key,
-            by,
-            &[(
-                path.clone(),
-                Now::Written(hash.clone(), i64::try_from(size).unwrap_or(i64::MAX), quick),
-            )],
-        )?;
-        (head, landed)
-    };
+            if let Some(kept) = &kept {
+                crate::trash::replaced(server, folder, kept, &path, replacer);
+            }
+            let head = reconcile_paths(
+                server,
+                folder,
+                key,
+                by,
+                &[(
+                    path.clone(),
+                    Now::Written(hash.clone(), i64::try_from(size).unwrap_or(i64::MAX), quick),
+                )],
+            )?;
+            (head, landed)
+        };
     // Landed and counted in the folder's record: its room given back.
     drop((only, hold));
     if let Some(before) = before {

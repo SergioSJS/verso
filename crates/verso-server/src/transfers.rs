@@ -156,6 +156,8 @@ pub(crate) struct Upload {
     pub(crate) base: Option<String>,
     /// The files a new one may come from (`crate::campaign_came`).
     pub(crate) of: Vec<verso_core::sync::Was>,
+    /// And those it may come from only if it reads like them.
+    pub(crate) like: Vec<verso_core::sync::Was>,
     /// The room the file holds in its folder's quota until it lands or
     /// goes (`crate::quota::reserve`).
     pub(crate) hold: Option<crate::quota::Hold>,

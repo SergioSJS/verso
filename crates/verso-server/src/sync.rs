@@ -697,7 +697,12 @@ fn record_changes(
     } else {
         HashSet::new()
     };
-    crate::campaign_outside::followed(server, folder, (&changes, gone, &written), (known, moved));
+    crate::campaign_outside::followed(
+        server,
+        (folder, key),
+        (&changes, gone, &written),
+        (known, moved),
+    );
     // A note a player saw that was deleted, or renamed: the players' devices
     // are told it went — decided in the step that records it, from what was
     // remembered before it ran (ADR 0110 item 4, amended 2026-10-23).

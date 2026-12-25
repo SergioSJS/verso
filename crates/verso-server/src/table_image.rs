@@ -312,11 +312,14 @@ async fn store(
         path = keep_name(server, door, &key, path).await?;
         kept = keep_access(server, (folder, &key), door, (into, &path)).await?;
     }
+    // A player's: a file kept from them of the same bytes says nothing of
+    // itself in what theirs is given (`campaign_came`).
+    let player = target.door.is_some_and(|(door, _)| door.veiled());
     let made = crate::rpc::folder_run(
         server,
         who,
         client,
-        ("create_file", Access::Write, false, false),
+        ("create_file", Access::Write, false, player),
         (folder, &key),
         json!({ "path": path, "base64": data }),
     )

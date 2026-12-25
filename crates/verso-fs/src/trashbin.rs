@@ -145,6 +145,29 @@ fn prune(root: &Path, relative: &Path) {
     }
 }
 
+/// The file at `relative` (a path under `.trash/`), a piece at a time.
+/// `false`: no file is there — a directory or a symlink is none.
+pub fn read(root: &Path, relative: &Path, mut each: impl FnMut(&[u8])) -> std::io::Result<bool> {
+    use std::io::Read as _;
+    let Ok(at) = checked(root, relative) else {
+        return Ok(false);
+    };
+    match std::fs::symlink_metadata(&at) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    }
+    let mut file = std::fs::File::open(at)?;
+    let mut piece = vec![0; 1 << 16];
+    loop {
+        match file.read(&mut piece)? {
+            0 => return Ok(true),
+            n => each(&piece[..n]),
+        }
+    }
+}
+
 /// Remove `relative` (a path under `.trash/`) for good, and the
 /// directories it leaves empty in the bin. A directory goes with what it
 /// holds — `remove_dir_all`, which does not follow a symlink inside it — a

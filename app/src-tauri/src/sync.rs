@@ -1138,7 +1138,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     };
     if of != state.from {
         state.from.clone_from(&of);
-        if of.values().any(|came| !came.of.is_empty()) {
+        if !of.values().all(engine::Came::says_nothing) {
             save(ctx, s, &mut state, known);
         }
     }

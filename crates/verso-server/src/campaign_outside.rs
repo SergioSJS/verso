@@ -19,7 +19,9 @@
 //!   bytes; or one that may be, by its name or its kind, a file gone and
 //!   edited since, as `verso_core::sync::Likely` says) is born hidden when
 //!   one of those gone was kept from someone the new file would be shown to:
-//!   it may be that file. Any other new file follows its folder, as every
+//!   it may be that file. So is one that reads like a file changed in place
+//!   in the same step, which another may have taken the name of
+//!   (`crate::alike`). Any other new file follows its folder, as every
 //!   new file does;
 //! - a file gone otherwise takes the access it had of its own with it;
 //! - a new file of the bytes of a file still in the table — a copy made by
@@ -49,6 +51,7 @@ use verso_service::lock;
 
 use crate::access::{Level, NodeSet};
 use crate::campaign;
+use crate::campaign_came::hides;
 use crate::db::{Known, Recorded};
 use crate::state::Server;
 
@@ -199,7 +202,7 @@ impl Remembered {
 /// window's own moves (`moved`, new path → old, carried already).
 pub fn followed(
     server: &Server,
-    folder: &str,
+    (folder, key): (&str, &str),
     (changes, gone, written): (&[Recorded], &[(String, String)], &HashSet<&str>),
     (known, moved): (&HashMap<String, Known>, &HashMap<String, String>),
 ) {
@@ -273,14 +276,28 @@ pub fn followed(
         let gone = gone_of.get(hash).map_or(0, Vec::len);
         new_of.get(hash).is_some_and(|n| *n >= gone)
     };
+    let covered = |p: &str| {
+        veil.in_table(p)
+            && (campaign::note_like(p) || veil.own_set(p).is_some() || veil.inherits(p))
+    };
     let mut lost: Vec<(&str, NodeSet)> = gone
         .iter()
-        .filter(|(p, h)| !written.contains(p.as_str()) && !found_again(h) && veil.in_table(p))
-        .filter(|(p, _)| campaign::note_like(p) || veil.own_set(p).is_some() || veil.inherits(p))
+        .filter(|(p, h)| !written.contains(p.as_str()) && !found_again(h) && covered(p))
         .map(|(p, _)| (p.as_str(), veil.effective_set(p)))
         .collect();
     let before = remembered.iter().filter(|((p, _), _)| !p.is_empty());
     lost.extend(before.map(|((p, _), s)| (p.as_str(), s.clone())));
+    // One of the files changed in place in this step may have taken the name
+    // of one renamed and edited: a new file that reads like it is that one.
+    let edited: Vec<(&str, &str, NodeSet)> = changes
+        .iter()
+        .filter(|(path, _, _)| !written.contains(path.as_str()) && covered(path))
+        .filter_map(|(path, now, _)| {
+            let (was, (hash, _, _)) = (known.get(path)?, now.as_ref()?);
+            (was.hash != *hash)
+                .then(|| (path.as_str(), was.hash.as_str(), veil.effective_set(path)))
+        })
+        .collect();
     let unpaired: Vec<&str> = new
         .iter()
         .filter(|(p, hash, _)| !written.contains(p) && !sure(hash))
@@ -335,7 +352,11 @@ pub fn followed(
             set = if remembered.iter().any(|((_, h), s)| h == hash && kept(s))
                 || likely.those(path).any(|n| kept(&lost[n].1))
                 || (of.as_ref()).is_some_and(|o| !is_there(o) && !lost.iter().any(|(p, _)| p == o))
-            {
+                || edited.iter().any(|(was, bytes, s)| {
+                    kept(s)
+                        && verso_core::sync::one_kind(was, path)
+                        && reads_like(server, (folder, key), path, bytes)
+                }) {
                 Some(NodeSet::default())
             } else {
                 copy_of(&veil, path, &sources, &would)
@@ -359,11 +380,21 @@ pub fn followed(
         if carried.contains(&path.as_str()) {
             continue;
         }
-        let Some(own) = veil.own_set(path) else {
+        let own = veil.own_set(path);
+        // One hidden by its folder too, unless it went through Verso, which
+        // carried what it followed.
+        let followed = || {
+            let set = Some(veil.effective_set(path));
+            set.filter(|s| covered(path) && !written.contains(path.as_str()) && hides(s))
+        };
+        let Some(set) = own.clone().or_else(followed) else {
             continue;
         };
         let at = if found_again(hash) { "" } else { path };
-        (server.campaigns.gone_outside).keep(folder, (at, hash), own);
+        (server.campaigns.gone_outside).keep(folder, (at, hash), set);
+        if own.is_none() {
+            continue;
+        }
         match server.db.campaign_unbinned(folder, path) {
             Ok(n) => changed |= n > 0,
             Err(e) => crate::log::warn(&format!("dropping a gone file's access: {e}")),
@@ -371,6 +402,22 @@ pub fn followed(
     }
     if changed {
         campaign::forget(server, folder);
+    }
+}
+
+/// Whether the file at `path` now reads like the one whose bytes were
+/// `hash`, by the folder's history. Where either cannot be read, it is taken
+/// so (`crate::alike`).
+fn reads_like(server: &Server, (folder, key): (&str, &str), path: &str, hash: &str) -> bool {
+    let old = server.history.with(|s| s.bytes(folder, hash));
+    let at = path.to_owned();
+    let new = server.service.with_key(key, move |ws| {
+        let small = ws.file_len(&at).is_some_and(|n| n <= crate::alike::MOST);
+        Ok(small.then(|| ws.read_file(&at).ok()).flatten())
+    });
+    match (old, new) {
+        (Ok(Some(old)), Ok(Some(new))) => crate::alike::alike(&old, &new),
+        _ => true,
     }
 }
 

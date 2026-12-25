@@ -11,6 +11,7 @@
 pub mod access;
 pub mod access_cmds;
 pub mod admin;
+mod alike;
 pub mod api;
 pub mod audio_relay;
 pub mod audit;
@@ -491,6 +492,8 @@ mod pause;
 mod tests;
 #[cfg(test)]
 mod tests_access_came;
+#[cfg(test)]
+mod tests_access_came_from;
 #[cfg(test)]
 mod tests_access_cmds;
 #[cfg(test)]

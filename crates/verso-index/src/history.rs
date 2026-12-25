@@ -434,6 +434,18 @@ impl Store {
         Ok(Self { conn })
     }
 
+    /// The new file at `path` is not the one that went from there, whatever
+    /// its bytes: a past of its own, begun now, when it has none yet.
+    pub fn begins(&mut self, folder: &str, path: &str) -> Result<(), IndexError> {
+        if live_line(&self.conn, folder, path)?.is_none() {
+            self.conn.execute(
+                "INSERT INTO lines (folder, path) VALUES (?1, ?2)",
+                params![folder, path],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Keep `bytes` as the newest version of `path` in `folder`, written
     /// at `at` (milliseconds) by `authors`. Bytes equal to the newest
     /// version's make none; a write of a coalescing kind within
@@ -687,6 +699,11 @@ impl Store {
         let bytes = blob(&self.conn, folder, &v.hash)?
             .ok_or_else(|| IndexError::Corrupt(format!("version {id} has no bytes")))?;
         Ok(Some((v, bytes)))
+    }
+
+    /// The bytes `hash` names, while a version of `folder` has them.
+    pub fn bytes(&self, folder: &str, hash: &str) -> Result<Option<Vec<u8>>, IndexError> {
+        blob(&self.conn, folder, hash)
     }
 
     /// Remove version `id` of `folder` (item 6: the owner's and the

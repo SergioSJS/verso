@@ -727,6 +727,15 @@ choice.
      passes later (a name the server refuses, no room, a link cut), and is
      asked again when other bytes are there by then. Past 200 names it says
      only that they are too many;
+   - **a file the device edited in the same pass, if the new one reads like
+     what it was** (`like`, beside `of`): a hidden note renamed and edited
+     while another file took its old name leaves no deletion to name. The
+     words say (`alike.rs`): one in five of the pieces of the shorter text,
+     three words in a row each (of a board, its elements), is enough. Compared
+     by the server with the bytes its history keeps; where either cannot be
+     read, it is taken for the same;
+   - **a file that left this very name by a rename**, if the new one reads
+     like it: *Save again* in a window that missed the rename;
    - **the file its own name says it was made from**: a conflict's copy
      (*(conflict, …)*), a past version put beside its note (*(version
      2026-12-25 …)*), an entry restored beside another (*(restored
@@ -735,65 +744,104 @@ choice.
    - **the file the bin keeps of that very path**, alone or inside a folder
      that was deleted whole;
    - **the file a duplicate is of**, by the name it gets beside it (*Barão
-     cópia*, *Barão copy 2*, *Barão - Copy (2)*, *Barão (copy 2)*), or by the
-     bytes of a file with an access of its own: a *Duplicate*, a note saved
-     as a template;
+     cópia*, *Barão copy 2*, *Barão - Copy (2)*, *Barão (copy 2)*), its own
+     or that of a folder above it, a new note put in the copy of a hidden
+     folder too; or by the bytes: of a file with an access of its own, of one
+     of its very name, and, with none of those bytes there any more, of one
+     the bin keeps. A note the game master saves as a template with words not
+     on the disk yet is told by its name and its words;
    - **the file whose past it is**: a version restored, or copied as a new
      note, from the history, of a file that is gone too.
 
    Which file a name was is told by the bytes, in the folder's log
-   (`changes`, asked by path since schema 35): from the last change that left
-   those bytes at that path, followed through its renames to where it is now
-   or to the bin. A name may have been a hidden note's and be an open one's
-   now. Where the bytes do not say, every file that had the name counts.
+   (`changes`, asked by path since schema 35 and by bytes since 36): from the
+   last change that left those bytes at that path, followed through its
+   renames to where it is now or to the bin, where the entry of those very
+   bytes is the one. A name may have been a hidden note's and be an open
+   one's now. Where the log does not know the bytes, every file that had the
+   name counts; where it does, and that file is nowhere now, it is one nobody
+   knows, and the new file waits hidden.
 
    **A file put over another one's name** — a hidden note renamed to an open
    one's, two names swapped, away from the server — is an edit to the sync.
    Where its bytes are those of a file that is no longer as it was, the
-   device names that file, and the one in place takes the narrower access,
-   as a rename in Verso carries it; the players who saw the name are told it
-   went (`campaign_came::put_over`, `access_cmds::narrowed`).
+   device names that file; the server finds by itself the one whose bytes
+   they are, for a copy put over another and for an app of before. The one in
+   place takes the narrower access, as a rename in Verso carries it; the
+   players who saw the name are told it went (`campaign_came::put_over`,
+   `access_cmds::narrowed`). Where both sides had changed the name, the device
+   does **not** merge the two: a hidden note's words would be joined to an
+   open one's (`verso_core::sync::is_another`). It keeps them apart, as a
+   conflict.
+
+   **A folder renamed on a device** crosses as its files. Once its last file
+   has gone, the access the old folder had of its own is the new one's
+   (`campaign_came::folder_moved`): a note put in it later followed the folder
+   above, in the open.
 
    **Outside Verso** (2026-11-05, above) "a new file it cannot pair for sure"
    includes one renamed *and* edited: told by the same names and kinds
    (`verso_core::sync::Likely`), among the files gone whose bytes no new file
-   has.
+   has; and by its words, among those edited in place in the same step.
 
    **The past of a file that is gone** is told to a player who edits its
    folder only if they saw it: the access a hidden note had went to the bin
    with it, and its name, following the folder, opened its versions to them
-   (`campaign_came::past_is_theirs`).
+   (`campaign_came::past_told`). The bin has to keep that very file, by its
+   last bytes, and nothing may have taken the name since. A file a player
+   makes begins a past of its own there, whatever bytes it has.
 
    Chosen in the code by the AI, the maintainer's to change:
    (i) **a new note written in the same pass a hidden one is deleted waits
-   hidden**, for the game master to show, and so does **a new file at the very
-   name of a hidden one still in the bin**;
+   hidden**, for the game master to show, and so do **a new file at the very
+   name of a hidden one still in the bin**, and **one that reads like a hidden
+   one edited in the same pass**. One in five was chosen to err to the hidden
+   side: a new note of the same words as an open one's is not touched, since
+   only a file that would hide it is compared;
    (ii) a file named by the device, or by a name Verso gives a conflict's or a
    version's copy, that the server finds nowhere hides the new one, as "too
    many" does; a duplicate's name, a restored entry's or the bin's, that may
    be anyone's, counts only when the file is known;
    (iii) for a file a **player** makes, only the files that player sees count:
-   the others are as unknown, so that no answer tells there is a hidden one.
-   The player keeps what the folder gives them of their own file. A
+   the others are as unknown, so that no answer tells there is a hidden one,
+   by its bytes (a picture attached to a table's folder included) or by a
+   guess sent as `like`. The player keeps what the folder gives them of their
+   own file. A
    **co-game-master** sees the table whole: every file of it counts;
-   (iv) an original hidden only by its folder does not count by its bytes,
-   unlike a copy found on the server's disk (above) — every note made from a
-   template kept in a hidden folder would be hidden —, and an empty file is a
-   copy of nothing;
+   (iv) an original hidden only by its folder does not count by its bytes
+   under another name, unlike a copy found on the server's disk (above) —
+   every note made from a template kept in a hidden folder would be hidden —,
+   and a file with no word in it, or none but its own title, is a copy of
+   nothing;
    (v) an attachment no set covers is seen through the notes that show it
    (item 3), and is given a set of its own only when that hides it from
    someone. Its deletion no longer writes one down: restored from the bin, a
    picture seen through a note came back hidden from the players;
    (vi) **a picture sent to the table's chat is sent to be seen**, whatever
-   file has its bytes.
+   file has its bytes;
+   (vii) a file that takes a hidden one's own access keeps it as **its own**,
+   even in a folder that hides it too, for when the folder is shown.
 
-   What stays: an app of before sends no `of`, so its renamed and edited file
-   follows the folder until the app is updated; a file whose deletion had
-   crossed in an earlier pass, brought back later under another name *and*
-   edited, is a new file; and a hidden note put over an open one's name *and*
-   edited before the pass is an edit of the open one, to every side.
-   Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`, against
-   a real server; `tests_access_came.rs`, `tests_access_outside.rs` and
+   What stays, each of a file changed **away from the server**, by hand or in
+   an app; what is done in Verso's window at the table is not among them:
+   - an app of before sends no `of`, so its renamed and edited file follows
+     the folder until the app is updated;
+   - a file whose deletion had crossed in an earlier pass, brought back later
+     under another name *and* edited, is a new file;
+   - a hidden note put over an open one's name *and* edited before the pass is
+     an edit of the open one, to every side;
+   - a hidden folder renamed whose only file was edited too: the file waits
+     hidden, but the folder's own access is not carried, and a note put there
+     later follows the folder above;
+   - a hidden note renamed and rewritten, less than one in five of it left,
+     whose old name another file took in the same pass; and one that was empty
+     when it was renamed;
+   - of two notes of the very same bytes, one hidden renamed while the open
+     one is deleted in the same pass, which of the two it was.
+
+   Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs` and
+   `tests_sync_came_from.rs`, against a real server; `tests_access_came.rs`,
+   `tests_access_came_from.rs`, `tests_access_outside.rs` and
    `tests_access_gaps.rs`; the browser's twin by the shared vectors
    (`app/ui/test/sync-vectors.json`, `came`) and
    `app/ui/test/offlineSync.test.mjs`.

@@ -409,11 +409,12 @@ pub(crate) fn narrowed(
     before: Option<Arc<Veil>>,
     path: &str,
 ) {
-    campaign::forget(server, folder);
     let (Some(was), Some(now)) = (before, campaign::veil_of(server, folder)) else {
         return;
     };
-    if was.effective_set(path) == now.effective_set(path) {
+    // What the write changed of it, it forgot (`campaign_came::give`): an
+    // ordinary edit reads the table once and for all.
+    if Arc::ptr_eq(&was, &now) || was.effective_set(path) == now.effective_set(path) {
         return;
     }
     let one = [path.to_owned()];

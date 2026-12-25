@@ -23,7 +23,7 @@
 // and the bridge's WebSocket.
 
 import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
-import { appendMerge, cameOf, conflictName, type Files, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
+import { appendMerge, cameOf, conflictName, type Files, isAnother, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
 import { merge as mergeByBlock, mergesByBlock } from "./blocks";
 import * as merged from "./merged";
 import { sha256 } from "./sha256";
@@ -48,7 +48,7 @@ export interface Remote {
   state(): Promise<{ head: number; files: { path: string; hash: string; size: number }[] }>;
   changes(since: number): Promise<{ head: number; changes: Change[]; more: boolean }>;
   read(path: string, offset: number): Promise<{ size: number; done: boolean; hash: string | null; bytes: Uint8Array }>;
-  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[] }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
+  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[]; like?: Was[] }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
   delete(path: string, base: string): Promise<void>;
   rename(from: string, to: string, base: string): Promise<{ path?: string }>;
 }
@@ -82,7 +82,7 @@ export class WireRemote implements Remote {
     const a = (await this.wire("sync_read", { path, offset })) as { size?: number; done?: boolean; hash?: string | null; data?: string };
     return { size: a.size ?? 0, done: a.done === true, hash: a.hash ?? null, bytes: a.data ? fromBase64(a.data) : new Uint8Array(0) };
   }
-  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[] }, bytes: Uint8Array) {
+  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[]; like?: Was[] }, bytes: Uint8Array) {
     const a = (await this.wire("sync_put", { ...args, data: toBase64(bytes) })) as { done?: boolean; path?: string };
     return { done: a.done === true, ...(a.path ? { path: a.path } : {}) };
   }
@@ -471,7 +471,7 @@ export class Syncer {
     const waiting = planned.held.filter((h) => h.here).map((h) => h.path);
     state.from = cameOf(actions, state.base, [waiting, (p) => local.get(p)?.hash ?? null], state.from);
     this.of = new Map(state.from);
-    if ([...state.from.values()].some((came) => came.of.length > 0)) await this.save(state, remote.head);
+    if ([...state.from.values()].some((came) => came.of.length > 0 || came.like !== undefined)) await this.save(state, remote.head);
     const reader = this.opts.kept.role === "reader";
     let sending = 0;
     let receiving = 0;
@@ -688,8 +688,9 @@ export class Syncer {
     let offset = 0;
     for (;;) {
       const end = Math.min(size, offset + this.piece);
-      const from = offset === 0 ? this.of.get(path)?.of : undefined;
-      const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...(from?.length ? { of: from } : {}) }, f.bytes.subarray(offset, end));
+      const from = offset === 0 ? this.of.get(path) : undefined;
+      const named = { ...(from?.of.length ? { of: from.of } : {}), ...(from?.like?.length ? { like: from.like } : {}) };
+      const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...named }, f.bytes.subarray(offset, end));
       if (a.done) {
         // The server took it: what it holds now is what was sent, and that
         // is the base, as the desktop's upload records it. Edited here
@@ -740,7 +741,8 @@ export class Syncer {
     const kind = mergesByBlock(path);
     // Why a file that merges by block was a copy all the same.
     let why: string | null = null;
-    if (!reader && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
+    // Nor is one that may be another file put at this name (ADR 0113 K.2).
+    if (!reader && !isAnother(this.of, path) && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
       const mine = await this.mine(path);
       if (mine.hash !== planned) throw hold({ t: "again", path, message: "changed since it was read" });
       const appended = !mergesByAppend(path) ? null : baseHash !== undefined ? appendMerge(baseHash, mine.bytes, theirs.bytes) : templateMerge(template ?? "", mine.bytes, theirs.bytes);

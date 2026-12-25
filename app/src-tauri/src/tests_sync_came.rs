@@ -40,7 +40,7 @@ pub(super) fn furnish(at: &Path, files: &[(&str, &str)]) {
     }
 }
 
-fn give(owner: &Browser, path: &str, whole: &str, rows: &[(&str, &str)]) {
+pub(super) fn give(owner: &Browser, path: &str, whole: &str, rows: &[(&str, &str)]) {
     let rows: Vec<Value> = rows
         .iter()
         .map(|(a, l)| json!({ "account": a, "level": l }))
@@ -84,7 +84,7 @@ fn told(r: &Running) -> Vec<String> {
     files(&bia)
 }
 
-fn renamed(d: &Device, from: &str, to: &str) {
+pub(super) fn renamed(d: &Device, from: &str, to: &str) {
     let (f, t) = (from.to_owned(), to.to_owned());
     d.ctx
         .service
@@ -93,7 +93,7 @@ fn renamed(d: &Device, from: &str, to: &str) {
     changed(d, &[from, to]);
 }
 
-fn deleted(d: &Device, path: &str) {
+pub(super) fn deleted(d: &Device, path: &str) {
     let p = path.to_owned();
     d.ctx
         .service

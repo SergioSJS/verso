@@ -40,10 +40,12 @@ export async function dailyNote(day = today()): Promise<void> {
 }
 /** A copy of the current note in the templates folder: that is all a
  *  template is — any note there. `{{date}}` and `{{title}}` are filled
- *  when it is inserted. */
+ *  when it is inserted. Of the note as saved: at a table the copy of a
+ *  hidden note is hidden by its words being the note's (ADR 0113 K.2). */
 export async function saveAsTemplate(): Promise<void> {
   const leaf = layout().activeLeaf;
   if (!(leaf instanceof NoteLeaf) || !leaf.note) return;
+  if (!(await leaf.flush())) return;
   const folder = settings.templates.trim().replace(/^\/+|\/+$/g, "") || t.templatesName;
   const r = await commands.createNote(`${folder}/${name(leaf.path)}`, leaf.editorText());
   if (r.status !== "ok") return r.error.kind === "exists" ? nameTaken(t.exists) : fail(r.error);

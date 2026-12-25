@@ -30,7 +30,7 @@ pub struct Hashed {
 }
 
 /// SHA-256 as sync writes it: lowercase hex.
-fn hex(digest: &[u8]) -> String {
+pub(crate) fn hex(digest: &[u8]) -> String {
     use std::fmt::Write;
     let mut out = String::with_capacity(digest.len() * 2);
     for b in digest {

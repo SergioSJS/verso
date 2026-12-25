@@ -19,7 +19,7 @@ use crate::tests_access_gaps::{hidden_note, praca, set, still_hidden};
 use crate::tests_access_review::{editor, let_create, open_root_hide_baron};
 use crate::tests_campaign::{Mesa, PNG, Win, mesa};
 
-fn b64(bytes: &[u8]) -> String {
+pub(crate) fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
@@ -34,7 +34,7 @@ async fn put(w: &mut Win, path: &str, bytes: &[u8], of: &[&str]) -> Value {
 
 /// A device's file at `path`, over the one there of the bytes `base`, which
 /// it says may come from `of`: each a path and its bytes (none: not known).
-async fn put_over(
+pub(crate) async fn put_over(
     w: &mut Win,
     (path, base): (&str, Option<&[u8]>),
     bytes: &[u8],
@@ -53,19 +53,19 @@ async fn put_over(
 }
 
 /// The bytes of the note at `path`.
-async fn bytes_of(m: &mut Mesa, path: &str) -> Vec<u8> {
+pub(crate) async fn bytes_of(m: &mut Mesa, path: &str) -> Vec<u8> {
     let read = m.owner.call("read_text", json!({ "path": path })).await;
     let text = read["ok"]["text"].as_str();
     text.unwrap_or_else(|| panic!("{read}")).as_bytes().to_vec()
 }
 
-async fn ana_reads(m: &mut Mesa, path: &str) {
+pub(crate) async fn ana_reads(m: &mut Mesa, path: &str) {
     let seen = m.ana.call("read_note", json!({ "path": path })).await;
     assert!(seen.get("ok").is_some(), "{path}: {seen}");
 }
 
 /// Ana is not shown the note at `path`, in the list or by its name.
-async fn kept_from_ana(m: &mut Mesa, path: &str) {
+pub(crate) async fn kept_from_ana(m: &mut Mesa, path: &str) {
     let no = m.ana.call("read_note", json!({ "path": path })).await;
     assert!(no.get("err").is_some(), "{path}: {no}");
     let listed = m.ana.call("list_notes", json!({})).await;
@@ -73,20 +73,20 @@ async fn kept_from_ana(m: &mut Mesa, path: &str) {
     assert!(!listed.iter().any(|p| p == path), "{path}");
 }
 
-async fn new_note(w: &mut Win, name: &str, text: &str) -> String {
+pub(crate) async fn new_note(w: &mut Win, name: &str, text: &str) -> String {
     let args = json!({ "name": name, "text": text });
     let made = w.call("create_note", args).await;
     let path = made["ok"]["path"].as_str();
     path.unwrap_or_else(|| panic!("{made}")).to_owned()
 }
 
-async fn deleted(m: &mut Mesa, path: &str) -> String {
+pub(crate) async fn deleted(m: &mut Mesa, path: &str) -> String {
     let gone = m.owner.call("delete_entry", json!({ "path": path })).await;
     let bin = gone["ok"]["path"].as_str();
     bin.unwrap_or_else(|| panic!("{gone}")).to_owned()
 }
 
-async fn give(m: &mut Mesa, path: &str, whole: &str) {
+pub(crate) async fn give(m: &mut Mesa, path: &str, whole: &str) {
     let args = json!({ "paths": [path], "change": set(whole) });
     let done = m.owner.call("access_set", args).await;
     assert!(done.get("ok").is_some(), "{done}");

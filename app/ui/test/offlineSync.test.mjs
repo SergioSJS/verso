@@ -314,6 +314,45 @@ describe("working offline and coming back", () => {
     await d.sync();
     assert.deepEqual(s.came, []);
   });
+
+  // The two were merged: the hidden note's words, in the open one (the third
+  // review of 2026-12-25).
+  test("a note put over one the server changed is not merged into it", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    const open = "# Aberta\n\ninício\n\nfim\n";
+    const hidden = "# Barão\n\nele é o vampiro\n";
+    await d.write("Aberta.md", open);
+    await d.write("Barão.md", hidden);
+    await d.sync();
+    s.came.length = 0;
+    s.write("Aberta.md", open.replace("fim", "fim, da mesa"));
+    await d.remove("Aberta.md");
+    await d.move("Barão.md", "Aberta.md");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Aberta.md"), open.replace("fim", "fim, da mesa"));
+    const [copy] = [...s.files.keys()].filter((p) => p.includes("conflict"));
+    assert.equal(serverText(s, copy), hidden);
+    assert.deepEqual(s.came, [[copy, ["Aberta.md", "Barão.md"]]]);
+  });
+
+  test("a new file names apart those of its kind edited on its pass", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.write("mapa.png", "m");
+    await d.sync();
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    await d.write("Barão.md", "um nobre simpático");
+    await d.write("mapa.png", "m2");
+    s.came.length = 0;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, []);
+    assert.deepEqual(s.like, [["Conde.md", ["Barão.md"]]]);
+  });
 });
 
 describe("mass deletions pause, as the desktop's do", () => {

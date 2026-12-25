@@ -994,6 +994,11 @@ impl Root {
         trashbin::walk(&self.path)
     }
 
+    /// A file of `.trash/`, a piece at a time ([`trashbin::read`]).
+    pub fn trash_read(&self, relative: &Path, each: impl FnMut(&[u8])) -> std::io::Result<bool> {
+        trashbin::read(&self.path, relative, each)
+    }
+
     /// Remove an entry of `.trash/` for good (ADR 0080 items 3 and 7):
     /// only a path under the bin, a symlink removed as itself.
     pub fn purge_trash(&self, relative: &Path) -> Result<(), WriteError> {

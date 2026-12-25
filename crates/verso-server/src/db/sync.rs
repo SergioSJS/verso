@@ -21,6 +21,12 @@ CREATE INDEX changes_path ON changes(folder, path, seq);
 CREATE INDEX changes_renamed ON changes(folder, renamed_from, seq) WHERE renamed_from IS NOT NULL;
 ";
 
+/// Schema 36: the log and the folder's files asked by their bytes (same).
+pub(super) const CHANGES_BY_BYTES: &str = r"
+CREATE INDEX changes_hash ON changes(folder, hash, seq) WHERE hash IS NOT NULL;
+CREATE INDEX manifest_hash ON manifest(folder, hash);
+";
+
 /// A file as sync last saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Known {
@@ -755,6 +761,52 @@ impl Db {
             .query_row(
                 "SELECT MAX(seq) FROM changes WHERE folder = ?1 AND path = ?2 AND hash = ?3",
                 params![folder, path, hash],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// The names of the files deleted, the last `most`, whose bytes were
+    /// last those `hash` names.
+    pub fn deleted_with(&self, folder: &str, hash: &str, most: usize) -> R<Vec<String>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT c.path FROM changes c WHERE c.folder = ?1 AND c.hash = ?2 AND c.deleted = 0
+                   AND (SELECT n.deleted FROM changes n WHERE n.folder = c.folder
+                          AND n.path = c.path AND n.seq > c.seq ORDER BY n.seq LIMIT 1) = 1
+                 GROUP BY c.path ORDER BY MAX(c.seq) DESC LIMIT ?3",
+            )
+            .map_err(e)?;
+        let most = i64::try_from(most).unwrap_or(i64::MAX);
+        st.query_map(params![folder, hash, most], |r| r.get::<_, String>(0))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
+    /// The bytes the file at `path` last had before change `seq`, by the log.
+    pub fn bytes_before(&self, folder: &str, path: &str, seq: i64) -> R<Option<String>> {
+        self.reader()
+            .query_row(
+                "SELECT hash FROM changes
+                 WHERE folder = ?1 AND path = ?2 AND seq < ?3 AND deleted = 0
+                 ORDER BY seq DESC LIMIT 1",
+                params![folder, path, seq],
+                |r| r.get(0),
+            )
+            .optional()
+            .map(Option::flatten)
+            .map_err(e)
+    }
+
+    /// Whether the log says the file at `from` was renamed to `to`.
+    pub fn was_renamed(&self, folder: &str, from: &str, to: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM changes
+                   WHERE folder = ?1 AND renamed_from = ?2 AND path = ?3)",
+                params![folder, from, to],
                 |r| r.get(0),
             )
             .map_err(e)

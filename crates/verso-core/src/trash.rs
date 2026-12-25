@@ -427,6 +427,16 @@ impl Workspace {
         self.root.trash_walk().map_err(CoreError::Folder)
     }
 
+    /// The SHA-256 of the file at `path` of `.trash/`; `None`, no file is
+    /// there.
+    pub fn trash_hash(&self, path: &str) -> Result<Option<String>, CoreError> {
+        use sha2::Digest as _;
+        let mut sha = sha2::Sha256::new();
+        let read = self.root.trash_read(Path::new(path), |b| sha.update(b));
+        let there = read.map_err(CoreError::Folder)?;
+        Ok(there.then(|| crate::sync_io::hex(&sha.finalize())))
+    }
+
     /// The records of this folder's bin, in its index (the computer's
     /// side of item 2).
     pub fn trash_book(&mut self) -> &mut dyn TrashBook {

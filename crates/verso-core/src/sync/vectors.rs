@@ -201,6 +201,11 @@ fn left_before(n: usize) -> (Vec<String>, Sources) {
                         .iter()
                         .map(|o| ((*o).to_owned(), "h1".to_owned()))
                         .collect(),
+                    like: if of.is_empty() {
+                        vec![("mudado.md".to_owned(), "h2".to_owned())]
+                    } else {
+                        Vec::new()
+                    },
                 };
                 ((*p).to_owned(), came)
             })

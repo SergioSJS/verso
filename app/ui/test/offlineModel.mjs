@@ -38,6 +38,7 @@ export class FakeServer {
     this.refuse = null;
     this.calls = [];
     this.came = [];
+    this.like = [];
     this.piece = piece;
   }
 
@@ -107,12 +108,14 @@ export class FakeServer {
     return { size: f.bytes.length, done: offset + bytes.length >= f.bytes.length, hash: offset === 0 ? f.hash : null, bytes };
   }
 
-  async put({ path, offset, size, hash, base, of }, bytes) {
+  async put({ path, offset, size, hash, base, of, like }, bytes) {
     this.tick("put");
     // The files a file may come from: said with its first piece alone (ADR
     // 0113 K.2), each with the hash it had.
     if (of) this.came.push([path, of.map(([p]) => p)]);
-    if (of?.some(([, h]) => !/^[0-9a-f]{64}$/.test(h))) throw err("failed", "a file named without its bytes");
+    // Those it may come from only if it reads like them.
+    if (like) this.like.push([path, like.map(([p]) => p)]);
+    if ([...(of ?? []), ...(like ?? [])].some(([, h]) => !/^[0-9a-f]{64}$/.test(h))) throw err("failed", "a file named without its bytes");
     this.maybeRefuse("put", path);
     if (offset === 0) this.up.set(path, []);
     const parts = this.up.get(path);

@@ -395,10 +395,12 @@ fn upload(
         done: false,
         failure: None,
     };
+    let came = of.get(path).cloned().unwrap_or_default();
     let meta = Meta {
         size,
         hash: hashed.hash.clone(),
-        of: of.get(path).map(|c| c.of.clone()).unwrap_or_default(),
+        of: came.of,
+        like: came.like,
     };
     let sent = tokio::task::block_in_place(|| remote.write(path, &condition, &meta, &mut source));
     match sent {
@@ -841,7 +843,11 @@ impl Side<'_> {
                 };
                 // Why a file that merges by block was a copy all the same.
                 let mut why = None;
+                // Nor is one that may be another file put at this name (ADR
+                // 0113 K.2).
+                let another = engine::is_another(of, path);
                 if gate.put(path)
+                    && !another
                     && (engine::merges_by_append(path) || blocks::merges_by_block(path).is_some())
                     && let Some(base) = base
                     && let Some(planned) = hash_here(local, path)

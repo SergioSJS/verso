@@ -182,6 +182,8 @@ pub struct Meta {
     /// For a new file, the files it may come from ([`super::came_of`]),
     /// whose access at a table it must not lose: a `UniVerso` alone is told.
     pub of: Vec<super::Was>,
+    /// And those it may come from only if it reads like them.
+    pub like: Vec<super::Was>,
 }
 
 /// Where a write's bytes come from: the file on this computer, a piece at

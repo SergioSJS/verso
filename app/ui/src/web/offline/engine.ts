@@ -196,8 +196,9 @@ export type Was = [path: string, hash: string];
 /** Where a file that has not crossed yet may come from. `hash`: its bytes
  *  when this was said (empty: not known). `over`: for a file put over
  *  another, the bytes the server has at its path; once they are others, it
- *  has crossed. `of`, none: it was new before anything went. */
-export type Came = { hash: string; over?: string; of: Was[] };
+ *  has crossed. `of`, none: it was new before anything went. `like`: those
+ *  it may come from only if it reads like them. */
+export type Came = { hash: string; over?: string; of: Was[]; like?: Was[] };
 
 /** The files that have not crossed yet, each with those it may come from. */
 export type Sources = Map<string, Came>;
@@ -226,6 +227,12 @@ function addWas(of: Was[], more: Iterable<Was>): void {
   }
 }
 
+/** Whether the file here at `path`, changed on both sides, may be another one
+ *  put at its name: the two are not merged (the Rust `is_another`). */
+export function isAnother(of: Sources, path: string): boolean {
+  return (of.get(path)?.of.length ?? 0) > 0;
+}
+
 /** For each file that is not on the server yet as it is here, the files it
  *  may come from (the Rust `came_of`, ADR 0113 K.2): a file renamed and
  *  edited before a pass is a deletion and a new file here, and the server
@@ -243,18 +250,27 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
   const asItWas = (path: string): Was => [path, agreed(path) ?? ""];
   const gone: { path: string; of: Was[] }[] = [];
   const fresh: string[] = [];
+  // Those edited in place, by their kind: another file may have taken the
+  // name of one of them.
+  const edited = new Map<string, Was[]>();
+  const edit = (path: string, was: readonly Was[]): void => {
+    for (const w of was) if (w[1] !== EMPTY) push(edited, kindOf(path), w);
+  };
   // Gone here and still there, gone on both sides, or gone here and changed
   // there, which brings it back.
   for (const a of actions) {
     if (a.t === "deleteRemote" || (a.t === "agree" && a.hash === null)) gone.push({ path: a.path, of: [asItWas(a.path)] });
     else if (a.t === "download" && agreed(a.path) !== undefined && here(a.path) === null) gone.push({ path: a.path, of: [asItWas(a.path)] });
     else if (a.t === "upload" && a.base === null) fresh.push(a.path);
+    else if ((a.t === "upload" || a.t === "conflict" || a.t === "agree") && agreed(a.path) !== undefined) edit(a.path, [asItWas(a.path)]);
   }
   // One that never crossed and is gone: what it came from is what the next
   // one of its name or kind may come from.
   for (const p of sorted(was.keys())) {
-    const { of } = was.get(p)!;
-    if (of.length > 0 && here(p) === null) gone.push({ path: p, of });
+    const { of, like } = was.get(p)!;
+    if (here(p) !== null) continue;
+    if (of.length > 0) gone.push({ path: p, of });
+    edit(p, like ?? []);
   }
   fresh.push(...waiting.filter((p) => agreed(p) === undefined));
   const likely = likelyOf(gone, fresh);
@@ -282,15 +298,28 @@ export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, str
       of,
       (left.get(hash) ?? []).filter((p) => p !== path).map((p): Was => [p, hash]),
     );
+    let like: Was[] = [];
+    if (over === null) {
+      // Not of one seen before those were edited.
+      const now = agreed(path) !== undefined || said === null || said.hash !== hash ? (edited.get(kindOf(path)) ?? []) : [];
+      const named = (w: Was): boolean => of.some(([p, h]) => p === w[0] && h === w[1]);
+      addWas(
+        like,
+        [...(said?.like ?? []), ...now].filter((w) => w[0] !== path && !named(w)),
+      );
+    }
     if (of.length === 0 && over !== null) return;
-    if (of.length > Math.min(MOST, room)) of = [[TOO_MANY, ""]];
-    room = Math.max(0, room - of.length);
-    out.set(sentAs, { hash, ...(over === null ? {} : { over }), of });
+    if (Math.max(of.length, like.length) > MOST || of.length + like.length > room) [of, like] = [[[TOO_MANY, ""]], []];
+    room = Math.max(0, room - of.length - like.length);
+    out.set(sentAs, { hash, ...(over === null ? {} : { over }), of, ...(like.length > 0 ? { like } : {}) });
   };
   for (const a of actions) {
     if (a.t === "upload") say(a.path, a.path, a.base);
-    // This side's file, sent as new under the copy's name.
-    else if (a.t === "conflict") say(a.path, a.copy, null);
+    // This side's file, sent as new under the copy's name; and by its own.
+    else if (a.t === "conflict") {
+      say(a.path, a.copy, null);
+      say(a.path, a.path, base.get(a.path) ?? null);
+    }
   }
   for (const p of waiting) if (agreed(p) === undefined) say(p, p, null);
   return out;
@@ -330,6 +359,8 @@ function likelyOf(gone: readonly { path: string; of: Was[] }[], fresh: readonly 
     }
   };
 }
+
+const kindOf = (path: string): string => stemAndKind(nameOf(path))[1];
 
 const nameOf = (path: string): string => folded(path.slice(path.lastIndexOf("/") + 1));
 

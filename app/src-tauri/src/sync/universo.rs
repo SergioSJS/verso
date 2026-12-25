@@ -236,8 +236,12 @@ impl Remote for Universo {
                 "hash": meta.hash,
                 "base": base,
             });
-            if offset == 0 && !meta.of.is_empty() {
-                args["of"] = json!(meta.of);
+            if offset == 0 {
+                for (named, all) in [("of", &meta.of), ("like", &meta.like)] {
+                    if !all.is_empty() {
+                        args[named] = json!(all);
+                    }
+                }
             }
             let (answer, _) = self.ask("sync_put", args, Some(piece))?;
             if answer["done"] == true {
