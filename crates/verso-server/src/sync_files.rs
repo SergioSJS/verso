@@ -168,7 +168,7 @@ pub(super) fn put(
     let size: u64 = arg(&args, "size")?;
     let hash: String = arg(&args, "hash")?;
     let base: Option<String> = arg(&args, "base")?;
-    let of: Option<Vec<String>> = arg(&args, "of")?;
+    let of: Option<Vec<verso_core::sync::Was>> = arg(&args, "of")?;
     let piece = piece_of(&mut args, data)?;
     drop(args);
     if size > LARGEST {
@@ -264,6 +264,9 @@ pub(super) fn put(
     crate::quota::check_holding(server, key, &path, size, hold.as_ref())?;
     let p = path.clone();
     let new_hash = hash.clone();
+    // Another file put over the one there may narrow who sees it.
+    let over = base.is_some() && !of.is_empty();
+    let before = over.then(|| crate::campaign::veil_of(server, folder));
     let (head, landed) = {
         let bytes = hash.clone();
         let (landed, quick, kept) = server.service.with_key(key, move |ws| {
@@ -287,30 +290,17 @@ pub(super) fn put(
                 },
                 _ => None,
             };
-            // A new file that may be one the table had under another name
-            // is given its access before anyone can read it.
-            let born = (base.is_none())
-                .then(|| {
-                    let new = crate::campaign_came::New {
-                        path: &p,
-                        of: &of,
-                        hash: (size > 0).then_some(bytes.as_str()),
-                        player,
-                    };
-                    crate::campaign_came::born(server, folder, &new)
-                })
-                .flatten();
-            if let Some(born) = &born {
-                crate::campaign_came::give(server, folder, &p, born)
-                    .map_err(verso_service::failed)?;
-            }
-            let written = ws
-                .write_staged(&p, staged, revision.as_deref())
-                .inspect_err(|_| {
-                    if born.is_some() {
-                        crate::campaign_came::take_back(server, folder, &p);
-                    }
-                })?;
+            // A file that may be one the table had under another name is
+            // given its access before anyone can read it.
+            let new = crate::campaign_came::New {
+                path: &p,
+                of: &of,
+                hash: (size > 0).then_some(bytes.as_str()),
+                player,
+            };
+            let written = crate::campaign_came::write(server, folder, ws, &new, |ws| {
+                Ok(ws.write_staged(&p, staged, revision.as_deref())?)
+            })?;
             // The written file's own time: the next walk skips it.
             let quick = quick_of(&written, size).unwrap_or_else(|| format!("{size}:0"));
             Ok((on_disk(ws, &p), quick, kept))
@@ -332,6 +322,9 @@ pub(super) fn put(
     };
     // Landed and counted in the folder's record: its room given back.
     drop((only, hold));
+    if let Some(before) = before {
+        crate::access_cmds::narrowed(server, (folder, key), before, &landed);
+    }
     told(server, key, std::slice::from_ref(&landed), &[], &[]);
     // Where it landed: the spelling the server keeps for the name — in
     // another case too, where the disk folds names ([`as_spelled`]): a

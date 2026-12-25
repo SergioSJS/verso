@@ -344,8 +344,8 @@ impl Source for DiskSource<'_> {
 /// Send this computer's file at `path`; the hash sent, its size, and what
 /// the remote says it left (the path it landed at — the spelling the
 /// remote keeps for the name, which may be this computer's in another
-/// Unicode form, spec Q7 — and its version). `of`: for a new file, the
-/// files it may come from.
+/// Unicode form, spec Q7 — and its version). `of`: the files it may come
+/// from.
 fn upload(
     ctx: &Ctx,
     s: &Syncer,
@@ -398,10 +398,7 @@ fn upload(
     let meta = Meta {
         size,
         hash: hashed.hash.clone(),
-        of: match base {
-            None => of.get(path).cloned().unwrap_or_default(),
-            Some(_) => Vec::new(),
-        },
+        of: of.get(path).map(|c| c.of.clone()).unwrap_or_default(),
     };
     let sent = tokio::task::block_in_place(|| remote.write(path, &condition, &meta, &mut source));
     match sent {
@@ -590,7 +587,7 @@ pub(super) struct Side<'a> {
     pub(super) s: &'a Syncer,
     pub(super) remote: &'a dyn Remote,
     pub(super) gate: Gate<'a>,
-    /// The files each new file of the plan may come from.
+    /// The files each file the plan sends may come from.
     pub(super) of: engine::Sources,
 }
 

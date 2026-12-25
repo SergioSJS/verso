@@ -343,7 +343,7 @@ fn schema_17_keeps_a_released_note_the_whole_tables_and_a_hidden_one_hidden() {
         .conn()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
 }
 
 /// An audience is the table's, a set of its players or nobody; a grant
@@ -608,7 +608,7 @@ fn a_database_at_26_without_the_folder_trash_gains_it() {
         .conn()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
 }
 
 /// A scene whose memories predate schema 33 has no shape kept: the first
@@ -706,4 +706,61 @@ fn a_database_of_a_schema_before_is_copied_as_it_was_first() {
     let db = Db::open(stuck.path()).unwrap();
     assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
     assert!(!there(&stuck.path().join("server.sqlite.schema.part")));
+}
+
+/// Which file a name was, by the bytes it had, and where that file went
+/// (ADR 0113 K.2): the name has been three files'.
+#[test]
+fn the_log_says_where_the_file_that_had_a_name_went() {
+    let db = db();
+    let at = now();
+    db.conn()
+        .execute_batch(&format!(
+            "INSERT INTO folders (id, dir, created) VALUES ('f', 'f', {at});"
+        ))
+        .unwrap();
+    let is = |path: &str, hash: &str, from: Option<&str>| -> Recorded {
+        let now_is = Some((hash.to_owned(), 1, "1:1".to_owned()));
+        (path.to_owned(), now_is, from.map(str::to_owned))
+    };
+    let gone = |path: &str| -> Recorded { (path.to_owned(), None, None) };
+    let steps: [&[Recorded]; 5] = [
+        &[is("a.md", "h1", None)],
+        // Renamed in one step: the old name gone, then the new one.
+        &[gone("a.md"), is("b.md", "h1", Some("a.md"))],
+        // Another file at the name, and deleted.
+        &[is("a.md", "h2", None)],
+        &[gone("a.md")],
+        // A third, there still.
+        &[is("a.md", "h3", None)],
+    ];
+    for step in steps {
+        db.record("f", (None, None), step, &[], (&ReaderOf::new(), &[]))
+            .unwrap();
+    }
+    let seq = |path: &str, hash: &str| db.last_with("f", path, hash).unwrap();
+    let left = |path: &str, after: i64| db.left_at("f", path, after).unwrap();
+    assert_eq!(seq("a.md", "h1"), Some(1));
+    assert_eq!(left("a.md", 1), Some((3, Some("b.md".to_owned()))));
+    assert_eq!(left("b.md", 3), None);
+    assert_eq!(seq("a.md", "h2"), Some(4));
+    assert_eq!(left("a.md", 4), Some((5, None)));
+    assert_eq!(seq("a.md", "h3"), Some(6));
+    assert_eq!(left("a.md", 6), None);
+    assert_eq!(seq("a.md", "h4"), None);
+    assert_eq!(seq("b.md", "h2"), None);
+    let names = |most| db.renames_from("f", "a.md", most).unwrap();
+    assert_eq!(names(5), [(3, "b.md".to_owned())]);
+    assert!(names(0).is_empty());
+    // Deleted, made anew and that one renamed: the first did not go there.
+    for step in [
+        &[gone("b.md")][..],
+        &[is("b.md", "h5", None)],
+        &[gone("b.md"), is("c.md", "h5", Some("b.md"))],
+    ] {
+        db.record("f", (None, None), step, &[], (&ReaderOf::new(), &[]))
+            .unwrap();
+    }
+    assert_eq!(left("b.md", 3), Some((7, None)));
+    assert_eq!(left("b.md", 8), Some((10, Some("c.md".to_owned()))));
 }

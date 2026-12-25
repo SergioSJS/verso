@@ -399,6 +399,34 @@ fn campaign_files(ws: &mut verso_core::Workspace, veil: &Veil, under: &str) -> V
         .collect()
 }
 
+/// The file at `path` was given a narrower access by the write that put
+/// another file over it (`campaign_came::put_over`): who lost it is told, as
+/// by *Access…*. `before` is the table as it was; nothing, when the access
+/// is what it was.
+pub(crate) fn narrowed(
+    server: &Server,
+    (folder, key): (&str, &str),
+    before: Option<Arc<Veil>>,
+    path: &str,
+) {
+    campaign::forget(server, folder);
+    let (Some(was), Some(now)) = (before, campaign::veil_of(server, folder)) else {
+        return;
+    };
+    if was.effective_set(path) == now.effective_set(path) {
+        return;
+    }
+    let one = [path.to_owned()];
+    match events_between(server, folder, &was, &now, &one) {
+        Ok(events) => {
+            let was = Some(Arc::clone(&was));
+            crate::campaign_sync::audience_events(server, folder, key, &events, was);
+        }
+        Err(e) => crate::log::warn(&format!("who lost {path}: {}", e.message)),
+    }
+    campaign_cmds::refresh(server, folder, key, &one, Some(was));
+}
+
 /// The paths of a path or a folder that change who sees them, for what the
 /// sync log tells each player: compared by what each player sees of the
 /// table before and after, not by an audience (ADR 0113 item 6).

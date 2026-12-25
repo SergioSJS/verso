@@ -464,7 +464,19 @@ pub async fn command(
         Some(sc) => sc.to_rel(p).unwrap_or_default(),
         None => p.to_owned(),
     };
+    let player = door.veiled().then(|| who.account.id.clone());
     blocking(move || {
+        // Nor the past of a file kept from them that is gone, whose name now
+        // follows a folder they write in.
+        if let Some(who) = player.as_deref() {
+            let theirs = s.service.with(&c, |ws| {
+                let asked = (path.as_str(), who);
+                Ok(crate::campaign_came::past_is_theirs(&s, &folder, ws, asked))
+            })?;
+            if !theirs {
+                return Err(not_found("no such version of this file"));
+            }
+        }
         let list = |s: &Server| -> Result<verso_contract::HistoryListing, ContractError> {
             let l = s
                 .history
@@ -537,13 +549,26 @@ pub async fn command(
                     .history
                     .with(|st| st.record(&folder, &path, &bytes, at, &[author], Kind::Restore))
                     .map_err(failed)?;
+                let before = crate::campaign::veil_of(&s, &folder);
                 let written =
                     crate::collab::restore_through(&s, &key, &path, &bytes, revision.as_deref())
                         .and_then(|through| match through {
                             Some(rev) => Ok(rev),
+                            // A file that is gone comes back with the access
+                            // it had, and one put over another file's name
+                            // too (ADR 0113 K.2).
                             None => s.service.with(&c, |ws| {
-                                Ok(history::restore(ws, &path, &bytes, revision.as_deref())?
-                                    .revision)
+                                let hash = crate::sync::sha256(&bytes);
+                                let new = crate::campaign_came::New {
+                                    path: &path,
+                                    of: &[(path.clone(), hash.clone())],
+                                    hash: Some(&hash),
+                                    player: player.as_deref(),
+                                };
+                                crate::campaign_came::write(&s, &folder, ws, &new, |ws| {
+                                    Ok(history::restore(ws, &path, &bytes, revision.as_deref())?
+                                        .revision)
+                                })
                             }),
                         });
                 let revision = match written {
@@ -560,6 +585,7 @@ pub async fn command(
                 };
                 crate::sync::reconcile_key_by(&s, &key, by, std::slice::from_ref(&path));
                 crate::sync::told(&s, &key, std::slice::from_ref(&path), &[], &[]);
+                crate::access_cmds::narrowed(&s, (&folder, &key), before, &path);
                 audit(
                     &s,
                     &actor,
@@ -587,7 +613,10 @@ pub async fn command(
                 let done = s.service.with(&c, |ws| {
                     let done =
                         history::copy_beside(ws, &path, &bytes, &stamp, lang.starts_with("pt"))?;
-                    crate::campaign_cmds::copy_kept(&s, &folder, &path, &done.path);
+                    let hash = crate::sync::sha256(&bytes);
+                    let names = (path.as_str(), done.path.as_str());
+                    let by = (hash.as_str(), player.as_deref());
+                    crate::campaign_came::copied(&s, &folder, ws, names, by);
                     Ok(done)
                 })?;
                 crate::sync::reconcile_key_by(&s, &key, by, std::slice::from_ref(&done.path));

@@ -1432,13 +1432,6 @@ fn as_kept_file(
 /// window, the shared folder for a share's.
 pub(crate) type Inside<'a> = &'a (dyn Fn(&str) -> bool + Send + Sync);
 
-/// The spelling the server keeps for `path` ([`as_kept_anywhere`]).
-pub(crate) fn kept_name(server: &Server, folder: &str, path: &str) -> Result<String, String> {
-    as_kept_anywhere(server, folder, path)
-        .map(|(kept, _)| kept)
-        .map_err(|e| e.message)
-}
-
 fn as_kept_anywhere(
     server: &Server,
     folder: &str,

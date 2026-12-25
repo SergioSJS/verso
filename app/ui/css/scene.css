@@ -305,6 +305,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-said { display: flex; flex-wrap: wrap; gap: .15rem .7rem; margin: 0; color: var(--ink-2); font-size: .78rem; line-height: 1.35; }
 .board-grid-said[hidden] { display: none; }
 .board-grid-hits { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.board-grid-hits.is-waiting { visibility: hidden; }
 .board-grid-suggest, .board-grid-measure-cells { gap: .35rem; flex-wrap: wrap; }
 .board-grid-drift { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin: .5rem 0 .1rem; padding: .35rem .55rem; border-radius: 6px; background: var(--seal-wash); color: var(--ink); }
 .board-grid-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .45rem 0 .5rem; border-top: 1px solid var(--hair); background: var(--paper); }

@@ -23,15 +23,61 @@ fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// A device's new file at `path`, which it says may come from `of`.
+/// A device's new file at `path`, which it says may come from `of`, whose
+/// bytes it does not know.
 async fn put(w: &mut Win, path: &str, bytes: &[u8], of: &[&str]) -> Value {
-    let args = json!({
-        "path": path, "offset": 0, "size": bytes.len(), "hash": crate::sync::sha256(bytes),
-        "base": null, "data": b64(bytes), "of": of,
-    });
-    let done = w.call("sync_put", args).await;
+    let of: Vec<(&str, &[u8])> = of.iter().map(|p| (*p, &b""[..])).collect();
+    let done = put_over(w, (path, None), bytes, &of).await;
     assert_eq!(done["ok"]["done"], true, "{done}");
     done
+}
+
+/// A device's file at `path`, over the one there of the bytes `base`, which
+/// it says may come from `of`: each a path and its bytes (none: not known).
+async fn put_over(
+    w: &mut Win,
+    (path, base): (&str, Option<&[u8]>),
+    bytes: &[u8],
+    of: &[(&str, &[u8])],
+) -> Value {
+    let hash = |b: &[u8]| match b {
+        [] => String::new(),
+        b => crate::sync::sha256(b),
+    };
+    let of: Vec<_> = of.iter().map(|(p, b)| json!([p, hash(b)])).collect();
+    let args = json!({
+        "path": path, "offset": 0, "size": bytes.len(), "hash": hash(bytes),
+        "base": base.map(hash), "data": b64(bytes), "of": of,
+    });
+    w.call("sync_put", args).await
+}
+
+/// The bytes of the note at `path`.
+async fn bytes_of(m: &mut Mesa, path: &str) -> Vec<u8> {
+    let read = m.owner.call("read_text", json!({ "path": path })).await;
+    let text = read["ok"]["text"].as_str();
+    text.unwrap_or_else(|| panic!("{read}")).as_bytes().to_vec()
+}
+
+async fn ana_reads(m: &mut Mesa, path: &str) {
+    let seen = m.ana.call("read_note", json!({ "path": path })).await;
+    assert!(seen.get("ok").is_some(), "{path}: {seen}");
+}
+
+/// Ana is not shown the note at `path`, in the list or by its name.
+async fn kept_from_ana(m: &mut Mesa, path: &str) {
+    let no = m.ana.call("read_note", json!({ "path": path })).await;
+    assert!(no.get("err").is_some(), "{path}: {no}");
+    let listed = m.ana.call("list_notes", json!({})).await;
+    let listed = crate::tests_campaign::strings(&listed["ok"]);
+    assert!(!listed.iter().any(|p| p == path), "{path}");
+}
+
+async fn new_note(w: &mut Win, name: &str, text: &str) -> String {
+    let args = json!({ "name": name, "text": text });
+    let made = w.call("create_note", args).await;
+    let path = made["ok"]["path"].as_str();
+    path.unwrap_or_else(|| panic!("{made}")).to_owned()
 }
 
 async fn deleted(m: &mut Mesa, path: &str) -> String {
@@ -397,5 +443,264 @@ fn a_copy_of_a_hidden_picture_is_hidden() {
             .await;
         assert!(made.get("ok").is_some(), "{made}");
         assert!(!sees_picture(&mut m, "novo.png").await);
+    });
+}
+
+/// The past of a hidden note that was deleted, brought back by the game
+/// master: in its place, or beside it, it came back open.
+#[test]
+fn a_version_of_a_deleted_hidden_note_comes_back_hidden() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        deleted(&mut m, &path).await;
+        let list = m.owner.call("history_list", json!({ "path": path })).await;
+        let id = list["ok"]["versions"][0]["id"].clone();
+        assert!(!id.is_null(), "{list}");
+        let copy = json!({ "path": path, "id": id, "stamp": "2026-12-25 11h40", "lang": "pt" });
+        let copy = m.owner.call("history_copy", copy).await;
+        let copied = copy["ok"]["path"].as_str().unwrap().to_owned();
+        still_hidden(&mut m, &copied).await;
+        let back = json!({ "path": path, "id": id, "revision": null });
+        let back = m.owner.call("history_restore", back).await;
+        assert!(back.get("ok").is_some(), "{back}");
+        still_hidden(&mut m, &path).await;
+    });
+}
+
+/// A player who edits in a folder read the past of a hidden note deleted
+/// there: its access had gone to the bin with it, and the name followed the
+/// folder. The past of a note they saw is still theirs.
+#[test]
+fn the_past_of_a_deleted_hidden_note_is_no_players_to_read() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        give(&mut m, "Praça", "edit").await;
+        let mut cid = editor(&m).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        let list = m.owner.call("history_list", json!({ "path": path })).await;
+        let id = list["ok"]["versions"][0]["id"].clone();
+        let mine = json!({ "path": "Praça/Fonte.md" });
+        let seen = cid.call("history_list", mine.clone()).await;
+        assert!(!seen["ok"]["versions"][0].is_null(), "{seen}");
+        for gone in [false, true] {
+            if gone {
+                deleted(&mut m, &path).await;
+                deleted(&mut m, "Praça/Fonte.md").await;
+            }
+            let never = json!({ "path": "Praça/Nunca Zq.md", "id": id });
+            for (cmd, args) in [
+                ("history_list", json!({ "path": path })),
+                ("history_read", json!({ "path": path, "id": id })),
+            ] {
+                let no = cid.call(cmd, args).await;
+                assert!(no.get("err").is_some(), "{cmd}, {gone}: {no}");
+                // As of a note that never was.
+                let none = cid.call(cmd, never.clone()).await;
+                assert_eq!(no["err"], none["err"], "{cmd}, {gone}");
+            }
+        }
+        let seen = cid.call("history_list", mine).await;
+        assert!(!seen["ok"]["versions"][0].is_null(), "{seen}");
+    });
+}
+
+/// The names Verso gives a past version's copy and a file put back beside
+/// another say whose they are, whoever sends the file: an app of before too.
+#[test]
+fn a_copy_named_by_verso_is_as_hidden_as_what_it_is_of() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        hidden_note(&mut m, "Praça/Diário Zq").await;
+        for name in [
+            "Praça/Diário Zq (versão 2026-12-25 11h40).md",
+            "Praça/Diário Zq (version 2026-12-25 11h40) copy.md",
+            "Praça/Diário Zq (restaurado 2026-12-25).md",
+            "Praça/Diário Zq (restored 2026-12-25) 2.md",
+        ] {
+            put(&mut m.owner, name, b"zq de antes\n", &[]).await;
+            still_hidden(&mut m, name).await;
+        }
+        // One of a note everyone sees; and a name of the reader's own.
+        for name in [
+            "Praça/Fonte (versão 2026-12-25 11h40).md",
+            "Praça/Fonte (restaurado 2026-12-25).md",
+            "Praça/Ata (versão final).md",
+        ] {
+            put(&mut m.owner, name, b"de antes\n", &[]).await;
+            ana_reads(&mut m, name).await;
+        }
+    });
+}
+
+/// A co-game-master sees the table whole: what they copy or save again is
+/// as hidden as if the game master had, and hidden from no one else by a
+/// file they do not see, for there is none.
+#[test]
+fn a_co_game_masters_copy_of_a_hidden_note_is_hidden() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let mut cid = editor(&m).await;
+        let_create(&m);
+        let id = m.r.server.db.account_by_email("cid@casa.lan");
+        let id = id.unwrap().unwrap().id;
+        crate::tests_co_master::mark(&mut m, &id, true).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        let copy = json!({ "path": "Praça/Diário Zq cópia.md", "base64": b64(b"zq\n") });
+        let made = cid.call("create_file", copy).await;
+        assert!(made.get("ok").is_some(), "{made}");
+        still_hidden(&mut m, "Praça/Diário Zq cópia.md").await;
+        put(&mut cid, "Praça/Mudada Zq.md", b"zq mudada\n", &[&path]).await;
+        still_hidden(&mut m, "Praça/Mudada Zq.md").await;
+        deleted(&mut m, &path).await;
+        let again = new_note(&mut cid, "Praça/Diário Zq", "zq de novo\n").await;
+        still_hidden(&mut m, &again).await;
+    });
+}
+
+/// A name that was a hidden note's and is an open one's now: the bytes the
+/// device last had of it say which of the two its new file may be.
+#[test]
+fn a_name_used_again_is_told_by_the_bytes_each_file_had() {
+    block_on(async {
+        for renamed in [false, true] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+            let zq = bytes_of(&mut m, &path).await;
+            if renamed {
+                let to = json!({ "from": path, "to": "Praça/Guardado Zq" });
+                let done = m.owner.call("rename_entry", to).await;
+                assert!(done.get("ok").is_some(), "{done}");
+            } else {
+                deleted(&mut m, &path).await;
+            }
+            new_note(&mut m.owner, "Praça/Diário Zq", "de todos\n").await;
+            give(&mut m, &path, "see").await;
+            ana_reads(&mut m, &path).await;
+            let open = bytes_of(&mut m, &path).await;
+            for (n, (was, hidden)) in [(&zq, true), (&open, false)].iter().enumerate() {
+                let to = format!("Praça/Mudada {n}.md");
+                let text = format!("mudada {n}\n");
+                let of = [(path.as_str(), was.as_slice())];
+                let done = put_over(&mut m.owner, (&to, None), text.as_bytes(), &of).await;
+                assert_eq!(done["ok"]["done"], true, "{done}");
+                if *hidden {
+                    kept_from_ana(&mut m, &to).await;
+                } else {
+                    ana_reads(&mut m, &to).await;
+                }
+            }
+            // Of bytes nobody knows: it may be either.
+            put(&mut m.owner, "Praça/Mudada Zq.md", b"zq qual\n", &[&path]).await;
+            kept_from_ana(&mut m, "Praça/Mudada Zq.md").await;
+        }
+    });
+}
+
+/// A hidden note of a folder that was deleted, saved again from a window
+/// that still had it open: the bin holds the folder, not the note.
+#[test]
+fn a_hidden_note_of_a_deleted_folder_saved_again_is_hidden() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let path = hidden_note(&mut m, "Praça/Sala/Diário Zq").await;
+        new_note(&mut m.owner, "Praça/Sala/Mesa", "de todos\n").await;
+        ana_reads(&mut m, "Praça/Sala/Mesa.md").await;
+        deleted(&mut m, "Praça/Sala").await;
+        let again = new_note(&mut m.owner, "Praça/Sala/Diário Zq", "zq de novo\n").await;
+        assert_eq!(again, path);
+        still_hidden(&mut m, &path).await;
+        let open = new_note(&mut m.owner, "Praça/Sala/Mesa", "de todos\n").await;
+        ana_reads(&mut m, &open).await;
+    });
+}
+
+/// A hidden note renamed over an open one's name, away from the server: an
+/// edit to the sync. The name is hidden with it, and the players' devices
+/// are told it went. Refused, the open one stays as it was.
+#[test]
+fn a_hidden_note_put_over_an_open_one_hides_the_name() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        let (zq, open) = (
+            bytes_of(&mut m, &path).await,
+            bytes_of(&mut m, "Praça/Fonte.md").await,
+        );
+        let of = [(path.as_str(), zq.as_slice())];
+        let at = "Praça/Fonte.md";
+        let no = put_over(&mut m.owner, (at, Some(b"outra\n")), &zq, &of).await;
+        assert_ne!(no["ok"]["done"], true, "{no}");
+        ana_reads(&mut m, at).await;
+        assert_eq!(m.r.server.db.access_of(&m.id, at).unwrap(), None);
+        let since = m.ana.call("sync_changes", json!({ "since": 0 })).await;
+        let since = since["ok"]["head"].clone();
+        let done = put_over(&mut m.owner, (at, Some(&open)), &zq, &of).await;
+        assert_eq!(done["ok"]["done"], true, "{done}");
+        still_hidden(&mut m, at).await;
+        let told = m.ana.call("sync_changes", json!({ "since": since })).await;
+        let told = told["ok"]["changes"].as_array().unwrap().clone();
+        let last = told.iter().rev().find(|c| c["path"] == at);
+        assert!(last.is_some_and(|c| c["hash"].is_null()), "{told:?}");
+        // An edit of an open note that names nothing leaves it open.
+        put(&mut m.owner, "Praça/Placa.md", b"um\n", &[]).await;
+        let edit = put_over(
+            &mut m.owner,
+            ("Praça/Placa.md", Some(b"um\n")),
+            b"dois\n",
+            &[],
+        );
+        assert_eq!(edit.await["ok"]["done"], true);
+        ana_reads(&mut m, "Praça/Placa.md").await;
+    });
+}
+
+/// *Save this note as a template*: a note made of a hidden one's words. A
+/// blank one, and one from a template everyone's folder shows, are new.
+#[test]
+fn a_note_made_of_a_hidden_notes_words_is_hidden() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        let zq = String::from_utf8(bytes_of(&mut m, &path).await).unwrap();
+        let made = new_note(&mut m.owner, "Praça/Templates/Modelo Zq", &zq).await;
+        still_hidden(&mut m, &made).await;
+        for (name, text) in [("Praça/Vazia", ""), ("Praça/Outra", "água\n")] {
+            let made = new_note(&mut m.owner, name, text).await;
+            ana_reads(&mut m, &made).await;
+        }
+    });
+}
+
+/// A picture sent to the table's chat is sent to be seen, though a picture
+/// hidden from the players has the same bytes.
+#[test]
+fn a_picture_sent_to_the_chat_is_seen_whatever_has_its_bytes() {
+    block_on(async {
+        let mut m = mesa().await;
+        let made = json!({ "path": "Anexos/zqcofre.png", "base64": PNG });
+        let made = m.owner.call("create_file", made).await;
+        assert!(made.get("ok").is_some(), "{made}");
+        give(&mut m, "Anexos/zqcofre.png", "none").await;
+        let sat = json!({ "color": "#3b82f6", "styles": null });
+        let sat = m.owner.call("table_join", sat).await;
+        assert!(sat.get("ok").is_some(), "{sat}");
+        let sent = m.owner.call("table_send_image", json!({ "base64": PNG }));
+        let sent = sent.await;
+        let path = sent["ok"]["image"].as_str();
+        let path = path.unwrap_or_else(|| panic!("{sent}")).to_owned();
+        assert_eq!(m.r.server.db.access_of(&m.id, &path).unwrap(), None);
+        let ana = crate::tests::sign_in(&m.r, "ana@casa.lan", "a senha da ana").await;
+        let url = format!("/f/{}/{path}", m.id);
+        let (status, _) = crate::tests::get(&m.r, &url, Some(&ana)).await;
+        assert_eq!(status, 200, "{path}");
     });
 }

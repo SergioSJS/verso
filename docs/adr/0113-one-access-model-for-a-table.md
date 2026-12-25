@@ -705,9 +705,9 @@ choice.
    each player, and the whole table, at the lowest level any of them gives
    (`copy_of`). This revises the 2026-11-05 rule above, where a new file of
    the bytes of a file still there was born hidden.
-   *As built 2026-12-25:* **the same two rules for a new file that a device
-   or a window sends.** Found by the rehearsal of the jump from 0.9.0-beta.4:
-   a hidden note renamed (or moved) and edited on the game master's computer
+   *As built 2026-12-25:* **the same two rules for a file that a device or a
+   window sends.** Found by the rehearsal of the jump from 0.9.0-beta.4: a
+   hidden note renamed (or moved) and edited on the game master's computer
    before a pass reaches the server as a deletion and a new file
    ([0079](0079-sync-a-local-folder-with-a-server.md) item 10), and the new
    one followed its folder: the players read it. So did a conflict's copy of
@@ -716,31 +716,66 @@ choice.
    the narrowest access of every file it may be, never more than its folder
    gives, before it is written (`campaign_came.rs`). What it may be:
    - **the files the device names with it** (`of`,
-     `verso_core::sync::came_of`): of the files gone since the last pass —
-     deleted here, deleted on both sides, or gone here and changed there —
-     those of the same name, else every one of the same extension. The answer
-     is kept in the sync's state until the new file has crossed, which may be
-     passes later (a name the server refuses, no room, a link cut). Past 200
-     names it says only that they are too many;
-   - **the file a conflict's copy is of**, told by the copy's own name, so
-     one sent by an older app is covered as well;
-   - **the file the bin keeps of that very path**;
+     `verso_core::sync::came_of`), each by its path **and the bytes it had**
+     when both sides last agreed: of the files gone since then — deleted
+     here, deleted on both sides, or gone here and changed there — those of
+     its name, whatever the folder or the extension, and every one of its
+     kind (plain text is one kind), less, when one has its very name, those
+     whose name another new file has; and any file that is no longer as it
+     was and had the new one's bytes. The answer is
+     kept in the sync's state until the new file has crossed, which may be
+     passes later (a name the server refuses, no room, a link cut), and is
+     asked again when other bytes are there by then. Past 200 names it says
+     only that they are too many;
+   - **the file its own name says it was made from**: a conflict's copy
+     (*(conflict, …)*), a past version put beside its note (*(version
+     2026-12-25 …)*), an entry restored beside another (*(restored
+     2026-12-25)*), in either language, so one sent by an older app is
+     covered as well;
+   - **the file the bin keeps of that very path**, alone or inside a folder
+     that was deleted whole;
    - **the file a duplicate is of**, by the name it gets beside it (*Barão
-     cópia*, *Barão copy 2*, *Barão - Copy (2)*), or by the bytes of a file
-     with an access of its own.
+     cópia*, *Barão copy 2*, *Barão - Copy (2)*, *Barão (copy 2)*), or by the
+     bytes of a file with an access of its own: a *Duplicate*, a note saved
+     as a template;
+   - **the file whose past it is**: a version restored, or copied as a new
+     note, from the history, of a file that is gone too.
 
-   Each is looked for as it is now, as the bin keeps it, and under the name
-   the log says it went to. Chosen in the code by the AI, the maintainer's to
-   change:
+   Which file a name was is told by the bytes, in the folder's log
+   (`changes`, asked by path since schema 35): from the last change that left
+   those bytes at that path, followed through its renames to where it is now
+   or to the bin. A name may have been a hidden note's and be an open one's
+   now. Where the bytes do not say, every file that had the name counts.
+
+   **A file put over another one's name** — a hidden note renamed to an open
+   one's, two names swapped, away from the server — is an edit to the sync.
+   Where its bytes are those of a file that is no longer as it was, the
+   device names that file, and the one in place takes the narrower access,
+   as a rename in Verso carries it; the players who saw the name are told it
+   went (`campaign_came::put_over`, `access_cmds::narrowed`).
+
+   **Outside Verso** (2026-11-05, above) "a new file it cannot pair for sure"
+   includes one renamed *and* edited: told by the same names and kinds
+   (`verso_core::sync::Likely`), among the files gone whose bytes no new file
+   has.
+
+   **The past of a file that is gone** is told to a player who edits its
+   folder only if they saw it: the access a hidden note had went to the bin
+   with it, and its name, following the folder, opened its versions to them
+   (`campaign_came::past_is_theirs`).
+
+   Chosen in the code by the AI, the maintainer's to change:
    (i) **a new note written in the same pass a hidden one is deleted waits
    hidden**, for the game master to show, and so does **a new file at the very
    name of a hidden one still in the bin**;
-   (ii) a file named by the device, or by a conflict's copy, that the server
-   finds nowhere hides the new one, as "too many" does; a duplicate's name or
-   the bin's, that may be anyone's, counts only when the file is known;
+   (ii) a file named by the device, or by a name Verso gives a conflict's or a
+   version's copy, that the server finds nowhere hides the new one, as "too
+   many" does; a duplicate's name, a restored entry's or the bin's, that may
+   be anyone's, counts only when the file is known;
    (iii) for a file a **player** makes, only the files that player sees count:
    the others are as unknown, so that no answer tells there is a hidden one.
-   The player keeps what the folder gives them of their own file;
+   The player keeps what the folder gives them of their own file. A
+   **co-game-master** sees the table whole: every file of it counts;
    (iv) an original hidden only by its folder does not count by its bytes,
    unlike a copy found on the server's disk (above) — every note made from a
    template kept in a hidden folder would be hidden —, and an empty file is a
@@ -748,16 +783,20 @@ choice.
    (v) an attachment no set covers is seen through the notes that show it
    (item 3), and is given a set of its own only when that hides it from
    someone. Its deletion no longer writes one down: restored from the bin, a
-   picture seen through a note came back hidden from the players.
+   picture seen through a note came back hidden from the players;
+   (vi) **a picture sent to the table's chat is sent to be seen**, whatever
+   file has its bytes.
 
    What stays: an app of before sends no `of`, so its renamed and edited file
-   follows the folder until the app is updated; and a file whose deletion had
+   follows the folder until the app is updated; a file whose deletion had
    crossed in an earlier pass, brought back later under another name *and*
-   edited, is a new file.
+   edited, is a new file; and a hidden note put over an open one's name *and*
+   edited before the pass is an edit of the open one, to every side.
    Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`, against
-   a real server; `tests_access_came.rs` and `tests_access_gaps.rs`; the
-   browser's twin by the shared vectors (`app/ui/test/sync-vectors.json`,
-   `came`) and `app/ui/test/offlineSync.test.mjs`.
+   a real server; `tests_access_came.rs`, `tests_access_outside.rs` and
+   `tests_access_gaps.rs`; the browser's twin by the shared vectors
+   (`app/ui/test/sync-vectors.json`, `came`) and
+   `app/ui/test/offlineSync.test.mjs`.
 3. **An attachment with an explicit access and a file that embeds it.** Not
    asked; *chosen in the code*, `[DECIDED 2026-10-31]`: an **explicit access on the
    attachment wins**; with none, it follows the notes and boards that embed or

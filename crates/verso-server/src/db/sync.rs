@@ -14,6 +14,13 @@ use serde::Serialize;
 
 use super::{Db, R, e, now};
 
+/// Schema 35: the log asked by a name, for which file a new one may be (ADR
+/// 0113 K.2, `campaign_came`), without reading it whole.
+pub(super) const CHANGES_BY_NAME: &str = r"
+CREATE INDEX changes_path ON changes(folder, path, seq);
+CREATE INDEX changes_renamed ON changes(folder, renamed_from, seq) WHERE renamed_from IS NOT NULL;
+";
+
 /// A file as sync last saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Known {
@@ -742,17 +749,83 @@ impl Db {
             .map_err(e)
     }
 
-    /// The name the log says the file at `path` was last renamed to.
-    pub fn renamed_to(&self, folder: &str, path: &str) -> R<Option<String>> {
+    /// The last change of the log that left the bytes `hash` names at `path`.
+    pub fn last_with(&self, folder: &str, path: &str, hash: &str) -> R<Option<i64>> {
         self.reader()
             .query_row(
-                "SELECT path FROM changes WHERE folder = ?1 AND renamed_from = ?2
-                 ORDER BY seq DESC LIMIT 1",
-                params![folder, path],
+                "SELECT MAX(seq) FROM changes WHERE folder = ?1 AND path = ?2 AND hash = ?3",
+                params![folder, path, hash],
                 |r| r.get(0),
             )
-            .optional()
             .map_err(e)
+    }
+
+    /// How the file at `path` in change `after` first left that name: the
+    /// change, and the name it took (none: deleted). A rename is recorded as
+    /// the old name gone and then the new one, in one step: the deletion of a
+    /// name nothing had again before it was renamed is that rename's.
+    pub fn left_at(
+        &self,
+        folder: &str,
+        path: &str,
+        after: i64,
+    ) -> R<Option<(i64, Option<String>)>> {
+        let conn = self.reader();
+        let renamed: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT seq, path FROM changes
+                 WHERE folder = ?1 AND renamed_from = ?2 AND seq > ?3 ORDER BY seq LIMIT 1",
+                params![folder, path, after],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(e)?;
+        let deleted: Option<i64> = conn
+            .query_row(
+                "SELECT MIN(seq) FROM changes
+                 WHERE folder = ?1 AND path = ?2 AND seq > ?3 AND deleted = 1",
+                params![folder, path, after],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        let (Some(gone), Some((seq, to))) = (deleted, &renamed) else {
+            return Ok(match renamed {
+                Some((seq, to)) => Some((seq, Some(to))),
+                None => deleted.map(|seq| (seq, None)),
+            });
+        };
+        let again: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM changes WHERE folder = ?1 AND path = ?2
+                   AND seq > ?3 AND seq < ?4 AND deleted = 0)",
+                params![folder, path, gone, seq],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        Ok(Some(if again && gone < *seq {
+            (gone, None)
+        } else {
+            (*seq, Some(to.clone()))
+        }))
+    }
+
+    /// The names files at `path` were renamed to, the last `most`, each with
+    /// the change that did it.
+    pub fn renames_from(&self, folder: &str, path: &str, most: usize) -> R<Vec<(i64, String)>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT seq, path FROM changes WHERE folder = ?1 AND renamed_from = ?2
+                 ORDER BY seq DESC LIMIT ?3",
+            )
+            .map_err(e)?;
+        st.query_map(
+            params![folder, path, i64::try_from(most).unwrap_or(i64::MAX)],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(e)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(e)
     }
 
     /// The bytes a folder's files take as sync last saw them — kept by

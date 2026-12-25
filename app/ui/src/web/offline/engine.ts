@@ -60,9 +60,9 @@ export type State = {
   paused: boolean;
   /** Path → the SHA-256 of the text a note was made with from its template. */
   made: Map<string, string>;
-  /** Path → the files a new file of this device that has not crossed yet may
-   *  come from (`cameOf`), kept until it does. */
-  from: Map<string, string[]>;
+  /** Path → where a file of this device that has not crossed yet may come
+   *  from (`cameOf`), kept until it does. */
+  from: Sources;
 };
 
 export function newState(server: string, folder: string): State {
@@ -189,78 +189,157 @@ export function plan(local: Files, remote: Files, state: Pick<State, "base">, co
   return { actions, pause: many && !confirmed ? deletions : null, held: named.held };
 }
 
-/** New files, each with the files it may come from; none, a file that was
- *  new before anything went. */
-export type Sources = Map<string, string[]>;
+/** A file as it was: its path, and the hash of the bytes both sides last
+ *  agreed it had. */
+export type Was = [path: string, hash: string];
+
+/** Where a file that has not crossed yet may come from. `hash`: its bytes
+ *  when this was said (empty: not known). `over`: for a file put over
+ *  another, the bytes the server has at its path; once they are others, it
+ *  has crossed. `of`, none: it was new before anything went. */
+export type Came = { hash: string; over?: string; of: Was[] };
+
+/** The files that have not crossed yet, each with those it may come from. */
+export type Sources = Map<string, Came>;
 
 /** The most files a new one names, and the most names of all the new files
  *  of a pass together; past them, one name no file has, which hides it. */
 const MOST = 200;
-const MOST_OF_ALL = 50_000;
+const MOST_OF_ALL = 10_000;
 const TOO_MANY = "?";
 
-/** For each file new here and not on the server yet, the files it may come
- *  from (the Rust `came_of`, ADR 0113 K.2): a file renamed and edited before
- *  a pass is a deletion and a new file here, and the server gives the new
- *  one the narrowest access of those named, so that what a table had hidden
- *  does not come out in the open. `waiting`: the new files the plan leaves
- *  out; `was`: what this said on the last pass of those that did not cross
- *  on it. */
-export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, string>, [waiting, here]: [readonly string[], (path: string) => boolean], was: Sources): Sources {
-  const forms = new Set([...base.keys()].map(foldedForm));
-  const byName = new Map<string, string[][]>();
-  const byKind = new Map<string, string[][]>();
-  const add = (to: Map<string, string[][]>, key: string, of: string[]): void => {
-    const all = to.get(key);
-    if (all) all.push(of);
-    else to.set(key, [of]);
-  };
-  const gone = (path: string, of: string[]): void => {
-    const name = nameOf(path);
-    add(byName, name, of);
-    add(byKind, kindOf(name), of);
-  };
+/** The hash of a file with no bytes: a copy of nothing. */
+const EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/** Whether what was said of a file still waits to be told: it has not
+ *  crossed. `now`, the bytes both sides agree its path has. */
+export function waits(came: Came, now: string | undefined): boolean {
+  return now === came.over;
+}
+
+/** `more` of the files a new one may be, each once; one past `MOST` is
+ *  enough to say that they are too many. */
+function addWas(of: Was[], more: Iterable<Was>): void {
+  for (const was of more) {
+    if (of.length > MOST) return;
+    if (!of.some(([p, h]) => p === was[0] && h === was[1])) of.push(was);
+  }
+}
+
+/** For each file that is not on the server yet as it is here, the files it
+ *  may come from (the Rust `came_of`, ADR 0113 K.2): a file renamed and
+ *  edited before a pass is a deletion and a new file here, and the server
+ *  gives the new one the narrowest access of those named, so that what a
+ *  table had hidden does not come out in the open. One put over another file
+ *  is named only where its bytes are those a third one had. `waiting`: the
+ *  new files the plan leaves out; `here`: the hash of a file of the folder
+ *  (empty: not read; null: not there); `was`: what this said on the last
+ *  pass of those that did not cross on it. */
+export function cameOf(actions: readonly Action[], base: ReadonlyMap<string, string>, [waiting, here]: [readonly string[], (path: string) => string | null], was: Sources): Sources {
+  const out: Sources = new Map();
+  if (actions.length === 0 && waiting.length === 0) return out;
+  const forms = new Map(sorted(base.keys()).map((p) => [foldedForm(p), base.get(p)!]));
+  const agreed = (path: string): string | undefined => forms.get(foldedForm(path));
+  const asItWas = (path: string): Was => [path, agreed(path) ?? ""];
+  const gone: { path: string; of: Was[] }[] = [];
+  const fresh: string[] = [];
   // Gone here and still there, gone on both sides, or gone here and changed
   // there, which brings it back.
   for (const a of actions) {
-    if (a.t === "deleteRemote" || (a.t === "agree" && a.hash === null)) gone(a.path, [a.path]);
-    else if (a.t === "download" && forms.has(foldedForm(a.path)) && !here(a.path)) gone(a.path, [a.path]);
+    if (a.t === "deleteRemote" || (a.t === "agree" && a.hash === null)) gone.push({ path: a.path, of: [asItWas(a.path)] });
+    else if (a.t === "download" && agreed(a.path) !== undefined && here(a.path) === null) gone.push({ path: a.path, of: [asItWas(a.path)] });
+    else if (a.t === "upload" && a.base === null) fresh.push(a.path);
   }
-  // A new file that never crossed and is gone: what it came from is what the
-  // next one of its name or kind may come from.
+  // One that never crossed and is gone: what it came from is what the next
+  // one of its name or kind may come from.
   for (const p of sorted(was.keys())) {
-    const of = was.get(p)!;
-    if (of.length > 0 && !here(p) && !base.has(p)) gone(p, of);
+    const { of } = was.get(p)!;
+    if (of.length > 0 && here(p) === null) gone.push({ path: p, of });
   }
-  // Those of its own name (a file moved), else every one of its kind.
-  const likely = (path: string): string[] => {
-    const name = nameOf(path);
-    const out = new Set<string>();
-    for (const p of (byName.get(name) ?? byKind.get(kindOf(name)) ?? []).flat()) {
-      if (out.size > MOST) break;
-      out.add(p);
-    }
-    return [...out];
-  };
-  const out: Sources = new Map();
+  fresh.push(...waiting.filter((p) => agreed(p) === undefined));
+  const likely = likelyOf(gone, fresh);
+  // The files that are not here with the bytes they had, by those.
+  const left = new Map<string, string[]>();
+  for (const p of sorted(base.keys())) {
+    const hash = base.get(p)!;
+    if (hash !== EMPTY && here(p) !== hash) push(left, hash, p);
+  }
   let room = MOST_OF_ALL;
-  const say = (path: string, sentAs: string): void => {
-    let of = forms.has(foldedForm(path)) ? [path] : [...(was.get(path) ?? likely(path))];
-    if (of.length > Math.min(MOST, room)) of = [TOO_MANY];
+  const say = (path: string, sentAs: string, over: string | null): void => {
+    const hash = here(path) ?? "";
+    let of: Was[] = [];
+    const before = was.get(path);
+    const said = before && waits(before, base.get(path)) ? before : null;
+    if (agreed(path) !== undefined) {
+      if (over === null) addWas(of, [asItWas(path)]);
+    } else if (said === null || said.hash !== hash) {
+      // Not seen before, or other bytes at the path since: it may be
+      // another file.
+      likely(path, of);
+    }
+    addWas(of, said?.of ?? []);
+    addWas(
+      of,
+      (left.get(hash) ?? []).filter((p) => p !== path).map((p): Was => [p, hash]),
+    );
+    if (of.length === 0 && over !== null) return;
+    if (of.length > Math.min(MOST, room)) of = [[TOO_MANY, ""]];
     room = Math.max(0, room - of.length);
-    out.set(sentAs, of);
+    out.set(sentAs, { hash, ...(over === null ? {} : { over }), of });
   };
   for (const a of actions) {
-    if (a.t === "upload" && a.base === null) say(a.path, a.path);
+    if (a.t === "upload") say(a.path, a.path, a.base);
     // This side's file, sent as new under the copy's name.
-    else if (a.t === "conflict") say(a.path, a.copy);
+    else if (a.t === "conflict") say(a.path, a.copy, null);
   }
-  for (const p of waiting) if (!forms.has(foldedForm(p))) say(p, p);
+  for (const p of waiting) if (agreed(p) === undefined) say(p, p, null);
   return out;
 }
 
+function push<T>(to: Map<string, T[]>, key: string, one: T): void {
+  const all = to.get(key);
+  if (all) all.push(one);
+  else to.set(key, [one]);
+}
+
+/** Which of the files gone a new one may be, by their names alone: the ones
+ *  of its own name (a file moved), and then only those of its kind that no
+ *  new file has the name of; with none of its name, every one of its kind.
+ *  One of its name with another extension, either way. */
+function likelyOf(gone: readonly { path: string; of: Was[] }[], fresh: readonly string[]): (path: string, out: Was[]) => void {
+  const taken = new Set(fresh.map(nameOf));
+  const byName = new Map<string, Was[][]>();
+  const byStem = new Map<string, Was[][]>();
+  const byKind = new Map<string, Was[][]>();
+  const left = new Map<string, Was[][]>();
+  for (const g of gone) {
+    const name = nameOf(g.path);
+    const [stem, kind] = stemAndKind(name);
+    if (!taken.has(name)) push(left, kind, g.of);
+    push(byStem, stem, g.of);
+    push(byKind, kind, g.of);
+    push(byName, name, g.of);
+  }
+  return (path, out) => {
+    const name = nameOf(path);
+    const [stem, kind] = stemAndKind(name);
+    const same = byName.get(name);
+    for (const of of [...(same ?? []), ...(byStem.get(stem) ?? []), ...((same ? left : byKind).get(kind) ?? [])]) {
+      if (out.length > MOST) return;
+      addWas(out, of);
+    }
+  };
+}
+
 const nameOf = (path: string): string => folded(path.slice(path.lastIndexOf("/") + 1));
-const kindOf = (name: string): string => (name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".")) : "");
+
+/** A name without its extension, and what kind of file it is: the
+ *  extension, all that hold plain text being one. */
+function stemAndKind(name: string): [stem: string, kind: string] {
+  const at = name.lastIndexOf(".");
+  const [stem, ext] = at > 0 ? [name.slice(0, at), name.slice(at)] : [name, ""];
+  return [stem, ["", ".md", ".markdown", ".txt"].includes(ext) ? ".md" : ext];
+}
 
 type Named = {
   local: Files;

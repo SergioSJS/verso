@@ -387,3 +387,63 @@ fn the_copy_of_a_hidden_note_that_met_another_under_its_new_name_is_hidden() {
         ["Notas/Aberta.md", "Notas/Aviso.txt", "Notas/Mapa.txt"]
     );
 }
+
+/// Put over an open one's name, as it was: to a plan it is an edit of the
+/// open one, which the players' devices had.
+#[test]
+fn a_hidden_note_renamed_over_an_open_one_is_hidden_and_the_name_goes_from_the_players() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    let bia = device(&r, &r.reader, &[]);
+    let mut hers = kept(&bia);
+    on(&bia, &mut hers);
+    changed(&bia, &[]);
+    assert_eq!(files(&bia), OPEN);
+    deleted(&gm, "Notas/Aberta.md");
+    renamed(&gm, "Notas/Barao.md", "Notas/Aberta.md");
+    sync(&gm);
+    let read = owner
+        .call("read_text", json!({ "path": "Notas/Aberta.md" }))
+        .unwrap();
+    assert!(read["text"].as_str().unwrap().contains("vampiro"), "{read}");
+    assert_eq!(told(&r), ["Notas/Mapa.txt"]);
+    on(&bia, &mut hers);
+    changed(&bia, &[]);
+    assert_eq!(files(&bia), ["Notas/Mapa.txt"]);
+}
+
+/// Two names swapped: the hidden words are under the open one's name.
+#[test]
+fn a_hidden_note_that_swapped_names_with_an_open_one_is_hidden() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    renamed(&gm, "Notas/Aberta.md", "Notas/Meio.md");
+    renamed(&gm, "Notas/Barao.md", "Notas/Aberta.md");
+    renamed(&gm, "Notas/Meio.md", "Notas/Barao.md");
+    sync(&gm);
+    let read = owner
+        .call("read_text", json!({ "path": "Notas/Aberta.md" }))
+        .unwrap();
+    assert!(read["text"].as_str().unwrap().contains("vampiro"), "{read}");
+    assert_eq!(told(&r), ["Notas/Mapa.txt"]);
+}
+
+/// Its extension changed; and a new note took its name while it took
+/// another: a name alone does not say which of the two is it.
+#[test]
+fn a_hidden_note_is_hidden_as_another_kind_of_text_and_when_its_name_is_taken() {
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    // By another program: Verso keeps a note's extension.
+    deleted(&gm, "Notas/Barao.md");
+    write(&gm, "Notas/Barao.txt", b"ele e o vampiro da torre\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Barao.txt"));
+    assert_eq!(told(&r), OPEN);
+
+    let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
+    renamed(&gm, "Notas/Barao.md", "Notas/Conde.md");
+    write(&gm, "Notas/Conde.md", b"# Conde\n\nele e o vampiro\n");
+    write(&gm, "Notas/Vila/Barao.md", b"# Barao\n\num outro\n");
+    sync(&gm);
+    assert!(held(&owner, "Notas/Conde.md"));
+    assert!(held(&owner, "Notas/Vila/Barao.md"));
+    assert_eq!(told(&r), OPEN);
+}

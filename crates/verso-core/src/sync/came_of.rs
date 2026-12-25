@@ -9,11 +9,18 @@
 //! table that opened a hidden note to the players: the access a file has is
 //! kept by its path on the server, went to the bin with the old name, and
 //! the new one followed its folder. The device cannot know which of the
-//! files gone the new one was — so it names them all, and the server gives
-//! the new file the narrowest access any of them has. A file deleted there
-//! that an edit made here brings back names itself. A conflict's copy needs
-//! nothing said: its name says whose it is ([`conflict_of`]), to a server
-//! that hears it from a device of any version.
+//! files gone the new one was — so it names them all, each by its path and
+//! the bytes it had when both sides last agreed, and the server gives the
+//! new file the narrowest access any of them has. The bytes say which file
+//! it was, where a name was more than one's. A file deleted there that an
+//! edit made here brings back names itself. A conflict's copy, a past
+//! version's and a restored file need nothing said: their name says whose
+//! they are ([`made_of`]), to a server that hears it from a device of any
+//! version.
+//!
+//! A file put over another one's name — a hidden note renamed to the name of
+//! an open one, two names swapped — is an edit to a plan. Where its bytes
+//! are those another file had, it names that file too.
 //!
 //! The new file may cross on a later pass than the one its sources went on:
 //! its name was one the server refuses, the folder had no room for it, the
@@ -25,23 +32,44 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use super::{Action, folded, folded_form};
 
-/// New files, each with the files it may come from; none, a file that was
-/// new before anything went.
-pub type Sources = BTreeMap<String, Vec<String>>;
+/// A file as it was: its path, and the hash of the bytes both sides last
+/// agreed it had.
+pub type Was = (String, String);
+
+/// Where a file that has not crossed yet may come from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Came {
+    /// Its bytes when this was said (empty: not known).
+    pub hash: String,
+    /// For a file put over another: the bytes the server has at its path.
+    /// Once they are others, it has crossed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
+    /// None: it was new before anything went.
+    pub of: Vec<Was>,
+}
+
+/// The files that have not crossed yet, each with those it may come from.
+pub type Sources = BTreeMap<String, Came>;
 
 /// The most files a new one names: past it, only that it may be any of too
 /// many ([`TOO_MANY`]).
 pub const MOST: usize = 200;
 
 /// The most names said of all the new files of a pass together.
-const MOST_OF_ALL: usize = 50_000;
+const MOST_OF_ALL: usize = 10_000;
 
 /// Said in place of too many names: no file's name (sync refuses it), so
 /// one no server finds — and a new file whose source is not found is
 /// hidden.
 pub const TOO_MANY: &str = "?";
+
+/// The hash of a file with no bytes: a copy of nothing.
+const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /// The folder on this device, as a pass found it.
 #[derive(Clone, Copy)]
@@ -49,12 +77,27 @@ pub struct Here<'a> {
     /// The new files the plan leaves out: a name the server refuses, a file
     /// too large.
     pub waiting: &'a [String],
-    /// Whether a file is in the folder.
-    pub has: &'a dyn Fn(&str) -> bool,
+    /// The hash of a file of the folder (empty: not read); none, it is not
+    /// there.
+    pub hash: &'a dyn Fn(&str) -> Option<&'a str>,
 }
 
-/// For each file that is new here and not on the server yet, the files it
-/// may come from. `actions` is the plan made from `base`; `was`, what this
+impl Here<'_> {
+    fn has(&self, path: &str) -> bool {
+        (self.hash)(path).is_some()
+    }
+}
+
+/// Whether what was said of the file at `path` still waits to be told: it
+/// has not crossed. `now`, the bytes both sides agree the path has.
+#[must_use]
+pub fn waits(came: &Came, now: Option<&String>) -> bool {
+    now == came.over.as_ref()
+}
+
+/// For each file that is not on the server yet as it is here, the files it
+/// may come from: every new one, and one put over another only where it has
+/// some to name. `actions` is the plan made from `base`; `was`, what this
 /// said on the last pass of the files that did not cross on it.
 #[must_use]
 pub fn came_of(
@@ -63,98 +106,170 @@ pub fn came_of(
     here: Here<'_>,
     was: &Sources,
 ) -> Sources {
-    let forms: BTreeSet<String> = base.keys().map(|p| folded_form(p)).collect();
-    let mut gone = Gone::default();
+    if actions.is_empty() && here.waiting.is_empty() {
+        return Sources::new();
+    }
+    let forms: BTreeMap<String, (&String, &String)> =
+        base.iter().map(|b| (folded_form(b.0), b)).collect();
+    let agreed = |path: &str| forms.get(&folded_form(path)).copied();
+    let as_it_was = |path: &str| -> Was {
+        let hash = agreed(path).map(|(_, h)| h.clone());
+        (path.to_owned(), hash.unwrap_or_default())
+    };
+    let mut gone: Vec<(&str, Vec<Was>)> = Vec::new();
+    let mut new: Vec<&str> = Vec::new();
     for a in actions {
         match a {
             // Gone here and still there, gone on both sides, or gone here
             // and changed there, which brings it back.
             Action::DeleteRemote { path, .. } | Action::Agree { path, hash: None } => {
-                gone.add(path, std::slice::from_ref(path));
+                gone.push((path, vec![as_it_was(path)]));
             }
-            Action::Download { path, .. }
-                if forms.contains(&folded_form(path)) && !(here.has)(path) =>
-            {
-                gone.add(path, std::slice::from_ref(path));
+            Action::Download { path, .. } if agreed(path).is_some() && !here.has(path) => {
+                gone.push((path, vec![as_it_was(path)]));
             }
+            Action::Upload { path, base: None } => new.push(path),
             _ => {}
         }
     }
-    // A new file that never crossed and is gone: what it came from is what
-    // the next one of its name or kind may come from.
-    for (path, of) in was {
-        if !of.is_empty() && !(here.has)(path) && !base.contains_key(path) {
-            gone.add(path, of);
+    // One that never crossed and is gone: what it came from is what the next
+    // one of its name or kind may come from.
+    for (path, came) in was {
+        if !came.of.is_empty() && !here.has(path) {
+            gone.push((path, came.of.clone()));
+        }
+    }
+    let waiting = here.waiting.iter().map(String::as_str);
+    new.extend(waiting.filter(|p| agreed(p).is_none()));
+    let likely = Likely::new(gone.iter().map(|(p, _)| *p), &new);
+    // The files that are not here with the bytes they had, by those.
+    let mut left: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+    for (path, hash) in base {
+        if hash != EMPTY && (here.hash)(path) != Some(hash.as_str()) {
+            left.entry(hash).or_default().push(path);
         }
     }
     let mut out = Sources::new();
     let mut room = MOST_OF_ALL;
-    let mut say = |path: &str, sent_as: &str| {
-        let mut of = if forms.contains(&folded_form(path)) {
-            vec![path.to_owned()]
-        } else if let Some(of) = was.get(path) {
-            of.clone()
-        } else {
-            gone.likely(path)
-        };
+    let mut say = |path: &str, sent_as: &str, over: Option<&String>| {
+        let hash = (here.hash)(path).unwrap_or_default().to_owned();
+        let mut of = Vec::new();
+        let said = was.get(path).filter(|c| waits(c, base.get(path)));
+        match (agreed(path), said) {
+            (Some(_), _) if over.is_none() => add(&mut of, [as_it_was(path)]),
+            (Some(_), _) => {}
+            // Other bytes at the path since: it may be another file.
+            (None, Some(c)) if c.hash != hash => likely.of(path, &gone, &mut of),
+            (None, Some(_)) => {}
+            (None, None) => likely.of(path, &gone, &mut of),
+        }
+        add(&mut of, said.into_iter().flat_map(|c| c.of.iter().cloned()));
+        let same = left.get(hash.as_str()).into_iter().flatten();
+        add(
+            &mut of,
+            same.filter(|p| **p != path)
+                .map(|p| ((*p).clone(), hash.clone())),
+        );
+        if of.is_empty() && over.is_some() {
+            return;
+        }
         if of.len() > MOST.min(room) {
-            of = vec![TOO_MANY.to_owned()];
+            of = vec![(TOO_MANY.to_owned(), String::new())];
         }
         room = room.saturating_sub(of.len());
-        out.insert(sent_as.to_owned(), of);
+        let over = over.cloned();
+        out.insert(sent_as.to_owned(), Came { hash, over, of });
     };
     for a in actions {
         match a {
-            Action::Upload { path, base: None } => say(path, path),
+            Action::Upload { path, base } => say(path, path, base.as_ref()),
             // This side's file, sent as new under the copy's name.
-            Action::Conflict { path, copy, .. } => say(path, copy),
+            Action::Conflict { path, copy, .. } => say(path, copy, None),
             _ => {}
         }
     }
     for path in here.waiting {
-        if !forms.contains(&folded_form(path)) {
-            say(path, path);
+        if agreed(path).is_none() {
+            say(path, path, None);
         }
     }
     out
 }
 
-/// The files gone, by their name and by their kind, each with what the
-/// server may know it by.
-#[derive(Default)]
-struct Gone<'a> {
-    by_name: BTreeMap<String, Vec<&'a [String]>>,
-    by_kind: BTreeMap<String, Vec<&'a [String]>>,
+/// `more` of the files a new one may be, each once; one past [`MOST`] is
+/// enough to say that they are too many.
+fn add(of: &mut Vec<Was>, more: impl IntoIterator<Item = Was>) {
+    for was in more {
+        if of.len() > MOST {
+            return;
+        }
+        if !of.contains(&was) {
+            of.push(was);
+        }
+    }
 }
 
-impl<'a> Gone<'a> {
-    fn add(&mut self, path: &str, of: &'a [String]) {
-        let name = name(path);
-        let kind = kind(&name).to_owned();
-        self.by_name.entry(name).or_default().push(of);
-        self.by_kind.entry(kind).or_default().push(of);
+/// Which of the files gone a new one may be, by their names alone.
+pub struct Likely {
+    by_name: BTreeMap<String, Vec<usize>>,
+    by_stem: BTreeMap<String, Vec<usize>>,
+    by_kind: BTreeMap<String, Vec<usize>>,
+    /// Those of a name no new file has, by their kind.
+    left: BTreeMap<String, Vec<usize>>,
+}
+
+impl Likely {
+    #[must_use]
+    pub fn new<'a>(gone: impl IntoIterator<Item = &'a str>, new: &[&str]) -> Self {
+        let taken: BTreeSet<String> = new.iter().map(|p| name(p)).collect();
+        let mut all = Self {
+            by_name: BTreeMap::new(),
+            by_stem: BTreeMap::new(),
+            by_kind: BTreeMap::new(),
+            left: BTreeMap::new(),
+        };
+        for (n, path) in gone.into_iter().enumerate() {
+            let name = name(path);
+            let (stem, kind) = stem_and_kind(&name);
+            if !taken.contains(&name) {
+                all.left.entry(kind.to_owned()).or_default().push(n);
+            }
+            all.by_stem.entry(stem.to_owned()).or_default().push(n);
+            all.by_kind.entry(kind.to_owned()).or_default().push(n);
+            all.by_name.entry(name).or_default().push(n);
+        }
+        all
     }
 
-    /// The files gone the new one at `path` may be: those of its own name
-    /// (a file moved), else every one of its kind — a rename seldom changes
-    /// what a file is, and a map is no note. One more than [`MOST`] at the
-    /// most.
-    fn likely(&self, path: &str) -> Vec<String> {
+    /// Of the files gone, by their place in the list given to [`Self::new`],
+    /// those the new one at `path` may be: the ones of its own name (a file
+    /// moved), and then only those of its kind that no new file has the name
+    /// of; with none of its name, every one of its kind — a rename seldom
+    /// changes what a file is, and a map is no note. One of its name with
+    /// another extension, either way.
+    pub fn those(&self, path: &str) -> impl Iterator<Item = usize> {
         let name = name(path);
-        let found = self
-            .by_name
-            .get(&name)
-            .or_else(|| self.by_kind.get(kind(&name)));
-        let mut out: Vec<String> = Vec::new();
-        for of in found.into_iter().flatten().flat_map(|of| of.iter()) {
+        let (stem, kind) = stem_and_kind(&name);
+        let same = self.by_name.get(&name);
+        let kin = if same.is_some() {
+            self.left.get(kind)
+        } else {
+            self.by_kind.get(kind)
+        };
+        [same, self.by_stem.get(stem), kin]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .copied()
+    }
+
+    fn of(&self, path: &str, gone: &[(&str, Vec<Was>)], out: &mut Vec<Was>) {
+        for n in self.those(path) {
             if out.len() > MOST {
-                break;
+                return;
             }
-            if !out.contains(of) {
-                out.push(of.clone());
-            }
+            add(out, gone[n].1.iter().cloned());
         }
-        out
     }
 }
 
@@ -163,15 +278,28 @@ fn name(path: &str) -> String {
     folded(path.rsplit('/').next().unwrap_or(path))
 }
 
-fn kind(name: &str) -> &str {
-    name.rfind('.')
-        .filter(|at| *at > 0)
-        .map_or("", |at| &name[at..])
+/// A name without its extension, and what kind of file it is: the
+/// extension, all that hold plain text being one.
+fn stem_and_kind(name: &str) -> (&str, &str) {
+    let at = name.rfind('.').filter(|at| *at > 0);
+    let (stem, ext) = at.map_or((name, ""), |at| name.split_at(at));
+    let text = matches!(ext, "" | ".md" | ".markdown" | ".txt");
+    (stem, if text { ".md" } else { ext })
 }
 
 /// The words a conflict's copy is named with ([`super::conflict_name`]), in
 /// the languages the app speaks.
 const WORDS: [&str; 2] = [" (conflict, ", " (conflito, "];
+
+/// And those before the day in the name of a past version's copy
+/// (`verso_service::history::copy_name`) and of a file put back beside
+/// another (`trash::beside_name`).
+const DATED: [&str; 4] = [
+    " (version ",
+    " (vers\u{e3}o ",
+    " (restored ",
+    " (restaurado ",
+];
 
 /// A conflict's copy, by its name (item 8), in either language.
 #[must_use]
@@ -180,19 +308,52 @@ pub fn is_conflict_copy(path: &str) -> bool {
     WORDS.iter().any(|w| name.contains(w))
 }
 
-/// The file `path` is a conflict's copy of, by its name: `Mapa (conflict,
-/// Mac, 2026-12-25 10.30).canvas` is of `Mapa.canvas`.
-#[must_use]
-pub fn conflict_of(path: &str) -> Option<String> {
-    let (dir, name) = path.rsplit_once('/').map_or(("", path), |(d, n)| (d, n));
-    let at = WORDS.iter().filter_map(|w| name.rfind(w)).max()?;
+/// `name` without the last mark Verso put in it; none, it has none.
+fn unmarked(name: &str) -> Option<String> {
+    let dated = |w: &&str| {
+        let at = name.rfind(w)?;
+        let day = name.as_bytes().get(at + w.len()..)?.get(..10)?;
+        let is_day = day.iter().enumerate().all(|(i, b)| match i {
+            4 | 7 => *b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+        is_day.then_some(at)
+    };
+    let conflicts = WORDS.iter().filter_map(|w| name.rfind(w));
+    let at = conflicts.chain(DATED.iter().filter_map(dated)).max()?;
     let end = at + name[at..].find(')')? + 1;
     let ext = &name[end..];
-    if at == 0 || !(ext.is_empty() || ext.starts_with('.')) {
-        return None;
-    }
+    (at > 0 && (ext.is_empty() || ext.starts_with('.'))).then(|| format!("{}{ext}", &name[..at]))
+}
+
+/// The file `path` was made from, by the name Verso gave it: a conflict's
+/// copy (`Mapa (conflict, Mac, 2026-12-25 10.30).canvas` is of
+/// `Mapa.canvas`), a past version's, or a file put back beside another.
+#[must_use]
+pub fn made_of(path: &str) -> Option<String> {
+    // The Mac may write its accents apart.
+    let path = folded_form(path);
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", &path));
     let slash = if dir.is_empty() { "" } else { "/" };
-    Some(format!("{dir}{slash}{}{ext}", &name[..at]))
+    Some(format!("{dir}{slash}{}", unmarked(name)?))
+}
+
+/// Where the file at `path` was, when it is in a folder put back beside
+/// another. A file made there since was nowhere.
+#[must_use]
+pub fn put_back_from(path: &str) -> Option<String> {
+    let path = folded_form(path);
+    let (dir, name) = path.rsplit_once('/')?;
+    let mut any = false;
+    let dirs: Vec<String> = dir
+        .split('/')
+        .map(|d| {
+            let was = unmarked(d);
+            any |= was.is_some();
+            was.unwrap_or_else(|| d.to_owned())
+        })
+        .collect();
+    any.then(|| format!("{}/{name}", dirs.join("/")))
 }
 
 #[cfg(test)]
@@ -208,39 +369,39 @@ mod tests {
     fn gone(path: &str) -> Action {
         Action::DeleteRemote {
             path: path.to_owned(),
-            base: "h".to_owned(),
+            base: at(path).1,
         }
     }
+    /// A file as it was: the bytes of each path are its own.
+    fn at(path: &str) -> Was {
+        (path.to_owned(), format!("#{path}"))
+    }
     fn base(paths: &[&str]) -> BTreeMap<String, String> {
-        paths
-            .iter()
-            .map(|p| ((*p).to_owned(), "h".to_owned()))
-            .collect()
+        paths.iter().map(|p| at(p)).collect()
     }
-    fn said(of: &[(&str, &[&str])]) -> Sources {
+    fn names(of: &Sources) -> Vec<(&str, Vec<&str>)> {
         of.iter()
-            .map(|(p, of)| {
-                (
-                    (*p).to_owned(),
-                    of.iter().map(|o| (*o).to_owned()).collect(),
-                )
-            })
+            .map(|(p, c)| (p.as_str(), c.of.iter().map(|w| w.0.as_str()).collect()))
             .collect()
     }
-    /// Nothing waits, and only what the plan sends is here.
-    fn plain(plan: &[Action], from: &[&str]) -> Sources {
+    /// What is said with `files` here (path and bytes), nothing waiting.
+    fn said(plan: &[Action], from: &[&str], files: &[(&str, &str)], was: &Sources) -> Sources {
+        let files: BTreeMap<&str, &str> = files.iter().copied().collect();
         let here = Here {
             waiting: &[],
-            has: &|_| false,
+            hash: &|p| files.get(p).copied(),
         };
-        came_of(plan, &base(from), here, &Sources::new())
+        came_of(plan, &base(from), here, was)
+    }
+    fn plain(plan: &[Action], from: &[&str]) -> Sources {
+        said(plan, from, &[], &Sources::new())
     }
 
     #[test]
     fn a_new_file_names_every_file_of_its_kind_that_went() {
-        let plan = [gone("A.md"), gone("mapa.png"), up("B.md"), gone("C.md")];
-        let of = plain(&plan, &["A.md", "mapa.png", "C.md"]);
-        assert_eq!(of, said(&[("B.md", &["A.md", "C.md"])]));
+        let plan = [gone("A.md"), gone("mapa.png"), up("B.md"), gone("C.txt")];
+        let of = plain(&plan, &["A.md", "mapa.png", "C.txt"]);
+        assert_eq!(of["B.md"].of, [at("A.md"), at("C.txt")]);
         // Gone on the server too, and gone here but changed there.
         let plan = [
             Action::Agree {
@@ -258,63 +419,110 @@ mod tests {
             },
         ];
         let of = plain(&plan, &["A.md", "C.md"]);
-        assert_eq!(of, said(&[("B.md", &["A.md", "C.md"])]));
+        assert_eq!(names(&of), [("B.md", vec!["A.md", "C.md"])]);
+        // A name kept under another extension.
+        let of = plain(&[gone("Mapa.canvas"), up("mapa.md")], &["Mapa.canvas"]);
+        assert_eq!(names(&of), [("mapa.md", vec!["Mapa.canvas"])]);
     }
 
     #[test]
-    fn a_file_moved_names_the_one_of_its_own_name_alone() {
-        let plan = [gone("x/A.md"), gone("x/B.md"), up("y/a.md")];
+    fn a_file_moved_names_the_one_of_its_name_and_those_nobody_else_can_be() {
+        // A folder renamed, its notes edited: each is told apart.
+        let plan = [gone("x/A.md"), gone("x/B.md"), up("y/B.md"), up("y/a.md")];
         let of = plain(&plan, &["x/A.md", "x/B.md"]);
-        assert_eq!(of["y/a.md"], ["x/A.md"]);
+        assert_eq!(
+            names(&of),
+            [("y/B.md", vec!["x/B.md"]), ("y/a.md", vec!["x/A.md"])]
+        );
+        // `x/A.md` may have become `y/B.md`, whatever else had that name.
+        let plan = [gone("x/A.md"), up("y/B.md"), gone("z/B.md")];
+        let of = plain(&plan, &["x/A.md", "z/B.md"]);
+        assert_eq!(names(&of), [("y/B.md", vec!["z/B.md", "x/A.md"])]);
     }
 
     #[test]
     fn a_file_that_comes_back_names_itself_and_a_new_one_alone_names_none() {
         let plan = [up("Volta.md"), up("Nova.md")];
         let of = plain(&plan, &["Volta.md"]);
-        assert_eq!(of, said(&[("Nova.md", &[]), ("Volta.md", &["Volta.md"])]));
-        // An edit of a file that is there says nothing: it is that file.
-        let plan = [
-            gone("A.md"),
-            Action::Upload {
-                path: "B.md".to_owned(),
-                base: Some("h".to_owned()),
-            },
-        ];
-        assert!(plain(&plan, &["A.md", "B.md"]).is_empty());
+        assert_eq!(
+            names(&of),
+            [("Nova.md", vec![]), ("Volta.md", vec!["Volta.md"])]
+        );
+    }
+
+    fn edit(path: &str) -> Action {
+        Action::Upload {
+            path: path.to_owned(),
+            base: Some(at(path).1),
+        }
+    }
+
+    #[test]
+    fn a_file_put_over_another_names_the_one_its_bytes_are_of() {
+        // An edit says nothing, whatever went with it: it is that file.
+        let plan = [gone("A.md"), edit("B.md")];
+        let from = ["A.md", "B.md"];
+        let files = [("B.md", "#B edited")];
+        assert!(said(&plan, &from, &files, &Sources::new()).is_empty());
+        // `A.md` renamed over it.
+        let files = [("B.md", "#A.md")];
+        let one = said(&plan, &from, &files, &Sources::new());
+        assert_eq!(one["B.md"].of, [at("A.md")]);
+        assert_eq!(one["B.md"].over.as_deref(), Some("#B.md"));
+        // Not crossed, and edited since: said again. Crossed: no more.
+        let files = [("B.md", "#A edited")];
+        let two = said(&[edit("B.md")], &["B.md"], &files, &one);
+        assert_eq!(two["B.md"].of, [at("A.md")]);
+        assert!(waits(&two["B.md"], Some(&at("B.md").1)));
+        assert!(!waits(&two["B.md"], Some(&"#A.md".to_owned())));
+        // Two names swapped, and an empty file, a copy of nothing.
+        let files = [("A.md", "#B.md"), ("B.md", "#A.md")];
+        let of = said(
+            &[edit("A.md"), edit("B.md")],
+            &from,
+            &files,
+            &Sources::new(),
+        );
+        assert_eq!(names(&of), [("A.md", vec!["B.md"]), ("B.md", vec!["A.md"])]);
+        let from = BTreeMap::from([at("B.md"), ("A.md".to_owned(), EMPTY.to_owned())]);
+        let here = Here {
+            waiting: &[],
+            hash: &|p| (p == "B.md").then_some(EMPTY),
+        };
+        assert!(came_of(&plan, &from, here, &Sources::new()).is_empty());
     }
 
     #[test]
     fn a_new_file_that_waits_is_remembered_with_what_went_before_it() {
-        let nothing = Sources::new();
         // `B?.md`, of a name the server refuses, waits while `A.md` goes.
         let here = Here {
             waiting: &["B?.md".to_owned()],
-            has: &|p| p == "B?.md",
+            hash: &|p| (p == "B?.md").then_some(""),
         };
-        let one = came_of(&[gone("A.md")], &base(&["A.md"]), here, &nothing);
-        assert_eq!(one, said(&[("B?.md", &["A.md"])]));
+        let one = came_of(&[gone("A.md")], &base(&["A.md"]), here, &Sources::new());
+        assert_eq!(names(&one), [("B?.md", vec!["A.md"])]);
         // Its name put right on a later pass: it is what the other was.
-        let here = Here {
-            waiting: &[],
-            has: &|p| p == "B.md",
-        };
-        let two = came_of(&[up("B.md")], &base(&[]), here, &one);
-        assert_eq!(two, said(&[("B.md", &["A.md"])]));
+        let files = [("B.md", "b")];
+        let two = said(&[up("B.md")], &[], &files, &one);
+        assert_eq!(two["B.md"].of, [at("A.md")]);
         // Refused there: the next pass says the same of it, and not that it
         // may be what went since.
         let plan = [gone("C.md"), up("B.md"), up("D.md")];
-        let here = Here {
-            waiting: &[],
-            has: &|p| p != "C.md",
-        };
-        let three = came_of(&plan, &base(&["C.md"]), here, &two);
-        assert_eq!(three, said(&[("B.md", &["A.md"]), ("D.md", &["C.md"])]));
-        // One that was new before anything went stays so.
-        let was = said(&[("Nova.md", &[])]);
+        let files = [("B.md", "b"), ("D.md", "d")];
+        let three = said(&plan, &["C.md"], &files, &two);
+        assert_eq!(
+            names(&three),
+            [("B.md", vec!["A.md"]), ("D.md", vec!["C.md"])]
+        );
+        // One that was new before anything went stays so, until its bytes
+        // are others: it may be another file under its name.
+        let one = said(&[up("Nova.md")], &[], &[("Nova.md", "n")], &Sources::new());
+        assert_eq!(names(&one), [("Nova.md", vec![])]);
         let plan = [gone("C.md"), up("Nova.md")];
-        let of = came_of(&plan, &base(&["C.md"]), here, &was);
-        assert_eq!(of, said(&[("Nova.md", &[])]));
+        let of = said(&plan, &["C.md"], &[("Nova.md", "n")], &one);
+        assert_eq!(names(&of), [("Nova.md", vec![])]);
+        let of = said(&plan, &["C.md"], &[("Nova.md", "c")], &one);
+        assert_eq!(names(&of), [("Nova.md", vec!["C.md"])]);
     }
 
     #[test]
@@ -328,41 +536,71 @@ mod tests {
             },
         ];
         let of = plain(&plan, &["A.md"]);
-        assert_eq!(of, said(&[("B (conflict).md", &["A.md"])]));
+        assert_eq!(names(&of), [("B (conflict).md", vec!["A.md"])]);
+        // `A.md` renamed over a file changed there: of both.
+        let files = [("B.md", "#A.md")];
+        let of = said(&plan, &["A.md", "B.md"], &files, &Sources::new());
+        assert_eq!(names(&of), [("B (conflict).md", vec!["B.md", "A.md"])]);
     }
 
     #[test]
     fn too_many_to_name_are_said_with_one_name_no_file_has() {
         let names: Vec<String> = (0..=MOST).map(|n| format!("{n:04}.md")).collect();
         let from: Vec<&str> = names.iter().map(String::as_str).collect();
+        let too_many = [(TOO_MANY.to_owned(), String::new())];
         let mut plan: Vec<Action> = from.iter().map(|p| gone(p)).collect();
         plan.push(up("Z.md"));
-        assert_eq!(plain(&plan, &from)["Z.md"], [TOO_MANY]);
+        assert_eq!(plain(&plan, &from)["Z.md"].of, too_many);
         assert!(!super::super::portable(TOO_MANY));
         plan.remove(0);
-        assert_eq!(plain(&plan, &from)["Z.md"].len(), MOST);
+        assert_eq!(plain(&plan, &from)["Z.md"].of.len(), MOST);
         // Of all the new files together, no more than a state can keep.
-        plan.extend((0..400).map(|n| up(&format!("n{n}.md"))));
+        plan.extend((0..100).map(|n| up(&format!("n{n:02}.md"))));
         let of = plain(&plan, &from);
-        assert!(of.values().map(Vec::len).sum::<usize>() <= MOST_OF_ALL + of.len());
-        assert_eq!(of["n399.md"], [TOO_MANY]);
+        assert!(of.values().map(|c| c.of.len()).sum::<usize>() <= MOST_OF_ALL + of.len());
+        assert_eq!(of["n99.md"].of, too_many);
     }
 
     #[test]
-    fn a_conflicts_copy_names_the_file_it_is_of() {
+    fn a_name_verso_gave_a_file_says_what_it_was_made_from() {
         let taken = BTreeSet::new();
         for path in ["Mapa.canvas", "x/N (1).md", "sem extensao", "a.b/c.d.md"] {
             for pt in [false, true] {
                 let copy =
                     super::super::conflict_name(path, "Mac (2)", "2026-12-25 10.30", pt, &taken);
                 assert!(is_conflict_copy(&copy), "{copy}");
-                assert_eq!(conflict_of(&copy).as_deref(), Some(path), "{copy}");
+                assert_eq!(made_of(&copy).as_deref(), Some(path), "{copy}");
+                for n in [1, 2] {
+                    let back = crate::trash::beside_name(path, false, "2026-12-25", pt, n);
+                    assert_eq!(made_of(&back).as_deref(), Some(path), "{back}");
+                }
             }
         }
         // A copy of a copy is of the copy.
         let one = "N (conflict, Mac, 2026-12-25 10.30).md";
         let two = super::super::conflict_name(one, "Fone", "2026-12-25 10.31", true, &taken);
-        assert_eq!(conflict_of(&two).as_deref(), Some(one));
-        assert_eq!(conflict_of("Festa (domingo).md"), None);
+        assert_eq!(made_of(&two).as_deref(), Some(one));
+        // A past version, the Mac's accents apart.
+        for copy in [
+            "x/N (versão 2026-12-25 15h04).md",
+            "x/N (versa\u{303}o 2026-12-25 15h04 2).md",
+            "x/N (version 2026-12-25 15h04).md",
+        ] {
+            assert_eq!(made_of(copy).as_deref(), Some("x/N.md"), "{copy}");
+        }
+        for name in [
+            "Festa (domingo).md",
+            "Regras (versão 2).md",
+            "Lei (version final).md",
+        ] {
+            assert_eq!(made_of(name), None, "{name}");
+        }
+        let back = "Notas/Vilões (restaurado 2026-12-25)/Barão.md";
+        assert_eq!(made_of(back), None);
+        assert_eq!(
+            put_back_from(back).as_deref(),
+            Some("Notas/Vilões/Barão.md")
+        );
+        assert_eq!(put_back_from("Notas/Barão.md"), None);
     }
 }

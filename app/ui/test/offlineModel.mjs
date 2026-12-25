@@ -109,9 +109,10 @@ export class FakeServer {
 
   async put({ path, offset, size, hash, base, of }, bytes) {
     this.tick("put");
-    // The files a new one may come from: said with its first piece alone
-    // (ADR 0113 K.2).
-    if (of) this.came.push([path, of]);
+    // The files a file may come from: said with its first piece alone (ADR
+    // 0113 K.2), each with the hash it had.
+    if (of) this.came.push([path, of.map(([p]) => p)]);
+    if (of?.some(([, h]) => !/^[0-9a-f]{64}$/.test(h))) throw err("failed", "a file named without its bytes");
     this.maybeRefuse("put", path);
     if (offset === 0) this.up.set(path, []);
     const parts = this.up.get(path);

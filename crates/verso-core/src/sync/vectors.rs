@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Action, FileState, Files, Here, Sources, State, append_merge, came_of, conflict_name,
+    Action, Came, FileState, Files, Here, Sources, State, append_merge, came_of, conflict_name,
     merges_by_append, plan, template_merge,
 };
 
@@ -163,7 +163,10 @@ fn plans() -> Vec<Value> {
         let (waiting, was) = left_before(n);
         let here = Here {
             waiting: &waiting,
-            has: &|p| local.contains_key(p) || waiting.iter().any(|w| w == p),
+            hash: &|p| match local.get(p) {
+                Some(hash) => Some(hash),
+                None => waiting.iter().any(|w| w == p).then_some(""),
+            },
         };
         let of = came_of(&p.actions, &base, here, &was);
         out.push(json!({
@@ -181,26 +184,51 @@ fn plans() -> Vec<Value> {
     out
 }
 
-/// What the last pass left of the new files that did not cross, and those
-/// that wait on this one, for case `n`: none, most often.
+/// A file that did not cross: its path, its bytes and those it was put over,
+/// and the files it may come from.
+type Left<'a> = (&'a str, (&'a str, Option<&'a str>), &'a [&'a str]);
+
+/// What the last pass left of the files that did not cross, and the new
+/// ones that wait on this one, for case `n`: none, most often.
 fn left_before(n: usize) -> (Vec<String>, Sources) {
-    let of = |all: &[(&str, &[&str])]| -> Sources {
+    let of = |all: &[Left<'_>]| -> Sources {
         all.iter()
-            .map(|(p, of)| {
-                let of = of.iter().map(|o| (*o).to_owned()).collect();
-                ((*p).to_owned(), of)
+            .map(|(p, (hash, over), of)| {
+                let came = Came {
+                    hash: (*hash).to_owned(),
+                    over: over.map(str::to_owned),
+                    of: of
+                        .iter()
+                        .map(|o| ((*o).to_owned(), "h1".to_owned()))
+                        .collect(),
+                };
+                ((*p).to_owned(), came)
             })
             .collect()
     };
     let waits = vec!["que?.md".to_owned(), "a.md".to_owned()];
-    match n % 5 {
+    let one = "h1";
+    match n % 6 {
         1 => (waits, Sources::new()),
-        2 => (Vec::new(), of(&[("b.md", &["velho.md"]), ("a.md", &[])])),
+        2 => (
+            Vec::new(),
+            of(&[
+                ("b.md", (one, None), &["velho.md"]),
+                ("a.md", (one, None), &[]),
+            ]),
+        ),
         3 => (
             waits,
             of(&[
-                ("que?.md", &["velho.md", "a.md"]),
-                ("sumiu.md", &["mais velho.md"]),
+                ("que?.md", ("", None), &["velho.md", "a.md"]),
+                ("sumiu.md", (one, None), &["mais velho.md"]),
+            ]),
+        ),
+        4 => (
+            Vec::new(),
+            of(&[
+                ("a.md", (one, Some(one)), &["velho.md"]),
+                ("b.md", ("", Some(one)), &["velho.txt"]),
             ]),
         ),
         _ => (Vec::new(), Sources::new()),

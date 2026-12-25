@@ -1115,7 +1115,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             paused: Some(n),
         });
     }
-    // The files each new file may come from, told with it: the access they
+    // The files each file sent may come from, told with it: the access they
     // have at a table is not lost with their name (ADR 0113 K.2). Written
     // before anything crosses: the files gone may go on this pass, and the
     // new one on a later one. A cloud keeps no access.
@@ -1129,13 +1129,16 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         let base = &planned_from.as_ref().unwrap_or(&state).base;
         let here = engine::Here {
             waiting: &waiting,
-            has: &|p| local.contains_key(p) || apart.contains_key(p),
+            hash: &|p| match local.get(p) {
+                Some(f) => Some(f.hash.as_str()),
+                None => apart.contains_key(p).then_some(""),
+            },
         };
         engine::came_of(&plan.actions, base, here, &state.from)
     };
     if of != state.from {
         state.from.clone_from(&of);
-        if of.values().any(|of| !of.is_empty()) {
+        if of.values().any(|came| !came.of.is_empty()) {
             save(ctx, s, &mut state, known);
         }
     }
@@ -1413,7 +1416,9 @@ fn save(ctx: &Ctx, s: &Syncer, state: &mut engine::State, known: &rem::Known) {
     let base = &state.base;
     state.made.retain(|p, _| !base.contains_key(p));
     // Nor does one that crossed say where it came from any more.
-    state.from.retain(|p, _| !base.contains_key(p));
+    state
+        .from
+        .retain(|p, came| engine::waits(came, base.get(p)));
     lock(&s.made).retain(|p, _| !base.contains_key(p));
     if let Err(e) = engine::save(ctx.config.as_deref(), &s.key, state) {
         log::write("ERROR", "sync", &format!("keeping the sync's state: {e}"));

@@ -182,8 +182,13 @@ test("a server too far from the page is said, and what is on the screen stays to
 test("the notice that the table is offline goes by itself, and what was typed goes to the server", async ({ page }, info) => {
   const net = await link(page);
   // The server is a computer that serves, to this page; cut off, it asks and
-  // nobody answers (the route's own fetch is not the page's: it would).
+  // nobody answers (the route's own fetch is not the page's: it would) — not
+  // before the words are typed: the notice takes the keyboard as it comes,
+  // and in a quick browser it came before the first letter.
+  let typed;
+  const words = new Promise((done) => (typed = done));
   await page.route("**/api/state", async (route) => {
+    if (net.down) await words;
     const r = net.down ? null : await route.fetch().catch(() => null);
     if (!r) return route.abort();
     await route.fulfill({ response: r, json: { ...(await r.json()), local: true } });
@@ -199,6 +204,8 @@ test("the notice that the table is offline goes by itself, and what was typed go
   await page.evaluate(() => (window.__before = true));
   await net.stop();
   await page.keyboard.type("dito sem a mesa");
+  expect(await sheetDoc(page)).toContain("dito sem a mesa");
+  typed();
   const box = page.getByRole("alertdialog", { name: "A mesa está offline" });
   await expect(box).toBeVisible({ timeout: 40_000 });
   // The computer answers again, and the page has not heard of it: pressed.

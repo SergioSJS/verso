@@ -60,10 +60,10 @@ describe("the files a new file may come from are the Rust engine's, case by case
     let named = 0;
     for (const [i, v] of vectors.plans.entries()) {
       const { waiting, was, of } = v.came;
-      const here = (p) => waiting.includes(p) || v.local.some((f) => f.path === p);
+      const here = (p) => v.local.find((f) => f.path === p)?.hash ?? (waiting.includes(p) ? "" : null);
       const got = engine.cameOf(v.actions, new Map(v.base.map((b) => [b.path, b.hash])), [waiting, here], new Map(Object.entries(was)));
       assert.deepEqual(Object.fromEntries(got), of, `plan ${i}`);
-      named += [...got.values()].filter((from) => from.length > 0).length;
+      named += [...got.values()].filter((came) => came.of.length > 0).length;
     }
     assert.ok(named > 50, `the pictures say something: ${named}`);
   });

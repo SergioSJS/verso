@@ -344,6 +344,18 @@ async fn store(
         }
     };
     let made = made.as_str().map_or(path, str::to_owned);
+    // Shown in the table's chat: sent to be seen, whatever else has its
+    // bytes. Nothing of a file kept from the players goes with it — nor
+    // does a player learn, from a picture of their own, that there is one.
+    if target.door.is_none() {
+        let (s, f, p) = (Arc::clone(server), folder.to_owned(), made.clone());
+        blocking(move || {
+            s.db.access_follow(&f, &p).map_err(verso_service::failed)?;
+            crate::campaign::forget(&s, &f);
+            Ok(())
+        })
+        .await?;
+    }
     if let Some(before) = kept {
         crate::campaign_cmds::changed(server, folder, &key, vec![made.clone()], Some(before)).await;
     }

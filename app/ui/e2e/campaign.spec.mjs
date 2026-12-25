@@ -74,7 +74,7 @@ test("a note the table sees through its folder wears no lock, and says who sees 
   await expect(cripta.locator(".hidden-mark")).toHaveCount(0);
   await expect(row(app, "Barão.md").locator(".hidden-mark")).toHaveCount(1);
   await cripta.click({ button: "right" });
-  await expect(app.page.getByRole("menuitem", { name: /^Acesso… · 2 veem/ })).toBeVisible();
+  await expect(app.page.getByRole("menuitem", { name: /^Acesso… · 1 vê/ })).toBeVisible();
 });
 
 test("a name made secret, a note given to the group, and the folder's access, all in the one dialog", async ({ app }) => {

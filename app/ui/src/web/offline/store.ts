@@ -14,7 +14,7 @@
 // service worker (sw.ts) reads the same database to answer a folder's
 // pictures offline, so the names below are shared with it.
 
-import { newState, type State } from "./engine";
+import { type Came, newState, type State } from "./engine";
 
 export const DB_NAME = "verso-offline";
 // 2: the bases kept to merge a note by block, and the merges kept 30 days
@@ -221,7 +221,7 @@ export class MemoryStore implements Store {
 
 // ---- IndexedDB ----------------------------------------------------------------
 
-type StateRow = { id: string; server: string; folder: string; cursor: number; base: [string, string][]; paused: boolean; made: [string, string][]; from?: [string, string[]][] };
+type StateRow = { id: string; server: string; folder: string; cursor: number; base: [string, string][]; paused: boolean; made: [string, string][]; from?: [string, Came][] };
 type FileRow = { id: string; path: string } & FileMeta;
 type BlobRow = { id: string; path: string; bytes: ArrayBuffer };
 type BaseRow = { id: string; hash: string; bytes: ArrayBuffer };

@@ -283,6 +283,37 @@ describe("working offline and coming back", () => {
     await d.sync();
     assert.deepEqual(s.came, [["x.md", ["x.md"]]]);
   });
+
+  // An edit to the plan, and the hidden note's text under an open name (the
+  // second review of 2026-12-25).
+  test("a note renamed over another one's name says which it is, until it has crossed", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Aberta.md", "todos leem");
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.sync();
+    s.came.length = 0;
+    await d.remove("Aberta.md");
+    await d.move("Barão.md", "Aberta.md");
+    s.refuse = (cmd, path) => cmd === "put" && path === "Aberta.md";
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Barão.md"), null, "the deletion crossed");
+    s.refuse = null;
+    s.came.length = 0;
+    // Written on since: still the one it was.
+    await d.write("Aberta.md", "ele é o vampiro da torre");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Aberta.md"), "ele é o vampiro da torre");
+    assert.deepEqual(s.came, [["Aberta.md", ["Barão.md"]]]);
+    // An edit of it afterwards is an edit.
+    s.came.length = 0;
+    await d.write("Aberta.md", "ele é o vampiro do castelo");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, []);
+  });
 });
 
 describe("mass deletions pause, as the desktop's do", () => {

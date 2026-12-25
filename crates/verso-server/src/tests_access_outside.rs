@@ -135,6 +135,54 @@ fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
     });
 }
 
+/// A hidden note renamed *and* edited on the server's disk, between two
+/// looks of the server: a deletion and a new file of other bytes. Hidden, in
+/// the step that finds both and in a later one.
+#[test]
+fn a_note_renamed_and_edited_outside_verso_stays_hidden() {
+    crate::tests::block_on(async {
+        for later in [false, true] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
+            access(&mut m, "Praça/Carta Zq.md", "none").await;
+            let to = "Praça/Carta velha Zq.md";
+            let mut root = verso_fs::Root::open(m.r.campanha(), Vec::new()).unwrap();
+            let (_, report) = root.trash(Path::new("Praça/Carta Zq.md")).unwrap();
+            assert!(report.warnings().is_empty());
+            let gone = "Praça/Carta Zq.md".to_owned();
+            let steps = if later {
+                let first = [gone];
+                crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &first).unwrap();
+                vec![to.to_owned()]
+            } else {
+                vec![gone, to.to_owned()]
+            };
+            by_hand(&m, to, "zq carta mudada\n");
+            crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &steps).unwrap();
+            assert!(!ana_sees(&mut m, to).await, "{later}");
+        }
+    });
+}
+
+/// The same of a note everyone sees: seen under its new name.
+#[test]
+fn an_open_note_renamed_and_edited_outside_verso_stays_open() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        note(&mut m, "Praça/Aviso", "aviso\n").await;
+        let to = "Praça/Aviso velho.md";
+        let mut root = verso_fs::Root::open(m.r.campanha(), Vec::new()).unwrap();
+        let (_, report) = root.trash(Path::new("Praça/Aviso.md")).unwrap();
+        assert!(report.warnings().is_empty());
+        by_hand(&m, to, "aviso mudado\n");
+        let both = ["Praça/Aviso.md".to_owned(), to.to_owned()];
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &both).unwrap();
+        assert!(ana_sees(&mut m, to).await);
+    });
+}
+
 /// A file deleted outside Verso leaves no access behind for the next file
 /// made at its name.
 #[test]
@@ -215,7 +263,8 @@ fn by_hand(m: &Mesa, path: &str, text: &str) {
 /// on Windows a file is renamed by `link` then `unlink`, and the old name
 /// was read gone after the listing was taken, before the new name was in
 /// it (2026-11-06): the new file of those bytes, found later, is born
-/// hidden. A note of the same bytes written through Verso is not.
+/// hidden. A note of the same bytes written through Verso meanwhile is not:
+/// none of the folder has them by then.
 #[test]
 fn a_rename_outside_verso_whose_new_name_comes_a_step_later_leaves_the_file_hidden() {
     crate::tests::block_on(async {
@@ -224,12 +273,12 @@ fn a_rename_outside_verso_whose_new_name_comes_a_step_later_leaves_the_file_hidd
         note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
         access(&mut m, "Praça/Carta Zq.md", "none").await;
         outside(&m, &[], &["Praça/Carta Zq.md"]);
+        note(&mut m, "Praça/Carta nova", "zq carta\n").await;
+        assert!(ana_sees(&mut m, "Praça/Carta nova.md").await);
         by_hand(&m, "Praça/Carta velha Zq.md", "zq carta\n");
         let found = ["Praça/Carta velha Zq.md".to_owned()];
         crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &found).unwrap();
         assert!(!ana_sees(&mut m, "Praça/Carta velha Zq.md").await);
-        note(&mut m, "Praça/Carta nova", "zq carta\n").await;
-        assert!(ana_sees(&mut m, "Praça/Carta nova.md").await);
     });
 }
 

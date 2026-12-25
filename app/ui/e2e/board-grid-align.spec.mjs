@@ -159,7 +159,33 @@ test("the mode rail is hidden while the aligner is open and back once it closes,
 });
 
 test.describe("the grid aligner over the map @layout", () => {
+  // Seen in a slow Safari on 2026-12-25: the count of the map's lines came as
+  // "Mais da cena…" was being pressed, pushed it down a line, and the press
+  // fell beside it.
+  test("the count of the map's lines comes without moving the buttons under it", async ({ app, page }) => {
+    await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    await page.evaluate(() => {
+      const seen = (window.__foot = []);
+      const look = () => {
+        const more = document.querySelector('[data-testid="board-grid-more"]');
+        const line = document.querySelector(".board-grid-hits");
+        if (more) seen.push({ counted: !!line && !line.classList.contains("is-waiting"), top: more.getBoundingClientRect().top, held: !!line });
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await grade(page);
+    await unfold(page, true);
+    await expect(page.getByTestId("board-grid-hits")).toBeVisible({ timeout: 15000 });
+    const foot = await page.evaluate(() => window.__foot);
+    const at = foot.findIndex((f) => f.counted);
+    expect(at).toBeGreaterThan(0);
+    expect(foot[at - 1]).toEqual({ counted: false, held: true, top: foot[at].top });
+  });
+
   test("the guess laid on the map's lines, the map never dimmed; a nudge writes nothing, Esc keeps the file, Pronto writes once and one ⌘Z takes it back", async ({ app, page }, info) => {
+    // Every act of the panel in one go: over a minute in a Safari on a busy machine.
+    test.slow();
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
     const before = await app.file("Masmorra.canvas");
     await grade(page);

@@ -271,6 +271,13 @@ export function GridAlignStrip(p: Props): JSX.Element {
                 {gs.hits(st.hits.hit, st.hits.lines)}
               </span>
             )}
+            {/* Its line, kept until the count comes: it pushed the buttons
+                below down as one was being pressed. */}
+            {!st.hits && !none && st.frame && (
+              <span className="board-grid-hits is-waiting" aria-hidden="true">
+                {gs.hits(10, 10)}
+              </span>
+            )}
           </p>
         </div>
       </section>

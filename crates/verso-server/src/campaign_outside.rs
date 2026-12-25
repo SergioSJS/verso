@@ -16,9 +16,11 @@
 //!   of the same bytes — carries the file's access along, as a move does
 //!   (ADR 0113 K.2);
 //! - a new file the walk cannot pair for sure (several gone or new of its
-//!   bytes) is born hidden when one of those gone had access of its own
-//!   narrower than the new file would take from its folder: it may be that
-//!   file. Any other new file follows its folder, as every new file does;
+//!   bytes; or one that may be, by its name or its kind, a file gone and
+//!   edited since, as `verso_core::sync::Likely` says) is born hidden when
+//!   one of those gone was kept from someone the new file would be shown to:
+//!   it may be that file. Any other new file follows its folder, as every
+//!   new file does;
 //! - a file gone otherwise takes the access it had of its own with it;
 //! - a new file of the bytes of a file still in the table — a copy made by
 //!   hand on the server's disk — takes that file's access (the maintainer,
@@ -45,7 +47,7 @@ use std::time::{Duration, Instant};
 
 use verso_service::lock;
 
-use crate::access::NodeSet;
+use crate::access::{Level, NodeSet};
 use crate::campaign;
 use crate::db::{Known, Recorded};
 use crate::state::Server;
@@ -111,7 +113,7 @@ const REMEMBERED_MOST: usize = 1024;
 /// step gives it back its folder's access.
 #[derive(Default)]
 pub struct Remembered {
-    gone: Mutex<HashMap<String, Vec<Kept>>>,
+    gone: Mutex<HashMap<String, Vec<Gone>>>,
     hid: Mutex<HashMap<String, Vec<Kept>>>,
 }
 
@@ -119,13 +121,17 @@ pub struct Remembered {
 /// its writer's own step.
 const WRITER_WITHIN: Duration = Duration::from_secs(30);
 
-/// A file's bytes (hash), the set it had of its own, and when it went; or
-/// a new file's path, the set it was given, and when.
+/// A new file's path, the set it was given, and when.
 type Kept = (String, NodeSet, Instant);
+
+/// A file that went: its path (empty when the new files of the same step had
+/// its bytes, so that one of other bytes is not it), its bytes (hash), the
+/// set it had of its own, and when.
+type Gone = ((String, String), NodeSet, Instant);
 
 impl Remembered {
     /// What `folder` remembers, the expired let go.
-    fn of(&self, folder: &str) -> Vec<(String, NodeSet)> {
+    fn of(&self, folder: &str) -> Vec<((String, String), NodeSet)> {
         let mut all = lock(&self.gone);
         let Some(list) = all.get_mut(folder) else {
             return Vec::new();
@@ -141,10 +147,11 @@ impl Remembered {
         out
     }
 
-    fn keep(&self, folder: &str, hash: &str, set: NodeSet) {
+    fn keep(&self, folder: &str, (path, hash): (&str, &str), set: NodeSet) {
         let mut all = lock(&self.gone);
         let list = all.entry(folder.to_owned()).or_default();
-        list.push((hash.to_owned(), set, Instant::now()));
+        let which = (path.to_owned(), hash.to_owned());
+        list.push((which, set, Instant::now()));
         if list.len() > REMEMBERED_MOST {
             let extra = list.len() - REMEMBERED_MOST;
             list.drain(..extra);
@@ -248,23 +255,45 @@ pub fn followed(
         server.campaigns.gone_outside.of(folder)
     };
     // The files still there of a found file's bytes: its originals.
+    let went: HashSet<&str> = gone.iter().map(|(p, _)| p.as_str()).collect();
     let mut still_of: HashMap<&str, Vec<&str>> = HashMap::new();
     if !found.is_empty() {
-        let went: HashSet<&str> = gone.iter().map(|(p, _)| p.as_str()).collect();
         for (path, k) in known {
             if found.contains(&k.hash.as_str()) && !went.contains(path.as_str()) {
                 still_of.entry(&k.hash).or_default().push(path);
             }
         }
     }
+    // One renamed *and* edited has other bytes: told by the names, of the
+    // files gone whose bytes no new file has.
+    let sure = |hash: &str| {
+        new_of.get(hash) == Some(&1) && gone_of.get(hash).is_some_and(|o| o.len() == 1)
+    };
+    let found_again = |hash: &str| {
+        let gone = gone_of.get(hash).map_or(0, Vec::len);
+        new_of.get(hash).is_some_and(|n| *n >= gone)
+    };
+    let mut lost: Vec<(&str, NodeSet)> = gone
+        .iter()
+        .filter(|(p, h)| !written.contains(p.as_str()) && !found_again(h) && veil.in_table(p))
+        .filter(|(p, _)| campaign::note_like(p) || veil.own_set(p).is_some() || veil.inherits(p))
+        .map(|(p, _)| (p.as_str(), veil.effective_set(p)))
+        .collect();
+    let before = remembered.iter().filter(|((p, _), _)| !p.is_empty());
+    lost.extend(before.map(|((p, _), s)| (p.as_str(), s.clone())));
+    let unpaired: Vec<&str> = new
+        .iter()
+        .filter(|(p, hash, _)| !written.contains(p) && !sure(hash))
+        .map(|(p, _, _)| *p)
+        .collect();
+    let likely = verso_core::sync::Likely::new(lost.iter().map(|(p, _)| *p), &unpaired);
     let mut carried: Vec<&str> = Vec::new();
     for (path, hash, from) in &new {
         if !veil.in_table(path) {
             continue;
         }
         let olds = gone_of.get(hash).map_or(&[][..], Vec::as_slice);
-        let sure = olds.len() == 1 && new_of.get(hash) == Some(&1);
-        if let (true, Some(from)) = (sure, from) {
+        if let (true, Some(from)) = (sure(hash), from) {
             carried.push(from);
             changed |= carry(server, folder, &veil, (from, path));
             continue;
@@ -277,18 +306,39 @@ pub fn followed(
         // Found, not written, of the bytes of a file still there: a copy,
         // with its original's access.
         let would = veil.effective_set(path);
-        let kept = |o: &&str| veil.own_set(o).is_some_and(|s| narrower(&s, &would));
-        let mut set = olds.iter().any(kept).then(NodeSet::default);
+        // An attachment no set covers is seen where a note shows it (K.3).
+        let seen = if campaign::note_like(path) || veil.inherits(path) {
+            would.clone()
+        } else {
+            NodeSet {
+                whole: Level::See,
+                ..NodeSet::default()
+            }
+        };
+        let kept = |s: &NodeSet| narrower(s, &seen);
+        let mut set = olds
+            .iter()
+            .any(|o| veil.own_set(o).is_some_and(|s| kept(&s)))
+            .then(NodeSet::default);
         if set.is_none() && !written.contains(path) {
-            set = if remembered
-                .iter()
-                .any(|(h, s)| h == hash && narrower(s, &would))
+            // What it was made from, by its name: still there, or gone.
+            let of = verso_core::sync::made_of(path);
+            let twin = crate::campaign_came::duplicate_of(path);
+            let is_there = |o: &String| known.contains_key(o) && !went.contains(o.as_str());
+            let sources: Vec<&str> = [&of, &twin]
+                .into_iter()
+                .flatten()
+                .filter(|o| is_there(o))
+                .map(String::as_str)
+                .chain(still_of.get(hash).into_iter().flatten().copied())
+                .collect();
+            set = if remembered.iter().any(|((_, h), s)| h == hash && kept(s))
+                || likely.those(path).any(|n| kept(&lost[n].1))
+                || (of.as_ref()).is_some_and(|o| !is_there(o) && !lost.iter().any(|(p, _)| p == o))
             {
                 Some(NodeSet::default())
             } else {
-                still_of
-                    .get(hash)
-                    .and_then(|originals| copy_of(&veil, path, originals, &would))
+                copy_of(&veil, path, &sources, &would)
             };
         }
         if let Some(set) = set {
@@ -312,7 +362,8 @@ pub fn followed(
         let Some(own) = veil.own_set(path) else {
             continue;
         };
-        server.campaigns.gone_outside.keep(folder, hash, own);
+        let at = if found_again(hash) { "" } else { path };
+        (server.campaigns.gone_outside).keep(folder, (at, hash), own);
         match server.db.campaign_unbinned(folder, path) {
             Ok(n) => changed |= n > 0,
             Err(e) => crate::log::warn(&format!("dropping a gone file's access: {e}")),

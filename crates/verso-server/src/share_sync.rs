@@ -144,8 +144,8 @@ async fn run(
             // The files a new one may come from, in the owner's paths too:
             // one the share cannot name is a file nobody knows.
             for of in args["of"].as_array_mut().into_iter().flatten() {
-                let there = of.as_str().and_then(|p| scope.to_full(p).ok());
-                *of = json!(there.unwrap_or_default());
+                let there = of[0].as_str().and_then(|p| scope.to_full(p).ok());
+                *of = json!([there.unwrap_or_default(), of[1]]);
             }
             if crate::share_sync_board::is_board(&full) {
                 let cx = boards(server, who, client, scope, (&reads, &writes));

@@ -46,7 +46,10 @@ mod boards;
 mod came_of;
 mod keys;
 pub use append::{append_merge, merges_by_append, template_merge};
-pub use came_of::{Here, MOST, Sources, TOO_MANY, came_of, conflict_of, is_conflict_copy};
+pub use came_of::{
+    Came, Here, Likely, MOST, Sources, TOO_MANY, Was, came_of, is_conflict_copy, made_of,
+    put_back_from, waits,
+};
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
 pub use verso_index::bases;
 pub mod remote;

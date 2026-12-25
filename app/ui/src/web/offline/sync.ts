@@ -23,7 +23,7 @@
 // and the bridge's WebSocket.
 
 import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
-import { appendMerge, cameOf, conflictName, type Files, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge } from "./engine";
+import { appendMerge, cameOf, conflictName, type Files, LARGEST, mergesByAppend, newState, plan, type Sources, type State, templateMerge, type Was, waits } from "./engine";
 import { merge as mergeByBlock, mergesByBlock } from "./blocks";
 import * as merged from "./merged";
 import { sha256 } from "./sha256";
@@ -48,7 +48,7 @@ export interface Remote {
   state(): Promise<{ head: number; files: { path: string; hash: string; size: number }[] }>;
   changes(since: number): Promise<{ head: number; changes: Change[]; more: boolean }>;
   read(path: string, offset: number): Promise<{ size: number; done: boolean; hash: string | null; bytes: Uint8Array }>;
-  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: string[] }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
+  put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[] }, bytes: Uint8Array): Promise<{ done: boolean; path?: string }>;
   delete(path: string, base: string): Promise<void>;
   rename(from: string, to: string, base: string): Promise<{ path?: string }>;
 }
@@ -82,7 +82,7 @@ export class WireRemote implements Remote {
     const a = (await this.wire("sync_read", { path, offset })) as { size?: number; done?: boolean; hash?: string | null; data?: string };
     return { size: a.size ?? 0, done: a.done === true, hash: a.hash ?? null, bytes: a.data ? fromBase64(a.data) : new Uint8Array(0) };
   }
-  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: string[] }, bytes: Uint8Array) {
+  async put(args: { path: string; offset: number; size: number; hash: string; base: string | null; of?: Was[] }, bytes: Uint8Array) {
     const a = (await this.wire("sync_put", { ...args, data: toBase64(bytes) })) as { done?: boolean; path?: string };
     return { done: a.done === true, ...(a.path ? { path: a.path } : {}) };
   }
@@ -187,7 +187,7 @@ export class Syncer {
   private authors = new Map<string, { by: string | null; device: string | null }>();
   private again = new Map<string, number>();
   private confirmed = 0;
-  /** The files each new file of this pass's plan may come from. */
+  /** The files each file this pass's plan sends may come from. */
   private of: Sources = new Map();
   paused = false;
   stopped = false;
@@ -463,15 +463,15 @@ export class Syncer {
       });
       return { actions: 0, paused: n, again: 0 };
     }
-    // The files each new file may come from, told with it: the access they
+    // The files each file sent may come from, told with it: the access they
     // have at a table is not lost with their name (ADR 0113 K.2).
     // Written before anything crosses: the files gone may go on this pass,
     // and the new one on a later one.
     const { actions } = planned;
     const waiting = planned.held.filter((h) => h.here).map((h) => h.path);
-    state.from = cameOf(actions, state.base, [waiting, (p) => local.has(p)], state.from);
+    state.from = cameOf(actions, state.base, [waiting, (p) => local.get(p)?.hash ?? null], state.from);
     this.of = new Map(state.from);
-    if ([...state.from.values()].some((of) => of.length > 0)) await this.save(state, remote.head);
+    if ([...state.from.values()].some((came) => came.of.length > 0)) await this.save(state, remote.head);
     const reader = this.opts.kept.role === "reader";
     let sending = 0;
     let receiving = 0;
@@ -582,7 +582,7 @@ export class Syncer {
     // server holds since, needs no template base any more.
     for (const p of [...state.made.keys()]) if (state.base.has(p)) state.made.delete(p);
     // Nor does one that crossed say where it came from any more.
-    for (const p of [...state.from.keys()]) if (state.base.has(p)) state.from.delete(p);
+    for (const p of [...state.from.keys()]) if (!waits(state.from.get(p)!, state.base.get(p))) state.from.delete(p);
     await this.store.putState(this.id, state);
   }
 
@@ -688,7 +688,7 @@ export class Syncer {
     let offset = 0;
     for (;;) {
       const end = Math.min(size, offset + this.piece);
-      const from = base === null && offset === 0 ? this.of.get(path) : undefined;
+      const from = offset === 0 ? this.of.get(path)?.of : undefined;
       const a = await this.remote.put({ path, offset, size, hash: f.hash, base, ...(from?.length ? { of: from } : {}) }, f.bytes.subarray(offset, end));
       if (a.done) {
         // The server took it: what it holds now is what was sent, and that
