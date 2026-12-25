@@ -247,8 +247,9 @@ export type CollabHandlers = {
   /** Who else is in the note changed. */
   presence?: () => void;
   /** Before going back into the room: what the tab typed out of it is
-   *  saved here first, so that sync knows it for the tab's own. */
-  settle?: () => Promise<void>;
+   *  saved here first, so that sync knows it for the tab's own. `false`: it
+   *  could not be. */
+  settle?: () => Promise<boolean | void>;
 };
 
 /** Why a room closed under its tab, when the tab says something of it:
@@ -344,7 +345,7 @@ function fanOut(holders: Set<CollabHandlers>): CollabHandlers {
     },
     get settle() {
       const hs = some("settle");
-      return hs.length ? async () => void (await Promise.all(hs.map((h) => h.settle?.()))) : undefined;
+      return hs.length ? async () => (await Promise.all(hs.map((h) => h.settle?.()))).every((ok) => ok !== false) : undefined;
     },
   };
 }
@@ -711,6 +712,16 @@ export abstract class RoomSession {
     if (this.synced && this.live) return;
     // Left by the setting: the note is read anew, never sent again.
     if (this.synced && this.left && this.handlers.anew) return this.handlers.anew();
+    // A scene kept from an older server: the app refuses the room by what the
+    // file here holds, so the board is saved first. A large one was not yet
+    // when the first wait ended, and the old room took the tab back in: its
+    // file without the scene, and a conflict nobody made (the rehearsal of
+    // 2026-12-25). One that cannot be saved stays out.
+    if (this.synced && this.why === "old") {
+      const saved = await this.handlers.settle?.();
+      if (this.closedLocally || this.live) return;
+      if (saved === false) return this.rejoinLater();
+    }
     const r = await commands.collabJoin(this.path);
     // An edit refused as the link came back asked for the room too
     // (`backIn`), and was answered first: this session is over. Closed a

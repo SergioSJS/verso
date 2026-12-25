@@ -67,9 +67,25 @@ export function mayMakeTable(): boolean {
   return mayShare() && !(status.tables.length === 0 && folderAccess()?.table === true);
 }
 
-/** The state the server keeps of the note at `path`, if it keeps one. */
+/** The state that holds for the file at `path`: the one the server keeps of
+ *  it, else the nearest folder's, up to the table's own — a file with no
+ *  access of its own follows its folder (ADR 0113 item 2), and the server
+ *  tells the game master the folders' too. None: nobody was given it. Read
+ *  as the file's own alone, a note the whole table saw through its folder
+ *  wore the lock of a hidden one (found by the rehearsal of 2026-12-25). */
 export function noteState(path: string): CampaignNote | undefined {
-  return states.get(path);
+  const own = states.get(path);
+  if (own) return own;
+  const root = tableFor(path)?.root;
+  if (root === undefined) return undefined;
+  let at = path;
+  while (at !== root && at !== "") {
+    const cut = at.lastIndexOf("/");
+    at = cut < 0 ? "" : at.slice(0, cut);
+    const s = states.get(at);
+    if (s) return s;
+  }
+  return undefined;
 }
 
 /** Whether the note at `path` is hidden from the table: the game master's
@@ -80,9 +96,9 @@ export function hiddenFromTable(path: string): boolean {
 }
 
 /** Who sees the note at `path`: the game master's view of the table's
- *  state (a note the server keeps no entry of is hidden). */
+ *  state (one that neither has an access nor a folder with one is hidden). */
 export function noteAudience(path: string): CampaignAudience {
-  const s = states.get(path);
+  const s = noteState(path);
   if (!s) return HIDDEN;
   if (s.audience) return s.audience;
   return s.released || s.grant.kind !== "none" ? TABLE : HIDDEN;
@@ -107,7 +123,7 @@ export function tablePlayersAt(path: string): { id: string; name: string }[] {
  *  not told (only the game master's is). */
 export function blindTo(path: string, among: readonly string[] | null = null): string[] | null {
   if (status.viewer !== "owner" || !tableFor(path)) return null;
-  const s = states.get(path);
+  const s = noteState(path);
   if (s && !s.sees) return null;
   const sees = s?.sees ?? [];
   return tablePlayersAt(path)
@@ -285,7 +301,7 @@ type Kind = "folder" | "note" | "board" | string;
 /** "Ana edita · 2 veem": what the table's state says of the file, for the one
  *  row of the menu that opens its access (ADR 0113 section F). */
 export function accessSummary(path: string): string {
-  const s = states.get(path);
+  const s = noteState(path);
   const name = (id: string): string => status.players.find((p) => p.id === id)?.name ?? "";
   const edits = s?.edits ?? [];
   const sees = (s?.sees ?? []).filter((id) => !edits.includes(id));

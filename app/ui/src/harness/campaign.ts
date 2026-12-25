@@ -609,7 +609,9 @@ export class Campaign {
         const set = this.nearest(path)?.set;
         return set ? this.seated().filter((p) => (at === "see" ? this.levelIn(set, p.id) !== "none" : this.levelIn(set, p.id) === "edit")).map((p) => p.id) : [];
       };
-      const notes = [...this.notes.values()].map((n) => ({ ...n, audience: audOf(n), released: audOf(n).kind !== "hidden", sees: who(n.path, "see"), edits: who(n.path, "edit") })).sort((a, b) => a.path.localeCompare(b.path));
+      // As the server tells it: the paths with an access of their own, the
+      // folders with them; a file that follows its folder is not listed.
+      const notes = [...this.notes.values()].filter((n) => !this.derived.has(n.path) || n.secret_name).map((n) => ({ ...n, audience: audOf(n), released: audOf(n).kind !== "hidden", sees: who(n.path, "see"), edits: who(n.path, "edit") })).sort((a, b) => a.path.localeCompare(b.path));
       const given = (root: string, right: RightName): string[] => this.seated().filter((p) => this.grants.get(right)?.has(`${root}\0${p.id}`)).map((p) => p.id);
       return { viewer: "owner", tables: this.tables.map((t) => ({ ...t, images: true, files: true, image_players: given(t.root, "images"), file_players: given(t.root, "files"), note_players: given(t.root, "create_notes"), board_players: given(t.root, "create_boards"), co_master_players: this.seated().filter((p) => this.coMasterFor(t.root, p.id)).map((p) => p.id), co_master: false })), notes, players: this.players.filter((p) => p.id !== this.account), can_invite: this.admin || this.mayCreate };
     }

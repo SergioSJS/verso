@@ -18,36 +18,49 @@
 import { segmented } from "./accessControl";
 import { setPlayerLevel } from "./accessDialog";
 import type { CampaignPlayer, CampaignTable } from "./bindings";
-import { campaign, noteAudience, setCoMaster, setRight, type RightName } from "./campaign";
+import { campaign, noteAudience, noteState, setCoMaster, setRight, type RightName } from "./campaign";
 import { feedback, follow, hueOf, noteLink, onlineIds, tableAt, under } from "./campaignParts";
 import { cp } from "./campaignStrings";
 import { h, ui } from "./dom";
+import { allNotes } from "./folder";
 import { icon } from "./icons";
 import { LOCALE } from "./strings";
 import { tableSource } from "./table/record";
+import { allFolders } from "./tree/tree";
 
 const byName = (a: string, b: string): number => a.localeCompare(b, LOCALE);
 
+/** The files of the table at `root`: the notes the window lists, and the
+ *  others the server keeps an access of (a picture shown on its own). Never
+ *  a folder: its access is its files'. */
+function filesAt(root: string): string[] {
+  const folders = new Set(allFolders);
+  return [...new Set([...allNotes, ...campaign().notes.map((n) => n.path)])].filter((p) => p !== "" && under(root, p) && !folders.has(p));
+}
+
 /** The notes of the table at `root` that `account` sees: the whole table's
- *  and those released to it (editing a note is seeing it). */
+ *  and those released to it, by an access of their own or their folder's
+ *  (editing a note is seeing it). */
 export function seenBy(root: string, account: string): string[] {
-  return campaign()
-    .notes.filter((n) => under(root, n.path))
-    .filter((n) => {
+  return filesAt(root)
+    .filter((p) => {
       // The server says it per player (ADR 0113); an older one, by audience.
-      if (n.sees) return n.sees.includes(account);
-      const a = noteAudience(n.path);
+      const sees = noteState(p)?.sees;
+      if (sees) return sees.includes(account);
+      const a = noteAudience(p);
       return a.kind === "table" || (a.kind === "players" && a.accounts.includes(account));
     })
-    .map((n) => n.path)
     .sort(byName);
 }
 
 /** The notes of the table at `root` that `account` may edit. */
 export function editedBy(root: string, account: string): string[] {
-  return campaign()
-    .notes.filter((n) => under(root, n.path) && (n.edits ? n.edits.includes(account) : n.grant.kind === "group" || (n.grant.kind === "player" && n.grant.account === account)))
-    .map((n) => n.path)
+  return filesAt(root)
+    .filter((p) => {
+      const n = noteState(p);
+      if (!n) return false;
+      return n.edits ? n.edits.includes(account) : n.grant.kind === "group" || (n.grant.kind === "player" && n.grant.account === account);
+    })
     .sort(byName);
 }
 

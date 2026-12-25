@@ -176,6 +176,40 @@ test("a server too far from the page is said, and what is on the screen stays to
   expect(await sheetDoc(page)).toContain("com o servidor e sem ele");
 });
 
+// The rehearsal of 2026-12-25: at a table a computer serves, the notice that
+// it is offline loaded the page anew as soon as the computer was back, before
+// what was typed meanwhile had gone to it.
+test("the notice that the table is offline goes by itself, and what was typed goes to the server", async ({ page }, info) => {
+  // The server is a computer that serves, to this page.
+  await page.route("**/api/state", async (route) => {
+    // Cut off, it asks and nobody answers.
+    const r = await route.fetch().catch(() => null);
+    if (!r) return route.abort();
+    await route.fulfill({ response: r, json: { ...(await r.json()), local: true } });
+  });
+  const net = await link(page);
+  await signedIn(page, ADMIN.email, ADMIN.password);
+  const folder = await api(page, "POST", "/api/folders", { name: `Mesa ${info.project.name} ${Date.now().toString(36)}` });
+  await openFolder(page, folder.id);
+  await invoke(page, "create_note", { name: "Diario", text: "# Diario\n\n" });
+  await expect(page.locator("#notes li").first()).toBeAttached({ timeout: 30_000 });
+  await openSheet(page, "Diario");
+  await page.locator(".leaf:not([hidden]) .cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.evaluate(() => (window.__before = true));
+  await net.stop();
+  await page.keyboard.type("dito sem a mesa");
+  const box = page.getByRole("alertdialog", { name: "A mesa está offline" });
+  await expect(box).toBeVisible({ timeout: 40_000 });
+  // The computer answers again, and the page has not heard of it: pressed.
+  net.down = false;
+  await page.context().setOffline(false);
+  if (await box.isVisible()) await box.getByRole("button", { name: "Tentar de novo" }).click({ timeout: 5_000 }).catch(() => undefined);
+  await expect(box).toHaveCount(0, { timeout: 40_000 });
+  await expect.poll(async () => (await invoke(page, "read_note", { path: "Diario.md" })).text, { timeout: 40_000 }).toContain("dito sem a mesa");
+  expect(await page.evaluate(() => window.__before ?? null), "the page was never loaded anew").toBe(true);
+});
+
 // The same test: a browser that kept the main script of the build before
 // asks for a piece that is gone, and each reload found the same copy.
 test("a main script kept from the build before is fetched anew, and the window opens", async ({ page }) => {

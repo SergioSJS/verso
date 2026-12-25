@@ -127,6 +127,7 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     presence: () => this.presenceChanged(),
     settle: async () => {
       await this.saveLocalNow();
+      return !this.conflict.up && !this.dirty;
     },
   };
 }

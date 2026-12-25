@@ -26,7 +26,7 @@ import { readLinkCall } from "./readLinkOwner";
 import { folderBinCall } from "./folderBinCall";
 import { FULL_RETRY, phonesFullMost } from "./phonesFull";
 import { saidOnClose } from "./openingRefused";
-import { bridgeReady } from "./localTable";
+import { bridgeReady, TABLE_BACK } from "./localTable";
 import { eventCall } from "./events";
 import { w } from "./strings";
 import { linkNotePath, soleFolder, type Listed } from "./landing";
@@ -533,7 +533,7 @@ function connect(): void {
 // connection still open is one of the network before, looked at; one being
 // made since then goes nowhere, and another takes its place.
 const STUCK = 2_000;
-addEventListener("online", () => {
+const connectNow = (): void => {
   if (socket === null || sessionOver || linkEnded || tooFar) return;
   if (open) return watch.look();
   if (connecting) {
@@ -542,7 +542,10 @@ addEventListener("online", () => {
   }
   clearTimeout(reconnect);
   connect();
-});
+};
+addEventListener("online", connectNow);
+// And the table that was offline, once it answers (web/localTable.ts).
+addEventListener(TABLE_BACK, connectNow);
 
 /** Commands only the browser answers; the rest go to the server. */
 async function local(cmd: string, a: Record<string, unknown>): Promise<{ answered: true; value: unknown } | { answered: false }> {

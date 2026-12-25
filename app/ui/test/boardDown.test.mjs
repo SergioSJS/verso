@@ -301,14 +301,18 @@ test("whoever joins is told to the others at once, and told again after a refuse
 test("a scene an old server may not have: a synced folder's board keeps it, local, and asks for the room again; a server window's says why", async () => {
   const timers = globalThis.setTimeout;
   const waits = [];
+  let save;
   const draw = (s) => s.doc.getMap("elements").set("s1", JSON.stringify({ ...rect("s1"), customData: { canvas: { verso: { scene: {} } } } }));
   const joinToo = async (path, log) => {
-    const s = await c.joinBoard(path, { ...handlers(log), local: (why) => log.push(`local:${why}`), refused: (why) => log.push(`refused:${why === OLD}`) }, true);
+    const s = await c.joinBoard(path, { ...handlers(log), local: (why) => log.push(`local:${why}`), refused: (why) => log.push(`refused:${why === OLD}`), settle: () => new Promise((done) => (save = done)) }, true);
     assert.ok(s, "joined");
     return s;
   };
   side.host = "desktop";
   side.old = true;
+  const synced = (on) => dispatchEvent(new CustomEvent("verso:sync-state", { detail: { on, live: on, state: "synced", role: "owner" } }));
+  synced(true);
+  await settle();
   const log = [];
   const s = await joinToo("Cena.canvas", log);
   calls.length = 0;
@@ -333,7 +337,38 @@ test("a scene an old server may not have: a synced folder's board keeps it, loca
     globalThis.setTimeout = timers;
   }
   assert.equal(waits.length > 0, true, "the room is asked for again");
-  s.leave();
+  // The rehearsal of 2026-12-25: the first wait over before the board was
+  // saved here, the old room, which knows no scene, took the tab back in.
+  calls.length = 0;
+  const joins = () => calls.filter((x) => x === "collab_join").length;
+  waits.shift()();
+  await settle();
+  assert.equal(joins(), 0, "not before the board is saved here");
+  globalThis.setTimeout = (f, ms, ...a) => {
+    if (ms >= 1500) waits.push(f);
+    return timers(f, ms >= 1500 ? 2 ** 30 : ms, ...a);
+  };
+  try {
+    save(false);
+    await settle();
+    assert.equal(joins(), 0, "nor when it could not be");
+    assert.equal(waits.length, 1, "asked again later");
+    waits.shift()();
+    await settle();
+    // Saved: the app, which reads the scene in the file, refuses the room.
+    side.sceneHere = true;
+    save(true);
+    await settle();
+    assert.equal(joins(), 1);
+    assert.equal(s.why, "old");
+    assert.equal(s.live, false);
+  } finally {
+    globalThis.setTimeout = timers;
+    side.sceneHere = false;
+    s.leave();
+    synced(false);
+    await settle();
+  }
 
   side.host = "server";
   c.forgetCapabilities();

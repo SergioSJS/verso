@@ -17,7 +17,7 @@ const stubs = {
   "./pickFiles": "export const pickFiles = async () => [];",
   "./readLinkOwner": "export const readLinkCall = async () => null;",
   "./folderBinCall": "export const folderBinCall = async () => null;",
-  "./localTable": "export const bridgeReady = () => {};",
+  "./localTable": "export const bridgeReady = () => {}; export const TABLE_BACK = \"verso:table-back\";",
   "./events": "export const eventCall = () => ({ handled: false });",
   "./strings": "export const w = () => ({ offline: 'offline', signedOut: 'out', phonesFull: () => '' });",
 };
