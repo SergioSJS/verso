@@ -386,6 +386,10 @@ docker compose pull
 docker compose up -d
 ```
 
+**A ordem: primeiro o servidor, depois os apps.** Um servidor novo atende os apps da versão anterior; um app novo num servidor antigo funciona, mas espera por ele no que o servidor ainda não sabe fazer: um board com cena, por exemplo, fica no seu computador até o servidor ser atualizado. No navegador, quem está com a janela aberta vê **O servidor foi atualizado** e recarrega quando quiser; o que digitou nesse meio-tempo vai para o servidor antes.
+
+**Voltar à versão anterior** só com o backup: a versão nova muda o banco das contas, e a anterior não o abre. O servidor guarda ao lado dele uma cópia de como era (`server.sqlite.schema-` e um número) e diz no log onde está.
+
 ---
 
 ## Se algo der errado

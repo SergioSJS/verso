@@ -14,6 +14,7 @@ versão de teste.
 
 ### Destaques
 
+- **Se você tem um servidor seu, atualize-o antes dos apps, e faça um backup primeiro.** Peça a quem está com ele aberto no navegador que pare de escrever nesse minuto: a janela da versão anterior perdia o que era digitado com o servidor fora. A partir desta versão ela guarda.
 - **Atualize se duas pessoas usam o Verso no mesmo aparelho.** Quando alguém saía da conta de um servidor e outra pessoa entrava no mesmo aparelho, o app podia abrir a cópia sincronizada da primeira, com as notas escondidas da segunda. Agora cada conta tem a própria cópia.
 - **Jogue a sua sessão de RPG no board: cenas com grade, tokens, paredes, portas, névoa, luz e visão.** Cada jogador vê só o que os próprios tokens veem. Num servidor, a mesa inteira joga ao vivo; numa pasta do seu computador, serve para o jogo solo.
 - **Os jogadores movem os seus tokens, abrem portas e acendem as suas tochas, pelo computador, pelo celular ou pelo tablet.** No app ou no navegador, sem instalar nada.
@@ -29,6 +30,11 @@ versão de teste.
 
 ### Todas as mudanças
 
+- **Corrigido: o que alguém digitava no navegador enquanto o servidor era atualizado podia se perder.** A janela recarregava sozinha assim que o servidor novo respondia, antes de devolver o que guardava. Agora ela fica, envia o que foi digitado, avisa **O servidor foi atualizado** e deixa o recarregar com você.
+- **Corrigido: um app mais novo que o servidor podia mostrar aos jogadores o que uma cena esconde.** Um servidor da 0.9.0-beta.4 ou anterior não conhece cenas, e entregava aos jogadores o board inteiro, com o mapa debaixo da névoa, as paredes e os números dos tokens. O app não envia mais um board com cena ou tokens a um servidor assim: o board fica no seu computador (*local — servidor antigo*, na aba), *Sincronização* diz o motivo, e ele vai sozinho quando o servidor for atualizado.
+- **Corrigido: depois de atualizar o app que serve as suas pastas, um navegador que já o tinha usado podia ficar numa janela vazia** para sempre, com o arquivo da versão antiga guardado. Agora ele pede o arquivo de novo e abre.
+- **O servidor copia o próprio banco de dados antes de uma versão que o muda,** ao lado dele, como `server.sqlite.schema-23` (o número é o do antigo), e diz no log onde está: uma versão anterior não abre o banco mudado.
+- **Corrigido: um comando que o servidor é antigo demais para atender agora diz isso,** com a versão do servidor e que é ele que se atualiza; em vários deles o app dizia “not on a server”.
 - **Corrigido: quem entrava numa mesa caía numa página vazia:** sem nenhuma aba aberta, o jogador agora chega no board em que a mesa está jogando, com o token à vista; sem um para mostrar, no primeiro board que ele vê, ou na página da mesa.
 - **Um convite abre no formulário de quem é novo:** quem chegava digitava a senha que queria ter num formulário de entrada que vinha em cima. Entrar agora é o link **Já tenho conta: entrar com ela**, e um navegador já usado com uma conta continua começando por ali.
 - **Corrigido: o Voltar do navegador no celular saía da mesa:** de uma ficha sobre o mapa ele ia parar no convite, “link usado ou expirado”. Agora o Voltar fecha o que está aberto ou volta à aba de antes, e só sai quando não há mais nada; uma ficha aberta a partir do mapa também tem **‹ Mapa** ao lado do nome.

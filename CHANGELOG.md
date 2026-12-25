@@ -14,6 +14,7 @@ test release.
 
 ### Highlights
 
+- **With a server of your own, update it before the apps, and take a backup first.** Ask who has it open in a browser to stop writing for that minute: the window of the version before lost what was typed while the server was away. From this version on it keeps it.
 - **Update if two people use Verso on one device.** When someone signed out of a server and another person signed in on the same device, the app could open the first one's synced copy, with the notes hidden from the second. Each account now has a copy of its own.
 - **Play your RPG session on the board: scenes with a grid, tokens, walls, doors, fog, light and sight.** Each player sees only what their own tokens see. On a server the whole table plays live; in a folder of your computer it serves for solo play.
 - **Players move their tokens, open doors and light their torches, from a computer, a phone or a tablet.** In the app or in a browser, with nothing to install.
@@ -29,6 +30,11 @@ test release.
 
 ### Every change
 
+- **Fixed: what someone typed in the browser while the server was being updated could be lost.** The window reloaded by itself as soon as the new server answered, before giving back what it held. It now stays, sends what was typed, says **The server was updated** and leaves the reload to you.
+- **Fixed: an app newer than its server could show the players what a scene hides.** A server of 0.9.0-beta.4 or before does not know scenes, and gave the players the whole board, with the map under the fog, the walls and the tokens' numbers. The app no longer sends a board with a scene or tokens to such a server: the board stays on your computer (*local — old server*, on its tab), *Sync* says why, and it goes by itself once the server is updated.
+- **Fixed: after an update of the app that serves your folders, a browser that had used it could stay on an empty window** for good, with the old version's file kept. It now asks for the file again and opens.
+- **A server copies its database before a version that changes it,** beside it, as `server.sqlite.schema-23` (the number is the old one's), and says where in the log: a version before cannot open the changed one.
+- **Fixed: a command the server is too old for says so,** with the server's version and that it is the one to update; for many of them the app said “not on a server”.
 - **Fixed: a player who joined a table landed on an empty page:** with no tab open, a player now lands on the board the table is playing, with their token in view; with none to show, on the first board they see, or on the table's page.
 - **An invitation opens on the new player's form:** new players typed the password they wanted into a sign-in form on top. Signing in is now the link **I have an account: sign in with it**, and a browser already used with an account still starts there.
 - **Fixed: the browser's Back on a phone left the table:** from a sheet over the map it went to the invitation, “link used or expired”. Back now closes what is open or returns to the tab before, and leaves only when there is nothing left; a sheet opened from the map also has **‹ Map** beside its name.

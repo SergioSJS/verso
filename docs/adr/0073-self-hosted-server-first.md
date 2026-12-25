@@ -284,6 +284,26 @@
   the changed text, never dropped, and nobody is told that they may not make
   files (`roomHandover.ts`, `leaves/note/live.ts`, `leaves/cardEditor.ts`,
   `leaves/textLive.ts`).
+  2026-12-24 — item 2, from the upgrade of 0.9.0-beta.4 played before the
+  release that follows it. Point (c) of 2026-11-05 is built: a database of
+  a schema before is copied beside itself, `server.sqlite.schema-N`, before
+  it is changed, and the log says where (`db/before.rs`). Three things
+  chosen in the code by the AI, the maintainer's to change: (i) *"a browser
+  page this server served still reloads on the hash"* (2026-11-02, above)
+  holds for a page that has shown nothing yet; one in use, whose server
+  comes back within the N/N-1 window, goes on as an app does and offers the
+  reload, for the reload lost what was typed while the server was away;
+  (ii) the hello says `scenes: true` where the server cuts what a scene
+  hides from the players ([0121](0121-a-virtual-tabletop-layer-on-the-board.md)), and an app
+  sends no scene and no token to a server that does not say it — by the
+  sync, a live edit or a write —, the board staying on the computer with
+  the reason: such a server serves them whole. A scene made on a board that
+  is live there takes it out of the room, kept whole here (*local — old
+  server*), and it asks for the room again by itself. Not covered, for a
+  server of beta.4 has it with an app of beta.4 too: what stands inside a
+  secret group with no scene and no token is served there; (iii) a database
+  that cannot be copied (no room for the copy twice over) is said in the log
+  and changed all the same.
 
 ## Context
 
