@@ -12,11 +12,13 @@
 // main.js), never into `dist/`, which the app packages; `npm run e2e` serves
 // it (`e2e/serve.mjs`) and drives it with Playwright (`e2e/*.spec.mjs`).
 
+import { looksAs } from "./lensOn";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { eventCall } from "./web/events";
 import { DEMO_VAULT_FILES } from "./demoVault";
-import type { Capabilities, LooseFileInfo, Mentions, Opened, PickedFiles } from "./bindings";
+import { commands, type Capabilities, type LooseFileInfo, type Mentions, type Opened, type PickedFiles } from "./bindings";
+import { wheelSense } from "./board/boardNav";
 import { FOLDER_CAN } from "./can";
 import { Core, type Seed } from "./harness/core";
 import { UNUSED_ARGS } from "./harness/unusedArgs";
@@ -25,12 +27,21 @@ import { Table } from "./harness/table";
 import { TableSound } from "./harness/tableSound";
 import { installAudioShare } from "./harness/audioShare";
 import { Campaign } from "./harness/campaign";
+import { TablePlay } from "./harness/tablePlay";
+import { TableInitiativeHarness } from "./harness/tableInitiative";
+import { TableDoorsHarness } from "./harness/tableDoors";
+import { TablePauseHarness } from "./harness/tablePause";
+import { TableWhereHarness } from "./harness/tableWhere";
+import { FogTilesHarness } from "./harness/fogTiles";
+import { TableSightHarness } from "./harness/tableSight";
+import { SoloHarness } from "./harness/solo";
 import { projectBoard } from "./harness/maps";
 import { Versions } from "./harness/history";
 import { SystemNotifications } from "./harness/notifications";
 import { FakeTerminals } from "./harness/terminal";
 import { ServerCopy } from "./harness/serverCopy";
 import { PairComputer } from "./harness/pairComputer";
+import { FolderBin } from "./harness/folderBin";
 import * as sanitize from "./sanitize";
 
 const vault = new URLSearchParams(location.search).get("vault");
@@ -169,7 +180,7 @@ if (params.get("sync") === "reader") {
 // the contract's `unreachable`, carrying the address — whatever the test
 // set its handler to; `serverDown(null)` brings it back. `?server=down`
 // starts with it down at localhost:7351.
-const TO_A_SERVER = new Set(["server_folders", "server_create_folder", "server_open", "server_copy_plan", "server_copy_make", "server_sign_in", "folder_sync_start", "share_list", "share_grant", "share_invite", "share_revoke", "share_attachments", "read_link_list", "read_link_secrets", "read_link_create", "read_link_revoke", "server_prove"]);
+const TO_A_SERVER = new Set(["server_folders", "server_create_folder", "server_open", "server_copy_plan", "server_copy_make", "server_sign_in", "folder_sync_start", "share_list", "share_grant", "share_invite", "share_revoke", "share_attachments", "read_link_list", "read_link_secrets", "read_link_create", "read_link_revoke", "server_prove", "server_prove_device", "server_folder_deletion", "server_folder_delete", "server_folder_restore", "server_folder_purge", "server_prove_at"]);
 let serverDown: string | null = params.get("server") === "down" ? "localhost:7351" : null;
 const answer = core.invoke.bind(core);
 // The system's notifications (ADR 0084 item 9): the plugin's calls,
@@ -202,7 +213,7 @@ const audioShare = installAudioShare(core, table);
 // A window on a server joins the table when a folder is shown; this harness does
 // not play that table, and answers as a side with none does.
 if (onServer)
-  for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_pin", "table_delete", "table_clear"])
+  for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_oracle", "table_pin", "table_delete", "table_clear"])
     core.handlers[cmd] = () => {
       throw { kind: "refused", message: "the table is not played in this harness" };
     };
@@ -210,6 +221,22 @@ if (onServer)
 // here when a test says it is up; `?table=owner` and `?table=player` start
 // with it up, for the game master and for a player.
 const campaign = new Campaign(core);
+// *See as player* (`play/lensPage.ts`): `?lens=acc-ana` marks the page as that
+// page does, so that the window only looks, as that player.
+const lens = params.get("lens");
+if (lens) {
+  document.documentElement.dataset["visitor"] = "lens";
+  looksAs(lens);
+}
+// Playing at a table (ADR 0110 phase 2): the dashboard, sessions, show, lens, pins.
+const play = new TablePlay(core, campaign, table);
+const initiative = new TableInitiativeHarness(core, campaign);
+const doors = new TableDoorsHarness(core, campaign);
+const pauses = new TablePauseHarness(core, campaign);
+const where = new TableWhereHarness(core, campaign);
+new FogTilesHarness(core, campaign);
+const sight = new TableSightHarness(core, campaign);
+const solo = new SoloHarness(core, campaign);
 // A synced folder's table and campaign are the server's while the sync's
 // link is up (ADR 0107 item 9): reached over the link the rooms play, and
 // unavailable with it down, as the host answers; the status says "none".
@@ -219,6 +246,12 @@ const link = (): boolean | null => (core.localServer.isSeated() ? true : core.sy
 core.localServer.tablesOf = () => campaign.tables.length;
 // A table's other server (ADR 0117 R9), for a test: `?moveTo=universo` (a
 // UniVerso the folder syncs with) or `?moveTo=here` (this computer).
+// What the Mac's system says turned the last wheel (app/src-tauri/src/wheel.rs):
+// "cannot tell" here unless a test says; asked on every platform here, so the
+// tests in Linux's browsers go the Mac's way too.
+let wheelPrecise: boolean | null = null;
+core.handlers["wheel_precise"] = () => wheelPrecise;
+wheelSense.setAsk(() => commands.wheelPrecise());
 const moveTo = params.get("moveTo");
 core.localServer.otherHost = () =>
   !campaign.up ? null : moveTo === "universo" ? { to: "universo", name: "notas.exemplo", url: "https://notas.exemplo", folder: "f-notas", key: null } : moveTo === "here" ? { to: "here", name: "", url: null, folder: null, key: "harness" } : null;
@@ -229,7 +262,7 @@ if (table) table.roots = () => (campaign.up ? campaign.tables.map((t) => t.root)
 if (table) table.mayImage = (root) => campaign.up && campaign.viewer === "player" && campaign.rightFor(root, "images");
 if (table) table.mayFile = (root) => campaign.up && campaign.viewer === "player" && campaign.rightFor(root, "files");
 campaign.linked = link;
-for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_pin", "table_delete", "table_clear", "table_play", "table_sound", "table_time", "table_cannot_play", "campaign_status", "campaign_make", "campaign_unmake", "campaign_settings", "campaign_release", "campaign_release_all", "campaign_secret_name", "campaign_grant", "campaign_invite", "access_get", "access_set", "table_rights_set"]) {
+for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_oracle", "table_pin", "table_delete", "table_clear", "table_play", "table_sound", "table_time", "table_cannot_play", "campaign_status", "campaign_make", "campaign_unmake", "campaign_settings", "campaign_release", "campaign_release_all", "campaign_secret_name", "campaign_grant", "campaign_invite", "access_get", "access_set", "table_rights_set", "table_dashboard", "table_next_set", "table_session_open", "table_session_close", "table_show", "table_lens", "table_pins", "table_pin_reveal", "table_initiative", "table_initiative_edit", "table_doors", "table_doors_edit", "table_doors_seen", "table_door_turn", "table_pauses", "table_pause_set", "table_here", "table_where", "table_summon", "table_fog_map", "table_fog_tiles_get", "table_fog_tiles", "table_fog_tiles_put", "table_fog_reset", "table_fog_forget", "table_sight_scope", "table_ghost_remove", "table_sight_view", "table_sight_drag"]) {
   const own = core.handlers[cmd];
   if (!own) continue;
   const linked = (a: Parameters<typeof own>[0]) => {
@@ -270,6 +303,11 @@ Object.assign(core.handlers, serverCopy.handlers());
 // A computer at home paired by its code (ADR 0117; harness/pairComputer.ts).
 const pairComputer = new PairComputer(core);
 Object.assign(core.handlers, pairComputer.handlers());
+// A server's folder deleted from the server, and its folder trash (ADR 0123;
+// harness/folderBin.ts): `__harnessFolderBin` for a test to fill and read.
+const folderBin = new FolderBin();
+Object.assign(core.handlers, folderBin.handlers(core.handlers["server_folders"]!));
+(window as unknown as { __harnessFolderBin: FolderBin }).__harnessFolderBin = folderBin;
 const tableParam = params.get("table");
 if (tableParam === "owner" || tableParam === "player") {
   campaign.up = true;
@@ -421,6 +459,8 @@ const harness = {
   commands: Object.keys(core.handlers),
   unusedArgs: UNUSED_ARGS,
   writeOutside: (path: string, text: string) => core.writeOutside(path, text),
+  /** The same for a file that is not text (base64). */
+  writeBytesOutside: (path: string, base64: string) => core.writeBytesOutside(path, base64),
   removeOutside: (path: string) => core.removeOutside(path),
   emit: (event: string, payload: unknown) => emit(event, payload),
   /** The server's room of a synced folder's notes (ADR 0082). */
@@ -433,12 +473,29 @@ const harness = {
   audioShare,
   /** A table is a campaign folder (ADR 0110): the server's state and commands, played in the page. */
   campaign,
+  /** Playing at a table (ADR 0110 phase 2): what the server tells a player's window, for a test. */
+  play,
+  initiative,
+  /** The doors of a table's scenes as played (ADR 0121 T8): what the server keeps, for a test. */
+  doors,
+  /** The paused scenes of a table's boards (ADR 0121 T10): what the server keeps, and its event, for a test. */
+  pauses,
+  /** Where everyone is and the game master's call (ADR 0121 item 13): what was said and called, and the server's events, for a test. */
+  where,
+  /** Token vision (ADR 0121 T12): the ghosts a scene holds and what was asked, for a test. */
+  sight,
+  solo,
   /** The files' version histories (ADR 0091). */
   versions,
   /** The window's own sanitizer — the instance main.ts configures, not a
    *  copy — for the hostile-HTML suite run in the browsers
    *  (e2e/sanitize.spec.mjs, ADR 0083 item 16). */
   sanitize,
+  /** What the system says of the last wheel: `true` a trackpad's precise
+   *  deltas, `false` a mouse's notches, `null` it cannot tell. */
+  wheelPrecise: (said: boolean | null) => {
+    wheelPrecise = said;
+  },
   /** The servers out of reach at `address`, or back (`null`). */
   serverDown: (address: string | null) => {
     serverDown = address;
@@ -460,7 +517,7 @@ const harness = {
     role = as;
     core.handlers["capabilities"] = () => ({
       host: "server",
-      can: [...(as === "reader" ? [] : ["write"]), "account", "windows", "web_views", "updates", "devtools", "local_folders", "loose_files", "terminal", ...FOLDER_CAN],
+      can: [...(as === "reader" ? [] : ["write"]), "account", "windows", "web_views", "updates", "devtools", "local_folders", "loose_files", "terminal", "calendar_links", ...FOLDER_CAN],
       latency_ms: null,
     } as Capabilities);
     // This computer's shell starts in the home directory there (ADR 0115 Q4).
@@ -480,7 +537,11 @@ Object.assign(window as unknown as Record<string, unknown>, { __harness: harness
 // back — not when its script has loaded: keys typed before that land
 // wherever the start leaves the focus.
 void import("./main")
-  .then((m) => m.started)
+  .then((m) => {
+    // `?page=web`: the browser's Back answers as a server's page has it (web.ts).
+    if (params.get("page") === "web") m.installPageBack(() => location.href);
+    return m.started;
+  })
   .then(() => {
     harness.ready = true;
   });

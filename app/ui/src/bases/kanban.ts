@@ -13,6 +13,7 @@
 
 import type { BaseCell, BaseGroup, BaseRow, PropertyValue } from "../bindings";
 import { icon } from "../icons";
+import type { MenuItem } from "../menu";
 import { cellText, h, isoDateTime, isoDay, noteKey } from "./cells";
 import { card, titleOf } from "./cards";
 import { draggable } from "./drag";
@@ -194,10 +195,10 @@ export function renderKanban(ctx: RenderCtx): HTMLElement {
       const li = h("li");
       const c = card(ctx, row, skip);
       // A reader on a server moves no card (ADR 0076 item 11).
-      const movable = Boolean(key && row.note && !host.readOnly?.());
+      const movable = Boolean(key && row.note && host.edits(row.path));
       const others = columns.filter((x) => x !== col);
       const moveMenu = (x: number, y: number): void =>
-        host.menu(x, y, others.map((o) => [s.moveCard(o.raw === "" ? s.noneColumn : cellText(o.key, host)), () => void move(row, o)] as [string, () => void]));
+        host.menu(x, y, others.map((o) => [s.moveCard(o.raw === "" ? s.noneColumn : cellText(o.key, host)), () => void move(row, o), "kanban"]));
       // The card's own menu — the right click, a long press on a touch
       // screen: open it, or move it without dragging, for a screen reader
       // and a long board (ADR 0076 item 5).
@@ -206,8 +207,8 @@ export function renderKanban(ctx: RenderCtx): HTMLElement {
         const x = e.clientX;
         const y = e.clientY;
         host.menu(x, y, [
-          [s.openCard, () => host.open(row.path, false)],
-          ...(movable ? [[s.moveToColumn, () => moveMenu(x, y)] as [string, () => void]] : []),
+          [s.openCard, () => host.open(row.path, false), "note"],
+          ...(movable ? [[s.moveToColumn, () => moveMenu(x, y), "kanban"] as MenuItem] : []),
         ]);
       });
       if (movable) {

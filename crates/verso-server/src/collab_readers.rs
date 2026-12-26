@@ -344,7 +344,8 @@ pub fn demoted(server: &Server, client: &str) {
 /// A player who edits the note by a grant is in the room's document, not
 /// among its readers: it is asked again too, and leaves when the note is
 /// no longer one it sees, or one it may edit — told the room closed, it
-/// reads the note again and joins as what it now is.
+/// reads the note again and joins as what it now is. So does a player in a
+/// board's read-only shadow who may edit it now.
 pub fn veil_changed(server: &Server, key: &str) {
     let rooms: Vec<_> = lock(&server.rooms.map)
         .iter()
@@ -366,10 +367,21 @@ pub fn veil_changed(server: &Server, key: &str) {
         } else {
             Vec::new()
         };
+        // A window in a board's read-only shadow (ADR 0121 T2) stays while
+        // the board is one it sees and only sees: one that may edit it now
+        // joins again, into a shadow it edits.
         let rest: Vec<String> = r
             .clients
             .iter()
-            .filter(|c| !out.contains(c) && !still_admitted(server, c, &r.key, &r.path, true))
+            .filter(|c| {
+                let stays = if r.readers.players.reads_only(c) {
+                    still_admitted(server, c, &r.key, &r.path, false)
+                        && !still_admitted(server, c, &r.key, &r.path, true)
+                } else {
+                    still_admitted(server, c, &r.key, &r.path, true)
+                };
+                !out.contains(c) && !stays
+            })
             .cloned()
             .collect();
         out.extend(rest);
@@ -417,7 +429,9 @@ fn still_admitted(server: &Server, client: &str, key: &str, path: &str, edits: b
     };
     let veil = veil.view(&account);
     let editor = asker.role == Some(crate::db::Role::Editor);
-    !veil.hides_note(path) && (!edits || veil.may_edit(path, &account) || editor)
+    // A co-game-master is in the board's whole room, as the game master is;
+    // unmarked, it is out of it at the next change of the table (T9c).
+    !veil.hides_note(path) && (!edits || veil.may_edit(path, &account) || editor || veil.runs(path))
 }
 
 /// `client` joins the room of `path` of folder `key`: a player must still

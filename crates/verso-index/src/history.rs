@@ -210,13 +210,13 @@ pub fn sha256(bytes: &[u8]) -> String {
     out
 }
 
-fn pack(bytes: &[u8]) -> Result<Vec<u8>, IndexError> {
+pub(crate) fn pack(bytes: &[u8]) -> Result<Vec<u8>, IndexError> {
     let mut e = DeflateEncoder::new(Vec::new(), Compression::default());
     e.write_all(bytes).map_err(IndexError::Io)?;
     e.finish().map_err(IndexError::Io)
 }
 
-fn unpack(packed: &[u8], size: u64) -> Result<Vec<u8>, IndexError> {
+pub(crate) fn unpack(packed: &[u8], size: u64) -> Result<Vec<u8>, IndexError> {
     let mut out = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
     DeflateDecoder::new(packed)
         .read_to_end(&mut out)
@@ -432,6 +432,18 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.execute_batch(TABLES)?;
         Ok(Self { conn })
+    }
+
+    /// The new file at `path` is not the one that went from there, whatever
+    /// its bytes: a past of its own, begun now, when it has none yet.
+    pub fn begins(&mut self, folder: &str, path: &str) -> Result<(), IndexError> {
+        if live_line(&self.conn, folder, path)?.is_none() {
+            self.conn.execute(
+                "INSERT INTO lines (folder, path) VALUES (?1, ?2)",
+                params![folder, path],
+            )?;
+        }
+        Ok(())
     }
 
     /// Keep `bytes` as the newest version of `path` in `folder`, written
@@ -687,6 +699,11 @@ impl Store {
         let bytes = blob(&self.conn, folder, &v.hash)?
             .ok_or_else(|| IndexError::Corrupt(format!("version {id} has no bytes")))?;
         Ok(Some((v, bytes)))
+    }
+
+    /// The bytes `hash` names, while a version of `folder` has them.
+    pub fn bytes(&self, folder: &str, hash: &str) -> Result<Option<Vec<u8>>, IndexError> {
+        blob(&self.conn, folder, hash)
     }
 
     /// Remove version `id` of `folder` (item 6: the owner's and the

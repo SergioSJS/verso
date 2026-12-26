@@ -43,19 +43,25 @@ use verso_service::{OpError, Service, lock, no_folder, ops, refused};
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "macos")]
+mod as_typed;
 mod audio_share;
 mod background;
 mod boards;
+mod calendar_links;
 mod campaign;
 mod cli;
 mod cloud;
 mod collab_here;
 mod compat;
 mod device;
+mod device_key;
 mod discover;
 mod dns;
 mod files;
 mod focuses;
+mod folder_access;
+mod folder_bin;
 mod folder_layer;
 mod framing;
 mod history;
@@ -86,10 +92,12 @@ mod server_copy;
 mod session;
 mod shared;
 mod shares;
+mod solo;
 mod storage;
 mod sync;
 mod sync_commands;
 mod table;
+mod table_play;
 mod terminal;
 mod trash;
 #[cfg(any(target_os = "macos", windows))]
@@ -100,6 +108,7 @@ mod update_source;
 mod version;
 mod web;
 mod web_clip;
+mod wheel;
 mod windows;
 use boards::*;
 use cli::*;
@@ -121,6 +130,7 @@ use sync_commands::*;
 use trash::*;
 use update::*;
 use web::*;
+use wheel::*;
 use windows::*;
 
 pub struct App {
@@ -350,16 +360,27 @@ async fn install<R: tauri::Runtime>(
     window: &tauri::Window<R>,
     open: impl FnOnce(Option<&Path>) -> Result<Workspace, CoreError> + Send + 'static,
 ) -> Result<FolderInfo, ContractError> {
+    install_at(app, window, None, open).await
+}
+
+/// [`install`], for the folder at `at`: a first read that waits on, or is
+/// refused by, macOS's privacy settings is told to the window
+/// (`folder_access`).
+async fn install_at<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    at: Option<PathBuf>,
+    open: impl FnOnce(Option<&Path>) -> Result<Workspace, CoreError> + Send + 'static,
+) -> Result<FolderInfo, ContractError> {
     // Until its folder is installed, this window is not empty for a folder
     // handed by a second launch (`folder_handed`), though no session names
     // it yet — whatever opens it: the command line's folder, the picker, a
     // reopened one. Unmarked on every way out.
     let _opening = Opening::mark(app, window.label());
     let service = Arc::clone(&app.state::<App>().service);
-    let opener = window.label().to_owned();
-    let opened = tauri::async_runtime::spawn_blocking(move || service.open(&opener, open))
+    let opened = folder_access::open(app, window.label(), service, at, open)
         .await
-        .map_err(|e| failed(e.to_string()))??;
+        .map_err(failed)??;
     may_switch(app, window)?;
     // A window that showed a server's folder shows this computer's now.
     remote::release(app, window.label());
@@ -407,9 +428,12 @@ async fn pick_folder<R: tauri::Runtime>(
     let Some(path) = mobile::pick_folder(&app, &window).await? else {
         return Ok(None);
     };
-    install(&app, &window, move |config| Workspace::open(&path, config))
-        .await
-        .map(Some)
+    let at = Some(path.clone());
+    install_at(&app, &window, at, move |config| {
+        Workspace::open(&path, config)
+    })
+    .await
+    .map(Some)
 }
 
 /// Open again a folder opened before, by the key `FolderInfo` carried:
@@ -424,7 +448,11 @@ async fn reopen_folder<R: tauri::Runtime>(
     key: String,
 ) -> Result<FolderInfo, ContractError> {
     may_switch(&app, &window)?;
-    install(&app, &window, move |config| Workspace::reopen(&key, config)).await
+    let at = Workspace::folder_of(&key, app.state::<App>().service.config()).ok();
+    install_at(&app, &window, at, move |config| {
+        Workspace::reopen(&key, config)
+    })
+    .await
 }
 
 /// Open, once, what was handed to the app — a folder named on the command
@@ -467,9 +495,12 @@ async fn open_initial<R: tauri::Runtime>(
         lock(&app.state::<App>().opening).remove(window.label());
         return Ok(None);
     };
-    install(&app, &window, move |config| Workspace::open(&path, config))
-        .await
-        .map(|info| Some(Opened::Folder(info)))
+    let at = Some(path.clone());
+    install_at(&app, &window, at, move |config| {
+        Workspace::open(&path, config)
+    })
+    .await
+    .map(|info| Some(Opened::Folder(info)))
 }
 
 /// The app's version and the commit it was built from (ADR 0051), for the
@@ -523,56 +554,6 @@ fn set_embed_origins(state: State<'_, App>, origins: Vec<String>) -> Result<(), 
         .collect();
     *lock(&state.embed_origins) = normalized;
     Ok(())
-}
-
-/// A line from the window into the app's log: what `fail()` shows for a
-/// moment there, and what the browser would otherwise swallow — a
-/// script error, a rejected promise. The source is the window's, the
-/// text is the window's; nothing else is added and nothing is sent
-/// anywhere (`log.rs`).
-#[tauri::command]
-#[specta::specta]
-fn log_write(level: String, message: String) -> Result<(), ContractError> {
-    let level = match level.as_str() {
-        "PANIC" | "ERROR" | "WARN" | "INFO" => level,
-        _ => "ERROR".to_owned(),
-    };
-    log::write(&level, "window", &message);
-    Ok(())
-}
-
-/// The end of the log and where it lives: what a bug report carries, so
-/// the user can read it before it goes anywhere.
-#[tauri::command]
-#[specta::specta]
-fn log_read() -> Result<String, ContractError> {
-    // The report may be pasted somewhere public: the home directory is
-    // the user's name, more often than not. It is `~` wherever it appears,
-    // the log's own lines included; with no home known, the log is named
-    // by its file alone, never by an absolute path (ADR 0026 rule 4).
-    let home = std::env::var("HOME").unwrap_or_default();
-    let hidden = |text: &str| {
-        if home.len() > 1 {
-            text.replace(&home, "~")
-        } else {
-            text.to_owned()
-        }
-    };
-    let where_ = log::path().map_or_else(String::new, |p| {
-        let shown = hidden(&p.display().to_string());
-        if shown.starts_with('~') {
-            shown
-        } else {
-            p.file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-        }
-    });
-    let tail = hidden(&log::tail(16 * 1024));
-    Ok(if where_.is_empty() {
-        tail
-    } else {
-        format!("{where_}\n\n{tail}")
-    })
 }
 
 /// The folder note name setting (ADR 0060 D12): empty, a folder's note
@@ -714,9 +695,11 @@ macro_rules! commands_for {
                 popout_target::<$runtime>,
                 return_to_main::<$runtime>,
                 open_url::<$runtime>,
+                open_support_page,
                 fetch_file::<$runtime>,
                 placeholder_plan::<$runtime>,
                 open_devtools::<$runtime>,
+                wheel_precise,
                 web_open::<$runtime>,
                 web_bounds::<$runtime>,
                 web_visible::<$runtime>,
@@ -754,8 +737,12 @@ macro_rules! commands_for {
                 read_folder_data::<$runtime>,
                 write_folder_data::<$runtime>,
                 remove_folder_data::<$runtime>,
-                log_write,
-                log_read,
+                log::log_write,
+                log::log_read,
+                calendar_links::calendar_links,
+                calendar_links::calendar_link_add::<$runtime>,
+                calendar_links::calendar_link_read::<$runtime>,
+                calendar_links::calendar_link_change::<$runtime>,
                 set_menu_language::<$runtime>,
                 set_menu_commands::<$runtime>,
                 mobile::set_bars_dark::<$runtime>,
@@ -789,6 +776,7 @@ macro_rules! commands_for {
                 table::table_send_image,
                 table::table_attach,
                 table::table_roll,
+                table::table_oracle,
                 table::table_pin,
                 table::table_delete,
                 table::table_clear,
@@ -796,6 +784,8 @@ macro_rules! commands_for {
                 table::table_sound,
                 table::table_time,
                 table::table_cannot_play,
+                table::table_hear,
+                table::table_play_scene,
                 table::table_share_start,
                 table::table_share_stop,
                 audio_share::audio_sources_list::<$runtime>,
@@ -820,11 +810,49 @@ macro_rules! commands_for {
                 campaign::access_get,
                 campaign::access_set,
                 campaign::table_rights_set,
+                table_play::table_dashboard,
+                table_play::table_next_set,
+                table_play::table_session_open,
+                table_play::table_session_close,
+                table_play::table_show,
+                table_play::table_lens,
+                table_play::table_pins,
+                table_play::table_pin_reveal,
+                table_play::table_initiative,
+                table_play::table_initiative_edit,
+                table_play::table_doors,
+                table_play::table_doors_edit,
+                table_play::table_doors_seen,
+                table_play::table_door_turn,
+                table_play::table_pauses,
+                table_play::table_pause_set,
+                table_play::table_here,
+                table_play::table_where,
+                table_play::table_summon,
+                table_play::table_fog_map,
+                table_play::table_fog_tiles_get,
+                table_play::table_fog_tiles,
+                table_play::table_fog_tiles_put,
+                table_play::table_fog_reset,
+                table_play::table_fog_forget,
+                table_play::table_sight_scope,
+                table_play::table_ghost_remove,
+                table_play::table_sight_view,
+                table_play::table_sight_drag,
+                table_play::table_sight_route,
+                solo::board_solo_sight::<$runtime>,
+                solo::board_solo_clear::<$runtime>,
+                solo::board_solo_route::<$runtime>,
                 server_sign_in::<$runtime>,
                 server_sign_in_page,
                 server_accounts,
                 server_sign_out::<$runtime>,
-                server_folders::<$runtime>,
+                folder_bin::server_folders::<$runtime>,
+                folder_bin::server_folder_deletion::<$runtime>,
+                folder_bin::server_folder_delete::<$runtime>,
+                folder_bin::server_folder_restore::<$runtime>,
+                folder_bin::server_folder_purge::<$runtime>,
+                folder_bin::server_prove_at::<$runtime>,
                 server_create_folder::<$runtime>,
                 server_open::<$runtime>,
                 server_copy::server_copy_open::<$runtime>,
@@ -846,9 +874,12 @@ macro_rules! commands_for {
                 read_link_create::<$runtime>,
                 read_link_revoke::<$runtime>,
                 server_prove::<$runtime>,
+                device_key::server_proof_way::<$runtime>,
+                device_key::server_prove_device::<$runtime>,
                 recent_folders::<$runtime>,
                 local_server_status::<$runtime>,
                 local_server_folders::<$runtime>,
+                local_server_folder::<$runtime>,
                 local_server_tick::<$runtime>,
                 local_server_subfolders::<$runtime>,
                 local_server_parts::<$runtime>,
@@ -894,6 +925,9 @@ macro_rules! commands_for {
                 folder_sync_pause::<$runtime>,
                 folder_sync_confirm::<$runtime>,
                 folder_sync_now::<$runtime>,
+                folder_sync_merges::<$runtime>,
+                folder_sync_merge_view::<$runtime>,
+                folder_sync_merge_undo::<$runtime>,
                 sync_rights::<$runtime>,
                 folder_sync_cloud_check::<$runtime>,
                 folder_sync_cloud_start::<$runtime>,
@@ -940,11 +974,13 @@ macro_rules! commands_for {
             .typ::<verso_contract::FilesOver>()
             .typ::<UpdateProgress>()
             .typ::<IndexProgress>()
+            .typ::<verso_contract::FolderPermission>()
             .typ::<CollabUpdate>()
             .typ::<CollabState>()
             .typ::<CollabRoll>()
             .typ::<CollabOracle>()
             .typ::<verso_contract::TableEntry>()
+            .typ::<verso_contract::TableSummon>()
             .typ::<verso_contract::TableMember>()
             .typ::<verso_contract::TableRoster>()
             .typ::<verso_contract::TableImages>()
@@ -954,6 +990,11 @@ macro_rules! commands_for {
             .typ::<verso_contract::AudioShareStopped>()
             .typ::<verso_contract::AudioShareBehind>()
             .typ::<verso_contract::CampaignChanged>()
+            .typ::<verso_contract::TableShown>()
+            .typ::<verso_contract::TableNewsTold>()
+            .typ::<verso_contract::TablePinsChanged>()
+            .typ::<verso_contract::TableInitiativeChanged>()
+            .typ::<verso_contract::TableDoorsChanged>()
             .typ::<verso_contract::AccessChanged>()
             .typ::<ServerAccount>()
             .typ::<verso_contract::ServerGone>()
@@ -1158,6 +1199,8 @@ pub fn run(initial_folder: Option<PathBuf>) -> Result<(), Box<dyn std::error::Er
             android::setup(app);
             #[cfg(target_os = "ios")]
             ios::setup(app);
+            #[cfg(target_os = "macos")]
+            as_typed::settle();
             // Serving to a phone is off at every start unless the person
             // asked it to keep on (ADR 0096 item 1).
             local_server::auto_start(app.handle());
@@ -1247,10 +1290,13 @@ fn on_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, event: tauri::RunEvent
             ),
         ),
         // Files dragged in from the system's file manager (T.11): the host
-        // gets the paths, the window the names and where they fell.
-        tauri::RunEvent::WindowEvent {
+        // gets the paths, the window the names and where they fell. With
+        // Tauri's `unstable` (a web page in a tab) every view is a child of
+        // its window, and a drag is told as the view's event: the window's
+        // own `WindowEvent::DragDrop` never comes.
+        tauri::RunEvent::WebviewEvent {
             label,
-            event: tauri::WindowEvent::DragDrop(drag),
+            event: tauri::WebviewEvent::DragDrop(drag),
             ..
         } => files::dragged(app, label, drag),
         tauri::RunEvent::WindowEvent {
@@ -1358,11 +1404,17 @@ mod tests;
 #[cfg(test)]
 mod tests_cloud;
 #[cfg(test)]
+mod tests_compat;
+#[cfg(test)]
 mod tests_dns_tls;
+#[cfg(test)]
+mod tests_folder_bin;
 #[cfg(test)]
 mod tests_live;
 #[cfg(test)]
 mod tests_live_table;
+#[cfg(test)]
+mod tests_live_table_play;
 #[cfg(test)]
 mod tests_local;
 #[cfg(test)]
@@ -1384,13 +1436,33 @@ mod tests_remote;
 #[cfg(test)]
 mod tests_shares;
 #[cfg(test)]
+mod tests_solo;
+#[cfg(test)]
 mod tests_sync;
 #[cfg(test)]
 mod tests_sync1;
 #[cfg(test)]
 mod tests_sync_access;
 #[cfg(test)]
+mod tests_sync_came;
+#[cfg(test)]
+mod tests_sync_came_back;
+#[cfg(test)]
+mod tests_sync_came_from;
+#[cfg(test)]
+mod tests_sync_came_out;
+#[cfg(test)]
+mod tests_sync_came_ways;
+#[cfg(test)]
 mod tests_sync_data;
+#[cfg(test)]
+mod tests_sync_hidden;
+#[cfg(test)]
+mod tests_sync_hidden_disk;
+#[cfg(test)]
+mod tests_sync_hidden_text;
+#[cfg(test)]
+mod tests_sync_merge;
 #[cfg(test)]
 mod tests_sync_rename;
 #[cfg(test)]

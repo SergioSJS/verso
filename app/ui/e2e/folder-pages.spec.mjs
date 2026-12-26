@@ -122,3 +122,15 @@ test("a PDF shows its first page in a folder's view", async ({ app }) => {
   await expect(cover).toBeVisible({ timeout: 15000 });
   expect(await cover.evaluate((img) => img.src.startsWith("data:image/png") && img.naturalWidth > 100)).toBe(true);
 });
+
+test("a folder's page counts a file made elsewhere at once", async ({ app }) => {
+  await app.open();
+  await app.writeOutside("Entregas/Carta.md", "# Carta\n");
+  await app.folderChanged(["Entregas/Carta.md"], true);
+  await app.page.locator('#notes summary[data-folder="Entregas"] button.folder-page').click();
+  const meta = app.page.locator(".leaf:not([hidden]) .folder-meta");
+  await expect(meta).toHaveText(/^1 nota · /);
+  await app.writeOutside("Entregas/Mapa rasgado.md", "# Mapa rasgado\n");
+  await app.folderChanged(["Entregas/Mapa rasgado.md"], true);
+  await expect(meta).toHaveText(/^2 notas · /);
+});

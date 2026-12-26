@@ -30,6 +30,13 @@ export function hideFolder(key: string): void {
   saveSettings();
 }
 
+/** Bring one hidden folder back: the × pressed by mistake. */
+export function showFolder(key: string): void {
+  if (!hiddenFolderKeys().includes(key)) return;
+  settings.hiddenFolders = hiddenFolderKeys().filter((k) => k !== key);
+  saveSettings();
+}
+
 /** Bring every hidden folder back; how many there were. */
 export function showHiddenFolders(): number {
   const n = hiddenFolderKeys().length;

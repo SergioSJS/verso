@@ -318,26 +318,34 @@ fn page_route(
 /// What a visitor sees while the page cannot be read.
 const RETRY_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"2\"><title>Verso</title><p style=\"font:16px system-ui;margin:2em\">Verso is starting. Trying again in a moment&hellip; / O Verso est&aacute; iniciando. Tentando de novo j&aacute;&hellip;</p>";
 
-/// Every route of the server.
-pub fn router(server: Arc<Server>) -> Router {
-    let ui = server.config.ui_dir.clone();
-    let files = server.config.ui_files.clone();
-    // From the directory, or from memory where the host carries the files
-    // (a phone's app, ui_files.rs); the same page for a path that is none.
-    let static_files = match files.clone() {
+/// The window's own files, for every address no route answers; the page for
+/// a path that is none of them. From the directory, or from memory where the
+/// host carries them (a phone's app, `ui_files.rs`). Asked about each time,
+/// or kept for good when the name has a hash (`static_cache.rs`): an
+/// upgraded server is met by its own window. One place for a server and for
+/// an app that serves: the app's had no such rule, and a browser that kept
+/// the old `/main.js` could not open the window after an update (2026-12-24).
+pub(crate) fn window_files(server: &Server) -> Router {
+    let ui = &server.config.ui_dir;
+    match server.config.ui_files.clone() {
         Some(files) => Router::new().fallback(move |uri: axum::http::Uri| {
             let files = files.clone();
             async move { files.serve(&uri, PAGE) }
         }),
         None => Router::new().fallback_service(
-            tower_http::services::ServeDir::new(&ui)
+            tower_http::services::ServeDir::new(ui)
                 .append_index_html_on_directories(false)
                 .fallback(tower_http::services::ServeFile::new(ui.join(PAGE))),
         ),
-    };
-    // Revalidated each time, or kept for good when the name has a hash
-    // (static_cache.rs): an upgraded server is met by its own window.
-    let static_files = static_files.layer(middleware::from_fn(crate::static_cache::keep));
+    }
+    .layer(middleware::from_fn(crate::static_cache::keep))
+}
+
+/// Every route of the server.
+pub fn router(server: Arc<Server>) -> Router {
+    let ui = server.config.ui_dir.clone();
+    let files = server.config.ui_files.clone();
+    let static_files = window_files(&server);
     let router: Router<Arc<Server>> = Router::new()
         .route("/f/{folder}/{*path}", get(crate::files::file))
         .route("/api/ws", get(crate::rpc::upgrade))
@@ -364,6 +372,7 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/api/me/password", post(crate::api::password))
         .route("/api/me/prove", post(crate::proof::prove))
         .route("/api/me/prove/passkey", post(crate::passkeys::prove_start))
+        .route("/api/me/prove/device", post(crate::proof_device::start))
         .route("/api/me/sessions", get(crate::api::sessions))
         .route("/api/me/device", axum::routing::put(crate::device::rename))
         .route("/api/me/sessions/others", delete(crate::api::end_others))
@@ -391,6 +400,24 @@ pub fn router(server: Arc<Server>) -> Router {
         .route(
             "/api/folders",
             get(crate::folders::mine).post(crate::folders::create),
+        )
+        // The folder itself deleted from the server, into the folder trash
+        // (ADR 0123), by its owner.
+        .route(
+            "/api/folders/{id}",
+            axum::routing::delete(crate::folder_bin::delete_own),
+        )
+        .route(
+            "/api/folders/{id}/deletion",
+            get(crate::folder_bin::deletion),
+        )
+        .route(
+            "/api/folders/{id}/restore",
+            post(crate::folder_bin::restore_own),
+        )
+        .route(
+            "/api/folders/{id}/purge",
+            post(crate::folder_bin::purge_own),
         )
         .route("/api/folders/{id}/members", get(crate::folders::members))
         .route(
@@ -446,7 +473,22 @@ pub fn router(server: Arc<Server>) -> Router {
             get(crate::console::unregistered),
         )
         .route("/api/admin/folders/adopt", post(crate::admin::adopt))
-        .route("/api/admin/folders/{id}", get(crate::console::folder))
+        .route(
+            "/api/admin/folders/deleted",
+            get(crate::folder_bin::admin_list),
+        )
+        .route(
+            "/api/admin/folders/{id}",
+            get(crate::console::folder).delete(crate::folder_bin::admin_delete),
+        )
+        .route(
+            "/api/admin/folders/{id}/restore",
+            post(crate::folder_bin::admin_restore),
+        )
+        .route(
+            "/api/admin/folders/{id}/purge",
+            post(crate::folder_bin::admin_purge),
+        )
         .route(
             "/api/admin/folders/{id}/quota",
             axum::routing::put(crate::console::set_quota),
@@ -508,7 +550,11 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/r/{token}/state", get(crate::visit::state))
         .route("/r/{token}/unlock", post(crate::visit::unlock))
         .route("/r/{token}/ws", get(crate::visit::ws))
-        .route("/r/{token}/f/{*path}", get(crate::visit::file));
+        .route("/r/{token}/f/{*path}", get(crate::visit::file))
+        // See as player (ADR 0110 item 13): the lens's page, as a link's.
+        .route("/v/{token}/state", get(crate::lens::state))
+        .route("/v/{token}/ws", get(crate::lens::ws))
+        .route("/v/{token}/f/{*path}", get(crate::lens::file));
     // The pages — signing in, approving the desktop app, the account — are
     // served always; the notes' window in a browser only with `--web`
     // (ADR 0073 item 2), which the WebSocket enforces (rpc.rs).
@@ -524,11 +570,24 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/invite/{token}", page())
         .route("/reset/{token}", page())
         .route("/signin-link/{token}", page())
-        .route("/r/{token}", page())
+        // A token is never a file's name: `/v/maplibre-gl.css`, a name
+        // relative to the page, is a miss, not the page again.
+        .route("/r/{token}", page().layer(middleware::from_fn(not_a_file)))
+        .route("/v/{token}", page().layer(middleware::from_fn(not_a_file)))
         // Where to report a vulnerability (RFC 9116; ADR 0083 item 15).
         .route("/.well-known/security.txt", get(crate::security_txt::serve))
         .fallback_service(static_files);
     guarded(router, server)
+}
+
+/// `404` for a path that names a file (`crate::static_cache::names_a_file`)
+/// where only a page is: a stylesheet asked for beside the player window's
+/// page (`/v/excalidraw.css`) is never answered with the page.
+async fn not_a_file(request: Request, next: Next) -> Response {
+    if crate::static_cache::names_a_file(request.uri().path()) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(request).await
 }
 
 /// The layers every route of every server has, from the outside in: the
@@ -666,13 +725,20 @@ async fn pace(State(server): State<Arc<Server>>, request: Request, next: Next) -
 /// Whether `path` is under a read link — `/r/<token>/…`, not the page at
 /// `/r/<token>` itself.
 pub(crate) fn is_link_route(path: &str) -> bool {
+    link_rest(path).is_some_and(|rest| rest.split_once('/').is_some())
+}
+
+/// What follows `/r/` (a read link) or `/v/` (a lens, ADR 0110 item 13):
+/// both are pages of a token, paced, served and kept from search engines
+/// alike.
+fn link_rest(path: &str) -> Option<&str> {
     path.strip_prefix("/r/")
-        .is_some_and(|rest| rest.split_once('/').is_some())
+        .or_else(|| path.strip_prefix("/v/"))
 }
 
 /// Whether `path` is a folder's file served to a read link.
 pub(crate) fn is_link_file(path: &str) -> bool {
-    path.strip_prefix("/r/")
+    link_rest(path)
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(_, after)| after.starts_with("f/"))
 }
@@ -961,7 +1027,7 @@ async fn guard(State(server): State<Arc<Server>>, request: Request, next: Next) 
         .map(|o| o.replacen("http", "ws", 1))
         .unwrap_or_default();
     let is_file = request.uri().path().starts_with("/f/") || is_link_file(request.uri().path());
-    let is_link = request.uri().path().starts_with("/r/");
+    let is_link = link_rest(request.uri().path()).is_some();
     let is_worker = request.uri().path() == MAP_WORKER;
     let is_service_worker = request.uri().path() == SERVICE_WORKER;
     let asked_by = request.headers().clone();

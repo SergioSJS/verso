@@ -9,8 +9,9 @@
 // it hears in shared notes), phase 2 plugs the server's per-folder channel
 // in behind the same interface.
 
-import type { ContractError, DiceRoll, DiceTermRoll, OracleDraw, TableEntry as Wire } from "../bindings";
+import type { ContractError, DiceRoll, DiceTermRoll, OracleAsk, OracleDraw, TableEntry as Wire } from "../bindings";
 import { readDiceStyles, type DiceStyles } from "../dice3d/look";
+import { ps } from "../play/strings";
 
 /** `say`, `image` and `file` (any other file of the chat, linked) are the server table's (ADR 0107 item 3); `secret` is
  *  what a roll "to the owner" is to everyone but its roller and the owners. */
@@ -156,11 +157,14 @@ export function entryOfServer(s: Wire, you: string, oracleWords: OracleWords): T
   if (s.kind === "oracle" && s.draw) {
     const d = s.draw;
     const kind: OracleKind = d.kind === "question" ? "question" : d.kind === "spark" ? "spark" : "table";
-    return { ...base, kind: "oracle", oracle: kind, total: kind === "spark" ? null : d.roll, row: oracleWords(d) };
+    // A table drawn from no room names its table (`table_name`), unless the server kept the name from this person.
+    return { ...base, kind: "oracle", oracle: kind, notation: kind === "table" ? (d.table_name ?? "") : "", total: kind === "spark" ? null : d.roll, row: oracleWords(d) };
   }
   if (s.kind === "say") return { ...base, kind: "say", text: s.text ?? "" };
   if ((s.kind === "image" || s.kind === "file") && s.image) return { ...base, kind: s.kind, image: s.image };
   if (s.kind === "secret") return { ...base, kind: "secret", secret: true, path: "" };
+  // A session opened or ended (ADR 0110 item 10): said as a line of its game master's.
+  if ((s.kind === "session" || s.kind === "session-end") && s.text) return { ...base, kind: "say", text: s.kind === "session" ? ps.logSession(s.text) : ps.logSessionEnd(s.text) };
   return null;
 }
 
@@ -187,7 +191,10 @@ export interface ServerTable extends TableSource {
   more(): boolean;
   loadOlder(): Promise<string | null>;
   say(text: string): Promise<string | null>;
-  roll(notation: string, opts?: { source?: string | null; path?: string | null; secret?: boolean; occurrence?: number }): Promise<{ entry: Wire } | { error: string }>;
+  /** `unavailable`: the roll never reached the server (it may roll here); otherwise the server refused it. */
+  roll(notation: string, opts?: { source?: string | null; path?: string | null; secret?: boolean; occurrence?: number }): Promise<{ entry: Wire } | { error: string; unavailable: boolean }>;
+  /** An oracle draw by the server at this table, from no note's room (decided 2026-12-06): `source` and `name`, an oracle table's note and name; answered as `roll`. */
+  draw(ask: OracleAsk, opts?: { source?: string | null; name?: string | null; path?: string | null; secret?: boolean }): Promise<{ entry: Wire } | { error: string; unavailable: boolean }>;
   sendImage(base64: string): Promise<string | null>;
   pin(id: string, pinned: boolean): Promise<string | null>;
   remove(id: string): Promise<string | null>;
@@ -258,7 +265,11 @@ function saidAfter(a: TableEntry, b: TableEntry): boolean {
 
 /** The log of one folder. */
 export class TableLog {
-  constructor(private readonly most = MOST_KEPT) {}
+  constructor(private most = MOST_KEPT) {}
+  /** Hold up to `n` entries from now on (never fewer): pages of older entries asked for are kept. */
+  raise(n: number): void {
+    this.most = Math.max(this.most, n);
+  }
   private list: TableEntry[] = [];
   private ids = new Set<string>();
   private cut: number | null = null;

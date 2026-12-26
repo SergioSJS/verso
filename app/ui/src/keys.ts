@@ -16,12 +16,15 @@ import { trashStrings } from "./dialogs/trash";
 import { showWorldWizard } from "./dialogs/worldWizard";
 import { defaultImportFolder, showWatabouImport } from "./watabou/dialog";
 import { showNewMap } from "./watabou/newMap";
+import { showUvttImport } from "./uvtt/dialog";
+import { uw } from "./uvtt/words";
 import { ww } from "./watabou/words";
 import { historyFor, openHistory } from "./dialogs/history";
 import { historyStrings } from "./dialogs/historyStrings";
 import { bookmarks, toggleBookmark } from "./bookmarks";
 import { hasCapability } from "./capabilities";
-import { narrow, toggleRight, toggleSide } from "./chrome";
+import { narrow, sideShown, toggleRight, toggleSide } from "./chrome";
+import { focusModeOn, toggleFocusMode } from "./focusMode";
 import { insertTemplate, saveAsTemplate } from "./daily";
 import { DEMO_LANG, importDemoVault } from "./demo";
 import { openRoller } from "./dice/roller";
@@ -40,6 +43,7 @@ import { layout, newSpace, openNote, paneToOpenIn, showSpace, spaces } from "./l
 import { BaseLeaf } from "./leaves/base";
 import { BoardLeaf, newBoard } from "./leaves/board";
 import { DataLeaf } from "./leaves/data";
+import { words } from "./calendar/host";
 import { dgw } from "./datagraph/words";
 import { NoteLeaf } from "./leaves/note";
 import { PdfLeaf } from "./leaves/pdf";
@@ -81,6 +85,8 @@ export const DEFAULT_KEYS: Record<string, string> = {
   reopen: "Mod-Shift-t", "graph-note": "Mod-Shift-g", "new-space": "Mod-t", maximize: "Mod-Shift-m", "close-pane": "Mod-Shift-w", "close-tab": "Mod-w", "next-tab": "Mod-Shift-]", "prev-tab": "Mod-Shift-[", "nav-back": "Mod-[", "nav-forward": "Mod-]",
   // Also View › Open Console's own key (the host's menu), shown here.
   "open-console": "Mod-Alt-i",
+  // Focus mode (2026-11-20): free in Verso, the host's menus and Excalidraw.
+  "focus-mode": "Mod-Shift-f",
   // Notion's keys for blocks (ADR 0061 D8 b): they displace select to the
   // note's start and end, and the comment toggle; the daily note moved to
   // ⌘⇧D for ⌘D.
@@ -112,30 +118,12 @@ export async function reloadWindow(): Promise<boolean> {
   window.location.reload();
   return true;
 }
-export const UNSHIFT: Record<string, string> = { "{": "[", "}": "]", "|": "\\", "<": ",", ">": ".", "?": "/", ":": ";", '"': "'", "~": "`", "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0", "_": "-", "+": "=" };
+import { comboOf } from "./chord";
 import { MAC } from "./platform";
 import { prettyKeys, withKeys } from "./keyNames";
 
 export { MAC };
-/** The combination a key event is, as `Mod-Shift-x`; empty when it is only
- *  modifiers. Mod is ⌘ on macOS and Ctrl elsewhere; the other one is a
- *  modifier of its own (on macOS ⌃N moves the caret, it is not ⌘N). */
-export function comboOf(e: KeyboardEvent): string {
-  let key = e.key;
-  // ⌥ changes the character on macOS (⌥T types †): the key's own letter.
-  if (e.altKey && e.keyCode >= 65 && e.keyCode <= 90) key = String.fromCharCode(e.keyCode + 32);
-  else if (e.altKey && e.keyCode >= 48 && e.keyCode <= 57) key = String.fromCharCode(e.keyCode);
-  if (key === " ") key = "Space";
-  else if (key.length === 1) key = (UNSHIFT[key] ?? key).toLowerCase();
-  if (["Meta", "Control", "Shift", "Alt", "Dead"].includes(key)) return "";
-  const parts: string[] = [];
-  if (MAC ? e.metaKey : e.ctrlKey) parts.push("Mod");
-  if (MAC ? e.ctrlKey : e.metaKey) parts.push(MAC ? "Ctrl" : "Meta");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  parts.push(key);
-  return parts.join("-");
-}
+export { comboOf };
 // How a chord is written (⌘⇧P, Ctrl+Shift+P) lives in keyNames.ts, where
 // the string catalogs can reach it too.
 export { prettyKeys, withKeys };
@@ -182,8 +170,7 @@ export function openFindInActiveLeaf(): void {
   } else if (leaf instanceof DataLeaf) {
     leaf.diagram?.focusSearch();
   } else if (leaf instanceof PdfLeaf) {
-    leaf.view.searchInput.focus();
-    leaf.view.searchInput.select();
+    leaf.view.openFind();
   } else if (leaf instanceof BaseLeaf) {
     const input = leaf.el.querySelector<HTMLInputElement>("input[type='search'], .base-search");
     input?.focus();
@@ -280,6 +267,8 @@ export function allCommands(all = false): Command[] {
     { id: "import-files", label: imp.command, need: hasFolder, run: () => void importFiles(leaf?.path ? dirOf(leaf.path) : "") },
     // ADR 0120: a map exported from Watabou's generators, as a note and a board.
     { id: "import-watabou", label: ww.command, need: hasFolder, run: () => showWatabouImport(defaultImportFolder(leaf?.path ? dirOf(leaf.path) : "")) },
+    // ADR 0121 item 7: a Universal VTT map (.dd2vtt, .uvtt, .df2vtt), as a board with a scene.
+    { id: "import-uvtt", label: uw.command, need: hasFolder, run: () => showUvttImport(defaultImportFolder(leaf?.path ? dirOf(leaf.path) : "")) },
     { id: "new-generated-map", label: ww.newMap, need: hasFolder, run: () => showNewMap(leaf?.path ? dirOf(leaf.path) : "") },
     { id: "world-wizard", label: t.newWorld, need: hasFolder && hasCapability("campaignBundles"), run: () => showWorldWizard(leaf?.path ? dirOf(leaf.path) : "") },
     { id: "open-console", label: t.openConsole, run: () => openConsole() },
@@ -303,7 +292,7 @@ export function allCommands(all = false): Command[] {
     { id: "import-demo-vault-other", label: t.importDemoVaultOther, run: () => void importDemoVault(DEMO_LANG === "pt" ? "en" : "pt") },
     { id: "quick", label: t.quick, need: hasFolder, run: () => quick.show() },
     { id: "palette", label: t.commands, need: hasFolder, run: () => paletteDialog.show() },
-    { id: "search", label: t.search, need: hasFolder, run: () => { if (document.body.classList.contains("no-side") || narrow.matches) toggleSide(); ui.search.focus(); ui.search.select(); } },
+    { id: "search", label: t.search, need: hasFolder, run: () => { if (!sideShown()) toggleSide(); ui.search.focus(); ui.search.select(); } },
     // ADR 0085 item 6: no default key, any can be bound in the settings.
     { id: "preview-link", label: pv.command, need: hasFolder, run: () => previewUnderCursor() },
     { id: "find-in-note", label: t.findInNote, need: Boolean(leaf), run: () => openFindInActiveLeaf() },
@@ -311,6 +300,8 @@ export function allCommands(all = false): Command[] {
     { id: "new-web-page", label: t.newWebPage, need: hasFolder, run: () => newWebPagePrompt() },
     { id: "reindex", label: t.reindex, need: hasFolder, run: () => void reindex() },
     { id: "graph-vault", label: t.graphWhole, need: hasFolder, run: () => (pane ?? paneToOpenIn()).openGraph("") },
+    // The calendar of the whole folder (ADR 0127).
+    { id: "calendar", label: words.s.command, need: hasFolder, run: () => (pane ?? paneToOpenIn()).openCalendar() },
     // The folder's trash (ADR 0080 item 4): for whoever may change the folder.
     { id: "open-trash", label: trashStrings().open, need: hasFolder && may("", "trash"), run: () => settingsDialog.show("trash") },
     // A file's version history (ADR 0091 item 5): for whoever may write it.
@@ -343,6 +334,7 @@ export function allCommands(all = false): Command[] {
     { id: "move-file", label: `${t.moveTo}…`, need: Boolean(leaf?.path) && leaf?.kind !== "graph", run: () => leaf?.path && movePrompt(leaf.path) },
     { id: "reopen", label: t.reopen, need: hasFolder, run: () => { let b = closedTabs.pop(); while (b !== undefined && !allNotes.includes(b) && !allFiles.includes(b)) b = closedTabs.pop(); if (b) openNote(b, false); } },
     { id: "toggle-side", label: t.toggleSide.split(" (")[0] ?? t.toggleSide, run: () => toggleSide() },
+    { id: "focus-mode", label: focusModeOn() ? t.focusModeExit : t.focusMode, run: () => toggleFocusMode() },
     { id: "toggle-right", label: t.toggleRight.split(" (")[0] ?? t.toggleRight, run: () => toggleRight() },
     { id: "hide-tabs", label: pane?.tabsHidden ? t.showTabs : t.hideTabs, need: Boolean(pane), run: () => pane?.setTabsHidden(!pane.tabsHidden) },
     { id: "vertical-tabs", label: pane?.vertical ? t.horizontalTabs : t.verticalTabs, need: Boolean(pane), run: () => pane?.setVertical(!pane.vertical) },

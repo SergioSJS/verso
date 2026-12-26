@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-pin-reveal"
+description = "Enables the table_pin_reveal command without any pre-configured scope."
+commands.allow = ["table_pin_reveal"]
+
+[[permission]]
+identifier = "deny-table-pin-reveal"
+description = "Denies the table_pin_reveal command without any pre-configured scope."
+commands.deny = ["table_pin_reveal"]

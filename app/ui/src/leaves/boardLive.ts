@@ -14,14 +14,18 @@
 import { commands } from "../bindings";
 import { type BoardSession, joinBoard, visitBoard } from "../boardRoom";
 import { may } from "../access";
+import { refusedInsideLine } from "../board/annotateStrings";
+import { refusedAreaLine } from "../board/areaStrings";
+import { refusedMoveLine } from "../board/moveStrings";
 import { type CollabHandlers, canCollab, type JoinAnswer, joinBusy, joinPending, type LocalWhy, refusedLine, tableMadeLine } from "../collab";
 import { localSaid } from "../coeditWords";
 import { BOARD_VERSION, parseCanvas, type CanvasDoc } from "../board/model";
 import { changedOutside, takeOutsideIn as mergeOutside } from "../board/outside";
 import { patchFromCanvas } from "../board/roomModel";
-import { fail } from "../errors";
+import { fail, oldServerLine } from "../errors";
 import { leavesOf } from "../layout/spaces";
 import { opening } from "../opening";
+import { flash } from "../notify";
 import { presenceOpened } from "../notify/presence";
 import { boardText, t } from "../strings";
 import { flashSaved } from "../quietStatus";
@@ -79,6 +83,7 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     conflict: () => void this.boardConflict(),
     closed: (why) => {
       this.room = null;
+      watchDown(this, null);
       // Refused in a shadow: the board stays as drawn (scene and view), the
       // room is left, nothing is sent again, and it is said once.
       if (why === "refused") {
@@ -86,15 +91,30 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
         this.paintLive();
         return;
       }
-      void this.roomClosed(why).then(() => {
+      void this.roomClosed(why, false).then(() => {
+        // A board's words for what the drop may have taken (`sameAs`): the
+        // edits of the last moments before it, not "what was typed".
+        if (why === "lost") ui.status.textContent = t.boardDownLost;
         if (tableMade) ui.status.textContent = tableMadeLine();
         tableMade = false;
       });
     },
     remote: () => {},
     // The room took the board's state in again, in place: said once.
-    refused: () => {
-      ui.status.textContent = refusedLine();
+    // A token's move refused (ADR 0121 T10): said as the room said it,
+    // blocked or paused, never where; a change inside a scene (T10b) never
+    // whose a thing is.
+    refused: (why) => {
+      const lang = document.documentElement.lang;
+      // A scene an older server may not have, said where it is seen: the
+      // person has the server to update. A synced folder's stays here.
+      const old = oldServerLine(why);
+      if (old) {
+        ui.status.textContent = old;
+        flash("warning", t.sceneNotSent, old);
+        return;
+      }
+      ui.status.textContent = refusedMoveLine(why, lang) ?? refusedAreaLine(why, lang) ?? refusedInsideLine(why, lang) ?? refusedLine();
     },
     local: (why) => void this.boardWentLocal(why),
     live: () => {
@@ -107,8 +127,25 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     presence: () => this.presenceChanged(),
     settle: async () => {
       await this.saveLocalNow();
+      return !this.conflict.up && !this.dirty;
     },
   };
+}
+
+/** The banner follows `room`'s link (boardDown.ts): shown while it is out
+ *  of reach, gone when it is back; an edit tried meanwhile pulses it and is
+ *  said in the status. Null: the tab holds no room, nothing shown. */
+function watchDown(leaf: BoardLeaf, room: BoardSession | null): void {
+  leaf.unwatchDown?.();
+  leaf.unwatchDown = null;
+  leaf.downBanner.show(room?.down === true);
+  if (!room) return;
+  leaf.unwatchDown = room.watchDown((news) => {
+    if (news === "tried") {
+      leaf.downBanner.pulse();
+      ui.status.textContent = t.boardDownTried;
+    } else leaf.downBanner.show(news === "down");
+  });
 }
 
 /** Into the board's room, when the side has rooms: a board drawn before
@@ -119,16 +156,25 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
   const was = this.room;
   was?.release(this.roomHandlers);
   this.room = null;
+  watchDown(this, null);
   // Nor a board of a later Verso, shown and never written (ADR 0057), nor
   // a file that is not one.
   const doc = parseCanvas(text);
   const later = typeof doc?.verso?.version === "number" && doc.verso.version > BOARD_VERSION;
   // A board no room takes by what it is (later version, mixed line ends,
   // another layout) stays out for good; one a link not ready left out asks
-  // again when the link is back (`roomsBack`).
-  this.roomless = !(lineSeparator(text) !== null && this.layoutIsKept() && doc !== null && !later);
+  // again when the link is back (`roomsBack`). The layout keeps out only
+  // one who may write: the room's first save is what would lay the file
+  // out anew, and one who only sees never saves. Their text is not the
+  // file either — a table player who only sees is served the board as the
+  // veil wrote it, never in Obsidian's layout — so judged by it they would
+  // never follow the board live (ADR 0121 T2).
+  const writes = may(path, "edit");
+  const fits = lineSeparator(text) !== null && doc !== null && !later;
+  this.byLayout = fits && writes && !this.layoutIsKept();
+  this.roomless = !fits || this.byLayout;
   const room = !this.roomless
-      ? await joinBoard(path, this.roomHandlers, may(path, "edit"), () => {
+      ? await joinBoard(path, this.roomHandlers, writes, () => {
           this.catching = true;
           this.paintLive();
         })
@@ -146,11 +192,47 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
     return;
   }
   this.room = room;
+  watchDown(this, room);
   if (room) room.changed = () => this.roomChanged();
   this.liveOthers = room?.others() ?? [];
   if (room) presenceOpened(this.path, this.liveOthers);
   if (was || room) this.unmountBoard();
+  this.relayoutBar.paint();
   this.paintLive();
+}
+
+/** The board's file was just written: in Obsidian's layout now, it goes
+ *  into the room its old one kept it out of. */
+export function laidOut(this: BoardLeaf): void {
+  if (!this.byLayout || !this.layoutIsKept() || this.room) return;
+  this.byLayout = false;
+  this.roomless = false;
+  this.relayoutBar.paint();
+  void this.roomsBack();
+}
+
+/** The file as it is written in Obsidian's layout, agreed to over its diff,
+ *  with what is drawn here and not written yet; the room is joined after. */
+export async function relayoutNow(this: BoardLeaf): Promise<boolean> {
+  const pending = this.pendingBoard;
+  if (pending !== null) await this.saveBoardJson(pending);
+  else {
+    const path = this.path;
+    const now = await opening.readText(path);
+    if (now.status !== "ok") {
+      fail(now.error);
+      return false;
+    }
+    if (path !== this.path || !(await this.agreeRelayout(now.data.text))) return false;
+    const r = await commands.writeBoard(path, now.data.text, now.data.revision);
+    if (r.status !== "ok") {
+      fail(r.error);
+      return false;
+    }
+    flashSaved(ui.status, t.saved);
+    this.laidOut();
+  }
+  return !this.byLayout;
 }
 
 /** The canvas a board in a room is drawn from: the file the room was made
@@ -189,7 +271,11 @@ export async function saveLocalNow(this: BoardLeaf): Promise<void> {
   const json = JSON.stringify(this.room.canvas());
   const laid = await commands.boardPreview(this.path, json);
   const now = await commands.readText(this.path);
-  if (laid.status === "ok" && now.status === "ok" && laid.data === now.data.text) return;
+  if (laid.status === "ok" && now.status === "ok" && laid.data === now.data.text) {
+    // The file says the same: nothing waits, unless text typed beside it does.
+    if (!this.textEdited && this.pendingBoard === null) this.setDirty(false);
+    return;
+  }
   await this.saveBoardJson(json);
 }
 
@@ -310,13 +396,18 @@ export async function boardReadAnew(this: BoardLeaf): Promise<void> {
 /** In the room, the board's save: text typed on the text face goes in as
  *  the elements it changes; the room is handed the file of its state and
  *  asked to write it now (⌘S, a closing tab). */
-export async function saveInRoom(this: BoardLeaf): Promise<void> {
+export async function saveInRoom(this: BoardLeaf): Promise<"away" | void> {
   const room = this.room;
   if (!room) return;
   if (this.conflict.up) {
     ui.status.textContent = t.conflictPendingBoth;
     return;
   }
+  // Out of reach: nothing can be written now. What the board holds since
+  // before the drop goes to the room when it is back, so it is no edit
+  // refused (the review of 2026-12-22: "Nada foi alterado" over a move that
+  // was made); the text face keeps what was typed there until then.
+  if (room.down) return this.downBanner.pulse(false);
   if (this.textEdited) {
     const text = this.editor.state.doc.toString();
     const next = parseCanvas(text);
@@ -328,8 +419,21 @@ export async function saveInRoom(this: BoardLeaf): Promise<void> {
     this.textBase = text;
     this.textEdited = false;
   }
-  if (!room.live) return this.saveLocalNow();
+  if (!room.live) {
+    // One who only sees the board has nothing of it to save here.
+    if (!room.writable) this.setDirty(false);
+    return "away";
+  }
   await this.flushBoard();
+  // One who only sees the board writes nothing of it: her token's moves
+  // went to the room as she made them, and the room writes them. Asked to
+  // save, the server said "You only read this folder" on every close of
+  // her tab or switch of note (the real-device test of 2026-11-22).
+  if (!room.writable) {
+    await room.flush();
+    this.setDirty(false);
+    return;
+  }
   for (let tries = 0; tries < 3; tries++) {
     await room.flush();
     const r = await commands.collabSave(this.path);
@@ -407,7 +511,7 @@ export async function applyCanvas(this: BoardLeaf, before: string, after: string
 export async function writeBoardLive(path: string, before: string, after: string): Promise<boolean> {
   for (const l of leavesOf(path)) {
     const b = l as BoardLeaf;
-    if (b.room?.live && b.room.writable && typeof b.applyCanvas === "function") return b.applyCanvas(before, after);
+    if (b.room?.live && b.room.writable && !b.room.down && typeof b.applyCanvas === "function") return b.applyCanvas(before, after);
   }
   if (!(await canCollab())) return false;
   const next = parseCanvas(after);

@@ -287,6 +287,9 @@ class AccessDialog {
     const players = this.info.players.filter((p) => p.id !== "");
     const online = onlineIds(this.info.table);
     const followsFolder = !this.apply && !this.info.own && this.info.why.kind === "folder";
+    // An attachment with no access of its own, seen through a board or note
+    // (ADR 0113 K.3): its rows are who sees it so, not rows of its own.
+    const shown = !this.apply && !this.info.own && this.info.why.kind === "derived";
     for (const p of players) {
       const li = h("li", "ac-row ac-player");
       li.dataset["account"] = p.id;
@@ -305,6 +308,7 @@ class AccessDialog {
       const level = own ?? this.draft.whole;
       const note = h("small", "ac-hint");
       if (p.editor) note.textContent = ac.editor;
+      else if (own !== null && shown && !this.dirty()) note.textContent = ac.hintShown;
       else if (own !== null && !followsFolder) {
         note.classList.add("is-own");
         note.textContent = ac.hintOwn;
@@ -321,6 +325,9 @@ class AccessDialog {
     const boards = this.paths.every(isBoard);
     if (blocks > 0) body.append(this.warn(boards ? ac.secretBlocksBoard(blocks) : ac.secretBlocks(blocks)));
     if (board) body.append(h("p", "ac-line", ac.boardNote));
+    // A note: whoever edits it moves its tokens in a board's scenes (ADR 0121
+    // T10, `MoveToken`, an amendment to 0113 B).
+    if (this.paths.length > 0 && this.paths.every((p) => /\.md$/i.test(p))) body.append(h("p", "ac-line", ac.tokenNote), h("p", "ac-line", ac.tokenFogNote));
     if (this.mixed()) body.append(h("p", "ac-line", ac.mixed));
 
     if (this.apply) this.buildOwn(body);
@@ -362,6 +369,7 @@ class AccessDialog {
       line.append(back);
     } else if (info.why.kind === "folder") line.append(h("span", "", ac.followsPre), h("b", "", folderName(info.why.path)));
     else if (info.why.kind === "default") line.append(h("span", "", ac.followsTable));
+    else if (info.why.kind === "derived") line.append(h("span", "", ac.followsShown));
     else return;
     body.append(line);
   }

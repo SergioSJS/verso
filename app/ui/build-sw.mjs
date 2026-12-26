@@ -28,9 +28,13 @@ const walk = (dir) =>
 // Nor the embedded terminal's screen and sheet: a browser's window never has
 // a terminal (ADR 0115 item 6), so a phone keeps none of it offline.
 const desktopOnly = (p) => p.startsWith("/chunks/xtermScreen-") || p.startsWith("/terminal/");
+// Nor Verso's own sounds (`sounds/`, 5.4 MB, ADR 0124 item 11): each is
+// fetched when a scene plays it, never kept in the background of every
+// phone that opens the window.
+const onDemand = (p) => p.startsWith("/sounds/");
 const all = walk(dist)
   .map((p) => "/" + relative(dist, p).split("\\").join("/"))
-  .filter((p) => !p.endsWith(".map") && p !== "/index.html" && p !== "/web.html" && p !== "/sw.js" && !p.startsWith("/harness") && !p.includes(".test-bundle.") && !desktopOnly(p))
+  .filter((p) => !p.endsWith(".map") && p !== "/index.html" && p !== "/web.html" && p !== "/sw.js" && !p.startsWith("/harness") && !p.includes(".test-bundle.") && !desktopOnly(p) && !onDemand(p))
   .sort();
 
 // The chunks a script imports at once, followed through the scripts that

@@ -194,9 +194,18 @@ fn a_player_who_only_sees_the_board_reads_and_syncs_it_without_its_walls() {
             let (read, _) = exchange(&mut m.bia, cmd, json!({ "path": PATH }), WALLS).await;
             keeps_the_public(&text_of(&read), cmd);
         }
-        // Her room is the file's: she does not join it.
+        // She follows the room in a read-only shadow (ADR 0121 T2): its board
+        // has no walls either, and she changes nothing of it.
         let (joined, _) = exchange(&mut m.bia, "collab_join", json!({ "path": PATH }), WALLS).await;
-        assert!(joined.get("ok").is_none(), "{joined}");
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        let (sent, _) = exchange(
+            &mut m.bia,
+            "collab_update",
+            json!({ "path": PATH, "update": "AAA=" }),
+            WALLS,
+        )
+        .await;
+        assert!(sent.get("err").is_some(), "{sent}");
         // What her device syncs: the bytes and the hash of what she is shown.
         let (state, _) = exchange(&mut m.bia, "sync_state", json!({}), WALLS).await;
         let listed = state["ok"]["files"]

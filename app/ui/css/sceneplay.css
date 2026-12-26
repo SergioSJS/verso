@@ -1,0 +1,78 @@
+/* ---------- The table on the board and "Trazer todos aqui" (ADR 0121 item 13;
+   ADR 0124, one board since Jogar was removed) ----------
+   The top bar's row, the pause's note, a viewer's way back, the player window.
+   The camera's glide is the script's, and a jump with reduced motion. */
+.board-play-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; padding: .4rem .6rem; border-bottom: 1px solid var(--hair); background: var(--paper); }
+.board-play-title { margin: 0; font-family: var(--display); font-size: 1.05rem; color: var(--heading-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.board-play-spacer { flex: 1 1 0; }
+.board-play-panel h3 { margin: .6rem 0 .3rem; }
+
+/* The pause is said in words beside two bars, never by colour alone. */
+.board-pause-note { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .45rem .8rem; border-top: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); font-family: var(--ui); font-weight: 600; }
+.board-pause-note svg { width: 1.1rem; height: 1.1rem; flex: none; }
+.board-pause-note { position: absolute; left: 50%; bottom: .9rem; transform: translateX(-50%); z-index: 35; max-width: calc(100% - 1.5rem); border: 1px solid var(--ink-3); border-radius: 10px; box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); }
+
+/* The viewer's way back after the game master moved their view. Present as a
+   live region always (a screen reader hears it), seen only while it is on. */
+.board-bring-note:not(.is-on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.board-bring-note.is-on { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: .6rem; max-width: calc(100% - 1.5rem); padding: .5rem .7rem; background: var(--paper); border: 1px solid var(--ink-3); border-radius: 10px; box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); font-family: var(--ui); color: var(--ink); }
+.board-bring-note button { min-height: var(--touch); min-width: var(--touch); padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
+@media (max-width: 480px) {
+  .board-bring-note.is-on { flex-wrap: wrap; justify-content: center; }
+}
+
+/* The player window (ADR 0121 T7b'; ADR 0124 R6, the TV): the lens's page opened
+   for a screen is the board as the chosen player is served it, filling the page
+   whatever the app's chrome is behind it, with no tool and no way back; a small
+   corner says whose eyes it shows and holds full screen. While no scene is
+   served it says it waits. */
+/* The app's chrome is not part of that screen: the page's frame (ribbon, side
+   bars, dividers, the tabs and the status bar) goes, and the work area is the
+   whole page. `.work` contains its layout for its container queries, which
+   made it the box a fixed child is placed in: the stage ran under the right
+   column and the frame stood over it (the real-server round of 2026-11-18). */
+html[data-play-window] body > .ribbon,
+html[data-play-window] body > aside.side,
+html[data-play-window] body > .side-divider,
+html[data-play-window] body > aside.right,
+html[data-play-window] .work > .spaces,
+html[data-play-window] .work > .status-bar,
+html[data-play-window] .pane > :is(.tabs, .tabs-restore, .tabs-divider) { display: none !important; }
+html[data-play-window] body > .work { position: fixed; inset: 0; z-index: 9998; container-type: normal; }
+/* The board is the page: no tab paints over it (scenario 15 of the real round
+   of 2026-11-18), the leaf's own head and flags go, and Excalidraw's tools,
+   menus and footer are not drawn — only the canvas, the table's layers and the
+   corner. */
+html[data-play-window] .board-host { isolation: auto; }
+html[data-play-window] .board-root { position: fixed; inset: 0; z-index: 9999; background: var(--paper); }
+html[data-play-window] .board-canvas .excalidraw .layer-ui__wrapper,
+html[data-play-window] .board-canvas .excalidraw .App-menu,
+html[data-play-window] .board-canvas .excalidraw .App-bottom-bar,
+html[data-play-window] .board-canvas .excalidraw .footer-center { display: none !important; }
+.board-tv-bar { position: absolute; top: .6rem; right: .6rem; z-index: 45; display: flex; align-items: center; gap: .5rem; padding: .25rem .25rem .25rem .7rem; border: 1px solid var(--hair); border-radius: 10px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); font: .95rem var(--ui); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .45); }
+.board-tv-as { white-space: nowrap; }
+.board-tv-full { display: inline-grid; place-items: center; width: var(--touch); height: var(--touch); padding: 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
+.board-tv-full svg { width: 1.2rem; height: 1.2rem; }
+.board-tv-full:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.board-tv-wait { position: absolute; inset: 0; z-index: 44; display: grid; place-items: center; padding: 1rem; text-align: center; font: 1.4rem var(--ui); color: var(--ink-3); background: var(--paper); pointer-events: none; }
+.board-tv-wait p { margin: 0; }
+
+/* A token's move refused (ADR 0121 T10): a short line where the player
+   looks, for a few seconds; the live region it always was. */
+.board-move-notice { position: absolute; left: 50%; bottom: calc(4.5rem + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 32px); margin: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 4px 14px rgb(0 0 0 / .18); font: .92rem var(--ui); text-align: center; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .2s; }
+.board-move-notice.is-shown { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .board-move-notice { transition: none; } }
+/* A token arrived in another scene by a teleport (ADR 0121 item 21): said
+   under the table's bar, last of the notes there (it lay over the game
+   master's call, 2026-12-23), and out of their way while it says nothing. */
+.board-rail-stack > .board-teleport-notice { position: static; transform: none; max-width: 100%; box-sizing: border-box; pointer-events: none; }
+.board-rail-stack > .board-teleport-notice:not(.is-shown) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); }
+/* On a phone the board's tools are at the foot: the note sits above them. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .board-pause-note { bottom: 4.6rem; } }
+/* Where everyone is (ADR 0121 item 13): the game master's one line in the top bar, and a called player's note. */
+.board-play-where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ui); font-size: .85rem; color: var(--ink-2, var(--ink)); }
+.board-play-where-key { color: var(--ink-3); }
+.board-play-where-name { border: 0; background: none; padding: 0 .1rem; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 2px; cursor: pointer; }
+.board-play-where-name.is-out { text-decoration: none; cursor: default; color: var(--ink-3); }
+.board-play-where-name:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.board-called-note.is-on { bottom: 4.6rem; }

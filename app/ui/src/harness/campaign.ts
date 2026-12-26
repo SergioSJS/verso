@@ -36,6 +36,11 @@ function refuse(message: string, kind: ContractError["kind"] = "refused"): never
 }
 
 const noteLike = (p: string): boolean => /\.(md|canvas|base)$/i.test(p);
+
+/** A change that hides a path from the whole table, no row for anyone and
+ *  nothing else: the one the server takes for a path it has not seen yet. */
+const pureHide = (c: AccessChange): boolean =>
+  c.kind === "set" && c.set.whole === "none" && c.set.rows.length === 0 && (c.secret_name ?? null) === null && c.keep_exceptions !== true;
 const covers = (root: string, p: string): boolean => root === "" || p === root || p.startsWith(`${root}/`);
 
 /** The text a player is served: a link to a note not released drawn as text
@@ -103,6 +108,12 @@ export class Campaign {
   ];
   /** The rights given, by right: `root` + NUL + account (ADR 0113 K.6). */
   private readonly grants = new Map<RightName, Set<string>>(RIGHTS.map((r) => [r, new Set<string>()]));
+  /** The players the game master marked co-game-masters, by `root` + NUL + account (ADR 0121 item 22, T9c). */
+  private readonly coMasters = new Set<string>();
+  /** Whether `account` is a co-game-master of the table at `root`. */
+  coMasterFor(root: string, account = this.account): boolean {
+    return this.coMasters.has(`${root}\0${account}`);
+  }
   /** Whether the window's account has `right` at the table at `root` (the
    *  game master always has). */
   rightFor(root: string, right: RightName, account = this.account): boolean {
@@ -140,7 +151,7 @@ export class Campaign {
       const root = this.rootOf(a["root"]);
       this.owner();
       if (root !== "" && !core.folders.has(root)) refuse("no folder there");
-      if (!this.tables.some((t) => t.root === root)) this.tables.push({ root, open: true, log_max: 20000, image_max: 10 * 1024 * 1024, image_players: [], file_players: [], note_players: [], board_players: [], images: true, files: true });
+      if (!this.tables.some((t) => t.root === root)) this.tables.push({ root, open: true, log_max: 20000, image_max: 10 * 1024 * 1024, image_players: [], file_players: [], note_players: [], board_players: [], co_master_players: [], co_master: false, images: true, files: true });
       return this.changed([]);
     };
     h["campaign_unmake"] = (a) => {
@@ -235,14 +246,19 @@ export class Campaign {
     };
     h["table_rights_set"] = (a) => {
       this.owner();
+      const co = a["right"] === "co_master";
       const right = RIGHTS.find((r) => r === a["right"]);
-      if (!right) refuse("no such right");
+      if (!right && !co) refuse("no such right");
       const root = this.rootOf(a["root"]);
       if (!this.tables.some((t) => t.root === root)) refuse("that folder is not a table");
       const accounts = a["accounts"] as string[];
       if (!Array.isArray(accounts) || accounts.length === 0 || accounts.length > 500) refuse("name between 1 and 500 players");
       if (!accounts.every((id) => this.seated().some((p) => p.id === id && (!p.roots || p.roots.length === 0 || p.roots.includes(root))))) refuse("not a player of this table");
-      for (const id of accounts) this.grant(root, id, right as RightName, a["on"] === true);
+      for (const id of accounts) {
+        if (right) this.grant(root, id, right, a["on"] === true);
+        else if (a["on"] === true) this.coMasters.add(`${root}\0${id}`);
+        else this.coMasters.delete(`${root}\0${id}`);
+      }
       return this.changed([]);
     };
     h["campaign_invite"] = (a) => {
@@ -276,7 +292,8 @@ export class Campaign {
     if (caps)
       h["capabilities"] = (a) => {
         const base = caps(a) as Record<string, unknown>;
-        if (!this.up || this.tables.length === 0) return base;
+        // Who the person is at the folder is kept with the link down, as the host keeps it.
+        if (this.tables.length === 0) return base;
         return { ...base, access: { seat: this.viewer === "owner" ? "master" : "player", role: this.viewer === "owner" ? "owner" : this.role, cap: "write", table: true } };
       };
     this.wrapReads();
@@ -416,7 +433,12 @@ export class Campaign {
     const touched: string[] = [];
     for (const path of paths) {
       this.tableOrRefuse(path);
-      const folder = path === "" || this.core.folders.has(path);
+      // A path the server has not seen yet: only a pure hide may name it, as
+      // the server answers (ADR 0113 item 2); the set holds for what comes in
+      // under it later, and a row left below goes.
+      const unseen = path !== "" && !this.onServer(path);
+      if (unseen && !pureHide(change)) refuse("not a path of this folder");
+      const folder = path === "" || this.core.folders.has(path) || unseen;
       if (change.kind === "follow") {
         this.derived.delete(path);
         const hadSet = this.sets.delete(path);
@@ -452,13 +474,27 @@ export class Campaign {
 
   /** The older shapes of a note's state follow its set, for what still reads them. */
   private mirror(path: string, set: { whole: AccessLevel; rows: Map<string, AccessLevel> }): void {
-    if (!noteLike(path)) return;
-    const s = this.state(path);
+    if (noteLike(path)) Object.assign(this.state(path), this.shapes(set));
+  }
+
+  private shapes(set: { whole: AccessLevel; rows: Map<string, AccessLevel> }): Pick<CampaignNote, "audience" | "released" | "grant"> {
     const seers = [...set.rows].filter(([, l]) => l !== "none" && (set.whole === "none" || l !== set.whole)).map(([a]) => a);
     const edits = [...set.rows].filter(([, l]) => l === "edit").map(([a]) => a);
-    s.audience = set.whole !== "none" ? { kind: "table" } : seers.length > 0 ? { kind: "players", accounts: seers } : { kind: "hidden" };
-    s.released = s.audience.kind !== "hidden";
-    s.grant = set.whole === "edit" ? { kind: "group" } : edits[0] ? { kind: "player", account: edits[0] } : { kind: "none" };
+    return {
+      audience: set.whole !== "none" ? { kind: "table" } : seers.length > 0 ? { kind: "players", accounts: seers } : { kind: "hidden" },
+      released: set.whole !== "none" || seers.length > 0,
+      grant: set.whole === "edit" ? { kind: "group" } : edits[0] ? { kind: "player", account: edits[0] } : { kind: "none" },
+    };
+  }
+
+  /** Whether the table's server has `path`: a file, or a folder. A synced
+   *  folder's server has only the folders that hold a file: an empty folder
+   *  made here does not sync (the Universal VTT import's folder, the
+   *  maintainer's report of 2026-11-26). */
+  private onServer(path: string): boolean {
+    if (this.core.files.has(path)) return true;
+    if (!this.core.folders.has(path)) return false;
+    return this.linked() === null || [...this.core.files.keys()].some((f) => f.startsWith(`${path}/`));
   }
 
   private tableOrRefuse(path: string): void {
@@ -547,6 +583,19 @@ export class Campaign {
     return !allowed(this.who(), "see", this.settingFor(path, this.core.folders.has(path)));
   }
 
+  /** Whether any player is seated at the table yet. */
+  hasSeats(): boolean {
+    return this.seated().length > 0;
+  }
+
+  /** Whether some player of the table (never a co-game-master) is told of `path`: the sets' `see` asked of each seat, the game master's `seen_as`. */
+  anyPlayerSees(path: string): boolean {
+    const t = this.tableOf(path);
+    if (!t) return true;
+    const set = this.nearest(path)?.set;
+    return !!set && this.seated().some((p) => !this.coMasterFor(t.root, p.id) && this.levelIn(set, p.id) !== "none");
+  }
+
   /** A folder of a table is there for a player when a file under it is (the table's own folder always). */
   private folderShown(folder: string): boolean {
     if (!this.tableOf(folder) || this.tables.some((t) => t.root === folder)) return true;
@@ -564,12 +613,15 @@ export class Campaign {
         const set = this.nearest(path)?.set;
         return set ? this.seated().filter((p) => (at === "see" ? this.levelIn(set, p.id) !== "none" : this.levelIn(set, p.id) === "edit")).map((p) => p.id) : [];
       };
-      const notes = [...this.notes.values()].map((n) => ({ ...n, audience: audOf(n), released: audOf(n).kind !== "hidden", sees: who(n.path, "see"), edits: who(n.path, "edit") })).sort((a, b) => a.path.localeCompare(b.path));
+      // As the server tells it: the paths with an access of their own, the
+      // folders with them; a file that follows its folder is not listed.
+      const folders = [...this.sets].filter(([p]) => !noteLike(p) && !this.notes.has(p)).map(([path, set]) => ({ path, secret_name: false, ...this.shapes(set) }));
+      const notes = [...this.notes.values(), ...folders].filter((n) => !this.derived.has(n.path) || n.secret_name).map((n) => ({ ...n, audience: audOf(n), released: audOf(n).kind !== "hidden", sees: who(n.path, "see"), edits: who(n.path, "edit") })).sort((a, b) => a.path.localeCompare(b.path));
       const given = (root: string, right: RightName): string[] => this.seated().filter((p) => this.grants.get(right)?.has(`${root}\0${p.id}`)).map((p) => p.id);
-      return { viewer: "owner", tables: this.tables.map((t) => ({ ...t, images: true, files: true, image_players: given(t.root, "images"), file_players: given(t.root, "files"), note_players: given(t.root, "create_notes"), board_players: given(t.root, "create_boards") })), notes, players: this.players.filter((p) => p.id !== this.account), can_invite: this.admin || this.mayCreate };
+      return { viewer: "owner", tables: this.tables.map((t) => ({ ...t, images: true, files: true, image_players: given(t.root, "images"), file_players: given(t.root, "files"), note_players: given(t.root, "create_notes"), board_players: given(t.root, "create_boards"), co_master_players: this.seated().filter((p) => this.coMasterFor(t.root, p.id)).map((p) => p.id), co_master: false })), notes, players: this.players.filter((p) => p.id !== this.account), can_invite: this.admin || this.mayCreate };
     }
     const notes = [...this.notes.values()].filter((n) => this.mayEdit(n.path)).map((n) => ({ ...n, audience: (audOf(n).kind === "table" ? { kind: "table" } : { kind: "players", accounts: [this.account] }) as CampaignAudience, released: true, secret_name: false }));
-    return { viewer: "player", tables: this.tables.map((t) => ({ ...t, images: this.rightFor(t.root, "images"), files: this.rightFor(t.root, "files"), image_players: [], file_players: [], note_players: [], board_players: [] })), notes, players: [], can_invite: false };
+    return { viewer: "player", tables: this.tables.map((t) => ({ ...t, images: this.rightFor(t.root, "images"), files: this.rightFor(t.root, "files"), image_players: [], file_players: [], note_players: [], board_players: [], co_master_players: [], co_master: this.coMasterFor(t.root) })), notes, players: [], can_invite: false };
   }
 
   private changed(paths: string[]): CampaignStatus {

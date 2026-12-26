@@ -13,7 +13,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { commands } from "../../bindings";
 import { hasCapability } from "../../capabilities";
-import { unlockAudio } from "../../dice3d/audio";
+import { audioContext, unlockAudio, whenContext } from "../../dice3d/audio";
 import { ui } from "../../dom";
 import { tableOn } from "../record";
 import { soundError } from "./words";
@@ -23,6 +23,9 @@ import { type Scene, nextIn, previousIn, trackName } from "./scene";
 import { type Music, type SoundSource, type Wish, localSound } from "./source";
 import { st } from "./strings";
 import { ended, gain, settleLength } from "./sync";
+import { EndWatch, UNOWNED_MS, afterFailure } from "./endWatch";
+import { installSoundHere, onHere, soundSeat, soundsHere } from "./here";
+import { fail } from "../../errors";
 
 /** Whether the table's music exists in this window: its switch and the Table's. */
 export function soundOn(): boolean {
@@ -54,6 +57,14 @@ export function sound(): SoundSource {
 
 /** The folder the window's own music was played in: another folder stops it. */
 let localFolder: string | null = null;
+/** The table the source is (its folder and name); none: this window alone. */
+let activeKey: string | null = null;
+/** What this window ran at the last table it left: the track it asked
+ *  for, the scene and the scene's loop. A rejoin of the same table (a
+ *  reconnect, a switch flipped, a drop to the window's own music and back)
+ *  takes them up again; before, the rejoin forgot them and the scene's list
+ *  stopped at the end of its track (review 2026-12-06). */
+let away: { key: string; ends: EndWatch; scene: Scene | null; sceneLoop: boolean } | null = null;
 
 /** The server's table joined (its music), or none: this window alone in `folder`. */
 export function setSoundSource(next: SoundSource | null, folder: string | null = null): void {
@@ -68,21 +79,35 @@ export function setSoundSource(next: SoundSource | null, folder: string | null =
   }
   if (active !== local) active.close();
   offActive?.();
+  const key = next ? `${folder ?? ""}\u0000${next.table ?? ""}` : null;
+  if (activeKey !== null) away = { key: activeKey, ends, scene, sceneLoop };
+  if (key !== null && away?.key === key) {
+    ({ ends, scene, sceneLoop } = away);
+    away = null;
+  } else {
+    ends = new EndWatch();
+    scene = null;
+  }
+  activeKey = key;
+  // One window of this device sounds at a table (here.ts).
+  soundSeat(key);
   active = to;
-  scene = null;
   offActive = active.onChange(changed);
   changed();
 }
 
 // The person's own: kept on this device, never sent (item 22).
-type Own = { volume: number; muted: boolean; follow: boolean };
+// `ambience`: the person's own volume of a scene's sound (ADR 0124 item
+// 11, as Foundry's per-user *Ambient*), beside the music's.
+type Own = { volume: number; muted: boolean; follow: boolean; ambience: number };
 const KEY = "verso:table-sound";
 function readOwn(): Own {
+  const vol = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 80);
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Own>;
-    return { volume: typeof raw.volume === "number" ? Math.max(0, Math.min(100, raw.volume)) : 80, muted: raw.muted === true, follow: raw.follow !== false };
+    return { volume: vol(raw.volume), muted: raw.muted === true, follow: raw.follow !== false, ambience: vol(raw.ambience) };
   } catch {
-    return { volume: 80, muted: false, follow: true };
+    return { volume: 80, muted: false, follow: true, ambience: 80 };
   }
 }
 let own: Own = readOwn();
@@ -135,8 +160,37 @@ export function setShareDeaf(on: boolean): void {
   shareDeaf = on;
   tell();
 }
-export function playerState(): { blocked: boolean; failed: boolean; cannotHere: boolean; shareWaiting: boolean; shareDeaf: boolean } {
-  return { blocked, failed, cannotHere, shareWaiting, shareDeaf };
+/** A scene's sound (its ambience, a positional source) the engine refused
+ *  to start without a gesture (ambience.ts): "Hear the table" too. */
+let ambienceWaiting = false;
+export function setAmbienceWaiting(on: boolean): void {
+  if (ambienceWaiting === on) return;
+  ambienceWaiting = on;
+  tell();
+  if (on) focusHear();
+}
+/** Whether a scene's sound is heard here now (ambience.ts): a sleeping context is said for it too. */
+let ambienceAudible: () => boolean = () => false;
+export function watchAmbienceAudible(fn: () => boolean): void {
+  ambienceAudible = fn;
+}
+/** The control takes focus when it appears (item 26). */
+function focusHear(): void {
+  requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".music-hear, .table-mini-hear")].find((b) => b.getClientRects().length > 0)?.focus());
+}
+/** The window's audio context the system put to sleep (an iPhone's lock
+ *  screen, a call, Siri leave it suspended or interrupted) while the
+ *  table's sound goes through it: the music's element still plays, into
+ *  nothing. Said as "Hear the table", woken by the next gesture. */
+let asleep = false;
+export function playerState(): { blocked: boolean; failed: boolean; cannotHere: boolean; shareWaiting: boolean; shareDeaf: boolean; ambienceWaiting: boolean } {
+  // Asleep with only a scene's sound playing: asked as a scene's sound waiting.
+  return { blocked: blocked || asleep, failed, cannotHere, shareWaiting, shareDeaf, ambienceWaiting: ambienceWaiting || (asleep && !tableAudible()) };
+}
+
+/** Whether a context in `state` plays nothing until it is resumed. */
+export function sleeping(state: string | undefined): boolean {
+  return state === "suspended" || state === "interrupted";
 }
 
 /** The file's address for this window: `/f/` on a server, `verso://` on the desktop. */
@@ -156,13 +210,17 @@ export function takePendingSay(): string | null {
 }
 function changed(): void {
   const m = active.music();
+  let cannotNow = false;
   if (m?.path !== lastPath) {
     lastPath = m?.path ?? null;
     failed = false;
     cannotHere = !!m?.path && !canPlay(m.path, (mime) => document.createElement("audio").canPlayType(mime));
     if (cannotHere && m) active.cannotPlay(m.revision);
+    cannotNow = cannotHere;
   }
   if (m && m.revision !== lastRevision) lastRevision = m.revision;
+  ends.heard(m);
+  if (cannotNow && m) skipFailed(m);
   apply();
   say(m);
   tell();
@@ -197,7 +255,8 @@ function apply(): void {
   const want = {
     music: soundOn() ? m : null,
     url: playable && m?.path ? urlOf(m.path) : null,
-    gain: m ? gain(m.master, own.volume, own.muted, own.follow) * duck : 0,
+    // Another window of this device sounds the table: this one plays muted, in time.
+    gain: m && soundsHere() ? gain(m.master, own.volume, own.muted, own.follow) * duck : 0,
     serverNow: () => active.serverNow(),
   };
   if (player) {
@@ -210,11 +269,11 @@ function apply(): void {
         if (!blocked) {
           blocked = true;
           tell();
-          // The control takes focus when it appears (item 26).
-          requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".music-hear, .table-mini-hear")].find((b) => b.getClientRects().length > 0)?.focus());
+          focusHear();
         }
       },
       started: () => {
+        failedHere.clear();
         if (blocked) {
           blocked = false;
           tell();
@@ -225,6 +284,7 @@ function apply(): void {
         const now = active.music();
         if (now) active.cannotPlay(now.revision);
         tell();
+        if (now) skipFailed(now);
       },
       length: reportLength,
     });
@@ -246,6 +306,10 @@ export function reportLength(ms: number): void {
 export function hearTable(): void {
   unlockAudio();
   player?.unlock();
+  if (asleep) {
+    asleep = false;
+    tell();
+  }
 }
 
 /** What the game master's play asks first: the players who do not see the file. */
@@ -256,7 +320,9 @@ export type Unheard = (names: string[]) => Promise<"release" | "without" | "canc
 export async function playTrack(path: string, from: Scene | null, unheard: Unheard, positionMs = 0): Promise<string | null> {
   unlockAudio();
   if (!active.controls()) return st.onlyMaster;
+  if (from !== scene) failedHere.clear();
   scene = from;
+  ends.asking(path);
   const opts = { looping: false, durationMs: null, ask: true, positionMs };
   const first = await active.play(path, opts);
   if (first.error) return first.error;
@@ -308,18 +374,40 @@ export async function step(dir: 1 | -1, unheard: Unheard): Promise<string | null
 }
 
 /** The game master's window plays the next track of the scene when one ends,
- *  or stops it (item 11): checked once a second. */
-let advancedFor = -1;
+ *  or stops it (item 11): checked once a second, and only by the window
+ *  that asked for the track (endWatch.ts): another knows no scene, and
+ *  stops it only when nobody moved it on for a few seconds. */
+let ends = new EndWatch();
 let unheardAsk: Unheard = () => Promise.resolve("cancel");
 export function askUnheardWith(fn: Unheard): void {
   unheardAsk = fn;
 }
 function watchEnd(): void {
   const m = active.music();
-  if (!m || !active.controls() || !soundOn() || advancedFor === m.revision) return;
-  if (!ended(m, active.serverNow())) return;
-  advancedFor = m.revision;
+  if (!m || !active.controls() || !soundOn()) return;
+  const now = active.serverNow();
+  if (!ended(m, now)) return;
+  if (!ends.moveOn(m)) {
+    if (active.shared && ended(m, now - UNOWNED_MS) && ends.unowned(m)) void active.change("stop");
+    return;
+  }
   const to = neighbour(1);
+  if (to) void playTrack(to, scene, unheardAsk);
+  else void active.change("stop");
+}
+
+/** The scene's tracks that did not play in this window in this pass; a
+ *  track that plays, or another scene, clears it. */
+const failedHere = new Set<string>();
+/** A track of the scene did not load or decode in the window that asked
+ *  for it (decided 2026-12-06): the next one plays, said with the file's
+ *  name; when every track failed, the list stops and says so. A track
+ *  played alone, not from a scene, is left as it was (said in the tab). */
+function skipFailed(m: Music): void {
+  if (!m.path || !scene || !active.controls() || !soundOn() || !ends.moveOn(m)) return;
+  failedHere.add(m.path);
+  const { to, all } = afterFailure(m.looping ? [m.path] : scene.tracks, sceneLoop, m.path, failedHere);
+  fail(all ? st.noneCouldPlay : st.skipped(trackName(m.path)));
   if (to) void playTrack(to, scene, unheardAsk);
   else void active.change("stop");
 }
@@ -327,16 +415,40 @@ function watchEnd(): void {
 /** Start: the switch followed, the end watched, the first gesture unlocks a waiting track. */
 export function installTableSound(): void {
   addEventListener("verso:features-changed", () => changed());
+  // The person's own volume, mute and Follow are the device's: another
+  // window of the app that changes them is heard here at once (a key of
+  // null: the storage was cleared).
+  addEventListener("storage", (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    own = readOwn();
+    changed();
+  });
   setInterval(watchEnd, 1000);
+  // This window starts or stops sounding the table (here.ts): the music,
+  // a scene's sound and a live share follow (they listen to `onSound`).
+  installSoundHere();
+  onHere(() => changed());
+  // Every gesture wakes a context the system put to sleep, whatever the
+  // dice's sound and the chime say (their own wake, dice3d/audio.ts
+  // `armAudio`, runs only while they are on): the music and the scenes'
+  // sound go through it too.
   for (const t of ["pointerdown", "keydown", "touchend"]) {
     document.addEventListener(
       t,
       () => {
-        if (blocked || shareWaiting) hearTable();
+        if (blocked || shareWaiting || sleeping(audioContext()?.state)) hearTable();
       },
       true,
     );
   }
+  whenContext((c) =>
+    c.addEventListener("statechange", () => {
+      const now = sleeping(c.state) && (tableAudible() || ambienceAudible());
+      if (now === asleep) return;
+      asleep = now;
+      tell();
+    }),
+  );
   offActive = active.onChange(changed);
 }
 
@@ -364,7 +476,7 @@ export function soundAlone(): boolean {
  *  person sees, playing, the switch on, not muted or unfollowed. */
 export function tableAudible(): boolean {
   const m = active.music();
-  return soundOn() && !!m?.path && m.state === "playing" && !cannotHere && !failed && gain(m.master, own.volume, own.muted, own.follow) > 0;
+  return soundOn() && soundsHere() && !!m?.path && m.state === "playing" && !cannotHere && !failed && gain(m.master, own.volume, own.muted, own.follow) > 0;
 }
 
 /** For the tests and the harness: the player's element, if loaded. */

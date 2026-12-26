@@ -19,13 +19,13 @@ use crate::tests::{
 use crate::tests_sync::{fetch, send};
 
 /// A socket and the ids of its requests.
-struct Win {
+pub(crate) struct Win {
     ws: Socket,
     n: u64,
 }
 
 impl Win {
-    async fn open(r: &Running, b: &Browser, id: &str) -> (Self, Value) {
+    pub(crate) async fn open(r: &Running, b: &Browser, id: &str) -> (Self, Value) {
         let mut ws = connect(r, Some(&b.cookie), Some(&r.origin()), None)
             .await
             .unwrap();
@@ -34,7 +34,7 @@ impl Win {
         (Self { ws, n: 10 }, info)
     }
 
-    async fn call(&mut self, cmd: &str, args: Value) -> Value {
+    pub(crate) async fn call(&mut self, cmd: &str, args: Value) -> Value {
         self.n += 1;
         call(&mut self.ws, self.n, cmd, args).await
     }
@@ -43,7 +43,7 @@ impl Win {
 /// The owner's folder "Campanha": a shared folder "Mesa" with notes that
 /// link out, a sibling "Mesa2" whose name begins as the share's, notes at
 /// the root, and the attachments at "Anexos".
-async fn furnished(r: &Running, admin: &Browser) -> (String, Win) {
+pub(crate) async fn furnished(r: &Running, admin: &Browser) -> (String, Win) {
     let id = folder_id(r, admin).await;
     let (mut w, _) = Win::open(r, admin, &id).await;
     for (name, text) in [
@@ -74,7 +74,7 @@ async fn furnished(r: &Running, admin: &Browser) -> (String, Win) {
     (id, w)
 }
 
-async fn ana(r: &Running) -> (Browser, String) {
+pub(crate) async fn ana(r: &Running) -> (Browser, String) {
     let a = r
         .server
         .db

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-fog-forget"
+description = "Enables the table_fog_forget command without any pre-configured scope."
+commands.allow = ["table_fog_forget"]
+
+[[permission]]
+identifier = "deny-table-fog-forget"
+description = "Denies the table_fog_forget command without any pre-configured scope."
+commands.deny = ["table_fog_forget"]

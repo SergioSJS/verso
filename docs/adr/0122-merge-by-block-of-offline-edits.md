@@ -124,7 +124,9 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
    opening line to its closing one; a heading line; each list item's own lines
    (bullet, numbered, task, at every depth — its nested items are the blocks
    after it); anything else — paragraph, quote, callout, table, HTML — up to the
-   next blank line; blank lines belong to the block before them; (c) lines, as
+   next blank line; a run of blank lines is a block of its own `[DECIDED 2026-11-16]`
+   (first written as "blank lines belong to the block before them"; see "Chosen
+   in the code"); (c) lines, as
    git. *Recommended and chosen: (b).* It follows spec Q21's units where lines can find
    them, and where it errs it errs coarse (a setext heading or a lazy line joins
    its neighbour), which only makes a conflict, never a wrong merge. The
@@ -152,18 +154,23 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
    many places. What (b) means:
    - **The rest is merged by item 5's rule; only the blocks changed by both are
      marked.** Each such block is replaced, in the result, by one callout.
-   - **The callout's exact format**, the server's version first (the order of
-     Q5), every line of a version prefixed with `> ` (a blank line of the block
-     becomes `>`), the base's version not written:
+   - **The callout's exact format** `[DECIDED 2026-11-16]` (the code's, which
+     replaced the first draft below), the server's version first (the order of
+     Q5), every line of a version prefixed with `> `, the base's version not
+     written:
 
-         > [!conflict] Edited on both devices: pick one and delete the rest
-         > **Server's version** (<its device or "server">, <date>)
+         > [!conflict] <what happened> (<local time>): keep what you want and delete this box
+         > **On the server — <person>, <device>**
          >
          > <the server's block, each line prefixed "> ">
          >
-         > **This device's version** (<device name>, <date>)
+         > **On this device — <name>**
          >
          > <this device's block, each line prefixed "> ">
+
+     (First draft, superseded: title "Edited on both devices: pick one and
+     delete the rest", labels "Server's version (<device>, <date>)" and "This
+     device's version (<device name>, <date>)".)
 
      A block deleted on one side and changed on the other is also marked: the
      deleted side's version reads "(deleted here)" in its place. The title and
@@ -184,8 +191,8 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
      marked in the note (`[!conflict]`)", with the counts of item 9. The undo of
      item 9 still puts the server's version under the name and this device's as
      the copy.
-   - **What still ends as a copy**: a property changed by both (item 6, Q6), an
-     element of a board changed by both (item 7, Q7), a file past the bounds
+   - **What still ends as a copy**: an element of a board changed by both
+     (item 7, Q7), a `.base` key changed by both (`same_key`), a file past the bounds
      (item 12), a file whose result fails the re-split, mixed line ends: a
      callout cannot live in frontmatter or in a board's JSON.
    - **The merge's guarantee, restated**: the result is made of slices of the
@@ -193,6 +200,9 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
      fixed lines and the `> ` prefixes; no byte of either person's text is
      dropped. The callout's lines are fixed strings, so the guardrail can check
      the result against exactly that.
+   - **A property changed by both** `[DECIDED 2026-11-16]` (first written as a
+     copy): the server's line stays in the frontmatter and both values, fenced
+     as YAML, go in a callout just below it; no copy.
    **Q5 `[DECIDED 2026-11-15]` (a), *"A"* — both inserted blocks in the same place.** (a) both kept, the
    server's first, then this device's — the append-merge's rule, which is this
    case at the file's end; (b) a conflict. *Recommended and chosen: (a)*: it is what was
@@ -317,4 +327,112 @@ not behave two ways; B7 and B8 each alone.
 sugestão"* (per element id, a later step), **Q8 (b)** (`.base` merged by key;
 other files stay copies), Q9 (a), Q10 (a), Q11 (a) as the last step. In V1 as
 row V.50, after the terminal and the music are polished (the maintainer,
-2026-11-01). Not built.
+2026-11-01). Built 2026-11-15 (B1–B6, B8) and 2026-11-16 (B7, boards): see As built.
+
+## As built (2026-11-15, feat/after-beta3)
+
+Built by Opus 5.5 the day of acceptance, B1–B6 and B8; B7 (boards) the
+next day, 2026-11-16, when the host, window and browser parts were brought
+together from the stopped agent's work.
+
+- **B2/B3, the merge** — `crates/verso-core/src/sync/blocks.rs` (splitter,
+  Myers diff in linear space as diff-match-patch's bisection, the three-way
+  rule, the callout, the bounds) and `keys.rs` (frontmatter and `.base` by
+  top-level key; `verso_dialect::mapping_len` says whether a version is one
+  mapping). Properties and cases in `tests_blocks.rs`.
+- **B1, the bases** — `crates/verso-index/src/bases.rs`: per synced folder
+  `<config>/bases/<key>.sqlite`, bytes **by their SHA-256** (not path → hash:
+  a rename needs nothing, and a base is used only when its bytes hash to
+  `State.base`); the merges' four versions and marks in a `merges` table,
+  forgotten after 30 days. Written at a pass's end by
+  `app/src-tauri/src/sync/merge.rs` `keep`: each mergeable file whose base
+  the pass moved, or that is as its base says with none kept yet (so a device
+  upgraded merges from each file's next pass, not only its next agreement),
+  read back and kept only if its bytes are still the base's; the templates of
+  notes made from one (`made_from_template`) kept as they are made.
+- **B4, the conflict path** — `transfer.rs` `Action::Conflict`: this device's
+  file read and matched to the pass's hash (invariant 11), the append-merge
+  first, then the merge by block over the kept base, written here atomically
+  and sent over the server's revision just downloaded (`join`, as the
+  append-merge). The log's `SyncLogEntry` gained `merge` (counts and the
+  record's id) and `why` (the reason a note or base was a copy all the same:
+  `no_base`, `too_large`, `too_many_blocks`, `too_many_edits`, `not_text`,
+  `line_ends`, `frontmatter`, `same_key`, `unsplit`).
+- **B5, the window** — `folder_sync_merges`, `folder_sync_merge_view`,
+  `folder_sync_merge_undo` (three commands, not two: the list survives a
+  restart, the log does not); *Ajustes › Sincronizar › Juntadas por bloco*
+  (`app/ui/src/dialogs/syncMerges.ts`); undo writes the server's version
+  over the note (its revision checked) and this device's as a conflict copy
+  named as sync names one, then asks for a pass; refused when the note's hash
+  is not the merge's result. Lesson 31 of both vaults, the walkthrough,
+  `manual-checks.md`, `e2e/sync-merge.spec.mjs`.
+- **B6, the browser** — `app/ui/src/web/offline/blocks.ts` (the same steps,
+  held to `sync-vectors.json`'s `blocks`: the Rust cases and 160 random
+  edits, counts and marks included), `merged.ts`, IndexedDB `DB_VERSION` 2
+  with `bases` and `merges`; the same three commands answered by the
+  browser's copy (`manager.ts`).
+- **B7, boards** — `crates/verso-core/src/sync/boards.rs`, reached through
+  `blocks::Kind::Board` (`merges_by_block` answers it for `.canvas`): each
+  node and edge matched by `id`, item 5's rule per element, an element
+  changed on both sides or deleted against changed refused (`same_element`)
+  and the board a copy, the server's order with this device's new elements
+  after; the result written by `crate::canvas` (the board's own writer, ADR
+  0057 point 2) piece by piece for the marks and checked against
+  `Canvas::write`. In the browser `app/ui/src/web/offline/boards.ts`, with
+  the reader and writer of `canvas.rs` it needs, held to the board cases of
+  `sync-vectors.json` (`tests_boards.rs`: the cases and 120 random edits).
+  On a real server: `tests_sync_merge.rs`.
+- **B8, an outside edit into a live room** — no adapter of its own: the
+  room's saves come down as downloads, so the base kept is the room's last
+  save this device received, and the conflict path above merges the outside
+  program's file with the room's text and sends the result, which enters the
+  room as one edit (`tests_live.rs`).
+
+Chosen in the code (the blank lines, the callout and a property changed on
+both sides were confirmed by the maintainer on 2026-11-16, *"Código vale,
+ajusta ADR"*, and items 4–6 above now say so; the board's drawing below is
+to be merged element by element, decided the same day, *"Juntar o desenho
+também"*):
+
+- **A run of blank lines is a merge block of its own** (item 4 said blank
+  lines belong to the block before): otherwise a paragraph appended after
+  the last one changes that one's block, and an edit of that paragraph on the
+  other side becomes a conflict.
+- **A paragraph ends before a line that begins a block** (heading, list
+  item, fence, `$$`, `%%`), not only at a blank line: "Tarefas:" followed by
+  its list keeps one block per item.
+- **The callout**: `> [!conflict] <what happened> (<local time>): keep what
+  you want and delete this box`, then `> **On the server — <person>,
+  <device>**`, the server's version quoted, then `> **On this device —
+  <name>**` and this device's quoted (`> ` before each line, trailing blank
+  lines left out; a deleted block says *deleted on this side*); a blank line
+  before and after it. In the person's language; Verso colours it as a
+  warning, Obsidian draws its default callout.
+- **A property changed differently on both sides** keeps the server's line
+  in the frontmatter (YAML has no place for a callout) and puts both values,
+  fenced as YAML, in a callout just below the frontmatter; a **`.base`** key
+  in that case makes the whole base a copy (`same_key`).
+- A frontmatter that is not a mapping, or with a key twice, is one block;
+  changed on both sides it is a copy (`frontmatter`), never a callout.
+- The engine's own property test (0079, two devices and a server, random
+  edits, `crates/verso-core/src/sync/tests.rs`) gained block edits on
+  2026-11-16: an edit now and then changes or adds one paragraph of a note,
+  and the model's conflict path merges a note by block over its base; an
+  edit counts as kept when a paragraph of a file holds it or a conflict box
+  quotes it (a box merged again is quoted inside another). The browser's
+  twin (`offlineSync.test.mjs`) counts the same way. The merge's own
+  properties are in `tests_blocks.rs`, the two-device cases on a real
+  server in `tests_sync_merge.rs`.
+- **A board**: `nodes` and `edges` are merged by `id` (Q7); Verso's own
+  `verso` key is merged key by key, and its `drawing` (Excalidraw's elements,
+  each with an `id`) element by element by that `id`, exactly like nodes —
+  built 2026-11-16 (`boards.rs`, `boards.ts`, shared vectors): a stroke
+  changed or added on each side apart is both, one element changed on both
+  sides is the copy (`same_element`) as for a card, and the other keys of
+  `verso` (`version`) go by item 5's rule. The merged `verso` is one unit in
+  the text, marked as this device's when only it changed something inside,
+  the server's when only the server did, unmarked when both did. Any other
+  top-level key (one another tool wrote) is one unit by item 5's rule. Only a board already in
+  Obsidian's layout, byte for byte, is merged: one in another layout is
+  rewritten only after a diff (0057 point 13), so it stays a copy
+  (`board`), as does one with an element without an `id` or an `id` twice.

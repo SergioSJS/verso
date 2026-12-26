@@ -77,6 +77,12 @@ nix = { version = "0.31", default-features = false, features = ["fs", "mount"] }
 # version, through `xattr` and `tempfile`. `fs` is the call; `std` lets it
 # take a `Path` and turns its error into `std::io::Error`.
 rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
+# iCloud asked for a file by name (`NSFileManager`), for the items that stay
+# in the cloud when they are read (ADR 0043, amended 2026-12-10). std has no
+# such call; the crate's is a safe function, and the workspace forbids
+# `unsafe`. Already in the lockfile through tao, wry and the app, same
+# version; MIT. Replaces nothing of ours.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The same `statfs`, for the server's folders on Linux: a root on NFS or SMB

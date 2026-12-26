@@ -202,8 +202,15 @@ pub struct TablePlayback {
     /// The table: its folder inside the server's folder, `""` for the
     /// folder itself (as `TableEntry.table`).
     pub table: String,
-    /// `music` (V1's one channel).
+    /// `music` (the table's, everyone hears it) or `ambience` (a scene's,
+    /// ADR 0124 item 11: heard by the windows in that scene).
     pub channel: String,
+    /// The ambience's board, as this window names it (none for `music`).
+    #[serde(default)]
+    pub board: Option<String>,
+    /// The ambience's scene, its group node id (none for `music`).
+    #[serde(default)]
+    pub scene: Option<String>,
     /// Grows at every change; a control naming an older one is refused.
     pub revision: f64,
     /// What plays; none when nothing does, or when this window's person
@@ -249,4 +256,33 @@ pub struct TablePlayed {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct TableTime {
     pub now_ms: f64,
+}
+
+/// A board's scene, as a window names it: the board's path and the scene's
+/// group node id (ADR 0124 item 11: what a scene's ambience is kept by).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SceneAt {
+    pub board: String,
+    pub scene: String,
+}
+
+/// One sound a player hears of a scene's positional sources (ADR 0124 item
+/// 11, the maintainer's answer 6 of 2026-11-19), worked out on the server
+/// from her own tokens: the file (one she sees, relative to the folder the
+/// window opened) and how loud, 0 to 1 — never the source's place, radius,
+/// id or name. Two sources of the same file are one sound, the louder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct HeardSound {
+    pub path: String,
+    pub gain: f64,
+}
+
+/// What `table_hear` answers: the positional sounds this window's person
+/// hears now in a board's scene (none: none, or none she may hear).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct TableHeard {
+    pub table: String,
+    pub board: String,
+    pub scene: String,
+    pub sounds: Vec<HeardSound>,
 }

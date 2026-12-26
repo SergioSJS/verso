@@ -10,6 +10,8 @@
 // item 3). Pure: the elements are partial, the board restores them.
 
 import { PIN_BOX } from "../board/maps";
+import { originOf, sceneFor } from "./scenes";
+import { dungeonSceneWalls } from "./sceneWalls";
 import type { Fit } from "./align";
 import type { Cell, Door, Dungeon } from "./dungeon";
 import { type Affine, apply, compose } from "./picture";
@@ -398,9 +400,19 @@ export const MAP_GROUP = "wb-map-pins";
  *  where it goes), the picture is the board's map, the drawing its hidden
  *  tracing, and each numbered key a pin on the picture's own number that
  *  opens the note. */
-export function dungeonBoard(d: Dungeon, notePath: string | null, picture: { path: string; fit: Fit } | null = null): { nodes: Record<string, unknown>[]; edges: never[]; verso: Record<string, unknown> } {
+export function dungeonBoard(
+  d: Dungeon,
+  notePath: string | null,
+  picture: { path: string; fit: Fit; hash?: string | null } | null = null,
+  lang = "en",
+): { nodes: Record<string, unknown>[]; edges: never[]; verso: Record<string, unknown> } {
   const drawing = drawDungeon(d, "wb", picture?.fit.cells ?? null);
-  const nodes: Record<string, unknown>[] = [];
+  // The map's frame, a scene with its grid on the cells (ADR 0121 T1).
+  const frame = picture ? picture.fit.box : drawing.box;
+  const origin = picture ? originOf(picture.fit.cells, [frame.x, frame.y]) : ([0, 0] as [number, number]);
+  const walls = dungeonSceneWalls(drawing.walls, [frame.x, frame.y]);
+  const scene = { ...sceneFor(lang, frame, CELL, origin, picture ? { id: "wb-map", box: picture.fit.box } : null, picture?.hash ?? null), ...(walls ? { walls } : {}) };
+  const nodes: Record<string, unknown>[] = [{ id: "wb-scene", type: "group", ...(d.title ? { label: d.title } : {}), ...frame, verso: { scene } }];
   let right = drawing.box.x + drawing.box.width;
   if (picture) {
     const b = picture.fit.box;

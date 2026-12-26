@@ -57,6 +57,11 @@ export class Clouds {
         this.pending = null;
         return null;
       },
+      // The merges by block (ADR 0122 item 9): none made in the harness, which
+      // syncs nothing; a test says some by replacing these.
+      folder_sync_merges: () => [],
+      folder_sync_merge_view: () => refuse("refused", "this merge is no longer kept (merges are kept 30 days)"),
+      folder_sync_merge_undo: () => refuse("refused", "this merge is no longer kept (merges are kept 30 days)"),
     };
   }
 }

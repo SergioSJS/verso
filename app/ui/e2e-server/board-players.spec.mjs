@@ -9,8 +9,9 @@
 // - Ana's board holds the card of the hidden note as a locked marker (same id,
 //   the words every veiled card has) and no secret pin: nothing of the hidden
 //   is in her window, and the file keeps all of it.
-// - Bruno is not let into the room: he follows the saved file, and a text
-//   drawn on his board is none.
+// - Bruno, who only sees it, follows it live in a read-only shadow of the
+//   room (ADR 0121 T2): the game master's move reaches his board at once,
+//   without the hidden, and a text drawn on his board is none.
 
 import { expect, test } from "@playwright/test";
 
@@ -110,7 +111,7 @@ const BOARD = JSON.stringify({
   edges: [{ id: "zqedge", fromNode: "livre", toNode: "zqpin" }],
 });
 
-test("Ana draws on the group's board live and the game master gets it; Bruno, who only sees, does not; the hidden card stays locked", async ({ browser, page: gm }, info) => {
+test("Ana draws on the group's board live and the game master gets it; Bruno, who only sees, follows it live and cannot draw; the hidden card stays locked", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name === "phone", "the board is drawn with a pointer on a large screen");
   test.setTimeout(240_000);
   const tag = info.project.name;
@@ -205,10 +206,28 @@ test("Ana draws on the group's board live and the game master gets it; Bruno, wh
       expect(JSON.stringify(await scene(ana.page))).not.toMatch(/Segredo|zqpin|zqedge|zqbody/);
     }
 
-    // Bruno only sees: no room, and what he draws is none.
+    // Bruno only sees: in a read-only shadow of the room, live, and what he
+    // draws is none.
     await openBoard(bruno.page, folder.id, "Quadro do grupo");
     const joined = await invoke(bruno.page, "collab_join", { path: "Quadro do grupo.canvas" });
-    expect(joined.error?.kind ?? joined.error?.message ?? "").toMatch(/refused|followed live/);
+    expect(joined.read_only).toBe(true);
+    expect(JSON.stringify(await scene(bruno.page))).not.toMatch(/Segredo|zqpin|zqedge|zqbody/);
+    await expect.poll(async () => (await scene(bruno.page)).some((e) => e.type === "text" && e.text === "da Ana"), { timeout: 30_000 }).toBe(true);
+    if (tag === "chromium") {
+      // The game master moves Ana's free card: it moves on Bruno's board
+      // before any save, as the room has it.
+      const livre = (await scene(gm)).find((e) => e.id === "livre");
+      const from = await onBoard(gm, livre.x + 120, livre.y + 30);
+      await gm.mouse.move(from.x, from.y);
+      await gm.mouse.down();
+      await gm.mouse.move(from.x + 30, from.y + 200, { steps: 8 });
+      await gm.mouse.up();
+      await expect.poll(async () => (await scene(bruno.page)).find((e) => e.id === "livre")?.y ?? 0, { timeout: 30_000 }).toBeGreaterThan(100);
+      expect(JSON.stringify(await scene(bruno.page))).not.toMatch(/Segredo|zqpin|zqedge|zqbody/);
+    }
+    // His window's edits, sent by hand, are refused by the room.
+    const sent = await invoke(bruno.page, "collab_update", { path: "Quadro do grupo.canvas", update: "AAA=" });
+    expect(sent.error?.kind ?? "").toBe("refused");
     const before = (await scene(bruno.page)).length;
     const spot = await onBoard(bruno.page, 0, 300);
     await bruno.page.mouse.click(spot.x, spot.y);

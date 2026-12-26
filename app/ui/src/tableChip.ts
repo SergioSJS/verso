@@ -14,7 +14,7 @@
 // player.
 
 import { onAccess, tableViewer } from "./access";
-import { campaign, tableFor } from "./campaign";
+import { campaign, coMasterAt, tableFor } from "./campaign";
 import { openCampaignDialog } from "./campaignDialog";
 import { cp } from "./campaignStrings";
 import { h, ui } from "./dom";
@@ -69,8 +69,11 @@ function playerPop(root: string, anchor: HTMLElement): void {
   closePop();
   const box = h("div", "table-chip-pop");
   box.setAttribute("role", "dialog");
-  box.setAttribute("aria-label", cp.chipPlayerNamed(tableName(root)));
+  const co = coMasterAt(root);
+  box.setAttribute("aria-label", co ? cp.chipCoMasterNamed(tableName(root)) : cp.chipPlayerNamed(tableName(root)));
   const mine = granted(root);
+  // A co-game-master is told what the seat is, before what a player reads and edits.
+  if (co) box.append(h("p", "table-chip-line", cp.coMaster.you));
   box.append(h("p", "table-chip-line", cp.chipReads), h("p", "table-chip-line", mine.length ? cp.chipEdits : cp.chipEditsNone));
   const list = h("ul", "table-chip-notes");
   for (const path of mine) {
@@ -109,7 +112,7 @@ function manyPop(anchor: HTMLElement): void {
     const a = h("button", "table-chip-link", tableName(t.root));
     a.type = "button";
     a.title = t.root || "/";
-    a.setAttribute("aria-label", tableViewer() === "owner" ? cp.badgeOwner(tableName(t.root)) : cp.badgePlayer(tableName(t.root)));
+    a.setAttribute("aria-label", tableViewer() === "owner" ? cp.badgeOwner(tableName(t.root)) : coMasterAt(t.root) ? cp.badgeCoMaster(tableName(t.root)) : cp.badgePlayer(tableName(t.root)));
     a.addEventListener("click", () => {
       closePop();
       if (tableViewer() === "owner") openCampaignDialog(t.root);
@@ -129,7 +132,7 @@ export function tableBadge(root: string): HTMLElement {
   const b = h("button", "campaign-mark table-mark table-badge");
   b.type = "button";
   b.dataset["table"] = root;
-  const label = owner ? cp.badgeOwner(tableName(root)) : cp.badgePlayer(tableName(root));
+  const label = owner ? cp.badgeOwner(tableName(root)) : coMasterAt(root) ? cp.badgeCoMaster(tableName(root)) : cp.badgePlayer(tableName(root));
   b.setAttribute("aria-label", label);
   b.title = label;
   if (!owner) b.setAttribute("aria-haspopup", "dialog");
@@ -174,8 +177,9 @@ function paint(): void {
     const n = tableName(ctx.root);
     // A closed table says so on the game master's chip: players are waiting outside.
     const shut = owner && s.tables.find((t) => t.root === ctx.root)?.open === false;
-    text = owner ? (shut ? cp.chipOwnerClosed(n) : cp.chipOwnerText(n)) : cp.chipPlayer;
-    label = owner ? cp.chipOwnerNamed(n) : cp.chipPlayerNamed(n);
+    const co = !owner && coMasterAt(ctx.root);
+    text = owner ? (shut ? cp.chipOwnerClosed(n) : cp.chipOwnerText(n)) : co ? cp.chipCoMaster : cp.chipPlayer;
+    label = owner ? cp.chipOwnerNamed(n) : co ? cp.chipCoMasterNamed(n) : cp.chipPlayerNamed(n);
     chip.classList.toggle("is-closed", shut);
   } else {
     text = cp.chipMany(s.tables.length);
@@ -204,7 +208,10 @@ export function installTableChip(): void {
       else manyPop(chip);
     } else activate(ctx.root, chip);
   });
-  ui.open.after(chip);
+  // Its own row under the folder's name, not beside it (the maintainer,
+  // 2026-11-23: beside it, on a Mac beside the window's buttons, the name read
+  // "Mes…" and the table's name was cut too).
+  (ui.open.closest(".side-head") ?? ui.open).after(chip);
   addEventListener("verso:campaign-status", paint);
   addEventListener("verso:folder-shown", paint);
   document.addEventListener("verso:nav", paint);

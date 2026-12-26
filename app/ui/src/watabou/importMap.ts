@@ -17,14 +17,32 @@ import { placeFile } from "../placeFile";
 import { type Plan } from "./detect";
 import { dungeonBoard } from "./draw";
 import { houseBoard } from "./drawHouse";
+import { freshIds, importTag } from "../board/freshIds";
 import { houseNote } from "./houseNote";
 import { dungeonNote, regionNote, settlementBoard, settlementNote } from "./notes";
 import { ww } from "./words";
+import { LANG } from "../strings";
+import { pictureHash } from "../board/scene";
+import type { CanvasDoc } from "../board/model";
+
+/** The hash of a file given as base64, as a scene's anchor keeps it. */
+export async function hashOfBase64(b64: string): Promise<string | null> {
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return await pictureHash(bytes.buffer);
+  } catch {
+    return null;
+  }
+}
 
 /** A file the person chose, with its bytes as base64. */
 export type Chosen = { name: string; base64: string };
 
-export type Made = { folder: string; note: string; board: string | null } | { failed: ContractError | null } | { exists: true };
+/** What an import made. `doc`: the board it made, when it was laid into
+ *  the open board `into` instead of written as a board of its own. */
+export type Made = { folder: string; note: string; board: string | null; doc?: CanvasDoc | null } | { failed: ContractError | null } | { exists: true };
 
 /** The folder's name for a map: its title made fit for a file, then
  *  "Title 2", "Title 3"… while `parent` holds one of that name. */
@@ -38,8 +56,12 @@ export function folderName(p: Plan, parent = "", taken: ReadonlySet<string> = ne
 }
 
 /** Import the map of `p` into a new folder `name` inside `parent` (`""`:
- *  the root). `taken` holds the folder's paths, lowercased. */
-export async function importMap(p: Plan, files: Chosen[], parent: string, name: string, taken: Set<string>): Promise<Made> {
+ *  the root). `taken` holds the folder's paths, lowercased. `into`: the
+ *  board that is open, which takes the map (ADR 0120, "Into a board that is
+ *  open"): no board of its own is written, the note's `map` names that
+ *  board, and the board's document comes back as `doc` for the window to
+ *  lay in (`board/intoBoard.ts`). */
+export async function importMap(p: Plan, files: Chosen[], parent: string, name: string, taken: Set<string>, into: string | null = null): Promise<Made> {
   if (p.kind === "none") return { failed: null };
   const folder = `${parent ? `${parent}/` : ""}${name}`;
   if (taken.has(folder.toLowerCase())) return { exists: true };
@@ -63,16 +85,24 @@ export async function importMap(p: Plan, files: Chosen[], parent: string, name: 
   let board: string | null = null;
   const shownPath = (name: string): string | null => placed.get(name) ?? null;
   const dungeonPicture = p.kind === "dungeon" && p.fit ? shownPath(p.fit.shown.name) : null;
+  // The pictures' hashes, which the scenes' anchors keep (ADR 0121 T1).
+  const hashes = new Map<string, string | null>();
+  for (const f of files) {
+    if (keep.has(f.name) && /\.(png|jpe?g|webp|svg)$/i.test(f.name)) hashes.set(f.name, await hashOfBase64(f.base64));
+  }
   const doc =
     p.kind === "dungeon" && p.json
-      ? dungeonBoard(p.json.dungeon, `${stem}.md`, p.fit && dungeonPicture ? { path: dungeonPicture, fit: p.fit } : null)
+      ? dungeonBoard(p.json.dungeon, `${stem}.md`, p.fit && dungeonPicture ? { path: dungeonPicture, fit: p.fit, hash: hashes.get(p.fit.shown.name) ?? null } : null, LANG)
       : p.kind === "dwelling"
-        ? houseBoard(p.json.house, p.title || ww.untitledHouse, ww.house, `${stem}.md`, p.fit, (f) => shownPath(f.shown.name))
+        ? houseBoard(p.json.house, p.title || ww.untitledHouse, ww.house, `${stem}.md`, p.fit, (f) => shownPath(f.shown.name), (f) => hashes.get(f.shown.name) ?? null, LANG)
         : p.kind === "settlement" && shownPath(p.shown.name)
-          ? settlementBoard(shownPath(p.shown.name) ?? "", p.shown, `${stem}.md`)
+          ? settlementBoard(shownPath(p.shown.name) ?? "", p.shown, `${stem}.md`, { lang: LANG, hash: hashes.get(p.shown.name) ?? null, title: p.title || ww.untitledSettlement })
           : null;
-  if (doc) {
-    const text = await commands.boardText(JSON.stringify(doc));
+  if (doc && into) board = into;
+  else if (doc) {
+    // Ids of its own: never the same as another import's (a scene pasted
+    // between two imported boards, 2026-11-19).
+    const text = await commands.boardText(JSON.stringify(freshIds(doc, importTag())));
     if (text.status !== "ok") return { failed: text.error };
     const b = await commands.createFile(`${stem}.canvas`, textBase64(text.data));
     if (b.status !== "ok") return { failed: b.error };
@@ -88,5 +118,5 @@ export async function importMap(p: Plan, files: Chosen[], parent: string, name: 
           : regionNote(p.json.region, ww.note, jsonFile, pictures);
   const note = await commands.createNote(stem, noteText);
   if (note.status !== "ok") return { failed: note.error };
-  return { folder: dir, note: note.data.path, board };
+  return { folder: dir, note: note.data.path, board, ...(into ? { doc: (doc as CanvasDoc | null) ?? null } : {}) };
 }

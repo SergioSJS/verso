@@ -73,6 +73,12 @@ pub async fn account(ctx: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
         "created": account.created,
         "password": account.password.is_some(),
         "folders": folders,
+        // The folders whose only owner it is: its removal deletes them or
+        // gives them to another account first (ADR 0123).
+        "onlyOwner": crate::admin::acts::only_owner_of(db, &id)?
+            .into_iter()
+            .map(|f| json!({ "id": f.id, "name": f.dir }))
+            .collect::<Vec<_>>(),
         "sessions": db.sessions_of(&id)?,
         "tokens": db.tokens_of(&id)?,
     })))
@@ -91,13 +97,9 @@ pub async fn unregistered(ctx: Ctx) -> ApiResult<Response> {
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("listing VERSO_FOLDERS_DIR: {e}"))?;
-    let known: std::collections::HashSet<String> = ctx
-        .server
-        .db
-        .folders()?
-        .into_iter()
-        .map(|f| f.dir)
-        .collect();
+    // A folder of the folder trash is still registered (ADR 0123).
+    let known: std::collections::HashSet<String> =
+        ctx.server.db.folder_dirs()?.into_iter().collect();
     let loose: Vec<String> = dirs.into_iter().filter(|d| !known.contains(d)).collect();
     Ok(ok(loose))
 }
@@ -176,6 +178,8 @@ pub async fn folder(ctx: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
         "twins": crate::twins::of_folder(&ctx.server, &id),
         "tooLarge": ctx.server.transfers.large.of_folder(&id),
         "changes": changes,
+        // What deleting it takes, for the console's dialog (ADR 0123).
+        "deletion": crate::folder_bin::impact(&ctx.server, &folder)?,
     })))
 }
 

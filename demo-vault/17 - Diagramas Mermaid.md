@@ -15,6 +15,9 @@ O Verso oferece suporte nativo e seguro a diagramas **[Mermaid](https://mermaid.
 > [!TIP]
 > No modo **Editar**, o diagrama é renderizado automaticamente quando você não está com o cursor nele. Para editar o código-fonte, basta clicar no diagrama ou no botão `</>` no canto superior direito!
 
+> [!TIP]
+> **Letras pequenas demais?** Clique em **Ampliar** (a lupa no canto do diagrama) ou, na **Leitura**, no próprio diagrama: ele abre na janela inteira. Arraste ou role para mover; faça a pinça, ou `Ctrl`/`⌘` com a roda, para aumentar e diminuir. No teclado: **+**, **−**, **0** para ajustar à janela, as setas para mover e **Esc** para fechar.
+
 ---
 
 ## 1. Fluxograma (Flowchart)

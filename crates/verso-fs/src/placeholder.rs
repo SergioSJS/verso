@@ -179,18 +179,67 @@ impl Placeholder {
     /// operating system download it, so the file is read to its end and the
     /// bytes dropped. Blocks until the download is over or fails (offline);
     /// the caller runs it off any thread the user is waiting on.
+    ///
+    /// Some items read as zero bytes and stay in the cloud, though iCloud
+    /// has them (seen on 2026-09-30 and on 2026-12-10, where the system's
+    /// own download brought the file down in three seconds): those are asked
+    /// of iCloud by name, and waited for.
     pub fn fetch(&self) -> Result<(), std::io::Error> {
         let mut file = std::fs::File::open(&self.path)?;
         std::io::copy(&mut file, &mut std::io::sink())?;
-        // Read to its end and still in the cloud: the provider gave nothing
-        // (an item it cannot serve reads as zero bytes) — an error, never
-        // an empty file.
-        if is_dataless(&std::fs::metadata(&self.path)?) {
-            return Err(std::io::Error::other(
-                "the cloud did not give the file's content",
-            ));
+        drop(file);
+        let meta = std::fs::metadata(&self.path)?;
+        if !is_dataless(&meta) {
+            return Ok(());
         }
-        Ok(())
+        #[cfg(target_os = "macos")]
+        {
+            ask_icloud(&self.path)?;
+            if came_down(&self.path, patience(meta.len()))? {
+                return Ok(());
+            }
+        }
+        // Still in the cloud: the provider gave nothing — an error, never
+        // an empty file.
+        Err(std::io::Error::other(
+            "the cloud did not give the file's content",
+        ))
+    }
+}
+
+/// Ask iCloud Drive for a file by name, as Finder's "Download Now" does.
+/// Answers at once, before the content is here; an error when the file is
+/// not iCloud's or cannot be asked for.
+#[cfg(target_os = "macos")]
+fn ask_icloud(path: &Path) -> Result<(), std::io::Error> {
+    use objc2_foundation::{NSFileManager, NSURL};
+    let url = NSURL::from_file_path(path)
+        .ok_or_else(|| std::io::Error::other("the file's path is not one iCloud can be asked"))?;
+    NSFileManager::defaultManager()
+        .startDownloadingUbiquitousItemAtURL_error(&url)
+        .map_err(|e| std::io::Error::other(e.localizedDescription().to_string()))
+}
+
+/// How long a file asked of iCloud is waited for: half a minute, and a
+/// second more for each megabyte.
+#[cfg(any(target_os = "macos", test))]
+fn patience(len: u64) -> std::time::Duration {
+    std::time::Duration::from_secs(30 + len / (1024 * 1024))
+}
+
+/// Wait for the content of `path` to be on disk: false when `limit` passes
+/// first. Looks at the metadata alone.
+#[cfg(target_os = "macos")]
+fn came_down(path: &Path, limit: std::time::Duration) -> Result<bool, std::io::Error> {
+    let start = std::time::Instant::now();
+    loop {
+        if !is_dataless(&std::fs::metadata(path)?) {
+            return Ok(true);
+        }
+        if start.elapsed() >= limit {
+            return Ok(false);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 
@@ -208,6 +257,38 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"texto");
         assert!(Placeholder::new(dir.join("absent.md")).fetch().is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_large_file_is_waited_for_longer() {
+        assert_eq!(patience(0).as_secs(), 30);
+        assert_eq!(patience(300 * 1024 * 1024).as_secs(), 330);
+    }
+
+    /// What iCloud does not hold is refused at once, never waited for.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_file_icloud_does_not_hold_cannot_be_asked_for() {
+        let dir = std::env::temp_dir().join(format!("verso-ask-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("nota.md");
+        std::fs::write(&path, b"texto").unwrap();
+        assert!(ask_icloud(&path).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Needs a file iCloud evicted, which no test can make: run by hand with
+    /// `VERSO_CLOUD_FILE=<path> cargo test -p verso-fs -- --ignored icloud`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "needs an evicted iCloud file, named in VERSO_CLOUD_FILE"]
+    fn icloud_brings_down_a_file_asked_for_by_name() {
+        let path = std::path::PathBuf::from(std::env::var_os("VERSO_CLOUD_FILE").unwrap());
+        let meta = std::fs::metadata(&path).unwrap();
+        assert!(is_dataless(&meta), "already on disk");
+        ask_icloud(&path).unwrap();
+        assert!(came_down(&path, patience(meta.len())).unwrap());
+        assert_eq!(std::fs::read(&path).unwrap().len() as u64, meta.len());
     }
 
     #[test]

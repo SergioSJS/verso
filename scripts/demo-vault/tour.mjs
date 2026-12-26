@@ -115,7 +115,7 @@ const STOPS = [
     cards: [["n-busca", "09 - Busca e Navegação.md", 640]],
     tip:
       "Buscar nas notas aceita tag:, path: e file:. Localizar e substituir no cofre (⌘⇧H) mostra cada mudança antes de gravar. " +
-      "‹ e › — ou ⌘[ e ⌘] — voltam por onde você passou; o painel da direita (⌘⌥→, ou o botão da barra de status) tem backlinks, tags e favoritos.",
+      "‹ e ›, no canto de cima à esquerda — ou ⌘[ e ⌘] — voltam por onde você passou; o painel da direita (⌘⌥→, ou o botão no canto de cima à direita) tem backlinks, tags e favoritos.",
     extra(b, x, y, f) {
       keys(b, "d-busca", x + 740, y + 160, [[["⌘", "K"], "buscar nas notas"], [["⌘", "P"], "abrir pelo nome"], [["⌘", "⇧", "P"], "todos os comandos"], [["⌘", "⇧", "H"], "trocar em tudo"]], f);
     },
@@ -128,10 +128,10 @@ const STOPS = [
     canvasColor: "5",
     cards: [["n-abas", "10 - Abas, Painéis, Espaços de Trabalho e Janelas.md", 640]],
     tip:
-      "Um clique abre uma aba de pré-visualização, em itálico; um duplo clique a mantém. Arraste uma aba até a borda de um painel para dividir. " +
-      "Espaços de trabalho guardam conjuntos de abas; Nova janela abre outra janela, e uma nota pode ganhar uma janela só dela.",
+      "Um clique abre uma aba de pré-visualização, em itálico; um duplo clique a mantém. Com uma aba só, a barra de abas some e os botões dela vão para a linha do título. Arraste uma aba até a borda de um painel para dividir. " +
+      "Espaços de trabalho guardam conjuntos de abas; Nova janela abre outra janela, e uma nota pode ganhar uma janela só dela. ⌘⇧F, o modo foco, deixa só o trabalho na tela.",
     extra(b, x, y, f) {
-      keys(b, "d-abas", x + 740, y + 160, [[["⌘", "\\"], "dividir ao lado"], [["⌘", "T"], "novo espaço de trabalho"], [["⌘", "⇧", "T"], "reabrir a aba"], [["⌘", "W"], "fechar a aba"], [["⌘", "R"], "recarregar a janela"]], f);
+      keys(b, "d-abas", x + 740, y + 160, [[["⌘", "\\"], "dividir ao lado"], [["⌘", "T"], "novo espaço de trabalho"], [["⌘", "⇧", "T"], "reabrir a aba"], [["⌘", "W"], "fechar a aba"], [["⌘", "R"], "recarregar a janela"], [["⌘", "⇧", "F"], "modo foco"]], f);
     },
   },
   {
@@ -187,7 +187,7 @@ const STOPS = [
       ["n-lia", "Personagens/Lia Torres.md", 420],
     ],
     tip:
-      "⌘⇧D abre a nota de hoje, feita do template Diário; a semana e o mês têm a sua, na paleta e no calendário. " +
+      "⌘⇧D abre a nota de hoje, feita do template Diário; a semana e o mês têm a sua, na paleta e no calendário, que mostra também tudo o que tem data nas propriedades. " +
       "Uma nota com type: personagem ganha o formulário do schema do tipo: as propriedades declaradas primeiro, com rótulo e campo certos. " +
       "O que não cabe fica marcado, a linha vazia só grava quando você preenche, e type:personagem busca as notas do tipo. " +
       "Com layout: infobox no schema, as propriedades viram uma ficha ao lado do texto — abra Lugares/Porto Cinzento.",
@@ -313,7 +313,7 @@ const STOPS = [
     tip:
       "Um bloco ```statblock desenha uma ficha com o layout que você escolhe com `layout:`; os dados rolam num clique, e os contadores gravam o número na nota. O editor de layout fica em Ajustes › RPG & Mesa Solo › Fichas e Templates. " +
       "Um callout > [!oracle] responde perguntas de sim/não com chances e faíscas, e a resposta é escrita no destaque; repetir a pergunta acumula respostas. " +
-      "O assistente de novo projeto mostra a árvore antes de escrever e deixa desmarcar o que você não quer. Importar mapa do Watabou… traz uma masmorra do One Page Dungeon com o próprio desenho do Watabou como mapa e as salas numeradas em alfinetes, uma casa do Dwellings com um quadro por andar, uma vila ou cidade com o seu desenho, e uma região do Perilous Shores numa nota só. Em Ajustes › RPG & Mesa Solo › Dados e RPG, cada ferramenta tem a sua chave. " +
+      "O assistente de novo projeto mostra a árvore antes de escrever e deixa desmarcar o que você não quer. Importar mapa do Watabou… traz uma masmorra do One Page Dungeon com o próprio desenho do Watabou como mapa e as salas numeradas em alfinetes, uma casa do Dwellings com um quadro por andar, uma vila ou cidade com o seu desenho, e uma região do Perilous Shores numa nota só; pelo menu Inserir de um board aberto, o mesmo comando põe o mapa nesse board, à direita do que já está nele. Importar mapa Universal VTT… traz um mapa do Dungeondraft (.dd2vtt) com a grade, as paredes, as portas e as luzes já numa cena, na escala que você diz (cada quadrado 1,5 m, 3 m, 5 ft…), e a imagem escondida dos jogadores até você mostrar. Fazer uma cena numa imagem de mapa abre o alinhador da grade por cima do mapa, com a grade adivinhada pelo nome do arquivo e pela própria imagem; arrastar ou redimensionar o mapa leva a grade e tudo o que está na cena junto. Em Ajustes › RPG & Mesa Solo › Dados e RPG, cada ferramenta tem a sua chave. " +
       "À direita, uma campanha de exemplo do Fractal: o mundo, uma ficha, três Desafios encaixados e o diário de uma sessão com o oráculo.",
   },
   {
@@ -330,7 +330,7 @@ const STOPS = [
     tip:
       "A aba Mesa, no painel da direita, junta toda rolagem, sorteio e pergunta ao oráculo: quem fez, quando e de qual nota. Numa pasta de UniVerso é a mesa de todos: quem está lá, mensagens, imagens, rolagem secreta, linhas fixadas e o registro guardado no servidor. " +
       "Botão direito numa pasta › Tornar esta pasta uma mesa: convida as jogadoras só para ela, cada nota fica oculta até você liberar, e um link para o que ainda não apareceu chega com um cadeado. " +
-      "Ao lado, a aba Música: cada pasta com arquivos de som é uma lista e cada nota com links de som uma playlist; o mestre toca, e todos da mesa ouvem no mesmo ponto, cada um com o seu volume. Um embed de som, `![[faixa.mp3]]`, é um player na nota e, num board, um cartão: toca só para você, e o mestre o leva à mesa com Tocar para a mesa. No app para computador o mestre também compartilha o som das páginas abertas no Verso, com Compartilhar áudio….",
+      "Ao lado, a aba Música: cada pasta com arquivos de som é uma lista e cada nota com links de som uma playlist; o mestre toca, e todos da mesa ouvem no mesmo ponto, cada um com o seu volume. Um embed de som, `![[faixa.mp3]]`, é um player na nota e, num board, um cartão: toca só para você, e o mestre o leva à mesa com Tocar para a mesa. No app para computador o mestre também compartilha o som das páginas abertas no Verso, com Compartilhar áudio…. A página da pasta-mesa é o painel da campanha: sessões com resumo, Novidades, Fichas, Mostrar à mesa e Ver como jogador. Um trilho de modos na borda do board (Tokens, Desenho, Medir, Paredes, Névoa, Notas, Teleporte, Iluminação, Som) troca o que o ponteiro toca; em Tokens, clique num token para o painel dele. Uma jogadora da mesa chega ao board em Tokens, com a câmera no token dela, e move o próprio token (setas, W A S D ou arrastando), e uma parede o bloqueia; o mestre pausa a cena com Pausar a cena. Uma seta segurada anda casa após casa, um toque no mapa pergunta se é para mover até lá (no celular) e, no ⋯ de um token, há Estados, Luz e Duplicar. O mapa de cada cena fica travado até o mestre escolher Destravar mapa no chip da cena; destravado, em Desenho, ele o arrasta e tudo da cena vai junto. Toda jogadora anota na cena (desenhos, textos, notas), e qualquer uma muda o que os jogadores puseram; quem só vê o board desenha também, com Caneta, Marcador e uma Borracha só dos seus traços. Em Medir, Área marca a área de uma magia (redonda, quadrada, cone ou linha) pintada por cima da névoa; cada um muda só as suas. Com Névoa o mestre cobre e revela partes da cena — de um mapa em figura ou de um quadro desenhado, cujo desenho é o mapa: o que toca a névoa não chega a nenhum jogador. Com Visão dos tokens cada jogador vê só o que os tokens dele veem: o explorado fica escurecido, e um fantasma marca onde um token foi visto por último. A borda da visão é reta e chega junto com o token. Em Iluminação o mestre deixa a cena escura (ou Escuro, no chip da cena, onde Clima também põe chuva, neve ou névoa) e põe luzes, que brilham quentes sobre o mapa e tremulam; no escuro só uma parede esconde um lugar aceso, visto mesmo de longe, e o apagado só com visão no escuro. O mapa de uma cena pode ser um vídeo, sem som e em repetição; onde a névoa ou a visão esconde algo, o jogador vê só um quadro parado dele. Nos ajustes da cena, Clima põe chuva, neve ou névoa que passa, que todos veem. Em Som a cena ganha o seu som e fontes de som, um dos 54 sons do Verso ou um arquivo da pasta: cada janela ouve o som da cena em que está, e o jogador ouve uma fonte de perto, mais baixa atrás de uma parede ou porta fechada. Em Tokens, T com o ponteiro sobre um token o marca como seu alvo (Shift+T soma outro), com uma marca na sua cor que a mesa vê; no ⋯ do token o mestre põe até duas Auras, anéis em volta dele que andam com ele, cada uma vista por todos, pelo dono ou só pelo mestre. No board, Espaço com um arrasto ou o botão do meio movem o mapa, até sobre um token; dois dedos no trackpad movem, a pinça e a roda aproximam.",
   },
   {
     id: "celular",
@@ -345,7 +345,7 @@ const STOPS = [
     ],
     tip:
       "Não sabe por onde começar? A nota 28 mostra cada jeito de usar o Verso e o UniVerso — só no computador, com o celular em casa, sem servidor, com um UniVerso seu, numa mesa, em família — com o desenho de onde moram os arquivos e o que instalar em que ordem. " +
-      "No celular, uma barra só no alto: o botão com o número de abas abre a folha com as abas, o caminho, os modos e Arquivos, Buscar, Nova nota, Voltar, Comandos e Painel; um layout dividido mostra um painel por vez. " +
+      "No celular, uma barra só no alto: o botão com o número de abas abre a folha com as abas, o caminho, os modos e Arquivos, Buscar, Nova nota, Comandos e Painel, que a pílula de baixo repete; um layout dividido mostra um painel por vez. " +
       "Tocar numa pasta a abre ou fecha, e a página dela abre pelo botão no fim da linha. Segurar e soltar abre o menu, segurar e arrastar move, e o … ao lado da linha faz o mesmo sem gesto. No Editar, o toque num link mostra Abrir e Editar link. Com HTTPS, Ajustes › Sem rede deixa uma pasta abrir e editar sem conexão, e o que mudou sobe quando a rede volta. " +
       "Sem servidor montado: Ajustes › Transformar em servidor liga o seu próprio computador como servidor — na rede de casa para parear celulares, e/ou por um link da Cloudflare (modo de teste) para jogar com quem está longe; a nota 30 traz os passos, os convites, sentar à mesa e o endereço próprio.",
   },
@@ -364,7 +364,7 @@ const STOPS = [
     ],
     tip:
       "O UniVerso, o Verso num servidor seu, guarda as pastas e as abre no navegador: contas por convite, dono, editores e leitores, várias pessoas na mesma nota, no mesmo board ou arquivo, ao vivo, com o ponteiro e o nome de cada um. " +
-      "No app desktop, Ajustes › Servidores conecta pelo navegador; escolher uma pasta do servidor baixa uma cópia dela, que abre sem rede e fica sincronizada (ou Abrir só no servidor, sem cópia); Ajustes › Sincronizar mantém uma pasta deste computador igual a uma do servidor — e, com a rede, uma nota, um board ou um arquivo de texto aberto nela é editado junto, ao vivo. " +
+      "No app desktop, Ajustes › Servidores conecta pelo navegador; escolher uma pasta do servidor baixa uma cópia dela, que abre sem rede e fica sincronizada (ou Abrir só no servidor, sem cópia); Ajustes › Sincronizar mantém uma pasta deste computador igual a uma do servidor — e, com a rede, uma nota, um board ou um arquivo de texto aberto nela é editado junto, ao vivo; uma nota mudada sem rede dos dois lados se junta sozinha, por bloco (nota 31). " +
       "Botão direito numa pasta › Compartilhar… divide só ela com outra pessoa, lendo ou editando; quem recebe a vê em Compartilhados comigo. " +
       "Para montar o seu, a nota 32 é o passo a passo: o compose ou o script de instalação, o primeiro admin, o HTTPS opcional e o backup; a nota 33 escolhe o caminho pela máquina que você tem — um NAS (CasaOS, ZimaOS, outros com Docker) ou um VPS — e traz o HTTPS, o endereço público, os backups e os limites da lixeira; a nota 34 é o roteiro para quem nunca montou um servidor, numa máquina grátis da Oracle, com o menu do instalador (sh universo.sh). " +
       "Sem servidor: Ajustes › Sincronizar › Sincronizar com… liga a pasta a um Nextcloud (WebDAV) ou a um bucket S3 que você já tem — a nota 35 mostra os passos e como limitar a chave a uma pasta; a senha fica no chaveiro do sistema, e o celular continua precisando de um UniVerso.",

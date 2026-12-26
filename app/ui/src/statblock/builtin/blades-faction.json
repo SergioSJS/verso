@@ -31,10 +31,10 @@
   "appearance": {},
   "blocks": [
     {"type":"inline","id":"top","properties":[],"rule":true,"nested":[{"type":"group","id":"titles","properties":["name"],"hideWhenEmpty":true,"nested":[{"type":"heading","id":"name","properties":["name"],"hideWhenEmpty":true,"size":1}]},{"type":"image","id":"image","properties":["image"],"hideWhenEmpty":true}]},
-    {"type":"group","id":"standing","properties":["tier","hold","status"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"tier","properties":["tier"],"label":{"pt":"Tier","en":"Tier"},"hideWhenEmpty":true},{"type":"property","id":"hold","properties":["hold"],"label":{"pt":"Hold","en":"Hold"},"hideWhenEmpty":true},{"type":"property","id":"status","properties":["status"],"label":{"pt":"Status","en":"Status"},"hideWhenEmpty":true}]},
-    {"type":"traits","id":"assets","properties":["turf_assets"],"label":{"pt":"Turf and assets","en":"Turf and assets"},"hideWhenEmpty":true,"dice":true},
-    {"type":"traits","id":"goals","properties":["goals"],"label":{"pt":"Goals","en":"Goals"},"hideWhenEmpty":true,"dice":true},
-    {"type":"traits","id":"clocks","properties":["clocks"],"label":{"pt":"Clocks","en":"Clocks"},"hideWhenEmpty":true,"dice":true},
+    {"type":"group","id":"standing","properties":["tier","hold","status"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"tier","properties":["tier"],"label":{"pt":"Patamar","en":"Tier"},"hideWhenEmpty":true},{"type":"property","id":"hold","properties":["hold"],"label":{"pt":"Controle","en":"Hold"},"hideWhenEmpty":true},{"type":"property","id":"status","properties":["status"],"label":{"pt":"Situação","en":"Status"},"hideWhenEmpty":true}]},
+    {"type":"traits","id":"assets","properties":["turf_assets"],"label":{"pt":"Territórios e recursos","en":"Turf and assets"},"hideWhenEmpty":true,"dice":true},
+    {"type":"traits","id":"goals","properties":["goals"],"label":{"pt":"Objetivos","en":"Goals"},"hideWhenEmpty":true,"dice":true},
+    {"type":"traits","id":"clocks","properties":["clocks"],"label":{"pt":"Relógios","en":"Clocks"},"hideWhenEmpty":true,"dice":true},
     {"type":"text","id":"notes","properties":["notes"],"label":{"pt":"Notas","en":"Notes"},"hideWhenEmpty":true,"dice":true}
   ]
 }

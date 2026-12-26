@@ -18,6 +18,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use verso_contract::{FolderQuota, SyncLogEntry, SyncRefused, SyncStatus, SyncVersions};
 use verso_core::servers;
+pub(crate) use verso_core::sync::is_conflict_copy;
 use verso_core::sync::{self as engine, Action, FileState, Files, Seen, remote as rem};
 
 use super::*;
@@ -25,14 +26,19 @@ use crate::{cloud, dns::SendRetrying};
 
 mod cloud_only;
 mod hold;
+mod kept;
 pub(crate) mod live;
+pub(crate) mod merge;
 mod seat;
+mod tables;
 mod task;
 mod transfer;
 pub(crate) mod universo;
+use kept::{OTHER_ACCOUNT, UNKNOWN_ACCOUNT, keep_account, marked_off};
+pub(crate) use kept::{cloud_of, off, off_status, problem_of, synced};
 #[cfg(test)]
 pub(crate) use task::tell;
-pub(crate) use task::{run, signed_in};
+pub(crate) use task::{accounts_changed, run};
 pub(crate) use transfer::contract_of;
 use transfer::{Gate, Refusal, Side};
 
@@ -122,6 +128,8 @@ pub(crate) struct Syncer {
     /// the hash of the text they were made with (ADR 0093 item 12): moved
     /// into the state by the pass, kept here until the base has the path.
     made: Mutex<BTreeMap<String, String>>,
+    /// Their texts, for the bases kept to merge them by (ADR 0122 item 3).
+    templates: Mutex<Vec<String>>,
     /// What the server says this device may change is asked again: a
     /// connection was made, access changed, the role changed (ADR 0113 S8).
     rights_stale: AtomicBool,
@@ -178,6 +186,7 @@ impl Syncer {
             settings_said: AtomicBool::new(false),
             authors: Mutex::new(HashMap::new()),
             made: Mutex::new(BTreeMap::new()),
+            templates: Mutex::new(Vec::new()),
             rights_stale: AtomicBool::new(true),
             rights_mode: AtomicU8::new(RIGHTS_UNKNOWN),
             rights_asked: Mutex::new(HashSet::new()),
@@ -194,6 +203,13 @@ impl Syncer {
     pub(crate) fn rights_stale(&self) {
         self.rights_stale.store(true, Ordering::Relaxed);
         self.seat_stale.store(true, Ordering::Relaxed);
+    }
+
+    /// A connection was made: while there was none the access may have
+    /// changed, the server been updated, or another account signed in here.
+    fn linked(&self) {
+        self.rights_mode.store(RIGHTS_UNKNOWN, Ordering::Relaxed);
+        self.rights_stale();
     }
 
     /// What the person may do with each of `paths`, as the server last
@@ -263,6 +279,7 @@ impl Syncer {
     /// instead of a conflict's copy.
     pub(crate) fn made_from_template(&self, path: &str, text: &str) {
         lock(&self.made).insert(path.to_owned(), sha256(text.as_bytes()));
+        lock(&self.templates).push(text.to_owned());
     }
 
     pub(crate) fn status(&self) -> SyncStatus {
@@ -345,8 +362,12 @@ impl Syncer {
         let _one = lock(&self.disk);
         // The live notes leave their rooms (ADR 0082 item 10).
         live::out(self);
+        // Written first: the task that ends asks whether the folder syncs
+        // still, and a seat at its table would hold it for good.
+        let marked = marked_off(config, &self.key, revoked);
         self.stop();
-        marked_off(config, &self.key, revoked)
+        self.no_seat();
+        marked
     }
 
     /// The folder's owner revoked the share this folder syncs (ADR 0081
@@ -358,6 +379,7 @@ impl Syncer {
         let revoked = engine::Revoked {
             at: log::now(),
             name: lock(&self.status).folder_name.clone(),
+            deleted: false,
         };
         log::write(
             "WARN",
@@ -375,6 +397,7 @@ impl Syncer {
             );
         }
         (ctx.shown)(&self.key, &off_status(ctx.config.as_deref(), &self.key));
+        self.seat_gone(ctx);
     }
 
     pub(crate) fn pause(&self, paused: bool) {
@@ -410,12 +433,27 @@ impl Syncer {
     }
 
     fn crossed(&self, ctx: &Ctx, what: &str, path: &str, other: Option<&str>) {
+        self.crossed_with(ctx, what, path, other, None, None);
+    }
+
+    /// [`Self::crossed`], with a merge's counts or why a copy was made of a
+    /// file that merges by block (ADR 0122 item 9).
+    fn crossed_with(
+        &self,
+        ctx: &Ctx,
+        what: &str,
+        path: &str,
+        other: Option<&str>,
+        merge: Option<verso_contract::SyncMerged>,
+        why: Option<&str>,
+    ) {
         log::write(
             "INFO",
             "sync",
             &format!(
-                "{what}: {path}{}",
-                other.map(|o| format!(" ({o})")).unwrap_or_default()
+                "{what}: {path}{}{}",
+                other.map(|o| format!(" ({o})")).unwrap_or_default(),
+                merge::said(merge.as_ref(), why)
             ),
         );
         // What came from the server says who made it there.
@@ -434,6 +472,8 @@ impl Syncer {
                     other: other.map(str::to_owned),
                     by,
                     device,
+                    merge,
+                    why: why.map(str::to_owned),
                 },
             );
             s.log.truncate(LOG_LINES);
@@ -448,102 +488,6 @@ fn from_there(what: &str) -> bool {
         what,
         "received" | "deleted_here" | "renamed_here" | "conflict" | "merged"
     )
-}
-
-/// The state, as last saved, of a folder that syncs.
-pub(crate) fn synced(config: Option<&Path>, key: &str) -> Option<engine::State> {
-    engine::load(config, key)
-        .ok()
-        .flatten()
-        .filter(|s| !s.server.is_empty() && !s.off)
-}
-
-/// Whether the folder's saved sync is with a cloud (on or off).
-pub(crate) fn cloud_of(config: Option<&Path>, key: &str) -> bool {
-    engine::load(config, key)
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.cloud.is_some())
-}
-
-/// The folder's sync marked off, its base kept for turning it on again.
-pub(crate) fn off(config: Option<&Path>, key: &str) -> Result<(), ContractError> {
-    marked_off(config, key, None)
-}
-
-/// [`off`], and why when it is a share revoked by its owner — otherwise
-/// a revocation said before is forgotten: the person turned it off.
-fn marked_off(
-    config: Option<&Path>,
-    key: &str,
-    revoked: Option<engine::Revoked>,
-) -> Result<(), ContractError> {
-    let mut state = engine::load(config, key)
-        .map_err(verso_service::convert)?
-        .unwrap_or_default();
-    state.off = true;
-    state.paused = false;
-    state.revoked = revoked;
-    engine::save(config, key, &state).map_err(verso_service::convert)
-}
-
-/// A folder whose sync is off, as the window shows it: with the share's
-/// revocation when that is why it is off (ADR 0081 item 8).
-pub(crate) fn off_status(config: Option<&Path>, key: &str) -> SyncStatus {
-    let mut status = SyncStatus {
-        key: key.to_owned(),
-        state: "off".to_owned(),
-        ..SyncStatus::default()
-    };
-    let kept = match engine::load_checked(config, key) {
-        Ok(engine::Loaded::Found(state)) => Some(*state).filter(|s| s.off),
-        // What was saved did not read (review I5): set aside, sync off until
-        // the person turns it on again — said as that, not as never synced.
-        Ok(engine::Loaded::Unreadable(u)) => {
-            status.problem = Some("state_unreadable".to_owned());
-            status.message = Some(format!(
-                "the sync's saved state did not read: sync is off; set aside as {}",
-                u.aside
-            ));
-            None
-        }
-        _ => None,
-    };
-    if let Some(state) = kept
-        && let Some(revoked) = state.revoked
-    {
-        status.server = state.server;
-        status.folder = state.folder;
-        status.folder_name = revoked.name;
-        status.problem = Some("revoked".to_owned());
-        status.message = Some("the folder's owner revoked the share: sync is off".to_owned());
-        status.revoked = Some(revoked.at);
-    }
-    status
-}
-
-/// What a sync error is, for the window to say in its language
-/// (`SyncStatus::problem`); the message stays for the log.
-pub(crate) fn problem_of(e: &ContractError, cloud: bool) -> &'static str {
-    match e.kind {
-        ErrorKind::NotFound => "folder_gone",
-        // Offline, because the server did not answer: the window names it.
-        ErrorKind::Unreachable => "unreachable",
-        ErrorKind::Refused if e.message.starts_with("not signed in") => "not_signed_in",
-        // A computer at home showed another key (paired/mod.rs).
-        ErrorKind::Refused if e.message.starts_with(crate::paired::CHANGED) => "identity_changed",
-        // The game master closed the table, or moved it (ADR 0117 R9): sync waits.
-        ErrorKind::Refused if e.message.contains(verso_contract::TABLE_MOVED) => "table_moved",
-        ErrorKind::Refused if e.message.contains(verso_contract::TABLE_CLOSED) => "table_closed",
-        // A cloud (ADR 0104): the sign-in, the keyring, the service that
-        // cannot keep a write safe.
-        ErrorKind::Refused if e.message.starts_with("cloud sign-in refused") => "cloud_auth",
-        ErrorKind::Refused if e.message.starts_with("no keyring") => "no_keyring",
-        ErrorKind::Refused if cloud => "cloud_refused",
-        ErrorKind::Refused if e.message.contains(crate::compat::BEHIND) => "version",
-        ErrorKind::Refused => "signed_out",
-        _ => "failed",
-    }
 }
 
 /// The sync-related outcome of a command, as the contract's error.
@@ -861,6 +805,14 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .ok_or_else(|| {
             refused("not signed in to the server: sign in again in Settings › Servers")
         })?;
+    if let Some(st) = synced(ctx.config.as_deref(), &s.key).filter(|st| st.of_another(&login.email))
+    {
+        return Err(refused(if st.of_nobody_known() {
+            UNKNOWN_ACCOUNT
+        } else {
+            OTHER_ACCOUNT
+        }));
+    }
     let (url, token, folder) = (login.url.clone(), login.token.clone(), s.folder.clone());
     let config = ctx.config.clone();
     let listed = tauri::async_runtime::spawn_blocking(move || {
@@ -884,10 +836,7 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .into_iter()
         .flatten()
         .find(|f| f["id"] == folder.as_str())
-        .ok_or_else(|| ContractError {
-            kind: ErrorKind::NotFound,
-            message: "the server's folder is gone, or this account no longer reaches it".to_owned(),
-        })?;
+        .ok_or_else(|| task::not_listed(&listed, &folder))?;
     let role = mine["role"].as_str().unwrap_or("reader").to_owned();
     let name = mine["name"].as_str().unwrap_or_default().to_owned();
     // A share of another person's folder (ADR 0081 item 6).
@@ -909,9 +858,11 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .call("open_server_folder", json!({ "id": s.folder }))
         .await
         .map_err(|e| said(&e))?;
+    keep_account(ctx, s, &login.email);
+    s.linked();
     // The rooms of the folder's live notes go over this link (ADR 0082
     // item 2).
-    s.live.connected(Arc::clone(&remote));
+    live::connected(ctx, s, Arc::clone(&remote));
     Ok(Link {
         remote: Arc::new(universo::Universo::new(Arc::clone(&remote))),
         #[cfg(test)]
@@ -1111,11 +1062,12 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     // A live note whose server file is its own room's save, not fetched
     // before the link went: planned from that save, so that the tab's text
     // is sent over it, not set aside beside it (ADR 0082 item 9).
-    let planned_from = live::over_saves(s, &local, &known.files, &state.base).map(|base| {
-        let mut st = state.clone();
-        st.base = base;
-        st
-    });
+    let planned_from = live::over_saves(s, &local, planned_on.as_ref(), &known.files, &state.base)
+        .map(|base| {
+            let mut st = state.clone();
+            st.base = base;
+            st
+        });
     // A yes counts for the deletions the person saw, no more, and once;
     // the log's renames are renames here, whatever the bytes did (B12).
     let mut plan = engine::plan_moved(
@@ -1127,6 +1079,16 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         &known.moved,
         &copy_name,
     );
+    // The folder of a table renamed here goes first, whole, and what is left
+    // is planned again on what the server has then.
+    let here = (&mut state, &local);
+    let followed = || tables::follow(&*remote, here, &known.files, &plan.actions);
+    let tables = tokio::task::block_in_place(followed).map_err(transfer::contract_of)?;
+    if tables.again {
+        save(ctx, s, &mut state, known);
+        l.known = None;
+        return Box::pin(pass(ctx, s, l)).await;
+    }
     // A name's other Unicode form held by another file (spec Q7), or a
     // name on the server another file there holds in another case (spec
     // Q8): listed, the same one on every pass, never sent or fetched to be
@@ -1136,28 +1098,65 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             .entry(h.path.clone())
             .or_insert_with(|| transfer::held_refused(h));
     }
+    tables.wait(&local, &known.files, &mut apart, &mut plan);
     let yes = s.confirmed.swap(0, Ordering::Relaxed);
     if plan.pause.is_some_and(|n| n <= yes) {
         plan.pause = None;
     }
     if let Some(n) = plan.pause {
         let shown = u32::try_from(n).unwrap_or(u32::MAX);
+        let here = plan
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::DeleteLocal { .. }))
+            .count();
         // Said once, not on every pass that finds the same deletions.
         if lock(&s.status).deletions != Some(shown) {
             log::write(
                 "WARN",
                 "sync",
-                &format!("paused: the pass would delete {n} files; the person is asked"),
+                &format!(
+                    "paused: the pass would delete {n} files, {here} of them here; the person is asked"
+                ),
             );
         }
         s.set(ctx, |st| {
             st.state = "paused".to_owned();
-            st.deletions = Some(u32::try_from(n).unwrap_or(u32::MAX));
+            st.deletions = Some(shown);
+            st.deletions_here = Some(u32::try_from(here).unwrap_or(u32::MAX));
         });
         return Ok(Passed {
             actions: 0,
             paused: Some(n),
         });
+    }
+    // The files each file sent may come from, told with it: the access they
+    // have at a table is not lost with their name (ADR 0113 K.2). Written
+    // before anything crosses: the files gone may go on this pass, and the
+    // new one on a later one. A cloud keeps no access.
+    let mut of = if cloud {
+        engine::Sources::new()
+    } else {
+        let waiting: Vec<String> = (apart.keys())
+            .filter(|p| !known.files.contains_key(*p))
+            .cloned()
+            .collect();
+        let base = &planned_from.as_ref().unwrap_or(&state).base;
+        let here = engine::Here {
+            waiting: &waiting,
+            hash: &|p| match local.get(p) {
+                Some(f) => Some(f.hash.as_str()),
+                None => apart.contains_key(p).then_some(""),
+            },
+        };
+        engine::came_of(&plan.actions, base, here, &state.from)
+    };
+    tables::since(ctx, s, state.heard, &mut of);
+    if of != state.from {
+        state.from.clone_from(&of);
+        if !of.values().all(engine::Came::says_nothing) {
+            save(ctx, s, &mut state, known);
+        }
     }
     let open = tokio::task::block_in_place(|| {
         judged(
@@ -1179,6 +1178,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             open,
             rights: &rights,
         },
+        of,
     };
     let (mut sending, mut receiving) = (0_u32, 0_u32);
     for a in &plan.actions {
@@ -1206,6 +1206,8 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     // same file — a fetch after the respelling it needed — waits for the
     // next pass.
     let mut stuck: HashSet<String> = HashSet::new();
+    // Whether something moved or gone there is as it was here still.
+    let mut behind = false;
     // Held meanwhile — a phone off its Wi-Fi or charger with background
     // sync waiting for them: the rest waits too, not only the next pass (a
     // first download begun on Wi-Fi does not go on over mobile data).
@@ -1213,6 +1215,9 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     // A long pass keeps what it reached as it goes: a first download
     // stopped half-way resumes from there, not from nothing.
     let mut checkpoint = engine::Checkpoint::default();
+    // The paths whose base this pass moved: their bytes are kept to merge
+    // by (ADR 0122 item 3).
+    let mut moved: HashSet<String> = HashSet::new();
     for action in plan.actions {
         held = s.held();
         if s.stopped() || s.paused.load(Ordering::Relaxed) || held {
@@ -1229,20 +1234,27 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             }
             Action::Conflict { path, copy, .. } => vec![path, copy],
         };
+        let from_there = matches!(
+            action,
+            Action::RenameLocal { .. } | Action::DeleteLocal { .. }
+        );
         // Nothing is done to a file held apart (a placeholder, unreadable).
         if touches
             .iter()
-            .any(|p| apart.contains_key(*p) || stuck.contains(*p))
+            .any(|p| apart.contains_key(*p) || stuck.contains(*p) || tables.holds(p))
         {
+            behind |= from_there;
             continue;
         }
         let result = on.carry_out(known, &mut local, &mut state, &action);
         if result.is_err() {
+            behind |= from_there;
             stuck.extend(touches.iter().map(|p| (*p).to_owned()));
         }
         match result {
             Ok(()) => {
                 done += 1;
+                moved.extend(touches.iter().map(|p| (*p).to_owned()));
                 let mut again = lock(&s.again);
                 for p in &touches {
                     again.remove(*p);
@@ -1253,10 +1265,16 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
                 }
             }
             Err(Refusal::Connection(e)) => {
+                still_here(&mut state, &local, &apart);
                 save(ctx, s, &mut state, known);
                 return Err(e);
             }
             Err(Refusal::File(path, reason, message)) => {
+                // Judged again at once: what the server compared it with may
+                // have crossed later on this pass.
+                if reason == "kept_at_table" {
+                    again(s, &path);
+                }
                 apart.insert(
                     path.clone(),
                     SyncRefused {
@@ -1315,6 +1333,14 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             st.sending = sending;
             st.receiving = receiving;
         });
+    }
+    tokio::task::block_in_place(|| merge::keep(ctx, s, &state, &local, &moved));
+    still_here(&mut state, &local, &apart);
+    if !(behind || held || s.stopped() || s.paused.load(Ordering::Relaxed)) {
+        let cursor = known.cursor.as_deref().and_then(|c| c.parse().ok());
+        state
+            .heard
+            .whole(cursor.unwrap_or(0), chrono::Local::now().timestamp());
     }
     save(ctx, s, &mut state, known);
     known.settle(&state.base); // the log's renames done, or moot
@@ -1390,10 +1416,16 @@ fn again(s: &Syncer, path: &str) -> bool {
     }
 }
 
-/// A conflict's copy, by its name (item 8), in either language.
-pub(crate) fn is_conflict_copy(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    name.contains(" (conflict, ") || name.contains(" (conflito, ")
+/// Where a new file may come from is kept for the files that are here, and for
+/// those that went before they crossed; no longer: a copy that was not needed
+/// after all is none.
+fn still_here(
+    state: &mut engine::State,
+    local: &Files,
+    apart: &std::collections::BTreeMap<String, SyncRefused>,
+) {
+    let from = &mut state.from;
+    from.retain(|p, c| c.gone.is_some() || local.contains_key(p) || apart.contains_key(p));
 }
 
 /// The state written, unless the sync was turned off meanwhile.
@@ -1419,6 +1451,11 @@ fn save(ctx: &Ctx, s: &Syncer, state: &mut engine::State, known: &rem::Known) {
     // A note made from a template both sides agree on needs no base.
     let base = &state.base;
     state.made.retain(|p, _| !base.contains_key(p));
+    // Nor does one that crossed say where it came from any more; one with no
+    // base yet is of a name this pass has not given it here.
+    state.from.retain(|p, came| {
+        !base.contains_key(p) || came.gone.is_some() || engine::waits(came, p, base.get(p))
+    });
     lock(&s.made).retain(|p, _| !base.contains_key(p));
     if let Err(e) = engine::save(ctx.config.as_deref(), &s.key, state) {
         log::write("ERROR", "sync", &format!("keeping the sync's state: {e}"));

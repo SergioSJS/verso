@@ -28,6 +28,9 @@
 //! that every window keeps the same versions; only an edit of a person's
 //! counts (`meta["edit:<client>"]`), so opening a board writes nothing
 //! (invariant 7).
+//! What players alone changed, a token's place or an annotation, the server
+//! lays on the file by itself when no window of the whole board is there
+//! (`collab_players_own.rs`).
 
 use std::collections::BTreeMap;
 
@@ -76,6 +79,14 @@ pub struct Board {
     /// they stood when the file was last written: while the room holds more,
     /// the file on disk lacks something of theirs (ADR 0113 H).
     pub whole_saved: String,
+    /// Whether the room holds an edit, since the file was last written, of
+    /// a player who edits the board that is more than a token's move or an
+    /// annotation: only a window makes the file of it
+    /// (`collab_players_own.rs`).
+    pub drawn: bool,
+    /// Each token's last move by a table player, for her undo (in memory:
+    /// a room made again has none, `board_undo`).
+    pub undos: crate::board_undo::Undos,
 }
 
 fn refused(message: &str) -> ContractError {
@@ -128,6 +139,8 @@ impl Board {
                 .encode_state_as_update_v1(&StateVector::default())
                 .len(),
             whole_saved: String::new(),
+            drawn: false,
+            undos: crate::board_undo::Undos::default(),
         }
     }
 
@@ -223,6 +236,7 @@ impl Board {
     /// The update that tells the windows (`meta.saved`).
     pub fn written(&mut self, doc: &Doc) -> Vec<u8> {
         self.saved = edits(doc);
+        self.drawn = false;
         self.canvases.clear();
         let meta = doc.get_or_insert_map(META);
         let update = {
@@ -240,6 +254,7 @@ impl Board {
     /// Kept as the disk's choice made it: nothing waits.
     pub fn forget(&mut self, doc: &Doc) {
         self.saved = edits(doc);
+        self.drawn = false;
         self.canvases.clear();
     }
 
@@ -251,11 +266,7 @@ impl Board {
 
 /// An entry's key: the element's id, its version and its nonce.
 pub(crate) fn parse_key(key: &str) -> Option<(&str, i64, i64)> {
-    let mut parts = key.rsplitn(3, '\n');
-    let nonce = parts.next()?.parse().ok()?;
-    let version = parts.next()?.parse().ok()?;
-    let id = parts.next()?;
-    Some((id, version, nonce))
+    verso_core::board_sight::key_of(key)
 }
 
 /// The board's elements as every window reads them: per element, the

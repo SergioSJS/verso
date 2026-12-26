@@ -1,10 +1,10 @@
-// 3D dice light (ADR 0101, 2026-10-23): the face turned up must stay legible
-// — never washed out to white by the sun, the ambient light or the
-// reflections — for light and dark bodies, every finish, both themes.
+// 3D dice light (ADR 0101, 2026-10-23; Rolai's light since 2026-11-22,
+// src/dice3d/light.ts): the face turned up must stay legible — never washed
+// out to white by the light — for light and dark bodies, every finish, both
+// themes.
 //
 // `DICE3D_SHEET=<dir>` writes one picture per case there (the before/after
-// pictures under docs/media/test-runs). The studio's reflections are forced
-// on (`__dice3dEnv`) so a CPU renderer shows them too.
+// pictures under docs/media/test-runs).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -22,6 +22,9 @@ const STYLES = {
   madeira: { body: "#7a4a22", number: "#f0dcb8", outline: "#2a1608", texture: "wood", material: "wood" },
   liso: { body: "#e8e0cd", number: "#3a3226", outline: "#3a3226", texture: "none", material: "none" },
 };
+
+/** The seed of the i-th throw of a case (xorshift32, never 0). */
+const throwSeed = (i) => (0x2545f491 + i * 0x9e3779b9) >>> 0 || 1;
 
 const seeded = () => {
   let a = 12345;
@@ -58,7 +61,6 @@ async function share(b64) {
 async function roll(app, page, name, theme, rolls) {
   await page.addInitScript(seeded);
   await page.addInitScript((look) => {
-    globalThis.__dice3dEnv = true;
     const s = JSON.parse(localStorage.getItem("verso.settings") ?? "{}");
     localStorage.setItem("verso.settings", JSON.stringify({ ...s, features: { ...(s.features ?? {}), dice3d: true }, dice3dLook: look }));
   }, { size: 140, styles: { 1: STYLES[name] } });
@@ -77,8 +79,26 @@ async function roll(app, page, name, theme, rolls) {
       await page.keyboard.press("Escape");
       await expect(c).toHaveCount(0);
     }
+    // The same throws every run: the random numbers of the click and of
+    // the fall come from the roll's own seed (as dice3d.spec.mjs's roll
+    // duration test), so the faces turned up, and the share they show,
+    // are the same each time; five seeds are five different landings.
+    await page.evaluate((seed) => {
+      window.__ownRandom ??= crypto.getRandomValues.bind(crypto);
+      let s = seed;
+      crypto.getRandomValues = (a) => {
+        for (let j = 0; j < a.length; j++) {
+          s ^= s << 13;
+          s ^= s >>> 17;
+          s ^= s << 5;
+          a[j] = s >>> 0;
+        }
+        return a;
+      };
+    }, throwSeed(i));
     await page.locator(".preview:visible").getByRole("button", { name: /^Rolar (4dF|de novo)$/ }).first().click();
     await expect(c).toHaveAttribute("data-state", "resting", { timeout: 9000 });
+    await page.evaluate(() => (crypto.getRandomValues = window.__ownRandom));
     const box = await c.boundingBox();
     png ??= await page.screenshot({ clip: box });
     // The dice alone, on a transparent page.
@@ -104,9 +124,10 @@ for (const theme of ["light", "dark"]) {
         writeFileSync(`${dir}/${name}-${theme}.png`, r.png);
       }
       // The violet die is the maintainer's case (91e65dad6), the yellow its
-      // twin. The dice land differently on every roll and the share moves with
-      // how they land, so the guarded styles roll five times and the MEDIAN
-      // is judged. Two measures, from what the dice are:
+      // twin. The share moves with how the dice land, so the guarded styles
+      // roll five times and the MEDIAN is judged; since 2026-11-22 the five
+      // throws are seeded (throwSeed), the same landings every run. Two
+      // measures, from what the dice are:
       //  - near-white (every channel > 235, the clipped die), median < 0.15.
       //    The lighting from before 91e65dad6, in Docker (SwiftShader,
       //    chromium, 12 single rolls a style, 2026-11-01), read 0.024-0.125 on
@@ -118,6 +139,13 @@ for (const theme of ["light", "dark"]) {
       //    fix (the same renderer, 6 medians a style): violet 0.58-0.63,
       //    yellow 0.25-0.47. After it: violet 0.10-0.25, yellow 0.00-0.10.
       //    The lines sit in the gap: 0.40 for the violet, 0.17 for the yellow.
+      //    The lighting of 2026-10-23 reached 0.18 for the yellow as a
+      //    median of five seeded throws (twenty throws, medians 0.09, 0.06,
+      //    0.16, 0.18; the violet's 0.21, 0.19, 0.30, 0.25): past its line.
+      //    Rolai's light (2026-11-22, src/dice3d/light.ts), the same twenty
+      //    seeded throws in Docker, both engines and both themes: the
+      //    yellow's pale share 0.000 on every throw, the violet's medians
+      //    0.014-0.031; near-white 0.000 for both. The lines are unchanged.
       //  Not measured on a real GPU (the Mac's was 0.034-0.082 near-white).
       const PALE = { violeta: 0.4, amarelo: 0.17 };
       if (GUARDED.includes(name)) {

@@ -23,8 +23,9 @@ color: "#ff5555"
   await expect(row.locator(".row-name")).toHaveCSS("color", "rgb(255, 85, 85)");
 
   await row.click();
+  // One tab: its bar is not drawn (2026-11-20); the tab keeps its sticker, and so does the title's row.
   const tab = app.page.locator(".tab", { hasText: "StickerNote" });
-  await expect(tab).toBeVisible();
+  await expect(tab).toHaveCount(1);
   await expect(tab.locator(".entry-sticker")).toHaveText("🎲");
 });
 
@@ -209,7 +210,7 @@ test("sticker picker popover opens, switches tabs, searches, selects sticker and
 
   // Tab shows the sticker
   const tab = app.page.locator(".tab", { hasText: "PickerTest" });
-  await expect(tab.locator(".entry-sticker")).toBeVisible();
+  await expect(tab.locator(".entry-sticker")).toHaveCount(1);
 });
 
 test("a sticker picked from the picker is written as make.md writes it, and an unknown one falls back", async ({ app }) => {

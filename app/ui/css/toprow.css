@@ -1,0 +1,100 @@
+/* The window's top row (the maintainer, 2026-12-06, src/topRow.ts): the
+   file list's toggle with the arrows (back, forward) at its top-left, the
+   right panel's toggle at its top-right, as other apps have them. Each
+   group stays in its corner whether its panel is open or closed — over the
+   side bar's first row when the side bar is open, at the left of the
+   pane's tabs when it is closed — and whatever bar of the row reaches the
+   corner is pushed clear of it (src/frame.ts), as the window's own buttons
+   are. A phone keeps its bottom bar (css/screen.css): no group there.
+   A fixed box takes nothing from the page's own padding: it keeps out of
+   the system's bar itself (a tablet's clock lay over the toggle and the
+   arrows, and took their taps; the maintainer's iPad, 2026-12-23). */
+.top-group {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  /* Over the file list's drawer (8) up to 1100 px, which slides in under
+     its toggle; under the window's own buttons (60) and every dialog. */
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  height: 2.45rem;
+  box-sizing: border-box;
+}
+/* Over the ribbon's column (44 px) with nothing else in the corner: the
+   toggle centred on the ribbon, the arrows beside it. */
+.top-left { left: env(safe-area-inset-left); padding-left: 8px; }
+/* On the line of the pane's tools and the right panel's tabs beside it:
+   those bars sit .35rem down and their tools .2rem up from the bottom. */
+.top-right { right: env(safe-area-inset-right); padding: .35rem 8px .2rem 0; }
+/* macOS: beside the system's three buttons (their corner is 78 px), on
+   their line — they sit 15.5 px down whatever the row's height (frame.css). */
+.framed-mac:not(.frame-fullscreen) .top-left { left: 78px; padding-left: 0; height: min(2.45rem, 31px); }
+/* Windows and Linux: after the menu button (the ribbon's width), and left
+   of the app's own three buttons. */
+.framed-windows .top-left { left: calc(var(--ribbon-w) + 1px); padding-left: 4px; }
+.framed-windows .top-right { right: 138px; padding-right: 4px; }
+
+/* Quiet icon buttons, as the status bar's and the pane's tools are; the
+   arrows one pill, a pair apart from the toggle (the finish the maintainer
+   chose from pictures, 2026-12-06: "B"). */
+.top-button { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 6px; color: var(--ink-2); }
+.top-button .icon { width: 16px; height: 16px; }
+.top-button:focus-visible { outline-offset: -2px; }
+.top-left .top-toggle { margin-right: 8px; }
+.top-pill { display: inline-flex; align-items: center; padding: 1px; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hair); }
+/* Each arrow a target of 24 px whole, its corners too (WCAG 2.5.8): a
+   rounder hover would cut them off. */
+.top-pill .top-nav { width: 28px; height: 26px; border-radius: 5px; }
+/* macOS: the system's buttons stand 15.5 px down, where the app cannot move
+   them, so a pill of 28 px on their line was 1.5 px from the window's edge
+   (the maintainer, 2026-12-23). There it is drawn 22 px tall, its arrows and
+   the toggle still targets of 24. */
+@media not all and (pointer: coarse) {
+  .framed-mac:not(.frame-fullscreen) .top-left .top-button { height: 24px; }
+  .framed-mac:not(.frame-fullscreen) .top-pill { position: relative; isolation: isolate; padding: 0 1px; background: none; box-shadow: none; }
+  .framed-mac:not(.frame-fullscreen) .top-pill::before { content: ""; position: absolute; z-index: -1; inset: 1px 0; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hair); }
+  .framed-mac:not(.frame-fullscreen) .top-pill .top-nav .icon { width: 14px; height: 14px; }
+  /* What the mouse is over is a small pill inside the pill: a square one
+     covered its round end. The target stays whole. */
+  .top-pill .top-nav { position: relative; isolation: isolate; }
+  .top-pill .top-nav:hover { background: none; }
+  .top-pill .top-nav:not([aria-disabled="true"]):hover::before { content: ""; position: absolute; z-index: -1; inset: 3px 2px; border-radius: 999px; background: var(--paper-3); }
+}
+/* An arrow with nowhere to go: dimmed, still in the tab order, said so. */
+.top-nav[aria-disabled="true"] { opacity: .35; cursor: default; }
+.top-nav[aria-disabled="true"]:hover { background: none; color: var(--ink-2); }
+/* The right panel's toggle is a target of its own (the table's unread
+   count, css/table.css, sits on its corner). */
+.top-right .top-toggle { position: relative; }
+
+/* The side bar's first row is the top row over the file list: the toggle
+   and the arrows sit in it; the folder's picker is the row beneath, a soft
+   card of its own (css/sidebar.css). */
+.side-top { flex: none; height: 2.45rem; }
+.framed-mac:not(.frame-fullscreen) .side-top { height: max(37px, 2.45rem); }
+
+/* A file opened without its folder (ADR 0114) has no file list: the
+   arrows alone, in the same corner (its toggle hidden by css/screen.css). */
+/* What shows only the work: a note popped out, a play window, focus mode. */
+body.popout :is(.top-group, .frame-strip),
+html[data-play-window] :is(.top-group, .frame-strip),
+html.focus-mode .top-group { display: none !important; }
+
+/* A finger: targets of 44 px, from the window's top edge. */
+@media (pointer: coarse) {
+  .top-group { height: 44px; align-items: flex-start; }
+  .top-right { padding-top: 0; padding-bottom: 0; }
+  /* The target reaches 7 px under the row; what is seen stays in it: the
+     icons on the row's middle line, the pill inside the row (it hung over
+     the pane's header, the play test of 2026-12-22). */
+  .top-button, .top-pill .top-nav { width: 44px; height: 44px; padding-bottom: calc(44px - 2.45rem); box-sizing: border-box; }
+  .top-pill { position: relative; isolation: isolate; padding: 0; background: none; box-shadow: none; }
+  .top-pill::before { content: ""; position: absolute; z-index: -1; inset: 4px 4px calc(44px - 2.45rem + 4px); border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hair); }
+  .side-top { height: 44px; }
+}
+
+/* A phone keeps its bottom bar and its drawers as they were: no group, no
+   first row in the drawer. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .top-group, .side-top, .frame-strip { display: none; }
+}

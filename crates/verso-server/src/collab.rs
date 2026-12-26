@@ -51,14 +51,19 @@ const GRACE: Duration = Duration::from_secs(120);
 pub const ROLLS_KEPT: usize = 20;
 #[path = "collab_dice.rs"]
 mod rolls;
-pub use rolls::{Opts as RollOpts, oracle, roll};
+pub use rolls::{Opts as RollOpts, draw as draw_oracle, oracle, roll};
+#[path = "collab_leave.rs"]
+mod leaving;
 #[path = "collab_players.rs"]
 pub(crate) mod players;
 #[path = "collab_readers.rs"]
 pub(crate) mod readers;
+pub use leaving::{gone, gone_now, holds, leave};
 #[path = "collab_restore.rs"]
-mod restore;
-pub use restore::restore_through;
+pub(crate) mod restore;
+pub use restore::{
+    board_elements, board_entries, board_entries_now, close_missing, restore_through, sight_changed,
+};
 /// The text's name inside the document, as the window's binding names it.
 pub const TEXT: &str = "verso";
 
@@ -142,6 +147,9 @@ type Place = (String, String);
 #[derive(Default)]
 pub struct Rooms {
     map: Mutex<HashMap<Place, Arc<Mutex<Room>>>>,
+    /// The folders a board was opened in since the server started
+    /// (`board_far::recover`).
+    boards: Mutex<HashSet<String>>,
 }
 
 fn refused(message: &str) -> ContractError {
@@ -278,10 +286,16 @@ fn unb64(s: &str) -> Result<Vec<u8>, ContractError> {
 }
 
 impl Rooms {
-    fn get(&self, key: &str, path: &str) -> Option<Arc<Mutex<Room>>> {
+    pub(crate) fn get(&self, key: &str, path: &str) -> Option<Arc<Mutex<Room>>> {
         lock(&self.map)
             .get(&(key.to_owned(), path.to_owned()))
             .map(Arc::clone)
+    }
+
+    /// Whether no board of the folder `key` was opened yet since the server
+    /// started; asked once, it is no more.
+    fn first_board_of(&self, key: &str) -> bool {
+        lock(&self.boards).insert(key.to_owned())
     }
 
     /// Whether a note is shared now.
@@ -339,6 +353,16 @@ impl Rooms {
 /// readers served its projection (ADR 0087), who hear nothing of its
 /// document (`collab_readers.rs`).
 fn tell(server: &Server, room: &Room, except: Option<&str>, message: &serde_json::Value) {
+    tell_unless(server, room, &|c| Some(c) == except, message);
+}
+
+/// [`tell`] to the windows `skip` does not name.
+fn tell_unless(
+    server: &Server,
+    room: &Room,
+    skip: &dyn Fn(&str) -> bool,
+    message: &serde_json::Value,
+) {
     // A window in a board's shadow hears the room's document only through
     // its shadow (`collab_players.rs`); the rest it hears, but for the hash
     // of the file, which is the whole file's.
@@ -349,7 +373,7 @@ fn tell(server: &Server, room: &Room, except: Option<&str>, message: &serde_json
     let (shadowed, whole): (Vec<String>, Vec<String>) = room
         .clients
         .iter()
-        .filter(|c| Some(c.as_str()) != except && !room.readers.hides(c))
+        .filter(|c| !skip(c) && !room.readers.hides(c))
         .cloned()
         .partition(|c| room.readers.shadowed(c));
     server.push(&whole, message);
@@ -442,9 +466,20 @@ pub fn join(
     path: &str,
     user: &str,
 ) -> Result<CollabJoin, ContractError> {
-    match join_room(server, (client, reader), key, path, user) {
+    if kind_of(path) == Kind::Board {
+        players::recover(server, key);
+    }
+    let joined = match join_room(server, (client, reader), key, path, user) {
         Err(e) if e.message == BROKEN => {
             reload(server, key, path, "its state could not be made");
+            join_room(server, (client, reader), key, path, user)
+        }
+        joined => joined,
+    };
+    // Put in a room its last window closed meanwhile (`leaving::holds`):
+    // into the room the server holds now.
+    match joined {
+        Ok(j) if !j.read_only && !leaving::holds(server, client, key, path) => {
             join_room(server, (client, reader), key, path, user)
         }
         joined => joined,
@@ -525,10 +560,10 @@ fn join_room(
         )));
     }
     let kind = kind_of(path);
-    // A reader never joins a board's room (ADR 0090 item 5): the room holds
-    // every element, a secret pin's among them, and a reader would be told
-    // them all. It follows the board by its file, as the server serves it
-    // the board — without its secret pins — each time the room writes it.
+    // A reader never joins a board's room itself (ADR 0090 item 5): it holds
+    // every element, a secret pin's among them. A table's player follows it
+    // in a read-only shadow (ADR 0121 T2, `collab_players`); any other reader
+    // by its file, served without its secret pins each time the room writes.
     if reader && kind == Kind::Board {
         return Err(refused(
             "a board is followed live by those who may edit it: you see it as it is saved",
@@ -582,7 +617,7 @@ fn join_room(
         crlf: r.crlf,
         user: user.to_owned(),
         epoch: r.epoch.clone(),
-        rolls: r.rolls.iter().cloned().collect(),
+        rolls: crate::table_source::told(server, (key, path), client, r.rolls.iter()),
     })
 }
 
@@ -880,7 +915,7 @@ pub const PRESENCE_MOST: usize = 16 * 1024;
 /// A presence from `who` (its cursor, its name), relayed stamped by the
 /// server (threat-model.md, gap 11): the name the sender's account's, the
 /// clients another account speaks for dropped (`presence.rs`). The server
-/// keeps none. One past [`PRESENCE_MOST`], one that is not a presence, and
+/// keeps none; a `bring` is kept only from the game master (`master`), his cursor told a player only in a scene he shows it in (ADR 0124 I6). One past [`PRESENCE_MOST`], one that is not a presence, and
 /// one from a window not in the room are refused.
 pub fn awareness(
     server: &Server,
@@ -888,6 +923,7 @@ pub fn awareness(
     key: &str,
     path: &str,
     update: &str,
+    master: bool,
 ) -> Result<(), ContractError> {
     if update.len() > PRESENCE_MOST {
         return Err(refused("a presence of 16 KB at most"));
@@ -906,8 +942,9 @@ pub fn awareness(
     } = &mut *r;
     let stamped =
         crate::presence::stamped(&bytes, who, claims, clients).map_err(|e| refused(&e))?;
+    let stamped = crate::presence::bring_checked(&stamped, master).map_err(|e| refused(&e))?;
     let stamped = readers::presence(server, &r, who.client, stamped);
-    players::presence(server, &r, who.client, &stamped);
+    players::presence(server, &mut r, who.client, &stamped, master);
     tell(
         server,
         &r,
@@ -953,11 +990,17 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
         return Ok(r.revision.clone());
     }
     // A board: the file a window made of exactly the state the room holds
-    // (collab_board.rs); none yet, it is written when one comes.
+    // (collab_board.rs), or the server's own of what players alone changed
+    // (collab_players_own.rs); neither yet, it is written when one comes.
+    let mut same = false;
     let (bytes, text) = if r.kind == Kind::Board {
         match r.board.canvas_now(&r.doc) {
             Some(json) => (json, None),
-            None => return Err(not_drawn()),
+            None => {
+                let (json, already) = players::own_file(server, &r).ok_or_else(not_drawn)?;
+                same = already;
+                (json, None)
+            }
         }
     } else {
         let text = text_of(&r.doc);
@@ -978,7 +1021,11 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
         let on_disk: &[u8] = bytes.as_ref();
         crate::sync::sha256(on_disk)
     };
-    let written = write_file(server, &r, bytes, revision);
+    let written = if same {
+        Ok(revision)
+    } else {
+        write_file(server, &r, bytes, revision)
+    };
     match written {
         Ok(revision) => {
             r.revision = revision;
@@ -1008,7 +1055,6 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
                         &event("collab-update", &path, "update", &json!(b64(&update))),
                     );
                     r.board.whole_saved = players::whole_edits(&r.doc, &r.writers);
-                    players::sync(server, &mut r);
                 }
             }
             // The folder's log for sync follows the save (ADR 0079 item 4),
@@ -1017,7 +1063,12 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
             let authors = std::mem::take(&mut r.authors);
             crate::sync::reconcile_saved(server, &r.key, &path, &authors);
             if r.kind == Kind::Board {
-                crate::readers::board_saved(server, &r.key, &path);
+                // Judged with what the file, written now, lets the players
+                // open: a picture just put on the board stayed a locked card
+                // of theirs until something else changed (2026-12-22).
+                players::sync(server, &mut r);
+                let entries = || restore::entries_now_of_room(&r);
+                crate::readers::board_saved(server, &r.key, &path, &entries);
             }
             let mut saved = event("collab-saved", &path, "revision", &json!(r.revision));
             saved["payload"]["hash"] = json!(hash);
@@ -1037,25 +1088,6 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
             Err(e)
         }
         Err(e) => Err(e),
-    }
-}
-
-/// `client` leaves; the last one out writes what is left and closes the
-/// room. A room whose write fails — the file changed on disk, the disk
-/// refused — is kept, with what was typed, for whoever opens the note
-/// next to see the difference and choose (ADR 0073 item 7): never dropped.
-pub fn leave(server: &Server, client: &str, key: &str, path: &str) {
-    let Some(room) = server.rooms.get(key, path) else {
-        return;
-    };
-    let empty = {
-        let mut r = lock(&room);
-        r.clients.remove(client);
-        r.readers.forget(client);
-        r.clients.is_empty()
-    };
-    if empty && settled(server, &room) {
-        lock(&server.rooms.map).remove(&(key.to_owned(), path.to_owned()));
     }
 }
 
@@ -1087,90 +1119,6 @@ fn settled(server: &Server, room: &Arc<Mutex<Room>>) -> bool {
                 e.message
             ));
             false
-        }
-    }
-}
-
-/// A window's connection dropped: out of every room. A room left empty is
-/// written now and kept a while for the window to come back (GRACE).
-pub fn gone(server: &Arc<Server>, client: &str) {
-    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map)
-        .values()
-        .filter(|r| lock(r).clients.contains(client))
-        .map(Arc::clone)
-        .collect();
-    for room in rooms {
-        let empty = {
-            let mut r = lock(&room);
-            r.clients.remove(client);
-            r.readers.forget(client);
-            r.clients.is_empty()
-        };
-        if !empty {
-            continue;
-        }
-        // Written now, while the folder is still open; a room that could
-        // not be is kept past the grace, for the next window on the note.
-        if !settled(server, &room) {
-            continue;
-        }
-        let (key, path, epoch) = {
-            let r = lock(&room);
-            (r.key.clone(), r.path.clone(), r.epoch.clone())
-        };
-        let server = Arc::clone(server);
-        if let Some(rt) = server.runtime.get().cloned() {
-            rt.spawn(async move {
-                tokio::time::sleep(GRACE).await;
-                let mut map = lock(&server.rooms.map);
-                let place = (key, path);
-                let still_empty = map.get(&place).is_some_and(|r| {
-                    let r = lock(r);
-                    r.clients.is_empty() && r.epoch == epoch
-                });
-                // Nothing was typed since it was written: no window was in
-                // it. Closed only when that write held.
-                let clean = map.get(&place).is_some_and(|r| {
-                    let r = lock(r);
-                    !r.conflict && !r.waiting()
-                });
-                if still_empty && clean {
-                    map.remove(&place);
-                }
-            });
-        }
-    }
-}
-
-/// A window that may no longer see its folder — its share revoked, its
-/// role gone (ADR 0081 item 8): out of every room at once, so that nothing
-/// typed there reaches it any more. A room left empty is written and
-/// closed.
-pub fn gone_now(server: &Server, client: &str) {
-    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map)
-        .values()
-        .filter(|r| lock(r).clients.contains(client))
-        .map(Arc::clone)
-        .collect();
-    for room in rooms {
-        let empty = {
-            let mut r = lock(&room);
-            r.clients.remove(client);
-            r.readers.forget(client);
-            r.clients.is_empty()
-        };
-        if empty && settled(server, &room) {
-            let place = {
-                let r = lock(&room);
-                (r.key.clone(), r.path.clone())
-            };
-            let mut map = lock(&server.rooms.map);
-            if map
-                .get(&place)
-                .is_some_and(|r| Arc::ptr_eq(r, &room) && lock(r).clients.is_empty())
-            {
-                map.remove(&place);
-            }
         }
     }
 }
@@ -1329,17 +1277,15 @@ pub fn write_all(server: &Server, key: &str) -> Result<(), ContractError> {
     Ok(())
 }
 
-/// After such a command: the rooms whose note is gone are closed.
-pub fn close_missing(server: &Server, key: &str, notes: &[String]) {
-    let paths: Vec<String> = server
-        .rooms
-        .of_folder(key)
-        .iter()
-        .map(|r| lock(r).path.clone())
-        .collect();
-    for path in paths {
-        if !notes.contains(&path) {
-            close(server, key, &path);
+/// Every room with something to write, written now: the server was told to
+/// stop. A room that cannot be written (a board no window drew into a file
+/// yet, a change on the disk to choose from) stays as it was, in the log.
+pub fn write_every_room(server: &Server) {
+    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map).values().map(Arc::clone).collect();
+    for room in rooms {
+        if let Err(e) = write(server, &room) {
+            let path = lock(&room).path.clone();
+            crate::log::warn(&format!("stopping: {path} was not written: {}", e.message));
         }
     }
 }

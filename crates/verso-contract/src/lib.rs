@@ -20,6 +20,12 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 pub mod compat;
+mod folder_changed;
+pub use folder_changed::FolderChanged;
+mod folder_bin;
+pub use folder_bin::{DeletedServerFolder, FOLDER_DELETED, FolderDeletion};
+mod proof;
+pub use proof::{DeviceProof, ServerProofWay};
 mod read_links;
 pub use read_links::{ReadLinkInfo, ReadLinkMade, ReadLinks};
 mod local;
@@ -49,6 +55,8 @@ pub use campaign::{
     CampaignAccess, CampaignAudience, CampaignChanged, CampaignGrant, CampaignInvite, CampaignNote,
     CampaignPerson, CampaignPlayer, CampaignStatus, CampaignTable, TableHost,
 };
+mod calendar;
+pub use calendar::{CalendarAnswer, CalendarLink, CalendarProblem};
 mod capabilities;
 pub use capabilities::{Can, Capabilities, Host};
 mod audio_share;
@@ -61,20 +69,46 @@ pub use audio_share::{
 };
 mod table;
 pub use table::{
-    DiceStyle, DiceStyles, PlaybackSource, TableCleared, TableEntry, TableImages, TableJoin,
-    TableMember, TablePage, TablePinned, TablePlayback, TablePlayed, TableRemoved, TableRoster,
-    TableTime,
+    DiceStyle, DiceStyles, HeardSound, PlaybackSource, SceneAt, TableCleared, TableEntry,
+    TableHeard, TableImages, TableJoin, TableMember, TablePage, TablePinned, TablePlayback,
+    TablePlayed, TableRemoved, TableRoster, TableTime,
+};
+mod table_doors;
+pub use table_doors::{
+    DoorPlay, DoorSeen, DoorsChange, TableDoors, TableDoorsChanged, TableDoorsSeen,
+};
+mod table_pause;
+pub use table_pause::{TablePauseChanged, TablePauses};
+mod table_where;
+pub use table_where::{TablePlace, TableSummon, TableSummoned, TableWhere, TableWhereChanged};
+mod table_sight;
+pub use table_sight::{FogCleared, SightDrag, SightGhost, SightGlow, SightRoute, TableSight};
+mod board_solo;
+pub use board_solo::{SoloClear, SoloSight};
+mod table_fog_tiles;
+pub use table_fog_tiles::{
+    FogCrop, FogMap, FogMapState, FogTile, FogTileAt, FogTilePut, FogTilesState, FogUpload,
+};
+mod table_initiative;
+pub use table_initiative::{
+    InitiativeChange, InitiativeEntry, TableInitiative, TableInitiativeChanged,
+};
+mod table_play;
+pub use table_play::{
+    TableDashboard, TableLens, TableNews, TableNewsTold, TableNow, TablePin, TablePinAudience,
+    TablePins, TablePinsChanged, TableRecap, TableSession, TableSheet, TableShowResult, TableShown,
 };
 mod lists;
 pub use lists::{BlockKind, FolderBlock, FolderBlocks, Tag, WebNote};
 mod sync;
 pub use sync::{
-    CloudCheck, CloudSettings, CloudStatus, PlaceholderPlan, SyncLogEntry, SyncRefused, SyncStatus,
-    SyncVersions,
+    CloudCheck, CloudSettings, CloudStatus, PlaceholderPlan, SyncLogEntry, SyncMerge,
+    SyncMergePiece, SyncMergeView, SyncMerged, SyncRefused, SyncStatus, SyncVersions,
 };
 mod picked;
 pub use picked::{
-    FilesDropped, FilesOver, PickSkip, PickedFile, PickedFiles, RecentFolder, SkippedPick,
+    FilesDropped, FilesOver, FolderPermission, FolderPermissionState, PickSkip, PickedFile,
+    PickedFiles, RecentFolder, SkippedPick,
 };
 mod server_copy;
 pub use server_copy::{CopyPlace, ServerCopyPlan};
@@ -113,37 +147,6 @@ pub struct FolderInfo {
     /// once per folder, in the user's language (ADR 0035).
     #[serde(default)]
     pub late_outside_changes: Option<String>,
-}
-
-/// What changed in the open folder, as the watcher saw it and the index
-/// then found it: the payload of the `folder-changed` event the host sends
-/// the app's windows after every batch of changes (provisional:
-/// `docs/reference/watcher-decision.md`). Notes are named by their path
-/// relative to the folder (rule 4). The lists are what this batch's index
-/// run found; another run may have found a change first, so a window
-/// checks every note it shows against the disk whatever they say — read
-/// again when nothing was typed in it, saved at once otherwise, which meets
-/// the difference (invariant 11), marked when it is gone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub struct FolderChanged {
-    /// The folder's key: a window showing another folder has nothing to do.
-    pub key: String,
-    /// Notes this run found new or different on disk.
-    pub changed: Vec<String>,
-    /// Notes this run found gone from disk.
-    pub removed: Vec<String>,
-    /// Entries renamed or moved, when the side knows it moved them: a
-    /// device's rename on a server (ADR 0079). A window's tab of `from`
-    /// follows it to `to`, as after a rename made in the window. The
-    /// watcher never knows a rename, and leaves this empty: the old path
-    /// is among `removed`, the new one among `changed`, as here too.
-    #[serde(default)]
-    pub moved: Vec<Moved>,
-    /// Whether which entries there are, or of which kind, changed: a tree
-    /// or a folder view is drawn again only then.
-    pub listing: bool,
-    /// The index run's counts and problems, as `reindex` answers them.
-    pub index: IndexSummary,
 }
 
 /// What one `index` run did (ADR 0043: placeholders are present, never
@@ -831,6 +834,15 @@ pub const TABLE_CLOSED: &str = "a mesa está fechada";
 /// waiting for it to open.
 pub const TABLE_MOVED: &str = "a mesa está fechada: ela mudou de servidor";
 
+/// Why a server does not take a device's new file at the old name of a table's
+/// folder (ADR 0113 K.2). It stays on the device, listed as `table_left`.
+pub const TABLE_LEFT: &str = "the table this folder was of has another name now, or was deleted";
+
+/// Why a file is not moved out of its table: nothing is hidden outside one
+/// (ADR 0113 K.2). It stays where it is; a device's, which may only be a
+/// hidden one's (nothing tells), listed as `kept_at_table`.
+pub const KEPT_AT_TABLE: &str = "hidden from someone of its table, and outside it they would read it: show it to them first, or open the table if it is closed";
+
 /// The window's server, or what it held there, is gone (event
 /// `server-gone`, ADR 0084 item 10): said by the desktop app to a window
 /// on a server's folder.
@@ -949,11 +961,15 @@ pub struct ServerFolder {
 /// make a new one there (the server's `mayCreate`, ADR 0074 item 6; the
 /// maintainer, 2026-10-16: a new server has no folder, and the admin who
 /// signs the app in has to be able to make the first).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct ServerFolders {
     pub folders: Vec<ServerFolder>,
     #[serde(default)]
     pub may_create: bool,
+    /// The folders of the server's folder trash the account had a place in
+    /// (ADR 0123): its own to restore, others' said as deleted.
+    #[serde(default)]
+    pub deleted: Vec<DeletedServerFolder>,
 }
 
 /// A person who has access to a shared folder, and in which role (ADR
@@ -979,6 +995,13 @@ pub struct FolderShare {
     pub attachments: Option<String>,
     /// The share points at a folder that is gone (item 13).
     pub missing: bool,
+    /// The answer to a grant only: the display name of the person just
+    /// given access when someone else of the folder already goes by it,
+    /// case and accents aside — the grant went through, and the owner's
+    /// window warns him there so he can ask one of them to rename (ADR
+    /// 0074 item 2, decided 2026-12-06). None everywhere else.
+    #[serde(default)]
+    pub name_clash: Option<String>,
 }
 
 /// Information about an application update.

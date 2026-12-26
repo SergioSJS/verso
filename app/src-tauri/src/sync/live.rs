@@ -174,6 +174,20 @@ impl Live {
     }
 }
 
+/// The sync's link is up: its rooms come back (`Live::connected`), and the
+/// windows that asked the folder's tables are told to ask again — one that
+/// asked before the link was up was answered none, and nothing else told it
+/// (the same seat, the same sync state): the Mac's synced copy of a table
+/// offered to make the folder a table (N5 of the real-app retest of
+/// 2026-11-22).
+pub(crate) fn connected(ctx: &Ctx, s: &Syncer, remote: Arc<remote::Remote>) {
+    s.live.connected(remote);
+    let to: Vec<String> = lock(&s.live.campaign).iter().cloned().collect();
+    if !to.is_empty() {
+        (ctx.told)(&to, "campaign-changed", &json!({ "paths": [] }));
+    }
+}
+
 /// Whether the folder's notes may be live now, and how far the server is
 /// (ADR 0026 rule 2): the link up and sync not paused (items 3 and 10).
 pub(crate) fn up(s: &Syncer) -> Option<u32> {
@@ -203,8 +217,10 @@ pub(crate) async fn command(
     }
     let Some(remote) = up(s).and_then(|_| s.live.remote()) else {
         // A folder with no connection has no table, and says so (ADR
-        // 0107 item 9): the status is "none", as a folder alone's.
+        // 0107 item 9): the status is "none", as a folder alone's. The
+        // window is told to ask again once the link is up (`connected`).
         if cmd == "campaign_status" {
+            lock(&s.live.campaign).insert(window.to_owned());
             return Ok(json!({
                 "viewer": "none", "tables": [], "notes": [], "players": [], "can_invite": false
             }));
@@ -285,6 +301,13 @@ async fn join(
     window: &str,
     path: &str,
 ) -> Result<Value, Value> {
+    // A board whose scene the server may not have stays on this computer,
+    // out of the room, until the server is updated.
+    if let Some(why) = remote.no_scenes()
+        && tokio::task::block_in_place(|| scene_here(ctx, s, path))
+    {
+        return Err(unavailable(&why));
+    }
     let began = tokio::time::Instant::now();
     catch_up(ctx, s, path).await;
     let caught = began.elapsed();
@@ -373,6 +396,16 @@ async fn catch_up(ctx: &Ctx, s: &Syncer, path: &str) {
         })
         .await;
     }
+}
+
+/// Whether the local file of `path` is a board with a scene or a token.
+fn scene_here(ctx: &Ctx, s: &Syncer, path: &str) -> bool {
+    let p = path.to_owned();
+    crate::compat::is_board(path)
+        && ctx
+            .service
+            .with_key(&s.key, move |ws| Ok(ws.read_with_revision(&p)?.0))
+            .is_ok_and(|bytes| verso_core::canvas_keys::holds_a_cut(&bytes))
 }
 
 /// Whether the local file of `path` is what both sides last agreed on, or
@@ -521,11 +554,16 @@ fn saved_in(live: &Live, path: &str, hash: &str) {
 /// file for the plan, which then sends the local text over it; it makes no
 /// conflict copy (ADR 0082 item 9). A server file the room did not tell
 /// this app of — someone else's, or a save missed — leaves the comparison
-/// as it was: two changes, a copy, never a loss. `None`: nothing to plan
-/// differently.
+/// as it was: two changes, a copy, never a loss. A note the plan already
+/// takes as unchanged here (`hidden`, from [`masked`]) is back in the same
+/// room, which holds the text and writes it itself: with its base moved as
+/// well, the plan would read a change here and send the file under a room
+/// with edits not written yet, which then stops for the people in it to
+/// choose. `None`: nothing to plan differently.
 pub(crate) fn over_saves(
     s: &Syncer,
     local: &Files,
+    hidden: Option<&Files>,
     there: &Files,
     base: &BTreeMap<String, String>,
 ) -> Option<BTreeMap<String, String>> {
@@ -543,6 +581,9 @@ pub(crate) fn over_saves(
         let (Some(here), Some(server)) = (here, there.get(path)) else {
             return true;
         };
+        if hidden.is_some_and(|m| m.get(path).is_some_and(|f| f.hash != here.hash)) {
+            return true;
+        }
         if base.get(path) != Some(&server.hash)
             && here.hash != server.hash
             && k.saved

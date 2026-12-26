@@ -19,7 +19,11 @@ verso-index = { path = "../verso-index" }
 # The index's sidecar (src/sidecar.rs). Both already in the lockfile through
 # verso-cli: no new crate, no new licence.
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `raw_value`: solo play reads the window's elements one text each, as a
+# room's entries are, so a big scene is parsed once per text
+# (`board_solo`, `scene_cache`). A feature of the same crate, on already in
+# the tree through verso-server's dependencies.
+serde_json = { version = "1", features = ["raw_value"] }
 # Sync compares names as macOS and Windows do, ignoring case and Unicode
 # normalization (ADR 0079): already in the tree through verso-index, same
 # licence (MIT OR Apache-2.0).
@@ -39,6 +43,23 @@ regex = "1"
 # PNG one row at a time and encoding the tiles: pure Rust, MIT OR Apache-2.0,
 # already in the tree through Tauri (muda) — no new crate, no new licence.
 png = "0.18"
+# The fog a player is served (ADR 0121 T11a): a scene's fine squares, one
+# bit each, deflated — measured 3.8 KB where the run-length list was 67 KB on
+# an 8,192-unit dungeon (`tests/board_fog.rs`, "measured"). Both already in
+# the tree (miniz_oxide through png above, base64 through verso-server and
+# Tauri), same licences (MIT OR Zlib OR Apache-2.0; MIT OR Apache-2.0): no
+# new crate, no new licence.
+miniz_oxide = "0.8"
+base64 = "0.22"
+# The map picture under fog (ADR 0121 item 9, step T11b): a tile partly
+# under fog is masked on the server one tile at a time and re-encoded as
+# lossless WebP (Status 1, decided 2026-11-17: no C dependency). Pure Rust,
+# MIT OR Apache-2.0 (its two small dependencies, byteorder-lite and
+# quick-error, MIT / MIT OR Apache-2.0); it replaces nothing of ours — the
+# tree had no WebP codec. Measured against PNG in the fog research memo:
+# the smallest masked tile and a fast encoder. `zenwebp` (lossy) is
+# AGPL-3.0 and never taken.
+image-webp = "0.2.4"
 
 [dev-dependencies]
 tempfile = "3.27"

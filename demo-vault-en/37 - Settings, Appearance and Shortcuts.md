@@ -26,6 +26,8 @@ The list on the left comes in four groups. A section only shows where it applies
 - **Hotkeys**: the keys for each command.
 - **Credits and acknowledgements**: who and what Verso draws from, with the notices each licence asks for.
 
+At the foot of the list, **Support on Ko-fi** opens in your browser the page where you can buy a coffee for the person who makes Verso, which is free.
+
 **Notes & Editor**
 - **Editor**: preview tabs, the mode notes open in, spell check, block handles, link suggestions and line numbers.
 - **Files and links**: the folder's space and the trash's size, how long version history is kept, build folders and `.gitignore`, the largest file an import takes, the folders hidden from the picker, the format of new links, and the folders for attachments and templates.
@@ -58,6 +60,7 @@ Try it: in **Files and links**, turn off **Ignore build folders** and watch the 
   - **Dark tone**, in the dark theme: **Soft (default)** (for reading and writing for hours), **Deep** (nearly black, for a dark room or an OLED screen) and **Dusk** (lighter).
 - **Text**: the **Font size**, from 12 to 30 pixels, and the **Text width**: **From the theme** (the default: follows the theme's width, or Verso's), **Narrow** (40 rem), **Medium** (48 rem), **Standard** (100 characters), **Large** (72 rem) or **Full width**. The font size changes only the text of notes — reading and editing — never the interface nor this window; the width you choose wins over the theme's, and the effect shows at once.
 - **Window zoom** (in the desktop app): − , the level and + , with **Reset (100%)**, the same zoom as the shortcuts; each zoom change also shows for a moment in a badge at the corner of the window.
+- **Size of letters and icons** (in the phone's and the tablet's app, in place of the zoom): − , the level and + , from 80 % to 140 %, on this device only; the board's map does not change. On a tablet everything already starts a little larger than on a computer.
 - **More text options**: the interface's text font and the heading accent color, from amber to amethyst.
 - **Side ribbon buttons**: each with its own switch; the Settings gear is always there, so there is a way back.
 

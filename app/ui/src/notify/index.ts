@@ -24,7 +24,7 @@ import { Book, type ActionRef, type Entry, type Level, type Outcome, type Raise,
 import { Centre } from "./centre";
 import { notifyStrings } from "./strings";
 import { checkSystem, systemSend } from "./system";
-import { dismissKey, showToast } from "./toasts";
+import { dismissKey, showToast, unsay } from "./toasts";
 
 /** The machine's storage, each touch of it able to throw. */
 const store = {
@@ -122,12 +122,24 @@ export function dropPassedUpdates(running: string): void {
   paintBells();
 }
 
+/** Notifications that name what this window no longer sees leave the
+ *  list, and their toasts go: a note revealed to a player and hidden again
+ *  keeps no trace of its name (ADR 0110 item 11, ADR 0113). */
+export function withdraw(keys: readonly string[]): void {
+  if (keys.length === 0) return;
+  const set = new Set(keys);
+  for (const e of book.entries) if (set.has(e.key)) unsay(e.sentence);
+  const dropped = book.drop((e) => set.has(e.key));
+  for (const k of keys) dismissKey(k);
+  if (dropped) paintBells();
+}
+
 /** A toast that is not a notification: the feedback of an action that is
  *  better seen than read in the status line (the demo vault imported), or
  *  a fact said once of a folder (a volume where outside changes show
  *  late). No kind, no line in the list, never to the system. */
-export function flash(level: Level, title: string, sentence: string): void {
-  showToast({ key: `flash:${title}`, level, title, sentence, actions: [] }, runAct);
+export function flash(level: Level, title: string, sentence: string, actions: ActionRef[] = []): void {
+  showToast({ key: `flash:${title}`, level, title, sentence, actions }, runAct);
 }
 
 let installed = false;

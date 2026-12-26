@@ -40,11 +40,37 @@ impl SecretError {
     /// language by the kind.
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::NoKeyring(_) => "no keyring: cloud sync keeps its password in the system's keyring, and this computer has none running. Install one (GNOME Keyring or KWallet), sign in to it, and connect again".to_owned(),
+            Self::NoKeyring(_) => {
+                format!("{NO_KEYRING}: {}", no_keyring_advice(std::env::consts::OS))
+            }
             Self::TooLong => format!(
                 "the secret is longer than {LONGEST} bytes, which the system's keychain cannot keep"
             ),
             Self::Failed(why) => format!("the system's keychain refused: {why}"),
+        }
+    }
+}
+
+/// How a message of [`SecretError::NoKeyring`] starts, on every system: the
+/// sync's problem is told by it (`sync.rs`).
+pub(crate) const NO_KEYRING: &str = "the system's keychain could not be used";
+
+/// What to tell the person when the system's store cannot be used, for the
+/// system `os` (`std::env::consts::OS`): on macOS the Keychain is there and
+/// said no (its prompt denied, or locked), never "install one" (the
+/// real-Mac review of 2026-11-20, M6: a denied prompt logged the Linux
+/// advice).
+pub(crate) fn no_keyring_advice(os: &str) -> &'static str {
+    match os {
+        "macos" | "ios" => {
+            "the macOS Keychain refused: cloud sync's password and this device's key are kept there, and it said no (its prompt was denied, or the keychain is locked). Allow Verso when macOS asks, or in Keychain Access, and connect again"
+        }
+        "windows" => {
+            "the Windows Credential Manager refused: cloud sync's password and this device's key are kept there. Sign in to Windows with your account, and connect again"
+        }
+        "android" => "the phone's keystore refused: unlock the phone, and connect again",
+        _ => {
+            "cloud sync's password and this device's key are kept in the system's keyring, and this computer has none running. Install one (GNOME Keyring or KWallet), sign in to it, and connect again"
         }
     }
 }
@@ -180,5 +206,29 @@ impl Secrets for Memory {
     fn delete(&self, account: &str) -> Result<(), SecretError> {
         crate::lock(&self.held).remove(account);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod advice_tests {
+    use super::no_keyring_advice;
+
+    #[test]
+    fn a_keychain_refused_on_a_mac_is_told_as_the_macs_never_as_linux_advice() {
+        let mac = no_keyring_advice("macos");
+        assert!(
+            mac.contains("Keychain Access") && mac.contains("Allow Verso"),
+            "{mac}"
+        );
+        assert!(
+            !mac.contains("GNOME") && !mac.contains("KWallet") && !mac.contains("Install"),
+            "{mac}"
+        );
+        let win = no_keyring_advice("windows");
+        assert!(
+            win.contains("Credential Manager") && !win.contains("GNOME"),
+            "{win}"
+        );
+        assert!(no_keyring_advice("linux").contains("GNOME Keyring or KWallet"));
     }
 }

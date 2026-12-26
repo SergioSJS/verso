@@ -189,8 +189,11 @@ pub fn reconcile_by(
     paths: &[String],
 ) -> Result<i64, ContractError> {
     let one = one_at_a_time(server, folder);
-    let _only = lock(&one);
-    reconcile_held(server, folder, key, by, paths, &HashMap::new())
+    let only = lock(&one);
+    let head = reconcile_held(server, folder, key, by, paths, &HashMap::new());
+    drop(only);
+    crate::campaign_outside::tell(server, folder, key);
+    head
 }
 
 /// [`reconcile_by`] after a move made in a window (a rename, a folder's,
@@ -697,7 +700,12 @@ fn record_changes(
     } else {
         HashSet::new()
     };
-    crate::campaign_outside::followed(server, folder, (&changes, gone, &written), (known, moved));
+    crate::campaign_outside::followed(
+        server,
+        (folder, key),
+        (&changes, gone, &written),
+        (known, moved),
+    );
     // A note a player saw that was deleted, or renamed: the players' devices
     // are told it went — decided in the step that records it, from what was
     // remembered before it ran (ADR 0110 item 4, amended 2026-10-23).
@@ -932,7 +940,9 @@ pub(crate) async fn command_in(
     };
     // Whose eyes a table's veil is for this command.
     let viewer = who.account.id.clone();
-    let writes = crate::access::Door::of(server, who, client)?.sends_whole_cap();
+    let sender = crate::access::Door::of(server, who, client)?;
+    let writes = sender.sends_whole_cap();
+    let player = sender.veiled().then(|| who.account.id.clone());
     // The device's name, as its session keeps it: two devices of one
     // account told apart in the log and in the folder's change log.
     let device = match &who.via {
@@ -974,10 +984,8 @@ pub(crate) async fn command_in(
         crate::shares::scope_here(server, client).map_or_else(|| folder.clone(), |s| s.share);
     // A rename's folder and source, for the shares it may carry.
     let renaming = (cmd == "sync_rename").then(|| {
-        (
-            folder.clone(),
-            args.get("from").and_then(Value::as_str).map(str::to_owned),
-        )
+        let from = args.get("from").and_then(Value::as_str).map(str::to_owned);
+        (folder.clone(), from, player.clone())
     });
     let cmd = cmd.to_owned();
     // Moved, never copied: a piece of a file is a megabyte.
@@ -1077,20 +1085,22 @@ pub(crate) async fn command_in(
                     device: device.as_deref(),
                     ..Author::default()
                 },
-                (&replacer, &said_by),
+                (&replacer, &said_by, player.as_deref()),
                 (args, &*inside),
                 data,
             ),
             "sync_delete" => {
                 let named: String = arg(&args, "path")?;
                 let base: String = arg(&args, "base")?;
-                let (head, path, unshared) = {
+                let (head, path, unshared, before) = {
                     let one = one_at_a_time(&s, &folder);
                     let _only = lock(&one);
                     let path = as_kept_file(&s, (&folder, &key), &named, &*inside)?;
                     let p = path.clone();
                     // The players who see it, remembered while it is there.
-                    cc::device_will(&s, (&folder, &key), "sync_delete", "path", &path);
+                    cc::device_will(&s, (&folder, &key), &cmd, &json!({ "path": path }))?;
+                    let before =
+                        crate::window_moves::before_of(&s, &key, std::slice::from_ref(&path));
                     let (sd, fd) = (Arc::clone(&s), folder.clone());
                     let gone = s.service.with_key(&key, move |ws| {
                         is_now(ws, &p, Some(&base))?;
@@ -1124,10 +1134,10 @@ pub(crate) async fn command_in(
                         },
                         &[(path.clone(), Now::Gone)],
                     )?;
-                    (head, path, unshared)
+                    (head, path, unshared, before)
                 };
                 // Outside the folder's lock: a room takes its own lock first.
-                told(&s, &key, &[], std::slice::from_ref(&path), &[]);
+                crate::window_moves::told_of_device(&s, &key, (&path, None), &before);
                 if unshared {
                     crate::shares::refresh(&s, &folder, "deleted");
                 }
@@ -1145,20 +1155,24 @@ pub(crate) async fn command_in(
                 let same =
                     verso_core::sync::folded_form(&from) == verso_core::sync::folded_form(&to);
                 let (to, other) = as_kept(&s, &folder, &to, &*inside)?;
+                let mut before = crate::window_moves::Before::default();
                 if !same {
-                    cc::device_will(&s, (&folder, &key), "sync_rename", "from", &from);
+                    let named = json!({ "from": from, "to": to });
+                    cc::device_will(&s, (&folder, &key), &cmd, &named)?;
+                    before = crate::window_moves::before_of(&s, &key, std::slice::from_ref(&from));
                 }
                 let (f, t) = (from.clone(), to.clone());
-                let (sd, fd) = (Arc::clone(&s), folder.clone());
+                let (sd, fd, mover) = (Arc::clone(&s), folder.clone(), player.clone());
                 // The notes the device may write itself; the links of the
                 // others — a player's hidden or read-only ones — are
-                // corrected by the server, without telling (ADR 0113).
+                // corrected by the server, without telling (ADR 0113). A
+                // board too: her device never puts one whole (door H); and
+                // a note she edits but is told cut, whose put is refused —
+                // her device's put of the rewrite is judged the same way.
                 let reach: Arc<dyn Fn(&str) -> bool + Send + Sync> =
                     if let Some(d) = door.clone().filter(crate::access::Door::veiled) {
                         let inside = Arc::clone(&inside);
-                        Arc::new(move |p: &str| {
-                            inside(p) && d.may_path(crate::access::Action::Edit, p).allowed()
-                        })
+                        Arc::new(move |p: &str| inside(p) && d.puts_back(p))
                     } else {
                         Arc::clone(&inside)
                     };
@@ -1184,6 +1198,7 @@ pub(crate) async fn command_in(
                     // included, finds it under its new folder's access first
                     // (ADR 0113 K.2; the audit of 2026-11-05).
                     cc::device_did(&sd, &fd, ("rename_entry", "from"), (&f, &done.path));
+                    crate::campaign_came::brought(&sd, &fd, (&f, &done.path), mover.as_deref());
                     // Through a share, the owner's notes outside it that link
                     // to what moved: the server rewrites them (ADR 0081 item
                     // 11); the device rewrites the ones it has itself.
@@ -1194,6 +1209,7 @@ pub(crate) async fn command_in(
                         .map(|w| crate::share_links::Outside {
                             path: w.path,
                             revision: w.revision,
+                            before: w.before,
                             after: w.after,
                         })
                         .collect();
@@ -1221,19 +1237,10 @@ pub(crate) async fn command_in(
                         device: device.as_deref(),
                         ..Author::default()
                     },
-                    &[(from.clone(), Now::Gone), (to.clone(), Now::Read)],
+                    &[(from.clone(), Now::Gone), (landed.clone(), Now::Read)],
                 )?;
                 drop(only);
-                told(
-                    &s,
-                    &key,
-                    std::slice::from_ref(&landed),
-                    std::slice::from_ref(&from),
-                    &[Moved {
-                        from: from.clone(),
-                        to: landed.clone(),
-                    }],
-                );
+                crate::window_moves::told_of_device(&s, &key, (&from, Some(&landed)), &before);
                 if !outside.is_empty() {
                     crate::share_links::apply(&s, &key, (&actor, &said_by), &share, outside);
                 }
@@ -1258,11 +1265,11 @@ pub(crate) async fn command_in(
     }
     // A shared folder moved on a computer follows to where its files went
     // (ADR 0081 item 13).
-    if let (Ok((done, _)), Some((folder, Some(from)))) = (&answer, &renaming)
+    if let (Ok((done, _)), Some((folder, Some(from), player))) = (&answer, &renaming)
         && let Some(to) = done["path"].as_str()
         && let Ok(Some(f)) = server.db.folder(folder)
     {
-        crate::shares::synced_rename(server, &f, from, to);
+        crate::shares::synced_rename(server, &f, (from, to), player.as_deref());
     }
     answer
 }
@@ -1294,6 +1301,7 @@ pub(crate) fn told(
             changed: changed.to_vec(),
             removed: removed.to_vec(),
             moved: moved.to_vec(),
+            written: None,
             listing: true,
             index,
         };

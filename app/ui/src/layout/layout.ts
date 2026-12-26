@@ -62,7 +62,12 @@ export class Layout {
     if (parent.dir === dir) parent.children.splice(where === "after" ? i + 1 : i, 0, node);
     else {
       const me = parent.children[i]!;
-      parent.children[i] = { kind: "split", dir, children: where === "after" ? [me, node] : [node, me], el: h("div", `split ${dir}`) };
+      const el = h("div", `split ${dir}`);
+      // The new split takes the place, and so the share, of the pane it
+      // holds; inside it the two start even.
+      el.style.flexGrow = String(this.share(me));
+      from.el.style.flexGrow = "1";
+      parent.children[i] = { kind: "split", dir, children: where === "after" ? [me, node] : [node, me], el };
     }
     this.maximized = null;
     this.render();
@@ -85,7 +90,25 @@ export class Layout {
     if (node.kind === "pane") return;
     for (const c of node.children) this.collapse(c);
     node.children = node.children.filter((c) => c.kind === "pane" || c.children.length > 0);
-    node.children = node.children.map((c) => (c.kind === "split" && c.children.length === 1 ? c.children[0]! : c));
+    node.children = node.children.map((c) => {
+      if (c.kind !== "split" || c.children.length !== 1) return c;
+      // What is left of a split stands where the split stood, at its share.
+      const left = c.children[0]!;
+      this.elOf(left).style.flexGrow = String(this.share(c));
+      return left;
+    });
+  }
+  /** A node's share of its split, as the dividers leave it. */
+  private share(node: LNode): number {
+    const grow = Number(this.elOf(node).style.flexGrow);
+    return Number.isFinite(grow) && grow > 0 ? grow : 1;
+  }
+  /** The shares of a split's children, in the same proportion, add up to
+   *  their number. Flexbox fills the room only from a sum of 1 up: a pane
+   *  dragged narrow and then left alone kept 0.3 of the window. */
+  private evenShares(node: Split): void {
+    const sum = node.children.reduce((n, c) => n + this.share(c), 0);
+    for (const c of node.children) this.elOf(c).style.flexGrow = String((this.share(c) * node.children.length) / sum);
   }
   focus(pane: Pane | null): void {
     this.focused = pane;
@@ -111,6 +134,9 @@ export class Layout {
       ui.panes.classList.add("maximized");
     } else {
       ui.panes.classList.remove("maximized");
+      // The root has no neighbour: a share kept from when it had one would
+      // leave part of the window empty.
+      this.elOf(this.root).style.flexGrow = "1";
       ui.panes.replaceChildren(this.build(this.root));
     }
     // On a phone a split layout shows one pane at a time, and its switcher
@@ -121,17 +147,13 @@ export class Layout {
     persistSoon();
   }
   private build(node: LNode): HTMLElement {
-    if (node.kind === "pane") {
-      if (!node.pane.el.style.flexGrow) node.pane.el.style.flexGrow = "1";
-      return node.pane.el;
-    }
+    if (node.kind === "pane") return node.pane.el;
     node.el.className = `split ${node.dir}`;
+    this.evenShares(node);
     const parts: HTMLElement[] = [];
     node.children.forEach((c, i) => {
       if (i > 0) parts.push(this.divider(node, i));
-      const e = this.build(c);
-      if (c.kind === "split" && !e.style.flexGrow) e.style.flexGrow = "1";
-      parts.push(e);
+      parts.push(this.build(c));
     });
     node.el.replaceChildren(...parts);
     return node.el;
@@ -199,7 +221,7 @@ export class Layout {
   serialize(node: LNode = this.root): unknown {
     if (node.kind === "pane") {
       // The active tab by its place among the tabs saved, not among all.
-      const saved = node.pane.leaves.filter((l) => l.path || l.kind === "folder" || l.kind === "graph" || l.kind === "terminal");
+      const saved = node.pane.leaves.filter((l) => l.path || l.kind === "folder" || l.kind === "graph" || l.kind === "terminal" || l.kind === "calendar");
       return {
         // A terminal is kept by its id and folder: a reload finds the same
         // shell, a restart starts one in the same place (ADR 0115 Q6).
@@ -236,7 +258,8 @@ export class Layout {
             const id = typeof tt.term?.id === "string" ? tt.term.id : null;
             made = terminalOn() && (folder === "" || allFolders.includes(folder)) ? pane.openTerminal({ folder, attach: id }) : null;
           } else if (tt.kind === "folder") made = tt.path === "" || allFolders.includes(tt.path) ? pane.openFolder(tt.path) : null;
-          else if (tt.kind === "graph") made = tt.path === "" || allNotes.includes(tt.path) ? pane.openGraph(tt.path) : null;
+          else if (tt.kind === "calendar") made = pane.openCalendar(null, true);
+          else if (tt.kind === "graph") made = tt.path === "" || allNotes.includes(tt.path) || allFiles.includes(tt.path) ? pane.openGraph(tt.path) : null;
           else if (allNotes.includes(tt.path) || allFiles.includes(tt.path)) {
             quietPaths.add(tt.path);
             made = tt.kind === "data" ? pane.openDiagram(tt.path) : pane.open(tt.path, false);
@@ -250,7 +273,11 @@ export class Layout {
       if ((o.dir === "row" || o.dir === "col") && Array.isArray(o.children)) {
         const children = o.children.map(build).filter((c): c is LNode => c !== null);
         if (children.length === 0) return null;
-        if (children.length === 1) return children[0]!;
+        if (children.length === 1) {
+          // Its neighbours are gone from the folder: it takes the split's share.
+          this.elOf(children[0]!).style.flexGrow = String(o.grow ?? "1");
+          return children[0]!;
+        }
         const e = h("div", `split ${o.dir}`);
         e.style.flexGrow = String(o.grow ?? "1");
         return { kind: "split", dir: o.dir, children, el: e };

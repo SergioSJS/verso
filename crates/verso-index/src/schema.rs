@@ -12,7 +12,7 @@
 
 use rusqlite::Connection;
 
-pub(crate) const VERSION: i64 = 15;
+pub(crate) const VERSION: i64 = 16;
 
 /// FTS5 tokenizer (provisional, ADR 0046): `unicode61` with diacritics
 /// removed on both the indexed text and the query, so `Café`, `cafe` and
@@ -186,11 +186,11 @@ pub(crate) fn ensure(conn: &Connection) -> Result<(), rusqlite::Error> {
     // again on the next walk, for what the new columns hold; a placeholder
     // keeps what it had. 13 adds an index and reads nothing again; 14 the
     // file name as the search compares it, computed from the path, and
-    // reads nothing again either.
+    // reads nothing again either; 16 reads the boards again.
     if has_meta
         && matches!(
             meta("schema").and_then(|v| v.parse::<i64>().ok()),
-            Some(6..=14)
+            Some(6..=15)
         )
         && meta("tokenizer").as_deref() == Some(TOKENIZER)
     {
@@ -320,6 +320,14 @@ fn carry_over(conn: &Connection, from: i64) -> Result<(), rusqlite::Error> {
     }
     if from < 12 {
         conn.execute_batch("UPDATE notes SET modified = -1, len = -1 WHERE unverified = 0;")?;
+    }
+    // Version 16: what stands in a hidden scene is no longer a player's to
+    // search (2026-12-22): every board is read again.
+    if from < 16 {
+        conn.execute_batch(
+            "UPDATE notes SET modified = -1, len = -1
+             WHERE unverified = 0 AND path LIKE '%.canvas';",
+        )?;
     }
     conn.execute(
         "UPDATE meta SET value = ?1 WHERE key = 'schema'",

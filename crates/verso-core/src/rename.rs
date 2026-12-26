@@ -33,8 +33,30 @@ impl Workspace {
                 }
             }
         }
+        // A board that moves is named by the teleport points of other
+        // boards (ADR 0121 item 21, a point's `board`; DECIDED 2026-11-21:
+        // it follows a rename or a move as every link does). The index does
+        // not hold those (a point's far end is never a reader's backlink),
+        // so every board of the folder is read when a board moves. One read
+        // only for that, whose bytes name no point's `board`, is left out
+        // before it is parsed, and is no skipped note of the move (Fable
+        // 2026-11-22 server M5); one that cannot be read is, as ever.
         paths.sort();
         paths.dedup();
+        let mut for_points: HashSet<String> = HashSet::new();
+        // A scene's sounds name their file, or a playlist note, by its
+        // path (`canvas::scene_sounds`), and the index does not hold those
+        // either: every board is read as for a teleport point, only when
+        // what moves is a sound file or a note that lists some.
+        if mv.files.iter().any(|(old, _)| is_canvas(old)) || self.moves_sounds(mv)? {
+            for p in self.files.values().flatten().filter(|p| is_canvas(p)) {
+                if paths.binary_search(p).is_err() {
+                    for_points.insert(p.clone());
+                }
+            }
+            paths.extend(for_points.iter().cloned());
+            paths.sort();
+        }
         let mut examined = Vec::new();
         let mut skipped = Vec::new();
         let mut warnings = Vec::new();
@@ -68,6 +90,9 @@ impl Workspace {
                     continue;
                 }
             };
+            if for_points.contains(&path) && !names_a_far_board(&bytes) && !names_a_sound(&bytes) {
+                continue;
+            }
             let Ok(text) = String::from_utf8(bytes) else {
                 skipped.push(Skipped {
                     path,
@@ -103,6 +128,28 @@ impl Workspace {
                             target: l.target,
                             reached,
                             place,
+                        });
+                    }
+                }
+                for t in board.teleport_boards() {
+                    if let Some(reached) = self.reach_exact(&t.target)? {
+                        links.push(Seen {
+                            start: 0,
+                            end: 0,
+                            target: t.target,
+                            reached,
+                            place: SeenPlace::Teleport(t.node, t.point),
+                        });
+                    }
+                }
+                for t in board.scene_sounds() {
+                    if let Some(reached) = self.reach_exact(&t.target)? {
+                        links.push(Seen {
+                            start: 0,
+                            end: 0,
+                            target: t.target,
+                            reached,
+                            place: SeenPlace::Sound(t.node, t.source),
                         });
                     }
                 }
@@ -360,10 +407,14 @@ impl Workspace {
         let mut board = canvas::Canvas::parse(&note.text).ok()?;
         let mut files: Vec<(usize, String)> = Vec::new();
         let mut texts: HashMap<usize, Vec<(usize, usize, String)>> = HashMap::new();
+        let mut far: Vec<(usize, usize, String)> = Vec::new();
+        let mut sounds: Vec<(usize, Option<usize>, String)> = Vec::new();
         for seen in &note.links {
             let wanted = mv.after(&seen.reached);
             let now = match seen.place {
-                SeenPlace::FileNode(_) => self.reach_exact(&seen.target),
+                SeenPlace::FileNode(_) | SeenPlace::Teleport(..) | SeenPlace::Sound(..) => {
+                    self.reach_exact(&seen.target)
+                }
                 SeenPlace::TextNode(_) | SeenPlace::Note => self.reach(&path_now, &seen.target),
             };
             let now = match now {
@@ -378,6 +429,15 @@ impl Workspace {
             }
             match seen.place {
                 SeenPlace::FileNode(node) => files.push((node, wanted.path().to_owned())),
+                // A teleport point's far board, by its whole path from the
+                // root, as it is written (`board_teleport_far::path_ok`).
+                SeenPlace::Teleport(node, point) => {
+                    far.push((node, point, wanted.path().to_owned()))
+                }
+                // A scene's sound, by its whole path from the root.
+                SeenPlace::Sound(node, source) => {
+                    sounds.push((node, source, wanted.path().to_owned()))
+                }
                 SeenPlace::TextNode(node) => {
                     match self.retarget(&path_now, &seen.target, &wanted) {
                         Some(target) => texts
@@ -394,8 +454,19 @@ impl Workspace {
                 SeenPlace::Note => {}
             }
         }
+        // Nothing of it to point anew: not rewritten at all (a board read
+        // only for its teleport points keeps its bytes, whatever its layout).
+        if files.is_empty() && texts.is_empty() && far.is_empty() && sounds.is_empty() {
+            return None;
+        }
+        for (node, source, path) in sounds {
+            board.set_scene_sound(node, source, path);
+        }
         for (node, path) in files {
             board.set_node_string(node, "file", path);
+        }
+        for (node, point, path) in far {
+            board.set_teleport_board(node, point, path);
         }
         for (node, edits) in texts {
             let Some(text) = board
@@ -531,6 +602,7 @@ impl Workspace {
             }
         }
         self.follow(&mv, &mut warnings);
+        self.fog_tiles_follow(&moved);
         let rewrites = self.plan(examined, &mv, &mut warnings);
         for s in &mut skipped {
             if let Some(now) = mv.note_after(&s.path) {
@@ -594,6 +666,11 @@ enum SeenPlace {
     Note,
     FileNode(usize),
     TextNode(usize),
+    /// A teleport point's `board`: its scene node and its point.
+    Teleport(usize, usize),
+    /// A scene's sound's `src`: its scene node, and its positional source
+    /// (`None`: its ambience).
+    Sound(usize, Option<usize>),
 }
 
 /// A note read for a plan, before the move, with the links that reached
@@ -1014,4 +1091,44 @@ fn rewrite_order(
         }
     }
     Some(out)
+}
+
+/// Whether a board's bytes may hold a teleport point's far board: its key
+/// written somewhere (`"board"`). Without it, nothing of the board can
+/// point at a moved board.
+fn names_a_far_board(bytes: &[u8]) -> bool {
+    bytes.windows(7).any(|w| w == b"\"board\"")
+}
+
+/// Whether a board's bytes may hold a scene's sound (`"src"`), before
+/// it is parsed.
+fn names_a_sound(bytes: &[u8]) -> bool {
+    bytes.windows(5).any(|w| w == b"\"src\"")
+}
+
+/// Whether `path` is a sound file a scene plays (as the window's
+/// `table/sound/scene.ts` knows them).
+fn is_sound(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ext)| {
+        ["mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac"]
+            .iter()
+            .any(|e| ext.eq_ignore_ascii_case(e))
+    })
+}
+
+impl Workspace {
+    /// Whether the move takes a sound file, or a note that lists one (a
+    /// playlist, which a scene's ambience may name).
+    fn moves_sounds(&self, mv: &Move) -> Result<bool, CoreError> {
+        if mv.files.iter().any(|(old, _)| is_sound(old)) {
+            return Ok(true);
+        }
+        for (old, _) in &mv.notes {
+            let links = self.index.links_of(old).map_err(CoreError::Index)?;
+            if links.iter().any(|l| is_sound(&l.target)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
 }

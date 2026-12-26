@@ -146,7 +146,7 @@ test("the window on the server alone stays the other way, said as online only", 
   await pickInSwitcher(app);
   const q = question(app);
   const only = q.getByRole("button", { name: "Abrir só no servidor, sem cópia" });
-  await expect(only).toHaveAccessibleDescription("Só funciona com internet: nada fica neste aparelho.");
+  await expect(only).toHaveAccessibleDescription("Sem a cópia, a pasta só abre com internet, e nada fica neste aparelho.");
   await only.click();
   await expect(q).toBeHidden();
   await expect.poll(async () => (await app.calls("server_open")).at(-1)).toEqual({ url: URL, folder: "f1" });

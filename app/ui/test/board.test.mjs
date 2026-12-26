@@ -328,6 +328,16 @@ describe("canvas ↔ elements", () => {
     assert.equal(b.nodeName({ id: "t", type: "text", text: "", x: 0, y: 0, width: 1, height: 1 }, s), "Texto");
   });
 
+  test("the part of its file a card names (JSON Canvas `subpath`), and its name with the heading", () => {
+    const card = (subpath) => ({ id: "f", type: "file", file: "Mundo/Castelo.md", subpath, x: 0, y: 0, width: 1, height: 1 });
+    const said = (subpath) => [b.nodePart(card(subpath)), b.partName(card(subpath), "Castelo")];
+    assert.deepEqual(said("#Cripta"), ["Cripta", "Castelo › Cripta"]);
+    assert.deepEqual(said("#Porão#A adega"), ["A adega", "Castelo › A adega"]);
+    assert.deepEqual(said("#^torre"), ["^torre", "Castelo"]);
+    assert.deepEqual(said("#page=3"), ["page=3", "Castelo"]);
+    for (const none of [undefined, "", "#", 7]) assert.deepEqual(said(none), ["", "Castelo"], String(none));
+  });
+
   test("an arrow between two notes can be promoted; to a text card it cannot", () => {
     const els = restored({ nodes: [...OBSIDIAN.nodes, { id: "n2", type: "file", file: "B.md", x: 0, y: 0, width: 1, height: 1 }], edges: [] });
     const arrow = (to) => ({ id: "r", type: "arrow", startBinding: { elementId: "a" }, endBinding: { elementId: to } });

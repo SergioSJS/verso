@@ -15,6 +15,8 @@ const PATHS = {
   close: "M4 4l8 8M12 4l-8 8",
   eye: "M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4zM8 6.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6",
   eyeOff: "M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4zM3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8",
+  paste: "M6 3H4v10.5h8V3h-2M6 2h4v2.5H6z",
+  move: "M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2",
   lock: "M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2M8 10v1.2",
   unlock: "M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 4.9-.7M8 10v1.2",
   dice: "M4 2.5h8A1.5 1.5 0 0 1 13.5 4v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5zM5.5 5.5h.01M10.5 5.5h.01M8 8h.01M5.5 10.5h.01M10.5 10.5h.01",
@@ -108,6 +110,8 @@ const PATHS = {
   terminal: "M2.5 3.5h11v9h-11zM4.5 6.5l2 1.5-2 1.5M8 10h3",
   download: "M3 11.5v1a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5v-1M8 2v7.5M5 6.5 8 9.5 11 6.5",
   sparkles: "M8 2l1.2 3.8L13 7l-3.8 1.2L8 12l-1.2-3.8L3 7l3.8-1.2zM12.5 1.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z",
+  // A cup, steaming: support Verso (support.ts).
+  cup: "M3 6.5h8v4a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM11 7.5h1a1.75 1.75 0 0 1 0 3.5h-1M5.5 2.5v1.5M8.5 2.5v1.5",
   heart: "M8 13.5S2.5 10.2 2.5 6.4A2.9 2.9 0 0 1 8 5.2a2.9 2.9 0 0 1 5.5 1.2c0 3.8-5.5 7.1-5.5 7.1z",
   tab: "M2.5 4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12zM2.5 6h11",
   // A folded map: a map from a generator (ADR 0120).
@@ -146,9 +150,13 @@ const PATHS = {
 /** The name of an icon this set draws: a menu row's icon is checked
  *  against it when the window is compiled (a name it lacks drew nothing). */
 export type IconName = keyof typeof PATHS;
+/** The drawing every row and button of a menu has: one of this set, or a
+ *  path of the same 16-unit grid. Never left out (ADR 0126): the types of the
+ *  menus take it as it is, so a row without one does not compile. */
+export type RowIcon = { icon: IconName; d?: never } | { d: string; icon?: never };
 
 /** The path of `name`, empty for a name the set lacks. */
-const pathOf = (name: string): string => (PATHS as Record<string, string>)[name] ?? "";
+export const pathOf = (name: string): string => (PATHS as Record<string, string>)[name] ?? "";
 
 /** A decorative line icon drawn by CSS — a mask over the text color — not
  *  an inline `<svg>`: every row of the file tree carries one, and thousands

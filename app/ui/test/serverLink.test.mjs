@@ -15,7 +15,7 @@ await esbuild.build({
   outfile: "test/.bundles/serverLink.test-bundle.mjs",
   logLevel: "error",
 });
-const { resolveServerLink, noteLink, serverBase } = await import("./.bundles/serverLink.test-bundle.mjs");
+const { resolveServerLink, noteLink, serverBase, pageOpensIn } = await import("./.bundles/serverLink.test-bundle.mjs");
 
 const desktop = { url: "http://192.168.3.150:7340/", folder: "f1" };
 
@@ -42,5 +42,18 @@ describe("a note's address", () => {
   test("on the desktop: the server's address and the folder there", () => {
     assert.equal(noteLink("A b.md", "", desktop, "tauri://localhost"), "http://192.168.3.150:7340/?folder=f1&note=A%20b.md");
     assert.equal(serverBase(desktop, "tauri://localhost"), "http://192.168.3.150:7340");
+  });
+});
+
+// The player window and "see as player" from the desktop app's window on a
+// server's folder (the real-app round of 2026-11-19): that window's side is
+// the server's, but its web view opens no tab; the page goes to the system's
+// browser, as from a folder of this computer. A browser opens a tab.
+describe("where a page of the server opens", () => {
+  test("in the desktop app, the system's browser, whichever side answers the window", () => {
+    assert.equal(pageOpensIn(true), "system");
+  });
+  test("in a browser, a tab beside this one", () => {
+    assert.equal(pageOpensIn(false), "tab");
   });
 });

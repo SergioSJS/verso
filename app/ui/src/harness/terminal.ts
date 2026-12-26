@@ -30,6 +30,8 @@ type Fake = {
 
 export class FakeTerminals {
   on = false;
+  /** The person says Cancelar on the host's dialog (ADR 0115 item 21). */
+  deny = false;
   /** Whether the window shows a folder of this computer (a server's: home). */
   local = true;
   /** The tools the fake shell finds. */
@@ -96,6 +98,7 @@ export class FakeTerminals {
 
   private start(start: TerminalStart, sink: Sink): TerminalOpened {
     this.allowed();
+    if (this.deny) refuse("refused", "the terminal was not allowed");
     const id = `harness-${this.next++}`;
     const at = this.local ? "folder" : "home";
     const t: Fake = { sink, kept: "", line: "", size: start.size, busy: false, folder: at === "home" ? "" : (start.folder ?? ""), at };

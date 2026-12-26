@@ -36,7 +36,7 @@ async function inColumn(page) {
   }
   const boxes = await page.evaluate(() => {
     const out = [];
-    for (const head of document.querySelectorAll(".leaf-head, .note-sheet .title-row")) {
+    for (const head of document.querySelectorAll(".leaf-head, .note-head .title-row")) {
       if (!head.closest(".leaf")?.offsetParent) continue;
       for (const el of head.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();
@@ -78,22 +78,43 @@ for (const width of [1440, 1073, 900, 761]) {
       await page.waitForTimeout(300);
       await inColumn(page);
       if (file === NOTE) {
-        // Compact: the place and the modes share one short row, and the title follows closely.
+        // One row (2026-11-20): the title, then its tools, the modes and the
+        // pane's tools; what does not fit beside a long title wraps under it,
+        // the modes and the pane's tools together, at the right.
         const head = await boxOf(page.locator(".leaf-head:visible").first());
         const title = await boxOf(page.locator(".note-title:visible").first());
-        expect(head.height, "head row height").toBeLessThanOrEqual(40);
-        expect(title.y - (head.y + head.height), "gap from the head to the title").toBeLessThanOrEqual(24);
-        const crumbs = await boxOf(page.locator(".leaf-head:visible .crumbs").first());
+        // A head sent below the window's top row (src/frame.ts, 2026-12-06)
+        // starts under that row: its title at the top of what is left.
+        const below = await page.locator(".leaf-head:visible").first().evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth) || 0);
+        expect(title.y - head.y - below, "the title at the row's top").toBeLessThanOrEqual(24);
         const modes = await boxOf(page.locator(".leaf-head:visible .modes").first());
-        expect(Math.abs(crumbs.y + crumbs.height / 2 - (modes.y + modes.height / 2)), "crumbs and modes on one row").toBeLessThan(14);
+        const tools = page.locator(".leaf-head:visible .pane-tools").first();
+        if (await tools.isVisible()) {
+          const t = await boxOf(tools);
+          expect(Math.abs(t.y + t.height / 2 - (modes.y + modes.height / 2)), "the modes and the pane's tools on one row").toBeLessThan(14);
+        }
+        // Scrolled, the row stays one short line: the title on one line, smaller.
+        await page.locator(".leaf:not([hidden]) .note-sheet").evaluate((e) => {
+          e.append(Object.assign(document.createElement("div"), { style: "height: 3000px" }));
+          e.scrollTo(0, 400);
+        });
+        await expect(page.locator(".leaf-head:visible").first()).toHaveClass(/stuck/);
+        // Measured once the top row's corner is cleared again, on the next
+        // frame (src/frame.ts): a row that went below it may come back beside.
+        const stuck = () => page.locator(".leaf-head:visible").first().evaluate((e) => e.getBoundingClientRect().height - (parseFloat(getComputedStyle(e).borderTopWidth) || 0));
+        await expect.poll(stuck, { message: "the stuck row's height" }).toBeLessThanOrEqual(width < 1000 ? 90 : 60);
       }
+      // The toggles in the window's top row (2026-12-06): the file list's at
+      // its top-left, the right panel's at its top-right, inside the window.
       for (const id of ["toggle-side", "toggle-right"]) {
         const b = page.locator(`#${id}`);
         await expect(b).toBeVisible();
         const r = await boxOf(b);
-        const work = await boxOf(page.locator("main.work"));
-        expect(r.x).toBeGreaterThanOrEqual(work.x - 1);
-        expect(r.x + r.width).toBeLessThanOrEqual(work.x + work.width + 1);
+        expect(r.y).toBeLessThan(10);
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(width);
+        if (id === "toggle-side") expect(r.x).toBeLessThan(120);
+        else expect(r.x + r.width).toBeGreaterThan(width - 60);
       }
     }
     // Clickable: the right bar closes and opens again from its toggle.

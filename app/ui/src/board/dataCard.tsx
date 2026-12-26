@@ -11,18 +11,43 @@
 import { type CSSProperties, type JSX, useEffect, useRef, useState } from "react";
 import type { Draw } from "./cards";
 import { CARD_TEXT_MAX, type CardView, cardText } from "./model";
+import { newsCount, newsOf } from "./noteNews";
 import { BoardIcon } from "./tools";
 import { type BoardHost, type DataDiagramHandle } from "./types";
 
-/** The file's text, read again when the folder changes (`tick`): null while
- *  it has not been read, `false` when it could not be. */
+/** The reads on their way, by host: twenty goblins of one note ask once. */
+const asked = new WeakMap<BoardHost, Map<string, { at: number; text: Promise<string | null> }>>();
+function readOnce(host: BoardHost, file: string): Promise<string | null> {
+  const mine = asked.get(host) ?? new Map<string, { at: number; text: Promise<string | null> }>();
+  asked.set(host, mine);
+  const on = mine.get(file);
+  if (on && !newsOf(file, on.at)) return on.text;
+  const one = { at: newsCount(), text: host.fileText(file) };
+  mine.set(file, one);
+  const done = (): void => {
+    if (mine.get(file) === one) mine.delete(file);
+  };
+  one.text.then(done, done);
+  return one.text;
+}
+
+/** The file's text, read again when the folder changes (`tick`) and the
+ *  change may be this file's (`noteNews.ts`): null while it has not been
+ *  read, `false` when it could not be. */
 export function useFileText(host: BoardHost, file: string, tick: number, on: boolean): string | null | false {
   const [text, setText] = useState<string | null | false>(null);
+  const read = useRef<{ host: BoardHost; file: string; at: number } | null>(null);
   useEffect(() => {
     if (!on) return;
+    const was = read.current;
+    if (was && was.host === host && was.file === file && !newsOf(file, was.at)) return;
+    const at = newsCount();
     let gone = false;
-    void host.fileText(file).then((t) => {
+    void readOnce(host, file).then((t) => {
       if (gone) return;
+      // Read now, and not before: a change told while it was on its way
+      // asks again.
+      if (t !== null) read.current = { host, file, at };
       setText((was) => (t === null ? (was === null ? false : was) : t));
     });
     return () => {

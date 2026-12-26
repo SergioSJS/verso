@@ -270,6 +270,40 @@
   still ask for the server's exact build, so from 0.8.4 to 0.8.5 the
   apps go first and the servers after; from 0.8.5 on, the server first
   and the clients after, as is usual.
+  2026-12-22 — item 7, chosen in the code during the review the maintainer
+  asked for that day, his to change: in a window on the server, text typed
+  in a note while the server restarted (or while the room lapsed) goes over
+  the text of the room there is now, joined line by line with what others
+  changed there: in the note's tab, in its card on a board, in an embed and
+  in a text file's tab, once however many of them hold it, the caret kept
+  where it was in the words. The start of the words the old room had already
+  taken is not put twice; two texts at one place both stay, the room's
+  first. Only where both changed the same words does it still end in a
+  conflict copy beside the file, and what is typed after the copy goes on
+  where it was; where no copy may be made (a player's rights), it goes over
+  the changed text, never dropped, and nobody is told that they may not make
+  files (`roomHandover.ts`, `leaves/note/live.ts`, `leaves/cardEditor.ts`,
+  `leaves/textLive.ts`).
+  2026-12-24 — item 2, from the upgrade of 0.9.0-beta.4 played before the
+  release that follows it. Point (c) of 2026-11-05 is built: a database of
+  a schema before is copied beside itself, `server.sqlite.schema-N`, before
+  it is changed, and the log says where (`db/before.rs`). Three things
+  chosen in the code by the AI, the maintainer's to change: (i) *"a browser
+  page this server served still reloads on the hash"* (2026-11-02, above)
+  holds for a page that has shown nothing yet; one in use, whose server
+  comes back within the N/N-1 window, goes on as an app does and offers the
+  reload, for the reload lost what was typed while the server was away;
+  (ii) the hello says `scenes: true` where the server cuts what a scene
+  hides from the players ([0121](0121-a-virtual-tabletop-layer-on-the-board.md)), and an app
+  sends no scene and no token to a server that does not say it — by the
+  sync, a live edit or a write —, the board staying on the computer with
+  the reason: such a server serves them whole. A scene made on a board that
+  is live there takes it out of the room, kept whole here (*local — old
+  server*), and it asks for the room again by itself. Not covered, for a
+  server of beta.4 has it with an app of beta.4 too: what stands inside a
+  secret group with no scene and no token is served there; (iii) a database
+  that cannot be copied (no room for the copy twice over) is said in the log
+  and changed all the same.
 
 ## Context
 

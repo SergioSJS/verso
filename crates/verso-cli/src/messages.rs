@@ -66,6 +66,8 @@ pub enum Msg {
     MissingNote,
     NoConfigDir,
     CannotOpen(String),
+    /// The folder's index is of a newer Verso than this command line.
+    IndexIsNewer,
     IndexSummary {
         indexed: usize,
         unchanged: usize,
@@ -145,7 +147,7 @@ uso: verso <comando> <pasta> [...]
   verso index <pasta>                  indexa a pasta (de novo: só o que mudou)
   verso search <pasta> <palavras...>   busca no texto das notas
   verso backlinks <pasta> <nota>       quem linka para a nota ou o board (caminho ou nome)
-  verso backlinks <pasta> --unresolved alvos que nenhuma nota responde
+  verso backlinks <pasta> --unresolved os links sem destino: nem nota, nem arquivo
   verso mcp <pasta>                    servidor MCP (stdio) só de leitura para um agente
   verso mcp --key <chave>              o mesmo, com a pasta pela chave que o app dá a ela
   verso mcp --all                      um servidor para as pastas visíveis para agentes
@@ -160,8 +162,9 @@ uso: verso <comando> <pasta> [...]
 opções: --json (saída em JSON), --limit N (busca), --lang pt-BR|en
 códigos de saída: 0 ok, 1 problemas na pasta reportados, 2 uso, 3 não abriu
 
-mcp: o cliente que se conectar lê a pasta inteira (toda nota que o índice
-lista); ainda não há como esconder um bloco ou uma nota. Escolha a pasta."
+busca, backlinks: olham antes o que mudou na pasta.
+mcp: só leitura. O agente lê a pasta inteira, com os blocos secretos (que vêm
+marcados); com --all, só as pastas marcadas nas configurações do app."
                 .to_owned(),
             Msg::UnknownSubcommand(s) => {
                 format!("comando desconhecido, e nenhuma pasta, arquivo Markdown ou arquivo de dados com esse nome: {s}")
@@ -177,6 +180,7 @@ lista); ainda não há como esconder um bloco ou uma nota. Escolha a pasta."
                     .to_owned()
             }
             Msg::CannotOpen(e) => format!("não abriu: {e}"),
+            Msg::IndexIsNewer => "o índice desta pasta é de um Verso mais novo do que este comando; nada foi tocado. Atualize o comando, ou feche e abra de novo o programa que o iniciou".to_owned(),
             Msg::Opening { folder, app } => format!("abrindo {folder} no {app}"),
             Msg::AppNotFound { app, tried } => format!(
                 "não achei o aplicativo {app} ({tried}). Defina VERSO_APP com o caminho do executável ou instale o app."
@@ -204,9 +208,9 @@ lista); ainda não há como esconder um bloco ou uma nota. Escolha a pasta."
                 format!("problema: {path}: não examinada ({error}); nada abaixo foi removido")
             }
             Msg::NoHits => "nenhuma nota encontrada".to_owned(),
-            Msg::UnknownNote(n) => format!("nota desconhecida: {n} (indexe a pasta?)"),
+            Msg::UnknownNote(n) => format!("nota desconhecida: {n}"),
             Msg::NoBacklinks(n) => format!("nenhum backlink para {n}"),
-            Msg::NoUnresolved => "nenhum alvo sem nota".to_owned(),
+            Msg::NoUnresolved => "nenhum link sem destino".to_owned(),
             Msg::BacklinkLine {
                 from,
                 line,
@@ -246,7 +250,7 @@ usage: verso <command> <folder> [...]
   verso index <folder>                 index the folder (again: only what changed)
   verso search <folder> <words...>     search the notes' text
   verso backlinks <folder> <note>      who links to the note or board (path or name)
-  verso backlinks <folder> --unresolved targets no note answers to
+  verso backlinks <folder> --unresolved the links that lead nowhere: no note, no file
   verso mcp <folder>                   read-only MCP server (stdio) for an agent
   verso mcp --key <key>                the same, the folder named by the key the app gives it
   verso mcp --all                      one server for the folders visible to agents
@@ -261,8 +265,9 @@ usage: verso <command> <folder> [...]
 options: --json (JSON output), --limit N (search), --lang pt-BR|en
 exit codes: 0 ok, 1 problems in the folder reported, 2 usage, 3 could not open
 
-mcp: the client that connects reads the whole folder (every note the index
-lists); there is no way to hide a block or a note yet. Choose the folder."
+search, backlinks: look first at what changed in the folder.
+mcp: read only. The agent reads the whole folder, its secret blocks too (which
+come marked); with --all, only the folders marked in the app's settings."
                 .to_owned(),
             Msg::UnknownSubcommand(s) => {
                 format!("unknown command, and no folder, Markdown file or data file by that name: {s}")
@@ -278,6 +283,7 @@ lists); there is no way to hide a block or a note yet. Choose the folder."
                     .to_owned()
             }
             Msg::CannotOpen(e) => format!("could not open: {e}"),
+            Msg::IndexIsNewer => "this folder's index is of a newer Verso than this command; nothing was touched. Update the command, or quit and start again the program that started it".to_owned(),
             Msg::Opening { folder, app } => format!("opening {folder} in {app}"),
             Msg::AppNotFound { app, tried } => format!(
                 "could not find the {app} application ({tried}). Set VERSO_APP to the executable or install the app."
@@ -305,7 +311,7 @@ lists); there is no way to hide a block or a note yet. Choose the folder."
                 )
             }
             Msg::NoHits => "no note found".to_owned(),
-            Msg::UnknownNote(n) => format!("unknown note: {n} (index the folder?)"),
+            Msg::UnknownNote(n) => format!("unknown note: {n}"),
             Msg::NoBacklinks(n) => format!("no backlinks to {n}"),
             Msg::NoUnresolved => "no unresolved targets".to_owned(),
             Msg::BacklinkLine {
@@ -379,6 +385,7 @@ mod tests {
             Msg::MissingNote,
             Msg::NoConfigDir,
             Msg::CannotOpen("e".into()),
+            Msg::IndexIsNewer,
             Msg::IndexSummary {
                 indexed: 1,
                 unchanged: 2,
@@ -482,6 +489,7 @@ mod tests {
             Msg::ServeFailed(_) => 31,
             Msg::ResetLink(_) => 32,
             Msg::Space { .. } => 33,
+            Msg::IndexIsNewer => 34,
             Msg::Opening { .. } => 26,
             Msg::AppNotFound { .. } => 27,
             Msg::NoFolderToOpen(_) => 28,
@@ -495,7 +503,7 @@ mod tests {
         seen.sort_unstable();
         // `ordinal` is exhaustive, so its highest arm is the variant count
         // minus one; the samples must reach it without a gap.
-        let expected: Vec<usize> = (0..=33).collect();
+        let expected: Vec<usize> = (0..=34).collect();
         assert_eq!(seen, expected, "a variant has no sample in every()");
     }
 

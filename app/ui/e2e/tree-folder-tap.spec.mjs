@@ -10,17 +10,23 @@ const PHONE = 760;
 const FILES = { "Zeta/Alfa.md": "a\n", "Zeta/Sub/Deep.md": "d\n", "Beta.md": "b\n" };
 const folder = (page, f) => page.locator(`#notes summary[data-folder="${f}"]`);
 
+// The file list is a drawer on a phone and up to 1100 px (ADR 0076's
+// amendment, 2026-11-20: opened from the status bar): opened, and its slide
+// in ended, so that the tree can be tapped.
+const DRAWER = 1100;
+async function openDrawer(page) {
+  if (page.viewportSize().width > DRAWER) return;
+  await page.locator(page.viewportSize().width < PHONE ? ".bottom-bar .bar-files" : "#toggle-side").click();
+  await expect(page.locator("body.side-open")).toHaveCount(1);
+  await page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+}
+
 async function setup(app) {
   await app.open("?vault=empty");
   for (const [p, text] of Object.entries(FILES)) await app.writeOutside(p, text);
   await app.folderChanged(Object.keys(FILES), true);
   const page = app.page;
-  // The drawer open on a phone, so that the tree can be tapped.
-  if (page.viewportSize().width < PHONE && !(await page.locator("body.side-open").count())) {
-    await page.locator(".bottom-bar .bar-files").click();
-    await expect(page.locator("body.side-open")).toHaveCount(1);
-    await page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
-  }
+  if (!(await page.locator("body.side-open").count())) await openDrawer(page);
   await expect(folder(page, "Zeta")).toBeVisible();
   return page.evaluate(() => matchMedia("(pointer: coarse)").matches);
 }
@@ -77,12 +83,13 @@ test("a folder's row: a tap toggles it, a button at its end opens the page, a lo
   await button.tap();
   await expect(page.locator(".sheet")).toBeVisible();
   await expect(z).toHaveAttribute("aria-expanded", "true");
-  // On a phone the drawer goes as the page opens, as for a note (the phone
-  // pass, 2026-11-10): opened again for the rest.
-  if (page.viewportSize().width <= 760) {
+  // Wherever the list is a drawer — a phone, and a tablet since 2026-11-20 —
+  // it goes as the page opens, as for a note (the phone pass, 2026-11-10):
+  // opened again for the rest. (Left closing, its rows went hidden 0.22 s
+  // later, in the middle of the keys below, and took the focus with them.)
+  if (page.viewportSize().width <= DRAWER) {
     await expect(page.locator("body.side-open")).toHaveCount(0);
-    await page.locator(".bottom-bar .bar-files").click();
-    await expect(page.locator("body.side-open")).toHaveCount(1);
+    await openDrawer(page);
   }
   // The keyboard: Enter toggles the row, the button is a Tab stop of its own.
   await z.focus();

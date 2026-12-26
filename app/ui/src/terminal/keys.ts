@@ -13,7 +13,8 @@
 // Ctrl, which the shell needs (Ctrl+C, Ctrl+R, Ctrl+D…): only the keys of
 // this list are the app's — the tabs, the palette, the settings, search,
 // closing the tab — and Ctrl+C with a selection copies, without one it
-// interrupts. Option is not Meta by default (`macOptionIsMeta`), so the
+// interrupts; Ctrl+Shift+C with a selection copies too, as in Windows
+// Terminal and GNOME Terminal (2026-11-19). Option is not Meta by default (`macOptionIsMeta`), so the
 // accents typed with Option and the dead keys work.
 
 /** The keys that stay the app's on every system, as `comboOf` writes them. */
@@ -47,6 +48,7 @@ export type KeyRoute = "app" | "copy" | "paste" | "shell";
 
 export function routeKey(combo: string, mac: boolean, selection: boolean): KeyRoute {
   if (combo === "Mod-c") return selection ? "copy" : mac ? "app" : "shell";
+  if (!mac && combo === "Mod-Shift-c") return selection ? "copy" : "shell";
   if (combo === "Mod-v") return "paste";
   if (APP_KEYS.includes(combo)) return "app";
   // ⌘ on macOS: the app's, never the shell's.

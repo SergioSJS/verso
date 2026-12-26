@@ -1,5 +1,5 @@
 // Maps on the board (ADR 0090), as the tutorial's "Treino do Board" teaches
-// them: a picture used as a map (locked, at the back), pins that keep their
+// them: a map (locked, at the back), pins that keep their
 // size at any zoom and open their note on a click and preview it on hover,
 // "Send to back" and "Bring to front", a note dropped on a map pinned
 // there, a large picture drawn from tiles and never loaded whole, secret
@@ -151,42 +151,24 @@ test("a pin dragged moves where the board is written; a click that does not move
 test("Delete on a focused pin removes it, and the history brings it back", async ({ app, page }) => {
   await openBoard(app);
   await expect(page.locator(".board-pin")).toHaveCount(2);
+  // Every word of the status line, kept: "Salvo." follows this one closely.
+  await page.evaluate(() => {
+    const line = document.querySelector("#status");
+    window.__said = [];
+    new MutationObserver(() => window.__said.push(line.textContent)).observe(line, { childList: true, characterData: true, subtree: true });
+  });
   await page.getByRole("button", { name: "Abrir Taverna" }).focus();
   await page.keyboard.press("Delete");
   await expect(page.locator(".board-pin")).toHaveCount(1);
-  await expect(page.locator("#status")).toContainText("removido do mapa");
+  await expect.poll(() => page.evaluate(() => window.__said.join(" "))).toContain("removido do mapa");
   await bySave(app, async () => !(await nodesOf(app)).some((n) => n.id === "taverna"));
   // The focus is back on the board: ⌘Z reaches it.
   await app.key("Mod+z");
   await expect(page.locator(".board-pin")).toHaveCount(2);
 });
 
-test("a picture used as a map is locked, at the back and marked; stopping undoes the three", async ({ app, page }) => {
-  const picture = { id: "foto", type: "file", file: "Mapa.png", x: 0, y: 0, width: 600, height: 400 };
-  const card = { id: "nota", type: "text", text: "Uma nota", x: 700, y: 0, width: 200, height: 80 };
-  await openBoard(app, canvas([card, picture]));
-  await app.select("foto");
-  await page.getByTestId("board-tool-map").click();
-  await bySave(app, async () => (await nodeOf(app, "foto"))?.verso?.map === true);
-  const nodes = await nodesOf(app);
-  expect(nodes[0].id, "sent to the bottom").toBe("foto");
-  expect(nodes[0].verso).toMatchObject({ map: true, locked: true });
-  // Locked: a drag over it does not move it.
-  const v = await app.view();
-  await page.mouse.move(v.left + 200, v.top + 300);
-  await page.mouse.down();
-  await page.mouse.move(v.left + 300, v.top + 340, { steps: 5 });
-  await page.mouse.up();
-  expect((await app.scene()).find((e) => e.id === "foto").x).toBe(0);
-  // The outline lists the map and the way back; a locked picture cannot be selected for it.
-  await page.getByTestId("board-tool-outline").click();
-  const panel = page.getByTestId("board-maps-panel");
-  await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "Deixar de usar como mapa" }).click();
-  await bySave(app, async () => (await nodeOf(app, "foto"))?.verso === undefined);
-  const free = await nodeOf(app, "foto");
-  expect(free.verso).toBeUndefined();
-});
+// A picture becomes a map by "Fazer uma cena" since 2026-11-19, and a map
+// an earlier version marked by "Transformar em cena" (board-scene-entry.spec.mjs).
 
 test("Send to back and Bring to front reorder any card, and the file keeps the order", async ({ app, page }) => {
   const a = { id: "a", type: "text", text: "Alfa", x: 0, y: 0, width: 200, height: 80 };
@@ -304,7 +286,7 @@ test("a map the core could not cut is drawn whole, and the card says why", async
   await app.folderChanged(["Mapa.canvas", "Mapa.png"], true);
   await app.quickOpen("Mapa");
   await app.boardReady();
-  await expect(page.locator(".board-map-note")).toContainText("Não deu para cortar o mapa em ladrilhos: an interlaced PNG is decoded whole");
+  await expect(page.locator(".board-map-note:not(.board-map-loading)")).toContainText("Não deu para cortar o mapa em ladrilhos: an interlaced PNG is decoded whole");
   await expect(page.locator(".board-card-image img").first()).toBeVisible();
 });
 
@@ -364,6 +346,11 @@ test("one who only reads receives the board without its secret pin and cannot wr
   await page.waitForTimeout(1200);
   expect(await app.calls("write_board")).toEqual([]);
   expect((await app.scene()).find((e) => e.id === "taverna").x).toBe(300);
+  // A picture of it is hers to download, never to save in the folder.
+  await page.locator(".board-canvas .excalidraw").focus();
+  await app.key("Mod+Shift+e");
+  await expect(page.locator(".board-export-actions .primary")).toHaveText("Salvar em Downloads");
+  await expect(page.locator(".board-export-actions")).not.toContainText("Salvar na pasta");
 });
 
 test("an exported picture asks whether to leave the secret cards out, left out by default", async ({ app, page }) => {

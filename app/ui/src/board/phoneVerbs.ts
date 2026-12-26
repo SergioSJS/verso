@@ -17,6 +17,9 @@ import { type BoardStrings } from "./strings";
 import { ICO } from "./tools";
 import { type BoardVerb } from "./types";
 
+/** The verbs of hiding from the players (ADR 0121 item 6). */
+export type PhoneHidden = { newItems: { label: string; on: boolean; toggle: () => void }; showAll?: { label: string; run: () => void } | undefined };
+
 export type VerbDeps = {
   s: BoardStrings;
   /** Something may be put on the board (not a reader, not read-only). */
@@ -25,14 +28,33 @@ export type VerbDeps = {
   web: boolean;
   looseOn: boolean;
   outlineOn: boolean;
+  /** The ruler (ADR 0121 item 3), for anyone who sees a scene with a grid;
+   *  none when no scene has one. */
+  ruler?: { label: string; on: boolean; toggle: () => void } | undefined;
+  /** The wall and door editor (ADR 0121 item 7, T8), for the game master. */
+  walls?: { label: string; on: boolean; toggle: () => void } | undefined;
+  /** The scene's settings ("Scene and grid…") and the walls shown or not
+   *  outside the editor, for who runs a scene. */
+  scene?: { label: string; run: () => void } | undefined;
+  wallsShown?: { label: string; on: boolean; toggle: () => void } | undefined;
+  /** The manual fog (ADR 0121 item 8, T11a), for the game master. */
+  fog?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** An imported map's tracing (ADR 0120): its name, whether shown, and
    *  the switch; none when the board has none. */
   tracing?: { label: string; shown: boolean; toggle: () => void } | undefined;
+  /** Hiding from the players (ADR 0121 item 6): "new items hidden" and
+   *  "show everything hidden"; none where the board has no secrets. */
+  hidden?: PhoneHidden | undefined;
+  /** The play view and "bring everyone here" (ADR 0121 item 13); none where
+   *  the board has no scene. */
+  play?: BoardVerb[] | undefined;
   addText: () => void;
   addImage: () => void;
   addFile: () => void;
   addLink: () => void;
   addPage: () => void;
+  /** "Import Watabou map…" into this board (ADR 0120), for who runs its scenes. */
+  importMap?: { label: string; run: () => void } | undefined;
   toggleLoose: () => void;
   search: () => void;
   outline: () => void;
@@ -56,9 +78,21 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
       { id: "link", label: s.sheetLink, icon: ICO.link, run: d.addLink },
     );
     if (d.web) verbs.push({ id: "page", label: s.addPage, icon: ICO.page, run: d.addPage });
+    if (d.importMap) verbs.push({ id: "import-map", label: d.importMap.label, icon: ICO.map, run: d.importMap.run });
     verbs.push({ id: "loose", label: s.looseArrows, icon: ICO.arrow, run: d.toggleLoose, pressed: d.looseOn });
+    if (d.hidden) {
+      verbs.push({ id: "new-hidden", label: d.hidden.newItems.label, icon: ICO.eyeOff, run: d.hidden.newItems.toggle, pressed: d.hidden.newItems.on });
+      if (d.hidden.showAll) verbs.push({ id: "show-hidden", label: d.hidden.showAll.label, icon: ICO.reader, run: d.hidden.showAll.run });
+    }
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });
   }
+  // The scene's tools, then its switch, in the table bar's order (2026-11-18).
+  if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });
+  if (d.walls) verbs.push({ id: "walls", label: d.walls.label, icon: ICO.walls, run: d.walls.toggle, pressed: d.walls.on });
+  if (d.fog) verbs.push({ id: "fog", label: d.fog.label, icon: ICO.fog, run: d.fog.toggle, pressed: d.fog.on });
+  if (d.scene) verbs.push({ id: "scene", label: d.scene.label, icon: ICO.grid, run: d.scene.run });
+  if (d.wallsShown) verbs.push({ id: "walls-shown", label: d.wallsShown.label, icon: d.wallsShown.on ? ICO.doors : ICO.doorsOff, run: d.wallsShown.toggle, pressed: d.wallsShown.on });
+  if (d.play) verbs.push(...d.play);
   verbs.push(
     { id: "search", label: s.search, icon: ICO.search, run: d.search },
     { id: "outline", label: s.outline, icon: ICO.outline, run: d.outline, pressed: d.outlineOn },

@@ -15,8 +15,8 @@ const src = readFileSync(new URL("../src/board/ptBR.ts", import.meta.url), "utf8
 const ours = [...src.matchAll(/^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)"/gm)].map((m) => [m[1], m[2]]);
 const holes = (s) => [...s.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort();
 
-test("view.tsx imports the English and the pt-BR modules this Excalidraw ships", () => {
-  const view = readFileSync(new URL("../src/board/view.tsx", import.meta.url), "utf8");
+test("boardLocale.ts imports the English and the pt-BR modules this Excalidraw ships", () => {
+  const view = readFileSync(new URL("../src/board/boardLocale.ts", import.meta.url), "utf8");
   assert.ok(view.includes(`locales/${enFile}`), enFile);
   assert.ok(view.includes(`locales/${ptFile}`), ptFile);
 });

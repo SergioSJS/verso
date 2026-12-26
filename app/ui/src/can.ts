@@ -44,19 +44,29 @@ export function loadCan(): Promise<Capabilities> {
   void askServer();
   asked = commands.capabilities().then(
     (r) => {
-      // An answer to a question asked before the last one is stale.
-      if (mine !== turn) return known;
+      // An answer to a question asked before the last one is stale: who
+      // waits on it waits for the last one's — never for the desktop's set
+      // assumed until an answer (on a phone reloaded, the folder shown
+      // again before the first answer asked again, and the window's
+      // buttons were drawn from that set: the real-phone test of
+      // 2026-11-22).
+      if (mine !== turn) return loadCan();
       const next = r.status === "ok" ? r.data : DESKTOP;
       const same = answered && JSON.stringify(next) === JSON.stringify(known);
       known = next;
-      setPhoneHost(next.host === "mobile");
+      setPhoneHost(next.host === "mobile", Math.min(screen.width, screen.height));
       answered = true;
       if (!same) paintCan();
       return known;
     },
-    () => known,
+    () => (mine !== turn ? loadCan() : known),
   );
   return asked;
+}
+
+/** Whether the side has answered yet (until then the desktop's set stands). */
+export function canAnswered(): boolean {
+  return answered;
 }
 
 /** Ask again: the folder or the person's role in it changed. */

@@ -27,6 +27,7 @@ use verso_service::lock;
 use crate::access::{Action, Door, Kind, Right};
 use crate::auth::Who;
 use crate::campaign;
+use crate::campaign_left;
 use crate::db::{Audience, Grant, Role};
 use crate::rpc::{arg, blocking, to_value};
 use crate::state::Server;
@@ -266,6 +267,8 @@ pub async fn command(
     .await;
     // A note released to some players: their devices are told of what they
     // gained and lost, each its own (`campaign_sync`).
+    // The players who gained notes hear it once (ADR 0110 item 11).
+    crate::table_news::released(server, &folder, &events).await;
     if !events.is_empty() {
         campaign::forget(server, &folder);
         let (s, f, k, b) = (
@@ -696,6 +699,8 @@ fn table_of(t: &crate::db::Campaign) -> CampaignTable {
         file_players: Vec::new(),
         note_players: Vec::new(),
         board_players: Vec::new(),
+        co_master_players: Vec::new(),
+        co_master: false,
         images: true,
         files: true,
         moved: t.moved,
@@ -789,12 +794,15 @@ async fn status(
                         .filter(|id| editors.contains(*id) || veil.may_edit(&n.path, id))
                         .cloned()
                         .collect();
+                    // What holds for it now: a note kept only for its secret
+                    // name follows its folder, and is not a hidden one.
+                    let (audience, grant) = crate::db::words_of(&veil.effective_set(&n.path));
                     CampaignNote {
                         path: n.path.clone(),
-                        released: n.audience.any() || n.grant != Grant::None,
-                        audience: audience_of(&n.audience),
+                        released: audience.any() || grant != Grant::None,
+                        audience: audience_of(&audience),
                         secret_name: n.secret_name,
-                        grant: grant_of(&n.grant),
+                        grant: grant_of(&grant),
                         sees,
                         edits,
                     }
@@ -816,6 +824,7 @@ async fn status(
                             file_players: who(Right::Files),
                             note_players: who(Right::CreatesNotes),
                             board_players: who(Right::CreatesBoards),
+                            co_master_players: who(Right::CoMaster),
                             ..table_of(t)
                         }
                     })
@@ -855,6 +864,9 @@ async fn status(
                     files: door
                         .may(Action::SendFile { image: false }, &t.root, Kind::Table)
                         .allowed(),
+                    // Its own role at the table (T9c): the seat the rules
+                    // give it there.
+                    co_master: door.co_master_at(&t.root),
                     ..table_of(t)
                 })
             })
@@ -1243,14 +1255,20 @@ fn close_out(server: &Server, folder: &str) {
 /// before its own has followed it (ADR 0113 K.2). Until 2026-11-05 the
 /// table followed only after the session was free, and a player asking
 /// then read a hidden note moved into a folder it sees (the audit's
-/// `tests_access_gaps`). Any other command runs as the service runs it.
+/// `tests_access_gaps`). A new file is given what it is a copy of has, the
+/// same way ([`crate::campaign_came`]; `player`: the player who makes it).
+/// Any other command runs as the service runs it.
 pub fn carrying(
     server: &Server,
     (service, client): (&verso_service::Service, &str),
     folder: &str,
-    cmd: &str,
+    (cmd, player): (&str, Option<&str>),
     args: Value,
 ) -> Result<Value, ContractError> {
+    if matches!(cmd, "create_file" | "create_note") {
+        let by = (cmd, player);
+        return crate::campaign_came::created(server, (service, client), folder, by, args);
+    }
     if !matches!(cmd, "rename_note" | "rename_entry" | "move_entries") {
         return service
             .dispatch(client, cmd, args)
@@ -1274,6 +1292,9 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
     };
     let mut touched = false;
     let mut moves: Vec<(String, String)> = Vec::new();
+    // Its hidden folders keep their access at the names they leave too.
+    let hidden = |path: &str| campaign_left::folders(server, folder, &before, path);
+    let mut left = Vec::new();
     match cmd {
         "rename_entry" | "rename_note" => {
             if let (Some(from), Some(to)) = (args["from"].as_str(), answer["path"].as_str()) {
@@ -1289,15 +1310,21 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
         }
         "delete_entry" | "delete_note" => {
             if let Some(path) = args["path"].as_str() {
+                left = hidden(path);
                 // Into the bin, what the file kept at the table goes with
                 // it, for a restore to give back (`Db::campaign_binned`).
                 if let Some(bin) = answer["path"].as_str().filter(|b| crate::trash::in_bin(b)) {
                     touched = server.db.campaign_binned(folder, path, bin).unwrap_or(0) > 0;
                     // One that followed its folder takes along what it
                     // followed, as a move does (K.2): restored alone, its
-                    // folder may be gone, or another's.
-                    if let Some(set) = before.inherited_set(path) {
-                        match server.db.access_put(folder, bin, set) {
+                    // folder may be gone, or another's. An attachment no
+                    // set covered followed the notes that show it (K.3):
+                    // it is given none, or it would come back hidden.
+                    if let Some(set) = before
+                        .inherited_set(path)
+                        .filter(|_| campaign::note_like(path) || before.inherits(path))
+                    {
+                        match server.db.access_followed(folder, bin, set) {
                             Ok(()) => touched = true,
                             Err(e) => {
                                 crate::log::warn(&format!("keeping a deleted file's access: {e}"))
@@ -1310,35 +1337,16 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
         }
         _ => {}
     }
-    // A file moved keeps the access it had (ADR 0113 K.2): one that had a
-    // set of its own takes it along with its path; one that followed its
-    // folder takes along what it followed, as a set of its own, so that a
-    // move never changes who sees it. `before` is the table as it was.
-    let carried: Vec<(String, crate::access::NodeSet)> = moves
+    for (from, _) in moves
         .iter()
-        .filter_map(|(from, to)| Some((to.clone(), before.inherited_set(from)?)))
-        .collect();
-    for (from, to) in moves {
-        touched |= server.db.campaign_move(folder, &from, &to).unwrap_or(0) > 0;
-    }
-    if touched || !carried.is_empty() {
-        campaign::forget(server, folder);
-    }
-    if !carried.is_empty()
-        && let Some(after) = campaign::veil_of(server, folder)
+        .filter(|(a, b)| campaign::key(a) != campaign::key(b))
     {
-        let mut changed = false;
-        for (to, set) in carried {
-            if after.in_table(&to) && after.effective_set(&to) != set {
-                match server.db.access_put(folder, &to, set) {
-                    Ok(()) => changed = true,
-                    Err(e) => crate::log::warn(&format!("keeping the access of a moved file: {e}")),
-                }
-            }
-        }
-        if changed {
-            campaign::forget(server, folder);
-        }
+        left.extend(hidden(from));
+    }
+    touched |= campaign_left::moved(server, folder, &before, &moves);
+    campaign_left::keep(server, folder, &left);
+    if touched {
+        campaign::forget(server, folder);
     }
 }
 
@@ -1374,7 +1382,7 @@ pub fn copy_kept(server: &Server, folder: &str, from: &str, to: &str) {
 
 /// The paths a command that deletes, renames or moves names, which the
 /// players who see them are remembered for before it runs.
-fn losing(cmd: &str, args: &Value) -> Vec<String> {
+pub(crate) fn losing(cmd: &str, args: &Value) -> Vec<String> {
     let one = |field: &str| {
         args[field]
             .as_str()
@@ -1402,16 +1410,28 @@ fn losing(cmd: &str, args: &Value) -> Vec<String> {
 /// tells their devices the old names are gone — the notes of a folder, the
 /// whole table's and the attachments their notes open too. Only a folder
 /// with per-player logs needs it; the others' shared log tells everyone.
-pub fn before_write(server: &Server, folder: &str, key: &str, cmd: &str, args: &Value) {
+///
+/// # Errors
+/// What a table keeps from someone who would read it where it goes is
+/// refused ([`campaign_left::stay`]).
+pub fn before_write(
+    server: &Server,
+    folder: &str,
+    key: &str,
+    cmd: &str,
+    args: &Value,
+) -> Result<(), ContractError> {
     let named = losing(cmd, args);
+    campaign_left::stay(server, (folder, key), (cmd, args), &named)?;
     if named.is_empty() || !campaign::veil_of(server, folder).is_some_and(|v| v.restricted()) {
-        return;
+        return Ok(());
     }
     for (path, accounts) in crate::campaign_sync::seers_under(server, folder, key, &named) {
         if let Err(e) = server.db.campaign_gone_add(folder, &path, &accounts) {
             crate::log::warn(&format!("remembering who saw a note that goes: {e}"));
         }
     }
+    Ok(())
 }
 
 /// The write `before_write` ran for did not happen: what it remembered of
@@ -1439,16 +1459,15 @@ pub fn drop_if_failed<T>(
     result
 }
 
-/// A device is about to delete or rename `path` (`field` of the command
-/// `cmd`): [`before_write`].
+/// A device is about to delete or rename (`cmd`) what `args` names:
+/// [`before_write`].
 pub fn device_will(
     server: &Server,
     (folder, key): (&str, &str),
     cmd: &str,
-    field: &str,
-    path: &str,
-) {
-    before_write(server, folder, key, cmd, &json!({ field: path }));
+    args: &Value,
+) -> Result<(), ContractError> {
+    before_write(server, folder, key, cmd, args)
 }
 
 /// A device did: what the table keeps of the path follows ([`after_write`]),

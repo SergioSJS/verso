@@ -192,7 +192,7 @@ async function sweepLanguage(app, page, lang, project) {
     await expect(page.locator(".preview:visible").first()).toBeVisible();
   });
   await visit("tab menu", async () => {
-    await page.locator(".tab").first().click({ button: "right" });
+    await app.tabMenu();
     await openSubs();
   });
   await closeAll();

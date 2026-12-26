@@ -25,7 +25,7 @@
 // Another account: they are never sent as its own, never shown among its
 // folders; it may download them as files, or discard them.
 
-import { newState } from "./engine";
+import { type Came, newState } from "./engine";
 import type { Kept, Store } from "./store";
 
 /** The fact the kept changes are under. */
@@ -50,6 +50,8 @@ export type HeldFolder = {
   files: HeldFile[];
   /** The template bases of notes made here (`State.made`) among them. */
   made: [string, string][];
+  /** Where the new files among them may come from (`State.from`). */
+  from?: [string, Came][];
 };
 
 const same = (a: HeldFolder, b: { account: string; id: string }): boolean => a.account === b.account && a.id === b.id;
@@ -72,7 +74,8 @@ async function changesOf(store: Store, kept: Kept, now: string): Promise<HeldFol
   if (files.length === 0) return null;
   const paths = new Set(files.map((f) => f.path));
   const made = [...(state?.made ?? new Map<string, string>())].filter(([p]) => paths.has(p));
-  return { account: kept.account, id: kept.id, key: kept.key, name: kept.name, role: kept.role, attachments: kept.attachments, since: kept.since, held: now, files, made };
+  const from = [...(state?.from ?? new Map<string, Came>())].filter(([p]) => paths.has(p));
+  return { account: kept.account, id: kept.id, key: kept.key, name: kept.name, role: kept.role, attachments: kept.attachments, since: kept.since, held: now, files, made, from };
 }
 
 /** The session ended: each folder kept here leaves only the changes it had
@@ -133,6 +136,7 @@ export async function restoreChanges(store: Store, account: string): Promise<{ f
     const state = newState("", h.id);
     for (const f of h.files) if (f.base !== null) state.base.set(f.path, f.base);
     for (const [p, hash] of h.made) state.made.set(p, hash);
+    for (const [p, of] of h.from ?? []) state.from.set(p, of);
     // The folder's row last: until it is there nothing syncs it, and a
     // page closed before does all of it again.
     await store.putState(h.id, state);

@@ -69,6 +69,17 @@ const COMPUTE: &str = "echo verso-$((40+2))\r";
 #[cfg(windows)]
 const COMPUTE: &str = "Write-Output ('verso-' + (40+2))\r";
 
+/// The shell answers what `types` types ([`COMPUTE`]). Typed again while it
+/// does not: a login shell's startup files may throw away what was typed
+/// before it reads its first line, and on a loaded machine they take many
+/// seconds (five tests at once, 2026-12-25).
+fn answers(heard: &Arc<Mutex<Heard>>, types: impl Fn()) -> bool {
+    (0..12).any(|_| {
+        types();
+        wait_for(heard, 5, |h| h.text.contains("verso-42"))
+    })
+}
+
 /// Typed into, it answers; resized, it is told.
 #[test]
 fn a_shell_answers_what_is_typed_and_learns_its_size() {
@@ -76,9 +87,8 @@ fn a_shell_answers_what_is_typed_and_learns_its_size() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let pty = Pty::spawn(start(Some(dir.path().to_path_buf())), Box::new(|| {})).unwrap();
     assert!(pty.attach(sink(&heard)));
-    pty.write(COMPUTE.as_bytes().to_vec());
     assert!(
-        wait_for(&heard, 30, |h| h.text.contains("verso-42")),
+        answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())),
         "{}",
         heard.lock().unwrap().text
     );
@@ -120,6 +130,7 @@ fn the_shell_starts_in_its_directory_and_keeps_accents() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let pty = Pty::spawn(start(Some(dir.path().to_path_buf())), Box::new(|| {})).unwrap();
     pty.attach(sink(&heard));
+    assert!(answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())));
     pty.write("printf 'em:%s\\n' \"$(basename \"$PWD\")\"; echo \"$LANG\"; printf 'ok-%s\\n' 'você, pôr, à'\r".as_bytes().to_vec());
     assert!(
         wait_for(&heard, 30, |h| h.text.contains("ok-você, pôr, à")),
@@ -185,8 +196,7 @@ fn a_closed_terminal_leaves_no_process_of_its_tree() {
     pty.attach(sink(&heard));
     // Typed once the shell reads its line (a prompt's theme may redraw over
     // keys typed ahead).
-    pty.write(COMPUTE.as_bytes().to_vec());
-    assert!(wait_for(&heard, 30, |h| h.text.contains("verso-42")));
+    assert!(answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())));
     pty.write(BACKGROUND.as_bytes().to_vec());
     assert!(
         wait_for(&heard, 30, |h| background_pid(&h.text).is_some()),
@@ -224,10 +234,11 @@ fn quitting_kills_what_ignores_the_hang_up_before_it_returns() {
             sink(&heard),
         )
         .unwrap();
-    terminals
-        .write("main", &opened.id, COMPUTE.to_owned())
-        .unwrap();
-    assert!(wait_for(&heard, 30, |h| h.text.contains("verso-42")));
+    let types = || {
+        let typed = terminals.write("main", &opened.id, COMPUTE.to_owned());
+        typed.unwrap();
+    };
+    assert!(answers(&heard, types));
     terminals
         .write(
             "main",
@@ -239,7 +250,13 @@ fn quitting_kills_what_ignores_the_hang_up_before_it_returns() {
     let child = background_pid(&heard.lock().unwrap().text).unwrap();
     assert!(!gone(child));
     terminals.end_all_before_exit();
-    // No waiting: the exit path has already done it.
+    // The kill was sent before the exit path came back. The system carries
+    // it out a moment later on a busy machine (2026-12-24); half the grace
+    // is less than a thread left to send it after the return would take.
+    let until = Instant::now() + crate::pty::EXIT_GRACE / 2;
+    while !gone(child) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(
         gone(child),
         "the program that ignores SIGHUP outlived the exit path"
@@ -256,8 +273,7 @@ fn a_terminal_is_busy_while_a_program_runs_in_it() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let pty = Pty::spawn(start(Some(dir.path().to_path_buf())), Box::new(|| {})).unwrap();
     pty.attach(sink(&heard));
-    pty.write(COMPUTE.as_bytes().to_vec());
-    assert!(wait_for(&heard, 30, |h| h.text.contains("verso-42")));
+    assert!(answers(&heard, || pty.write(COMPUTE.as_bytes().to_vec())));
     #[cfg(unix)]
     {
         assert!(!pty.busy(), "an idle shell is not busy");
@@ -302,10 +318,11 @@ fn a_reloaded_window_finds_its_terminal_again() {
         .unwrap();
     assert_eq!(opened.at, TerminalAt::Folder);
     assert!(!opened.shell.is_empty() && !opened.shell.contains('/'));
-    terminals
-        .write("main", &opened.id, COMPUTE.to_owned())
-        .unwrap();
-    assert!(wait_for(&first, 30, |h| h.text.contains("verso-42")));
+    let types = || {
+        let typed = terminals.write("main", &opened.id, COMPUTE.to_owned());
+        typed.unwrap();
+    };
+    assert!(answers(&first, types));
     // Another live window does not take it.
     let other = Arc::new(Mutex::new(Heard::default()));
     let err = terminals
@@ -386,6 +403,68 @@ fn the_detection_reads_the_shells_answer() {
     assert!(pty::found_in("claude\ngemini\n").is_empty());
 }
 
+/// A tool npm installed on Windows has a `.ps1` launcher beside a `.cmd`
+/// one, and Windows PowerShell 5.1 refuses the `.ps1` under its default
+/// policy, Restricted (the Windows round of 2026-11-19: "running scripts is
+/// disabled"). The AI tools' launcher types the `.cmd` there, which any
+/// policy runs, and the plain word everywhere else.
+#[test]
+fn a_tool_with_a_cmd_beside_its_ps1_starts_through_the_cmd() {
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+    let npm = PathBuf::from("npm");
+    let local = PathBuf::from("local");
+    let path = std::env::join_paths([local.clone(), npm.clone()]).unwrap();
+    let with = |files: &[PathBuf]| {
+        let files: HashSet<PathBuf> = files.iter().cloned().collect();
+        move |p: &Path| files.contains(p)
+    };
+    // npm's three launchers: the `.cmd`.
+    let npm_three = [
+        npm.join("claude"),
+        npm.join("claude.ps1"),
+        npm.join("claude.cmd"),
+    ];
+    assert_eq!(
+        pty::launcher_word("claude", Some(&path), with(&npm_three)),
+        "claude.cmd"
+    );
+    // A `.ps1` alone: nothing better to type.
+    assert_eq!(
+        pty::launcher_word("claude", Some(&path), with(&[npm.join("claude.ps1")])),
+        "claude"
+    );
+    // A program found first on the PATH wins, as the shell would run it:
+    // the native installer's `.exe` before npm's launchers.
+    let both = [
+        local.join("claude.exe"),
+        npm.join("claude.ps1"),
+        npm.join("claude.cmd"),
+    ];
+    assert_eq!(
+        pty::launcher_word("claude", Some(&path), with(&both)),
+        "claude"
+    );
+    // A `.cmd` alone, or nothing at all, or no PATH: the plain word.
+    assert_eq!(
+        pty::launcher_word("gemini", Some(&path), with(&[npm.join("gemini.cmd")])),
+        "gemini"
+    );
+    assert_eq!(pty::launcher_word("agy", Some(&path), with(&[])), "agy");
+    assert_eq!(pty::launcher_word("codex", None, with(&npm_three)), "codex");
+}
+
+/// What the launcher types: on macOS and Linux the tool's own word, always.
+#[cfg(unix)]
+#[test]
+fn off_windows_a_tool_starts_by_its_word() {
+    use verso_contract::AiCli;
+    for cli in pty::CLIS {
+        assert_eq!(pty::typed_word(cli), pty::cli_word(cli));
+    }
+    assert_eq!(pty::typed_word(AiCli::CursorAgent), "cursor-agent");
+}
+
 /// The person's own shell is asked, once (item 14): with a tool put on its
 /// `PATH`, it is found.
 #[cfg(unix)]
@@ -396,6 +475,51 @@ fn the_detection_asks_the_login_shell() {
     // Whatever this machine has installed, the answer is a list of the
     // tools asked about; the parse is the test above.
     assert!(found.len() <= pty::CLIS.len());
+}
+
+/// A detection leaves nothing running (item 14; 48 of its shells were left
+/// on the maintainer's Mac after six days, 2026-11-22): a shell that gives
+/// its answer and then stays, deaf to the hang-up, with a program of its
+/// own in the background in a group of its own (as a startup file's helper
+/// is) — and the same shell when it never comes to the end mark and the
+/// time runs out. Both are gone when the detection returns.
+#[cfg(unix)]
+#[test]
+fn a_detection_leaves_nothing_running() {
+    for (ends, within) in [(true, 30), (false, 2)] {
+        let script = format!(
+            "set -m; (trap '' HUP; exec sleep 1000) & \
+             echo verso-detect-begin; echo shell:$$; echo bg:$!; echo /fake/bin/claude; \
+             {} trap '' HUP; exec sleep 1000",
+            if ends { "echo verso-detect-end;" } else { "" }
+        );
+        let mut cmd = portable_pty::CommandBuilder::new("/bin/sh");
+        cmd.args(["-c", &script]);
+        let asked = Instant::now();
+        let answer = pty::ask(cmd, Duration::from_secs(within)).unwrap();
+        let shell: i32 = answer
+            .split("shell:")
+            .nth(1)
+            .and_then(|t| t.split_whitespace().next())
+            .and_then(|d| d.parse().ok())
+            .unwrap();
+        let child = background_pid(&answer).unwrap();
+        let left: Vec<i32> = [shell, child].into_iter().filter(|p| !gone(*p)).collect();
+        for pid in &left {
+            let _ = nix::sys::signal::kill(
+                nix::unistd::Pid::from_raw(*pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+        assert!(
+            left.is_empty(),
+            "still running after the detection: {left:?}"
+        );
+        if ends {
+            assert!(asked.elapsed() < Duration::from_secs(within));
+            assert_eq!(pty::found_in(&answer), vec![verso_contract::AiCli::Claude]);
+        }
+    }
 }
 
 /// ConPTY opens with a question of where the cursor is and waits for the

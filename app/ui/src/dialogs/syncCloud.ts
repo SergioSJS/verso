@@ -12,6 +12,7 @@
 // 0026).
 
 import { onPhone } from "../screen/phoneWords";
+import { MAC, WINDOWS } from "../platform";
 import { commands, type CloudCheck, type CloudSettings, type SyncStatus } from "../bindings";
 import { h } from "../dom";
 import { fail } from "../errors";
@@ -22,6 +23,44 @@ export const CLOUDS = ["webdav", "s3"] as const;
 export type Cloud = (typeof CLOUDS)[number];
 /** The providers of ADR 0104 that come after: shown, not chosen. */
 export const SOON = ["dropbox", "onedrive", "gdrive"] as const;
+
+/** What to say when the system's store of passwords cannot be used, by
+ *  system (the real-Mac review of 2026-11-20, M6: a Mac whose Keychain
+ *  prompt was denied was told to install GNOME Keyring): `check` in the
+ *  form's check, `run` in a running sync's line. */
+export type KeyOs = "mac" | "windows" | "linux";
+const OS: KeyOs = MAC ? "mac" : WINDOWS ? "windows" : "linux";
+export function keyringWords(lang: "pt" | "en", os: KeyOs): { check: string; run: string } {
+  const pt = {
+    mac: {
+      check: "O Chaveiro do macOS não deixou guardar a senha (o pedido foi recusado, ou o chaveiro está trancado). Permita o Verso quando o macOS perguntar, ou no Acesso às Chaves, e tente de novo",
+      run: "o Chaveiro do macOS não deixou guardar a senha: permita o Verso quando o macOS perguntar, ou no Acesso às Chaves, e conecte de novo",
+    },
+    windows: {
+      check: "O Gerenciador de Credenciais do Windows não deixou guardar a senha. Entre no Windows com a sua conta e tente de novo",
+      run: "o Gerenciador de Credenciais do Windows não deixou guardar a senha: entre no Windows com a sua conta e conecte de novo",
+    },
+    linux: {
+      check: "Este computador não tem um chaveiro para guardar a senha. Instale e abra um (GNOME Keyring ou KWallet) e tente de novo",
+      run: "este computador não tem um chaveiro para guardar a senha: instale um (GNOME Keyring ou KWallet) e conecte de novo",
+    },
+  };
+  const en = {
+    mac: {
+      check: "The macOS Keychain did not let the password be kept (its prompt was denied, or the keychain is locked). Allow Verso when macOS asks, or in Keychain Access, and try again",
+      run: "the macOS Keychain did not let the password be kept: allow Verso when macOS asks, or in Keychain Access, and connect again",
+    },
+    windows: {
+      check: "The Windows Credential Manager did not let the password be kept. Sign in to Windows with your account and try again",
+      run: "the Windows Credential Manager did not let the password be kept: sign in to Windows with your account and connect again",
+    },
+    linux: {
+      check: "This computer has no keyring to keep the password in. Install and open one (GNOME Keyring or KWallet) and try again",
+      run: "this computer has no keyring to keep the password in: install one (GNOME Keyring or KWallet) and connect again",
+    },
+  };
+  return (lang === "pt" ? pt : en)[os];
+}
 
 const pt = {
   syncWith: "Sincronizar com…",
@@ -66,7 +105,7 @@ const pt = {
     unreachable: "Não foi possível falar com a nuvem. Confira o endereço e a rede",
     service_refused: "Esta nuvem não consegue guardar as edições com segurança, então o Verso não sincroniza com ela",
     no_conditional_delete: "Esta nuvem não confere a versão antes de apagar um arquivo, e uma edição de outro aparelho poderia se perder junto. O Verso não sincroniza com ela",
-    no_keyring: "Este computador não tem um chaveiro para guardar a senha. No Linux, instale e abra um (GNOME Keyring ou KWallet) e tente de novo",
+    no_keyring: keyringWords("pt", OS).check,
     failed: "Algo deu errado ao verificar a nuvem",
   } as Record<string, string>,
   // What the check found
@@ -111,7 +150,7 @@ const pt = {
   twinDo: "Num Mac ou no Windows os dois seriam um arquivo só. Renomeie um deles na própria nuvem e os dois chegam aqui.",
   problemsRun: {
     cloud_auth: "a nuvem recusou o usuário e a senha: desconecte esta pasta e conecte de novo",
-    no_keyring: "este computador não tem um chaveiro para guardar a senha: instale um (GNOME Keyring ou KWallet) e conecte de novo",
+    no_keyring: keyringWords("pt", OS).run,
     cloud_refused: "a nuvem não consegue guardar as edições com segurança; o log do app diz por quê",
   } as Record<string, string>,
   what: { deleted_there: "apagado na nuvem", renamed_there: "renomeado na nuvem" } as Record<string, string>,
@@ -156,7 +195,7 @@ const en: typeof pt = {
     unreachable: "The cloud could not be reached. Check the address and the network",
     service_refused: "This cloud cannot keep edits safe, so Verso does not sync with it",
     no_conditional_delete: "This cloud does not check a file's version before deleting it, so another device's edit could be lost with it. Verso does not sync with it",
-    no_keyring: "This computer has no keyring to keep the password in. On Linux, install and open one (GNOME Keyring or KWallet) and try again",
+    no_keyring: keyringWords("en", OS).check,
     failed: "Something went wrong checking the cloud",
   },
   okTitle: "The cloud will do",
@@ -198,7 +237,7 @@ const en: typeof pt = {
   twinDo: "On a Mac or Windows the two would be one file. Rename one of them in the cloud itself and both come here.",
   problemsRun: {
     cloud_auth: "the cloud refused the user and password: disconnect this folder and connect again",
-    no_keyring: "this computer has no keyring to keep the password in: install one (GNOME Keyring or KWallet) and connect again",
+    no_keyring: keyringWords("en", OS).run,
     cloud_refused: "the cloud cannot keep edits safe; the app's log says why",
   },
   what: { deleted_there: "deleted in the cloud", renamed_there: "renamed in the cloud" },

@@ -134,3 +134,25 @@ test("a move undone before its save leaves nothing to write, and the tab closes 
   expect(await app.calls("write_text")).toEqual([]);
   expect(await app.file("Mesa.canvas")).toBe(TWO);
 });
+
+// A card held still half-way through its move, right after the board opens,
+// then let go and undone, is back where it was: the board's own tidying of
+// the cards it just drew (their link markers, their text measured again) is
+// never made while the button is down, where it took the move's first half
+// out of the undo (the e2e run of 2026-11-22: under load, ⌘Z left the card
+// half-way and the board wrote it).
+test("a move held still on its way and undone puts the card back where it was", async ({ app }) => {
+  await openBoard(app, "Mesa.canvas", TWO);
+  const at = await app.centerOf("b");
+  const page = app.page;
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 40, at.y + 20, { steps: 4 });
+  // Held still past the board's tidying wait (300 ms), as a person thinks.
+  await page.waitForTimeout(500);
+  await page.mouse.move(at.x + 80, at.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await app.key("Mod+z");
+  const b = async () => (await app.scene()).find((e) => e.id === "b");
+  await expect.poll(async () => ({ x: (await b()).x, y: (await b()).y })).toEqual({ x: 400, y: 0 });
+});

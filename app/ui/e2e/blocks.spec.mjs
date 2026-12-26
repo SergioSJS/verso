@@ -27,9 +27,10 @@ async function caretIn(page, words) {
 /** Hover a line and return the handle's grip, shown beside its block. */
 async function gripOf(page, words) {
   const line = page.locator(".cm-line", { hasText: words }).first();
+  // Away first, beside the note: a fresh hover, wherever the pointer was.
+  await page.mouse.move(5, 500);
   const box = await line.boundingBox();
-  // Away first, then to the line: a fresh hover, wherever the pointer was.
-  await page.mouse.move(box.x + 40, 5);
+  await page.mouse.move(5, box.y + box.height / 2);
   await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 4 });
   const grip = page.locator(".cm-block-grip");
   await expect(grip).toBeVisible();

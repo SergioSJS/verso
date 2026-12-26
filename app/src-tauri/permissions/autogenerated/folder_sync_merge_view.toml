@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-folder-sync-merge-view"
+description = "Enables the folder_sync_merge_view command without any pre-configured scope."
+commands.allow = ["folder_sync_merge_view"]
+
+[[permission]]
+identifier = "deny-folder-sync-merge-view"
+description = "Denies the folder_sync_merge_view command without any pre-configured scope."
+commands.deny = ["folder_sync_merge_view"]

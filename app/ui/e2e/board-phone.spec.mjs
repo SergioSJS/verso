@@ -87,7 +87,7 @@ test.describe("held upright", () => {
     await sheet(page);
     const section = page.locator(".phone-sheet-board");
     await expect(section.getByRole("heading", { name: "Board" })).toBeVisible();
-    await expect(section.locator("[data-verb]")).toHaveText(["Exportar, fundo e ajuda", "Cartão de texto", "Imagem ou PDF…", "Nota ou arquivo…", "Link…", "Página web…", "Setas soltas", "Buscar no board", "Sumário"].map((t) => new RegExp(t)));
+    await expect(section.locator("[data-verb]")).toHaveText(["Exportar, fundo e ajuda", "Cartão de texto", "Imagem, PDF ou vídeo…", "Nota ou arquivo…", "Link…", "Página web…", "Importar mapa do Watabou…", "Setas soltas", "Novos itens escondidos", "Buscar no board", "Sumário"].map((t) => new RegExp(t)));
     // The switch of the bottom bar says the board's tools take its place.
     await expect(page.locator(".phone-sheet-switch-note")).toHaveText("Num board, as ferramentas de desenho ficam no lugar dela.");
     // The outline: over the board, closed by its own button.

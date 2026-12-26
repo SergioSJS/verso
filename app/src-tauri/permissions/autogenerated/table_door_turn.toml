@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-door-turn"
+description = "Enables the table_door_turn command without any pre-configured scope."
+commands.allow = ["table_door_turn"]
+
+[[permission]]
+identifier = "deny-table-door-turn"
+description = "Denies the table_door_turn command without any pre-configured scope."
+commands.deny = ["table_door_turn"]

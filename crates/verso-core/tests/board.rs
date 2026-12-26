@@ -33,6 +33,26 @@ mod support {
         let h = root.handle(Path::new(relative)).unwrap();
         String::from_utf8(root.read(h).unwrap().0).unwrap()
     }
+
+    /// A hall whose scene holds a teleport point to another board (ADR 0121
+    /// item 21, *across boards*), as Obsidian lays a canvas out.
+    pub fn hall(far: &str) -> String {
+        verso_core::canvas::Canvas::parse(&format!(
+            "{{\n\t\"nodes\":[\n\t\t{{\"id\":\"s\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":700,\"height\":700,\"verso\":{{\"scene\":{{\"version\":1,\"teleports\":[{{\"id\":\"p1\",\"at\":[105,105],\"to\":\"q1\",\"board\":\"{far}\"}},{{\"id\":\"p2\",\"at\":[35,35],\"to\":\"p3\"}}]}}}}}},\n\t\t{{\"id\":\"n\",\"type\":\"text\",\"text\":\"ver [[Liga]]\",\"x\":0,\"y\":800,\"width\":200,\"height\":60}}\n\t],\n\t\"edges\":[]\n}}"
+        ))
+        .unwrap()
+        .write()
+    }
+
+    /// A cellar whose scene plays `ambience` and has a positional source
+    /// playing `source`, as Obsidian lays a canvas out.
+    pub fn cellar(ambience: &str, source: &str) -> String {
+        verso_core::canvas::Canvas::parse(&format!(
+            "{{\n\t\"nodes\":[\n\t\t{{\"id\":\"s\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":700,\"height\":700,\"verso\":{{\"scene\":{{\"version\":1,\"sound\":{{\"src\":\"{ambience}\",\"loop\":true,\"volume\":70}},\"sounds\":[{{\"id\":\"f\",\"x\":10,\"y\":20,\"radius\":30,\"src\":\"{source}\",\"volume\":90}},{{\"id\":\"g\",\"x\":40,\"y\":20,\"radius\":30,\"src\":\"Sons/vento.mp3\"}}]}}}}}}\n\t],\n\t\"edges\":[]\n}}"
+        ))
+        .unwrap()
+        .write()
+    }
 }
 use support::*;
 
@@ -232,4 +252,153 @@ fn a_new_board_is_indexed_when_created() {
     ws.index().unwrap();
     ws.create_file("Novo.canvas", BOARD.as_bytes()).unwrap();
     assert_eq!(ws.backlinks("Barão").unwrap().unwrap().len(), 2);
+}
+
+#[test]
+fn a_teleport_point_follows_its_far_board_renamed_or_moved() {
+    // DECIDED 2026-11-21 by the maintainer: a point leading to another
+    // board follows that board's rename or move like every link; only the
+    // point's `board` changes, the rest of the file keeps its bytes.
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let _h = file(vault.path(), "Salão.canvas", &hall("Torre.canvas"));
+    let _t = file(vault.path(), "Torre.canvas", "{\"nodes\":[],\"edges\":[]}");
+    let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+    ws.index().unwrap();
+    let renamed = ws
+        .rename_entry("Torre.canvas", "Torre alta.canvas")
+        .unwrap();
+    assert_eq!(renamed.rewrites.len(), 1, "{:?}", renamed.rewrites);
+    let w = &renamed.rewrites[0];
+    assert_eq!(w.path, "Salão.canvas");
+    assert_eq!(w.after, hall("Torre alta.canvas"));
+    ws.write_text(&w.path, &w.after, &w.revision).unwrap();
+    // Moved into a folder: the whole path from the root.
+    ws.create_folder("andares").unwrap();
+    let moved = ws
+        .rename_entry("Torre alta.canvas", "andares/Torre alta.canvas")
+        .unwrap();
+    assert_eq!(moved.rewrites.len(), 1);
+    assert_eq!(moved.rewrites[0].after, hall("andares/Torre alta.canvas"));
+    ws.write_text(
+        &moved.rewrites[0].path,
+        &moved.rewrites[0].after,
+        &moved.rewrites[0].revision,
+    )
+    .unwrap();
+    // The folder that holds it renamed: the point follows again.
+    let folder = ws.rename_entry("andares", "pisos").unwrap();
+    assert_eq!(folder.rewrites.len(), 1, "{:?}", folder.rewrites);
+    assert_eq!(folder.rewrites[0].after, hall("pisos/Torre alta.canvas"));
+}
+
+#[test]
+fn a_teleport_point_to_another_board_is_left_alone_by_other_moves() {
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let _h = file(vault.path(), "Salão.canvas", &hall("Torre.canvas"));
+    let _t = file(vault.path(), "Torre.canvas", "{\"nodes\":[],\"edges\":[]}");
+    let _o = file(vault.path(), "Outro.canvas", "{\"nodes\":[],\"edges\":[]}");
+    let _n = file(vault.path(), "Liga.md", "# Liga\n");
+    // A broken board with no point: nothing of any move (Fable 2026-11-22
+    // server M5), never parsed nor listed as skipped.
+    let _q = file(vault.path(), "Quebrado.canvas", "{ não é json");
+    let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+    ws.index().unwrap();
+    // Another board renamed: nothing of the hall changes.
+    let other = ws.rename_entry("Outro.canvas", "Mais.canvas").unwrap();
+    assert!(other.rewrites.is_empty(), "{:?}", other.rewrites);
+    assert!(other.skipped.is_empty(), "{:?}", other.skipped);
+    assert!(other.warnings.is_empty(), "{:?}", other.warnings);
+    // The far board itself renamed: the hall follows, the broken board
+    // still says nothing.
+    let far = ws.rename_entry("Torre.canvas", "Torre2.canvas").unwrap();
+    assert_eq!(far.rewrites.len(), 1, "{:?}", far.rewrites);
+    assert!(far.skipped.is_empty() && far.warnings.is_empty(), "{far:?}");
+    // (Not written: the hall still names Torre.canvas, which comes back.)
+    ws.rename_entry("Torre2.canvas", "Torre.canvas").unwrap();
+    // A note renamed: only its own link in the hall's text card.
+    let note = ws.rename_note("Liga", "Aliança").unwrap();
+    assert_eq!(note.rewrites.len(), 1);
+    assert_eq!(
+        note.rewrites[0].after,
+        hall("Torre.canvas").replace("[[Liga]]", "[[Aliança]]")
+    );
+    // Opening the hall rewrote nothing (invariant 7).
+    assert_eq!(on_disk(vault.path(), "Salão.canvas"), hall("Torre.canvas"));
+}
+
+/// A scene's ambience and its positional sources follow their file renamed
+/// or moved, or the folder that holds it (Atlas bug hunt 2026-12-03: they
+/// kept the old path and played nothing), and a playlist note renamed: only
+/// those `src` change, the rest of the board keeps its bytes.
+#[test]
+fn a_scenes_sounds_follow_their_files_renamed_or_moved() {
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+    ws.create_folder("Sons").unwrap();
+    for f in ["dragao.mp3", "rugido.mp3", "vento.mp3"] {
+        let _ = file(&vault.path().join("Sons"), f, "ID3").keep().unwrap();
+    }
+    let _l = file(vault.path(), "Lista.md", "![[Sons/vento.mp3]]\n");
+    let _c = file(
+        vault.path(),
+        "Porão.canvas",
+        &cellar("Sons/dragao.mp3", "Sons/rugido.mp3"),
+    );
+    ws.index().unwrap();
+    // The ambience's file renamed.
+    let r = ws
+        .rename_entry("Sons/dragao.mp3", "Sons/dragão.mp3")
+        .unwrap();
+    assert_eq!(r.rewrites.len(), 1, "{:?}", r.rewrites);
+    assert_eq!(
+        r.rewrites[0].after,
+        cellar("Sons/dragão.mp3", "Sons/rugido.mp3")
+    );
+    ws.write_text(
+        &r.rewrites[0].path,
+        &r.rewrites[0].after,
+        &r.rewrites[0].revision,
+    )
+    .unwrap();
+    // The folder that holds them all: every `src`.
+    let r = ws.rename_entry("Sons", "Áudio").unwrap();
+    for w in r.rewrites.iter().filter(|w| w.path != "Porão.canvas") {
+        ws.write_text(&w.path, &w.after, &w.revision).unwrap();
+    }
+    let board = r
+        .rewrites
+        .iter()
+        .find(|w| w.path == "Porão.canvas")
+        .unwrap_or_else(|| panic!("{:?}", r.rewrites));
+    assert_eq!(
+        board.after,
+        cellar("Áudio/dragão.mp3", "Áudio/rugido.mp3").replace("Sons/vento.mp3", "Áudio/vento.mp3")
+    );
+    ws.write_text(&board.path, &board.after, &board.revision)
+        .unwrap();
+    // A playlist note as the ambience, renamed.
+    let text = on_disk(vault.path(), "Porão.canvas");
+    let revision = ws.read_text("Porão.canvas").unwrap().revision;
+    ws.write_text(
+        "Porão.canvas",
+        &text.replace("Áudio/dragão.mp3", "Lista.md"),
+        &revision,
+    )
+    .unwrap();
+    ws.index().unwrap();
+    let r = ws.rename_note("Lista", "Trilha").unwrap();
+    let board = r
+        .rewrites
+        .iter()
+        .find(|w| w.path == "Porão.canvas")
+        .unwrap_or_else(|| panic!("{:?}", r.rewrites));
+    assert!(
+        board.after.contains("\"src\":\"Trilha.md\""),
+        "{}",
+        board.after
+    );
+    assert!(!board.after.contains("Lista.md"), "{}", board.after);
 }

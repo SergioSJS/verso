@@ -276,14 +276,15 @@ const LESSONS = [
     title: "🗺️ Mapas e alfinetes",
     color: TEAL,
     text:
-      "Um mapa é uma imagem do board que não se mexe sem querer, com alfinetes por cima.\n" +
-      "• Selecione a imagem e use Usar como mapa, nas ferramentas do canto: ela trava, vai para o fundo e fica marcada. Deixar de usar como mapa está no Sumário, em Mapas.\n" +
-      "• Arraste uma nota da árvore para o mapa, ou use Fixar uma nota aqui…: nasce um alfinete que mantém o tamanho em qualquer zoom.\n" +
+      "Um mapa é a imagem de uma cena, com alfinetes por cima: de uma masmorra com grade, ou de uma cidade ou região Sem grade.\n" +
+      "• Selecione a imagem e use Fazer uma cena (o botão com o nome no canto, ou o menu do botão direito): o alinhador da grade abre por cima do mapa, com um palpite; Sem grade é para um mapa de consulta. Um mapa de uma versão anterior oferece Transformar em cena.\n" +
+      "• Arraste uma nota da árvore para o mapa da cena, ou use Fixar uma nota aqui…: nasce um alfinete que mantém o tamanho em qualquer zoom.\n" +
       "• Clique no alfinete para abrir a nota; pare o ponteiro nele para ver a nota num cartão. Tab percorre os alfinetes, e o Sumário os lista.\n" +
       "• Enviar para trás e Trazer para a frente existem em todo cartão.\n" +
       "• Num UniVerso, Oculto dos leitores esconde um alfinete de quem só lê; Ver como leitor mostra como fica.\n" +
-      "• Uma imagem PNG grande é cortada em ladrilhos: abre rápido, até no celular.",
-    challenge: "Desafio: faça da imagem um mapa, fixe a nota Porto Cinzento nele, aproxime e afaste (o alfinete não cresce) e pare o ponteiro sobre ele.",
+      "• Uma imagem PNG grande é cortada em ladrilhos: abre rápido, até no celular.\n" +
+      "• A grade da cena é quadrada, hexagonal ou Sem grade (a escala fica para a régua); Grade…, no menu do chip da cena, a alinha sobre o mapa, e o trilho de modos, na borda do board, troca entre mover tokens, desenhar, medir e o resto.",
+    challenge: "Desafio: faça da imagem uma cena Sem grade, fixe a nota Porto Cinzento nela, aproxime e afaste (o alfinete não cresce) e pare o ponteiro sobre ele.",
     practice(b, x, y, f) {
       b.write("d-map-w", x + 20, y + 20, "faça disto um mapa 🗺️", { size: 32, color: GREY, frame: f });
       b.file("n-mapa-imagem", "assets/porto-cinzento.svg", x + 20, y + 100, 540, 400);

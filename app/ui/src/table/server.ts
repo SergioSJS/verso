@@ -10,7 +10,7 @@
 // commands and events are handed in (`Api`), so the page's module and the
 // unit tests drive the same code.
 
-import type { ContractError, DiceStyles as WireStyles, TableCleared, TableEntry as Wire, TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved, TableRoster } from "../bindings";
+import type { ContractError, DiceStyles as WireStyles, OracleAsk, TableCleared, TableEntry as Wire, TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved, TableRoster } from "../bindings";
 import { readDiceStyles } from "../dice3d/look";
 import { entryOfServer, TableLog, type Member, type OracleWords, type Role, type ServerTable, type TableEntry } from "./model";
 
@@ -27,6 +27,7 @@ export type Api = {
   say(text: string, table: string | null): Promise<R<Wire>>;
   sendImage(base64: string, table: string | null): Promise<R<Wire>>;
   roll(notation: string, source: string | null, path: string | null, secret: boolean | null, styles: WireStyles | null, occurrence: number | null, table: string | null): Promise<R<Wire>>;
+  oracle(ask: OracleAsk, source: string | null, name: string | null, path: string | null, secret: boolean | null, table: string | null): Promise<R<Wire>>;
   pin(id: string, pinned: boolean, table: string | null): Promise<R<null>>;
   del(id: string, table: string | null): Promise<R<null>>;
   clear(keepPinned: boolean, table: string | null): Promise<R<null>>;
@@ -37,13 +38,16 @@ export type Deps = {
   api: Api;
   /** The table to join: its folder inside the open folder; null when the folder has no table to name. */
   table: string | null;
+  /** The open folder, to keep this window's Secret mode per table (`secretModes`). */
+  folder?: string | null;
   /** The person's dice, closed form, sent with every roll and the join. */
   styles(): WireStyles | null;
   /** The presence colour of the person named, `#rrggbb`; null: the server's. */
   colorFor(name: string): string | null;
   oracleWords: OracleWords;
   /** A refusal or failure in the person's words. */
-  explain(e: ContractError): string;
+  /** `sending`: of what the person sent from the box, still in it. */
+  explain(e: ContractError, sending?: boolean): string;
   /** A random table's row for a table roll, read from its note; null when unknown. */
   rowOf?(e: TableEntry): Promise<string | null>;
   /** News heard live: another person's entry, or the same account's from another device (the dice fall, a sound, a notification). */
@@ -54,6 +58,10 @@ export type Deps = {
 export const PAGE = 50;
 /** The entries held in memory per window. */
 export const HELD = 1000;
+/** The most held once the person pages back with "See earlier": each page
+ *  raises the ceiling by itself, up to this, so the page asked for is not
+ *  the one trimmed (review 2026-12-06); past it the button goes. */
+export const HELD_PAGED = 5 * HELD;
 /** How long an entry of this account waits for the answer of a command of this window (ms). */
 const HOLD = 3000;
 /** The longest an entry waits for a command that never answers (ms). */
@@ -68,6 +76,12 @@ const num = (id: string): bigint => {
     return 0n;
   }
 };
+
+/** The roll mode (Secret or Public) this window chose, per folder and table, for
+ *  the window's life: a rejoin (the link back, a switch flipped, another
+ *  table and back) builds the table anew, and the game master's next hidden
+ *  roll must not go out public because of it. */
+const secretModes = new Map<string, boolean>();
 
 const memberOf = (m: TableMember): Member => ({ name: m.name, byId: m.by_id, color: m.color, styles: m.styles ? readDiceStyles(m.styles) : null });
 
@@ -225,6 +239,8 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
   files = joined.data.files ?? images;
   members = joined.data.roster.map(memberOf);
   hasMore = joined.data.more;
+  const modeKey = `${deps.folder ?? ""}\n${where}`;
+  secret = secretModes.get(modeKey) ?? false;
   // The music (ADR 0116): an older server says nothing of it.
   const sound = { play: joined.data.play ?? false, playback: joined.data.playback ?? [], share: joined.data.share ?? null, broadcast: joined.data.broadcast ?? false };
   for (const w of joined.data.entries) ingest(w, false);
@@ -240,7 +256,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
 
   const said = async (call: Promise<R<Wire | null>>): Promise<string | null> => {
     const r = await making(call, byId);
-    if (r.status !== "ok") return deps.explain(r.error);
+    if (r.status !== "ok") return deps.explain(r.error, true);
     if (r.data) ingest(r.data, false);
     return null;
   };
@@ -269,7 +285,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     roster: () => members,
     entries: () => log.visible().filter((e) => !e.pinned),
     pinnedEntries: () => log.pinned(),
-    more: () => hasMore,
+    more: () => hasMore && log.all().length < HELD_PAGED,
     unread: () => log.unread(),
     markSeen() {
       if (log.unread() === 0) return;
@@ -295,6 +311,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
       const oldest = held.reduce<bigint | null>((m, e) => (m === null || num(e.id) < m ? num(e.id) : m), null);
       const r = await api.history(oldest === null ? null : String(oldest), PAGE, where).catch((e: unknown): R<never> => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError }));
       if (r.status !== "ok") return deps.explain(r.error);
+      log.raise(Math.min(HELD_PAGED, log.all().length + r.data.entries.length));
       for (const w of r.data.entries) ingest(w, false);
       hasMore = r.data.more;
       tell();
@@ -303,7 +320,13 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     say: (text) => said(api.say(text, where)),
     async roll(notation, opts) {
       const r = await making(api.roll(notation, opts?.source ?? null, opts?.path ?? null, opts?.secret ? true : null, deps.styles(), opts?.occurrence ?? null, where), (a) => byId(a) ?? (a.status === "error" && a.error.kind === "unavailable" ? (e) => (e.kind === "roll" || e.kind === "table") && e.notation === notation : null));
-      if (r.status !== "ok") return { error: deps.explain(r.error) };
+      if (r.status !== "ok") return { error: deps.explain(r.error, true), unavailable: r.error.kind === "unavailable" };
+      ingest(r.data, false);
+      return { entry: r.data };
+    },
+    async draw(ask, opts) {
+      const r = await making(api.oracle(ask, opts?.source ?? null, opts?.name ?? null, opts?.path ?? null, opts?.secret ? true : null, where), byId);
+      if (r.status !== "ok") return { error: deps.explain(r.error), unavailable: r.error.kind === "unavailable" };
       ingest(r.data, false);
       return { entry: r.data };
     },
@@ -333,6 +356,7 @@ export async function openServerTable(deps: Deps): Promise<ServerTable | null> {
     },
     set secret(v: boolean) {
       secret = v;
+      secretModes.set(modeKey, v);
       tell();
     },
     // The server says it at the join and when it changes (the rules' `SendFile`).

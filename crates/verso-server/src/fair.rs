@@ -320,6 +320,9 @@ impl Fair {
 mod tests {
     use super::*;
 
+    // The paces below are of one token each 10 s: the clock runs on between
+    // two lines of a test, and a busy machine takes tenths of a second there.
+
     #[test]
     fn a_place_is_given_back_with_its_connection() {
         let counts = Counts::default();
@@ -336,17 +339,17 @@ mod tests {
     #[test]
     fn a_presence_past_the_pace_is_dropped_and_never_puts_the_pace_in_debt() {
         let mut bucket = Bucket::full(2.0);
-        assert!(bucket.take_free(10.0, 2.0));
-        assert!(bucket.take_free(10.0, 2.0));
+        assert!(bucket.take_free(0.1, 2.0));
+        assert!(bucket.take_free(0.1, 2.0));
         // No token: dropped, and the bucket is not in debt for it — the
         // next real command still waits only its own turn.
-        assert!(!bucket.take_free(10.0, 2.0));
-        assert!(!bucket.take_free(10.0, 2.0));
-        let wait = bucket.take(10.0, 2.0);
-        assert!(wait <= Duration::from_millis(100), "{wait:?}");
+        assert!(!bucket.take_free(0.1, 2.0));
+        assert!(!bucket.take_free(0.1, 2.0));
+        let wait = bucket.take(0.1, 2.0);
+        assert!(wait <= Duration::from_secs(10), "{wait:?}");
         // An account past its pace: presences dropped, commands still served.
         let fair = Fair::default();
-        for _ in 0..(ACCOUNT_BURST as usize) {
+        for _ in 0..(2 * ACCOUNT_BURST as usize) {
             let _ = fair.command("a", "list");
         }
         assert!(!fair.droppable("a"));
@@ -358,26 +361,26 @@ mod tests {
         let mut bucket = Bucket::full(5.0);
         for _ in 0..5 {
             assert_eq!(
-                bucket.take_within(10.0, 5.0, Duration::from_secs(2)),
+                bucket.take_within(0.1, 5.0, Duration::from_secs(200)),
                 Duration::ZERO
             );
         }
-        assert_eq!(bucket.due(10.0, 5.0), Duration::ZERO);
-        // In debt: the next waits a tenth of a second, and so does anyone
+        assert_eq!(bucket.due(0.1, 5.0), Duration::ZERO);
+        // In debt: the next waits ten seconds, and so does anyone
         // who only asks for a turn.
-        let sixth = bucket.take_within(10.0, 5.0, Duration::from_secs(2));
+        let sixth = bucket.take_within(0.1, 5.0, Duration::from_secs(200));
         assert!(
-            sixth > Duration::from_millis(50) && sixth <= Duration::from_millis(100),
+            sixth > Duration::from_secs(5) && sixth <= Duration::from_secs(10),
             "{sixth:?}"
         );
-        assert!(bucket.due(10.0, 5.0) > Duration::from_millis(50));
-        // A flood: the debt stops at its floor, 2 s of the pace.
+        assert!(bucket.due(0.1, 5.0) > Duration::from_secs(5));
+        // A flood: the debt stops at its floor, 200 s of the pace.
         for _ in 0..1000 {
-            bucket.take_within(10.0, 5.0, Duration::from_secs(2));
+            bucket.take_within(0.1, 5.0, Duration::from_secs(200));
         }
-        let due = bucket.due(10.0, 5.0);
+        let due = bucket.due(0.1, 5.0);
         assert!(
-            due > Duration::from_millis(1900) && due <= Duration::from_secs(2),
+            due > Duration::from_secs(190) && due <= Duration::from_secs(200),
             "{due:?}"
         );
     }
@@ -386,15 +389,15 @@ mod tests {
     fn past_the_pace_a_command_waits_its_turn() {
         let mut bucket = Bucket::full(3.0);
         for _ in 0..3 {
-            assert_eq!(bucket.take(10.0, 3.0), Duration::ZERO);
+            assert_eq!(bucket.take(0.1, 3.0), Duration::ZERO);
         }
-        // In debt: the fourth waits a tenth of a second, the fifth two.
-        let fourth = bucket.take(10.0, 3.0);
-        let fifth = bucket.take(10.0, 3.0);
-        assert!(fourth > Duration::from_millis(50) && fourth <= Duration::from_millis(100));
+        // In debt: the fourth waits ten seconds, the fifth twenty.
+        let fourth = bucket.take(0.1, 3.0);
+        let fifth = bucket.take(0.1, 3.0);
+        assert!(fourth > Duration::from_secs(5) && fourth <= Duration::from_secs(10));
         assert!(fifth > fourth);
         let fair = Fair::default();
-        let waits: Vec<Duration> = (0..(ACCOUNT_BURST as usize + 2))
+        let waits: Vec<Duration> = (0..(2 * ACCOUNT_BURST as usize))
             .map(|_| fair.command("a", "list"))
             .collect();
         assert!(waits[0].is_zero());

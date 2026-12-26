@@ -131,9 +131,17 @@ async function network(page) {
       ws.close();
       return;
     }
-    ws.connectToServer();
+    const server = ws.connectToServer();
     live.add(ws);
-    ws.onClose(() => live.delete(ws));
+    // A handler of the page's close turns Playwright's forwarding of it
+    // off: the server's side is closed here too, or each socket the page
+    // closed (every `device` call's) stayed open on the server until its
+    // pings went unanswered, and the account's 32 places filled ("a
+    // connection refused: account … holds 32 already", 2026-11-18).
+    ws.onClose(() => {
+      live.delete(ws);
+      void server.close().catch(() => undefined);
+    });
   });
   return {
     async off() {
@@ -288,7 +296,9 @@ async function showTree(page) {
   if ((page.viewportSize()?.width ?? 1000) >= 760) return;
   const open = page.locator("body.side-open");
   await expect(async () => {
-    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click();
+    // Each try's click bounded, as server.spec.mjs's showTree: a click keeps
+    // the element it found, which a board's tools can hide for good.
+    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click({ timeout: 2000 });
     await expect(open).toHaveCount(1, { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
 }
@@ -352,6 +362,8 @@ test("a folder kept opens with no network, is edited there, and goes up when the
   const net = await network(page);
   await open(page, folder);
   await keepIt(page);
+  const searchWords = await page.locator("#search").getAttribute("placeholder");
+  expect(searchWords).toBeTruthy();
   // The copy is the browser's: the notes are in its store, whole.
   expect(await keptPaths(page, folder)).toEqual(expect.arrayContaining(["dois.md", "um.md"]));
   expect(await kept(page, folder, "um.md")).toBe("# Um\nprimeira linha\n");
@@ -374,10 +386,13 @@ test("a folder kept opens with no network, is edited there, and goes up when the
   // The window is answered by the server again, and sync sends the edit.
   await expect.poll(async () => read(page, folder, "um.md"), { timeout: 90_000 }).toContain("escrito sem rede");
   await expect(page.locator("#sync-state")).not.toContainText("Sem conexão", { timeout: 60_000 });
+  // The search says again what it is for: it stayed an empty field from the
+  // first lost connection to the next load (2026-12-22).
+  await expect(page.locator("#search")).toHaveAttribute("placeholder", searchWords);
   expect(errors).toEqual([]);
 });
 
-test("a note both sides appended to is joined; one both changed is kept as a copy, both listed", async ({ page, browser }, info) => {
+test("a note both sides appended to is joined; one both changed is merged with the block changed on both marked in it, and listed", async ({ page, browser }, info) => {
   chromiumOnly();
   test.setTimeout(240_000);
   const errors = watch(page);
@@ -405,15 +420,20 @@ test("a note both sides appended to is joined; one both changed is kept as a cop
   await net.on();
   // Appends joined — the server's tail first — by sync's rule.
   await expect.poll(async () => read(page, folder, "diario.md"), { timeout: 90_000 }).toBe("# Dia\nde fora\nde dentro\n");
-  // The other: the server's keeps the name, this device's is the copy, and
-  // both are on the server.
-  await expect.poll(async () => (await listing(page, folder)).some((p) => /^plano \(conflito, .+\)\.md$/.test(p)), { timeout: 90_000 }).toBe(true);
-  expect(await read(page, folder, "plano.md")).toBe("plano reescrito la\n");
-  const copy = (await listing(page, folder)).find((p) => /^plano \(conflito, /.test(p));
-  expect(await read(page, folder, copy)).toBe("plano reescrito aqui\n");
-  // The settings list the conflict, with the choice to the person.
+  // The other, its one block changed on both sides: merged by block, with
+  // no copy; that block is one `[!conflict]` callout in the note, the
+  // server's version first (ADR 0122 Q4 (b), decided 2026-11-15, its format
+  // 2026-11-16; the browser's since b95a12d1). This test still expected the
+  // copy of before.
+  await expect
+    .poll(async () => read(page, folder, "plano.md"), { timeout: 90_000 })
+    .toMatch(/^> \[!conflict\] [^\n]+\n> \*\*No servidor\*\*\n>\n> plano reescrito la\n>\n> \*\*Neste aparelho[^\n]*\*\*\n>\n> plano reescrito aqui\n$/);
+  expect((await listing(page, folder)).filter((p) => /^plano \(conflito, /.test(p))).toEqual([]);
+  // The settings list the merge and its marked block, with the undo to the person.
   const section = await offlineSettings(page);
-  await expect(section.locator(".sync-item", { hasText: "plano" })).toBeVisible({ timeout: 30_000 });
+  const merge = section.locator(".sync-merge", { hasText: "plano.md" });
+  await expect(merge).toBeVisible({ timeout: 30_000 });
+  await expect(merge.locator(".sync-merge-conflict")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -510,6 +530,10 @@ test("over plain HTTP the setting says offline needs HTTPS, and why", async ({ p
   const errors = watch(page);
   await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { value: false }));
   await signedIn(page);
+  // Said once for the server in a toast that leaves by itself (6 s), no bar
+  // above the panes (ADR 0076's amendment, 2026-11-20, the space audit item 9).
+  await expect(page.locator("#notify-toasts")).toContainText("Conexão sem HTTPS");
+  await expect(page.locator(".plain-http-bar")).toHaveCount(0);
   const folder = await newFolder(page, `Sem HTTPS ${info.project.name}`);
   await put(page, folder, "a.md", "a\n");
   await open(page, folder);
@@ -517,22 +541,16 @@ test("over plain HTTP the setting says offline needs HTTPS, and why", async ({ p
   await expect(section.getByText(/Sem rede precisa de HTTPS/)).toBeVisible();
   await expect(section.getByRole("button", { name: "Deixar disponível sem rede" })).toBeDisabled();
   // ADR 0073 item 6, amended 2026-10-16: said, with a way to read how to
-  // turn HTTPS on, and one notice for the session that can be closed.
+  // turn HTTPS on (the toast above was the notice).
   await expect(section.getByRole("button", { name: "Como ligar o HTTPS" })).toBeVisible();
   await page.keyboard.press("Escape");
-  const bar = page.locator(".plain-http-bar");
-  await expect(bar).toContainText("Conexão sem HTTPS");
-  await bar.getByRole("button", { name: "Como ligar o HTTPS" }).click();
+  // The status bar's mark stays, says how to turn HTTPS on and lists what is off (hidden on phone).
   const modal = page.locator("dialog.plain-http-dialog");
-  await expect(modal).toContainText("VERSO_PUBLIC_URL");
-  await modal.getByRole("button", { name: "Fechar" }).click();
-  await bar.getByRole("button", { name: "Fechar" }).click();
-  await expect(bar).toHaveCount(0);
-  // The notice closes; the status bar's mark stays and lists what is off (hidden on phone).
   if (info.project.name !== "phone") {
     const mark = page.locator(".status-plain-http");
     await expect(mark).toContainText("sem HTTPS");
     await mark.click();
+    await expect(modal).toContainText("VERSO_PUBLIC_URL");
     await expect(modal.locator(".plain-http-off li")).toHaveCount(6);
     await modal.getByRole("button", { name: "Fechar" }).click();
   }

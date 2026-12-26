@@ -11,6 +11,8 @@
 // under `verso.walls`, as the dungeon's are (item 3). Pure.
 
 import { type FloorPicture, HOUSE_MARGIN } from "./align";
+import { sceneFor } from "./scenes";
+import { floorSceneWalls } from "./sceneWalls";
 import { CELL, type Drawn, FLOOR, INK, LINE_HEIGHT, SANS, WATER, runs } from "./draw";
 import { type HCell, type HEdge, type HFloor, type House, type Side, across, cellKey, roomByCell, roomLabels } from "./dwelling";
 import { asTracing } from "./trace";
@@ -52,6 +54,8 @@ export type HouseDrawing = {
   pictures: { level: number; floor: FloorPicture; box: { x: number; y: number; width: number; height: number } }[];
   walls: HouseWalls;
   box: { x: number; y: number; width: number; height: number };
+  /** Where the house's cells start inside each frame (ADR 0121 T1). */
+  origin: [number, number];
 };
 
 /** How much of a cell's side a door's gap takes. */
@@ -211,7 +215,8 @@ export function drawHouse(house: House, title: string, words: HouseDrawWords, id
     });
   }
   const width = round(house.floors.length * frameW + (house.floors.length - 1) * gapX);
-  return { elements, frames, pictures: shown, walls, box: { x: 0, y: 0, width, height: round(frameH) } };
+  const start = (n: number): number => round(((n % CELL) + CELL) % CELL);
+  return { elements, frames, pictures: shown, walls, box: { x: 0, y: 0, width, height: round(frameH) }, origin: [start(-left), start(-top)] };
 }
 
 type Pen = {
@@ -390,13 +395,24 @@ export function houseBoard(
   notePath: string | null,
   pictures: ReadonlyMap<number, FloorPicture> = new Map(),
   pathOf: (p: FloorPicture) => string | null = () => null,
+  hashOf: (p: FloorPicture) => string | null = () => null,
+  lang = "en",
 ): { nodes: Record<string, unknown>[]; edges: never[]; verso: Record<string, unknown> } {
   const usable = new Map([...pictures].filter(([, f]) => pathOf(f) !== null));
   const drawing = drawHouse(house, title, words, "wh", usable);
-  const nodes: Record<string, unknown>[] = [...drawing.frames];
+  const mapId = (level: number): string => `wh-map-${level < 0 ? `b${-level}` : level}`;
+  // Each floor's frame a scene, its grid on the house's cells and aligned
+  // on its picture (ADR 0121 T1).
+  const nodes: Record<string, unknown>[] = drawing.frames.map((f, k) => {
+    const level = house.floors[k]?.level;
+    const pic = drawing.pictures.find((p) => p.level === level);
+    const walls = level === undefined ? null : floorSceneWalls(drawing.walls, level, f);
+    const scene = { ...sceneFor(lang, f, CELL, drawing.origin, pic ? { id: mapId(pic.level), box: pic.box } : null, pic ? hashOf(pic.floor) : null), ...(walls ? { walls } : {}) };
+    return { ...f, verso: { scene } };
+  });
   // Each floor's picture, the map of its frame (ADR 0090), under the rest.
   for (const p of drawing.pictures) {
-    nodes.push({ id: `wh-map-${p.level < 0 ? `b${-p.level}` : p.level}`, type: "file", file: pathOf(p.floor), ...p.box, verso: { map: true, locked: true } });
+    nodes.push({ id: mapId(p.level), type: "file", file: pathOf(p.floor), ...p.box, verso: { map: true, locked: true } });
   }
   if (notePath) {
     const height = Math.max(12 * CELL, Math.min(drawing.box.height, 22 * CELL));

@@ -16,6 +16,26 @@ test("at the bottom, a new entry is followed and nothing is counted", () => {
   assert.deepEqual(s.afterDraw({ stuck: true, mine: false, fresh: 2, unseen: 0 }), { follow: true, unseen: 0 });
 });
 
+test("a log that had nothing until now is followed, whatever was scrolled before, and none of it is new", () => {
+  assert.deepEqual(s.afterDraw({ stuck: false, mine: false, empty: true, fresh: 18, unseen: 0 }), { follow: true, unseen: 0 });
+});
+
+test("only going up lets go of the end: what is drawn above it, or takes its height, does not", () => {
+  // Put at 600 of 1000 by 400; the log lost 80 px to the initiative before its scroll event came.
+  assert.equal(s.stillStuck(true, 600, { scrollHeight: 1000, scrollTop: 600, clientHeight: 320 }), true);
+  // The person went up.
+  assert.equal(s.stillStuck(true, 600, { scrollHeight: 1000, scrollTop: 540, clientHeight: 400 }), false);
+  // Up already, and still up; back at the end.
+  assert.equal(s.stillStuck(false, 300, { scrollHeight: 1000, scrollTop: 400, clientHeight: 400 }), false);
+  assert.equal(s.stillStuck(false, 300, { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 }), true);
+});
+
+test("the log goes back to its end for what was drawn above it, never for a step of the person's, however small", () => {
+  assert.equal(s.putBack(true, 600, { scrollTop: 600 }), true);
+  for (const up of [1, 4, 10, 23]) assert.equal(s.putBack(true, 600, { scrollTop: 600 - up }), false, `${up} px up`);
+  assert.equal(s.putBack(false, 300, { scrollTop: 400 }), false);
+});
+
 test("scrolled up, another's entries are not followed but counted", () => {
   assert.deepEqual(s.afterDraw({ stuck: false, mine: false, fresh: 1, unseen: 0 }), { follow: false, unseen: 1 });
   assert.deepEqual(s.afterDraw({ stuck: false, mine: false, fresh: 2, unseen: 1 }), { follow: false, unseen: 3 });

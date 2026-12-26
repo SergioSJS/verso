@@ -11,8 +11,8 @@
 
 /* What a pointer finds by hovering, a finger never sees: shown at rest. */
 @media (hover: none) {
-  .tab-close, .space-tab .tab-close, .prop-remove, .props.empty .prop-new, .cm-table-add,
-  .base-card-more, .base-cal-add, .cm-lp-base-source, .note-cover-controls, .note-add-cover-btn,
+  .tab-close, .space-tab .tab-close, .prop-remove, .note-add-prop-btn, .large-btn, .cm-table-add,
+  .base-card-more, .cm-lp-base-source, .note-cover-controls, .note-add-cover-btn,
   .editor .cm-foldGutter .cm-gutterElement, .preview .quote-fold-btn, .preview .list-fold-btn,
   .preview pre .code-fold-btn, .embed-edit, .copy-code-btn, .cm-lp-copy-code, .focus-actions,
   .focus-remove-path, .cm-lp-grip, .pill-x { opacity: 1; }
@@ -20,10 +20,16 @@
   .search kbd { display: none; }
 }
 
+/* An icon's own pixels follow the letters' size (screen/size.ts): larger on
+   a tablet, and by the size chosen in Settings in a phone's or tablet's app. */
+@media (pointer: coarse) {
+  .icon { zoom: var(--icon-zoom, 1); }
+}
+
 /* Room for a finger: 44px is the size Apple and Google ask of a target. */
 @media (pointer: coarse) {
   .search { padding-top: .55rem; padding-bottom: .55rem; }
-  .ribbon button, #toggle-side, #toggle-right, #report-bug, #keys-commands { min-width: 44px; min-height: 44px; }
+  .ribbon button, #toggle-side, #toggle-right, #nav-back, #nav-forward, #report-bug, #keys-commands { min-width: 44px; min-height: 44px; }
   #notes li > button, #notes summary { min-height: 40px; }
   .side-divider, .divider { touch-action: none; }
   .side-divider::after { inset: 0 -10px; }
@@ -74,7 +80,7 @@
   .props-toggle, .prop-remove, .prop-new,
   .pdf-pages button, .pdf-zoom button, .pdf-acts button, .pdf-page, .pdf-search,
   .base-views, .base-tool, .base-search,
-  .graph-zoom button, .graph-controls-toggle { min-height: 44px; min-width: 44px; }
+  .graph-zoom button, .graph-controls-toggle, button.graph-legend-item { min-height: 44px; min-width: 44px; }
   .modes button, .title-tools button, .pdf-pages button, .pdf-zoom button, .pdf-acts button, .base-tool, .graph-zoom button { display: inline-flex; align-items: center; justify-content: center; }
   .props .prop-input, .props .prop-add { min-height: 44px; }
   /* A slider's thumb is a finger's: its track 44px high (the dice's size, the zoom). */
@@ -86,6 +92,9 @@
      fit its width, so the row scrolls sideways and no tool is squeezed (the
      maintainer's answer of 2026-11-10). */
   .board-canvas .excalidraw :is(.ToolIcon_type_button, .ToolIcon__icon, .dropdown-menu-button) { width: 44px !important; height: 44px !important; flex: none; }
+  /* The way into a scene, named in the phone layout (board.css,
+     2026-11-19), is as wide as its name, never under 44px. */
+  .board-canvas .excalidraw--mobile .board-ex-tools .board-tool.is-named .ToolIcon__icon { width: auto !important; min-width: 44px; }
   .board-canvas .excalidraw .mobile-toolbar { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; justify-content: flex-start !important; }
   .board-canvas .excalidraw .mobile-toolbar > * { flex: none; }
   /* The theme builder's fields and the folder page's views, as a dialog's (the maintainer, 2026-11-10). */
@@ -98,6 +107,29 @@
   .pill-x::after { width: 40px; height: 40px; }
   .heading-fold-btn { position: relative; }
   .heading-fold-btn::after { content: ""; position: absolute; inset: -12px; }
+}
+
+/* A sheet's controls by a finger (the VTT review of 2026-12-22: PV − and +
+   26px, a save's box 16px with 3px to the next, "(+3)" 32 by 19). What
+   stands on a line of its own is 44px; a box is drawn at 28px and a score's
+   chip keeps its size in its cell, their targets reaching 44px round them
+   by an invisible margin that meets the next one's and never lies over it. */
+@media (pointer: coarse) {
+  .statblock-card .statblock-step { min-width: 44px; min-height: 44px; }
+  .statblock-card :is(.statblock-roll-input, .statblock-roll-go, .statblock-repair) { min-height: 44px; }
+  .statblock-card .statblock-roll-go { padding-inline: .9rem; }
+  .statblock-card .statblock-tools { gap: 10px; }
+  .statblock-card :is(.statblock-layout-badge, .statblock-edit-layout, .statblock-toggle-btn):not(.statblock-back-btn) { position: relative; min-height: 34px; min-width: 34px; justify-content: center; }
+  .statblock-card summary.statblock-section { min-height: 44px; box-sizing: border-box; padding-block: .7rem .4rem; }
+  .statblock-card button.statblock-box { position: relative; width: 28px; height: 28px; margin: 6px; }
+  .statblock-card .statblock-scores { row-gap: .9rem; padding-bottom: .6rem; }
+  .statblock-card .statblock-score .dice-button { position: relative; }
+  .statblock-card :is(button.statblock-box, .statblock-layout-badge, .statblock-edit-layout, .statblock-toggle-btn, .statblock-score .dice-button)::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+  /* A die or an item's mark inside a sentence: as far as the next line's, no further. */
+  .statblock-card :is(.statblock-die:not(.statblock-score *) .dice-button, .statblock-flag) { position: relative; }
+  .statblock-card :is(.statblock-die:not(.statblock-score *) .dice-button, .statblock-flag)::after { content: ""; position: absolute; inset: -5px -6px; }
+  /* A roll's result over the sheet: Rolar de novo and its close. */
+  .statblock-card .dice-pop > .dice-card :is(.dice-again, .dice-close) { min-height: 44px; min-width: 44px; justify-content: center; }
 }
 
 /* A menu's rows by a finger (the phone pass, 2026-11-10): the tree's, a
@@ -139,7 +171,9 @@ html.desk-on-phone body { --side-w: clamp(150px, calc(34 * var(--u-vw)), 190px);
 html.desk-on-phone body { grid-template-columns: var(--ribbon-w) var(--side-w) 0 1fr 0 0; }
 html.desk-on-phone body.no-side { grid-template-columns: var(--ribbon-w) 0 0 1fr 0 0; }
 html.desk-on-phone #right-divider { display: none; }
-html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: min(calc(56 * var(--u-vw)), 280px); box-sizing: border-box; box-shadow: 0 0 40px oklch(0% 0 0 / .25); }
+/* Up to 1100 px the file list is a drawer there too (css/base.css). */
+@media (max-width: 1100px) { html.desk-on-phone body, html.desk-on-phone body.no-side { grid-template-columns: 0 0 0 1fr 0 0; } }
+html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom: 0; padding-top: env(safe-area-inset-top); z-index: 8; width: min(calc(56 * var(--u-vw)), 280px); box-sizing: border-box; box-shadow: 0 0 40px oklch(0% 0 0 / .25); }
 
 /* A tablet's status bar (the maintainer's iPad in landscape, 2026-11-12:
    "a barra é mais que o dobro do que a versão normal do Verso"): the
@@ -150,8 +184,32 @@ html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom:
    phone (max-width 760px, or a short landscape screen) nor the desktop
    (a fine pointer) is matched: test/tabletBar.test.mjs. */
 @media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
-  .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); }
-  .status-bar :is(#toggle-side, #toggle-right, #report-bug, #keys-commands, .bar-toggle, .notify-bell-bar) { min-width: 24px; min-height: 24px; }
+  /* Where the file list's drawer ends (css/base.css): on this bar's top line. */
+  :root { --status-h: calc(25px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
+  .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); height: auto; min-height: calc(26px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
+  .status-bar :is(#report-bug, #keys-commands, .bar-toggle, .notify-bell-bar) { min-width: 24px; min-height: 24px; }
+  /* Letters an eighth larger ask for a little more panel. */
+  :root { --side-w: clamp(250px, 26vw, 340px); --right-default: min(360px, 40vw); }
+}
+
+/* The table's dice on a tablet are a finger's too: the phone's sizes
+   (css/table.css) left them at 24 by 30 px, "so tiny" on the maintainer's
+   iPad (2026-12-23). What the row does not hold goes into its dots. */
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
+  .tray-row { height: 52px; }
+  .tray-scroll { justify-content: space-between; }
+  .tray-die { height: 52px; min-width: 44px; }
+  .tray-die-icon { width: 26px; height: 26px; }
+  .tray-die-name { margin-top: 2px; font-size: 12px; }
+  .tray-tool, .tray-keep { height: 44px; min-width: 40px; }
+  .tray-mod { height: 44px; width: 48px; font-size: 16px; }
+  .tray-mode { height: 44px; }
+  /* The other dice open under the row, which moves up with the box: over
+     it, as beside a mouse, two rows of a finger's size hid the roll being
+     written and *Enviar*. */
+  .tray-more:not([hidden]) { position: static; margin-top: .25rem; max-height: none; box-shadow: none; }
+  .table-box-bar .iconic, .table-box-bar .tray-tool { width: 44px; height: 44px; min-width: 44px; }
+  .saved-roll, .saved-which, .saved-name { min-height: var(--touch); }
 }
 @media (pointer: coarse) and (hover: none) and (min-width: 761px) and (min-height: 501px) {
   .status-bar .status-keys { display: none; }

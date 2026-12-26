@@ -18,9 +18,27 @@
 
 use serde_json::json;
 
-use super::tests::{Lab, call, lab, run};
+use super::tests::{Lab, call, run};
 use super::tests_accounts::accept;
 use super::tests_seat::{ask, seated, server_of};
+
+/// The lab, its folders watched by a scan instead of the operating
+/// system's watcher: these tests are about names and registrations, and
+/// on macOS each folder opened registers with `fseventsd`, which under the
+/// release battery's load took more than the 30 seconds a message is
+/// waited for (2026-11-22; `verso_fs::scan_instead_for_tests`).
+fn lab() -> Lab {
+    let lab = super::tests::lab();
+    verso_fs::scan_instead_for_tests(lab.notes.path());
+    lab
+}
+
+/// A directory elsewhere for a second folder, watched by a scan as the lab's.
+fn elsewhere() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    verso_fs::scan_instead_for_tests(dir.path());
+    dir
+}
 
 /// The owner's window sits at `folder`, makes the whole of it a table,
 /// releases every note and invites one player: the invitation's link.
@@ -60,6 +78,25 @@ async fn reads(lab: &Lab, cookie: &str, id: &str, note: &str) -> Option<String> 
     read.get("ok").map(|r| r.to_string())
 }
 
+/// [`reads`] for a note that is there: tried again, for at most 30 seconds,
+/// while it is refused. A player is shown a note only once the folder's log
+/// keeps it (`Veil::unlogged`, 2026-11-06: what has not been judged is not
+/// shown), and the log learns the folder's notes in the background, after
+/// an opening answers (`rpc_open::open`, `sync::reconcile_key`): a read
+/// sent right behind the opening, under load, is answered "not found" and
+/// the next one is not. A note that must stay hidden is asked with
+/// [`reads`], once: waiting could only hide a leak, never show one.
+async fn reads_once_judged(lab: &Lab, cookie: &str, id: &str, note: &str) -> Option<String> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let read = reads(lab, cookie, id, note).await;
+        if read.is_some() || std::time::Instant::now() >= until {
+            return read;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 async fn listed(lab: &Lab, cookie: &str) -> Vec<String> {
     let (_, mine) = lab.get("/api/folders", Some(cookie)).await;
     mine["folders"]
@@ -89,7 +126,11 @@ fn a_folder_no_longer_served_keeps_its_table_and_players() {
             .unwrap()
             .unwrap()
             .id;
-        assert!(reads(&lab, &ana, &id, "Sessao.md").await.is_some());
+        assert!(
+            reads_once_judged(&lab, &ana, &id, "Sessao.md")
+                .await
+                .is_some()
+        );
 
         // Unticked: nothing of it reaches Ana, by the list or by its id.
         serve_only(&mut lab, &[&outra]);
@@ -116,7 +157,11 @@ fn a_folder_no_longer_served_keeps_its_table_and_players() {
             .id;
         assert_eq!(again, id, "served again under a new id");
         assert!(listed(&lab, &ana).await.contains(&id));
-        assert!(reads(&lab, &ana, &id, "Sessao.md").await.is_some());
+        assert!(
+            reads_once_judged(&lab, &ana, &id, "Sessao.md")
+                .await
+                .is_some()
+        );
     });
 }
 
@@ -125,7 +170,7 @@ fn a_name_is_never_handed_to_another_folder() {
     run(async {
         let mut lab = lab();
         let first = lab.notes.path().join("Campanha");
-        let elsewhere = tempfile::tempdir().unwrap();
+        let elsewhere = elsewhere();
         let second = elsewhere.path().join("Campanha");
         crate::data::ensure_dir(&second).unwrap();
         crate::data::write_for_tests(&second.join("Outro.md"), "# Outro\nsó da segunda\n");
@@ -163,7 +208,7 @@ fn a_name_is_never_handed_to_another_folder() {
             Some("Campanha")
         );
         assert!(
-            reads(&lab, &ana, &first_row.id, "Sessao.md")
+            reads_once_judged(&lab, &ana, &first_row.id, "Sessao.md")
                 .await
                 .is_some()
         );
@@ -222,7 +267,11 @@ fn what_is_served_changes_while_serving() {
                 Ok(())
             })
             .unwrap();
-        assert!(reads(&lab, &ana, &id, "Sessao.md").await.is_some());
+        assert!(
+            reads_once_judged(&lab, &ana, &id, "Sessao.md")
+                .await
+                .is_some()
+        );
     });
 }
 
@@ -247,7 +296,7 @@ fn settings_from_before_names_never_hand_a_table_to_another_folder() {
         // As an older build left it: no names; the first folder unticked
         // and another of the same name ticked, with serving off.
         lab.local.stop();
-        let elsewhere = tempfile::tempdir().unwrap();
+        let elsewhere = elsewhere();
         let other = elsewhere.path().join("Campanha");
         crate::data::ensure_dir(&other).unwrap();
         crate::data::write_for_tests(&other.join("Outro.md"), "# Outro\nsó da outra\n");

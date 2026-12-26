@@ -16,7 +16,8 @@
 #  2. Builds the bundle the way release.yml builds it: `tauri build --bundles
 #     app` with the beta's identifier and name (Info.plist merged, the .md
 #     and data-file document types, the icons, ui-web/ — whatever the configuration says),
-#     then `verso` (the command line) beside `verso-app`, signed with "Verso Local Signing" (scripts/mac/local-signing-cert.sh) or ad hoc.
+#     then `verso` (the command line) beside `verso-app`, signed with "Verso Local Signing" (scripts/mac/local-signing-cert.sh),
+#     else the keychain's Apple Development identity, else ad hoc (see step 2).
 #     Natively (arch -arm64): an x86_64 Node under Rosetta breaks the native
 #     packages. `cargo clean -p verso-app` first, so the embedded window is
 #     never a stale one. With the Command Line Tools' MacOSX27.0.sdk beside
@@ -93,18 +94,37 @@ stage="$(mktemp -d "${TMPDIR:-/tmp}/verso-beta.XXXXXX")"
 new="$stage/Verso Beta.app"
 ditto "$built" "$new"
 cp "$target/release/verso" "$new/Contents/MacOS/verso"
-# Signed with the fixed local identity of scripts/mac/local-signing-cert.sh
-# when the login keychain has it (macOS then keeps the permissions it gave
-# the beta: folders, Keychain items), ad hoc otherwise (ADR 0051, amendment
-# of 2026-10-31).
+# Signed with one fixed identity, so the designated requirement is the same
+# on every build and macOS keeps the permissions it gave the beta (folders,
+# Keychain items) (ADR 0051, amendment of 2026-10-31):
+#  1. "Verso Local Signing", the self-signed identity of
+#     scripts/mac/local-signing-cert.sh, when the login keychain has it;
+#  2. otherwise the Apple Development identity already in the keychain (the
+#     one the iOS build signs with, ADR 0119). Its requirement names the
+#     certificate's common name under Apple's anchor, which a renewal keeps,
+#     and codesign uses its key without a prompt or a password (as built
+#     2026-11-20: the self-signed path needs the keychain password and a
+#     trust dialog, which a Mac without anyone at it cannot give);
+#  3. ad hoc when neither is there: each install is then a new app to macOS.
+# No hardened runtime and no entitlements, as before: the beta is not
+# notarized, and the app launches from /Applications as built.
 sign_name="Verso Local Signing"
-if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$sign_name\""; then
+identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+dev_hash="$(printf '%s\n' "$identities" | awk -F'"' '/"Apple Development: /{split($1,a," "); print a[2] "\t" $2}' | sort -t "$(printf '\t')" -k2 | head -n1 | cut -f1)"
+# Both from the valid identities alone (`-v`): an expired or untrusted
+# "Verso Local Signing" is passed over for the next (Fable 2026-11-21
+# sound-web M7), never chosen to fail codesign.
+if printf '%s\n' "$identities" | grep -qF "\"$sign_name\""; then
   codesign --force --deep --sign "$sign_name" "$new"
   echo "signed with \"$sign_name\" (fixed identity: macOS keeps the beta's permissions)"
+elif [ -n "$dev_hash" ]; then
+  codesign --force --deep --sign "$dev_hash" "$new"
+  echo "signed with $(printf '%s\n' "$identities" | grep -F "$dev_hash" | awk -F'"' '{print $2}') (fixed identity: macOS keeps the beta's permissions)"
 else
   codesign --force --deep --sign - "$new"
-  echo "signed AD HOC: no \"$sign_name\" in the keychain, so macOS asks again for folder access; run scripts/mac/local-signing-cert.sh once"
+  echo "signed AD HOC: no \"$sign_name\" nor Apple Development identity in the keychain, so macOS asks again for folder access; run scripts/mac/local-signing-cert.sh once"
 fi
+codesign --verify --deep --strict "$new" || fail "the signed bundle does not verify"
 
 step "3/5 the bundle against its sources"
 plist="$new/Contents/Info.plist"

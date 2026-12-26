@@ -41,6 +41,7 @@ it. The two groups are separated below.
 | `cargo-deny`: license allowlist compatible with the chosen license; advisories denied | incompatible or vulnerable dependency |
 | Documentation mirror & link check (`scripts/check-docs-mirror.sh`): public community docs (`README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`) have a twin in `docs/pt-BR/` with identical heading structure, no orphaned internal docs remain in `docs/pt-BR/`, and all markdown links resolve | a public document changed in one language only or broken links ([0008](0008-documentation-language.md)) |
 | Source files under 1500 lines, but by a recorded exception that only shrinks (`scripts/check-sizes.mjs`) | a file too big to read whole, review or explain ([0067](0067-source-files-stay-small.md)) |
+| A menu's row is the shared one, with its icon, and no floating box wraps a row of buttons (`scripts/check-ui-shape.mjs`; the icon by the types) | each tool drawing its own menu ([0126](0126-one-look-for-menus-and-floating-boxes.md)) |
 
 ### Feature guardrails — they go in the same PR as the feature they protect, never later
 

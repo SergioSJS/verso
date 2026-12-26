@@ -142,7 +142,11 @@ describe("The dungeon's cells on its picture", () => {
 
   test("the board: the picture is the map, a pin per numbered key on it, the note beside; Verso's drawing alone without it", () => {
     const board = draw.dungeonBoard(DUNGEON, "D/D.md", { path: "D/swamp.png", fit });
-    const [map, ...rest] = board.nodes;
+    // First the map's frame, a scene aligned on it (ADR 0121 T1).
+    const [frame, map, ...rest] = board.nodes;
+    assert.equal(frame.type, "group");
+    assert.deepEqual([frame.x, frame.y, frame.width, frame.height], [fit.box.x, fit.box.y, fit.box.width, fit.box.height]);
+    assert.equal(frame.verso.scene.map, "wb-map");
     assert.deepEqual(map, { id: "wb-map", type: "file", file: "D/swamp.png", ...fit.box, verso: { map: true, locked: true, groups: [draw.MAP_GROUP] } });
     const pins = rest.filter((n) => n.verso?.pin);
     assert.deepEqual(pins.map((p) => p.verso.key).sort(), ["1", "2", "3", "4"]);
@@ -153,7 +157,7 @@ describe("The dungeon's cells on its picture", () => {
     // A secret door is still marked secret in the tracing (served to no player).
     assert.ok(board.verso.drawing.some((e) => e.customData?.verso?.secret === true) === DUNGEON.doors.some((x) => x.type === 6));
     const alone = draw.dungeonBoard(DUNGEON, "D/D.md");
-    assert.deepEqual(alone.nodes.map((n) => n.id), ["wb-note"]);
+    assert.deepEqual(alone.nodes.map((n) => n.id), ["wb-scene", "wb-note"]);
     assert.ok(alone.verso.drawing.every((e) => e.opacity === 100 && !e.customData?.verso?.traced));
   });
 
@@ -293,9 +297,19 @@ describe("A village or a city", () => {
     assert.equal(p.title, "Gertwharf");
     assert.equal(p.generator, "village-generator");
     assert.equal(p.version, "1.6.9");
-    const board = notes.settlementBoard("G/gertwharf.png", png, "G/G.md");
-    assert.equal(board.nodes[0].verso.map, true);
-    near(board.nodes[0].height / board.nodes[0].width, 3461 / 4846, 1e-3);
+    const board = notes.settlementBoard("G/gertwharf.png", png, "G/G.md", { lang: "pt-BR", title: "Gertwharf" });
+    const map = board.nodes.find((n) => n.id === "wv-map");
+    assert.equal(map.verso.map, true);
+    near(map.height / map.width, 3461 / 4846, 1e-3);
+    // A scene with no grid drawn round it (2026-11-19): the same concept as
+    // a dungeon's, its scale kept for the ruler.
+    const scene = board.nodes.find((n) => n.type === "group");
+    assert.equal(scene.label, "Gertwharf");
+    assert.deepEqual([scene.x, scene.y, scene.width, scene.height], [map.x, map.y, map.width, map.height]);
+    assert.equal(scene.verso.scene.map, "wv-map");
+    assert.equal(scene.verso.scene.grid.shown, false);
+    assert.equal(scene.verso.scene.grid.snap, false);
+    assert.ok(scene.verso.scene.grid.size > 0);
     const note = notes.settlementNote({ title: "Gertwharf", generator: "village-generator", version: "1.6.9", board: "G/G.canvas", jsonFile: "G/gertwharf.json", pictures: ["G/gertwharf.png"] });
     assert.match(note, /generator: "village-generator"/);
     assert.match(note, /map: "\[\[G\.canvas\]\]"/);
@@ -378,5 +392,31 @@ describe("The tracing", () => {
     const [edited] = tracing.hideLocal([moved], shown);
     assert.equal(edited.x, 10);
     assert.deepEqual([edited.opacity, edited.locked], [0, true]);
+  });
+
+  test("a reader and an exported picture get the tracing hidden, whatever this window shows (M6)", () => {
+    const seen = { id: "w1", version: 4, opacity: 100, locked: false, customData: { verso: { traced: true } } };
+    const other = { id: "n1", version: 1, opacity: 100, locked: false, customData: null };
+    const [w, n] = tracing.allHidden([seen, other]);
+    assert.deepEqual([w.opacity, w.locked, w.version], [0, true, 4]);
+    assert.equal(n, other);
+  });
+
+  test("someone else's change to a wall shown here comes in hidden and is shown again, its hidden form kept (M7)", () => {
+    const shownHere = { id: "w1", version: 4, opacity: 100, locked: false, customData: { verso: { traced: true } } };
+    const shown = new Map([["w1", { version: 4, original: { ...shownHere, version: 3, opacity: 0, locked: true } }]]);
+    const theirs = { ...shownHere, version: 9, x: 7, opacity: 0, locked: true };
+    const untouched = { id: "w2", version: 2, opacity: 0, locked: true, customData: { verso: { traced: true } } };
+    const show = (e) => ({ ...e, version: e.version + 1, ...tracing.tracingLook(true) });
+    const [w, u] = tracing.keepShown([theirs, untouched], new Set(["w1"]), shown, show);
+    assert.deepEqual([w.opacity, w.locked, w.x], [100, false, 7]);
+    assert.equal(shown.get("w1").original, theirs);
+    assert.equal(shown.get("w1").version, 10);
+    assert.equal(u, untouched, "only what the room changed");
+    // What the file and the room get back is theirs, unchanged.
+    assert.equal(tracing.hideLocal([w], shown)[0], theirs);
+    // A window showing nothing takes the room's as it is.
+    const list = [theirs];
+    assert.equal(tracing.keepShown(list, new Set(["w1"]), new Map(), show), list);
   });
 });

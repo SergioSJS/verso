@@ -261,7 +261,7 @@ fn info(
     let facts = veil.facts();
     let nearest = facts.nearest_set(&full, &table);
     let own = facts.sets.get(&campaign::key(&full)).map(view_of);
-    let (set, why) = match nearest {
+    let (mut set, mut why) = match nearest {
         Some((nk, set)) if nk == campaign::key(&full) => (set.clone(), AccessWhy::Own),
         Some((nk, set)) => (
             set.clone(),
@@ -272,6 +272,27 @@ fn info(
         None => (NodeSet::default(), AccessWhy::Default),
     };
     let seats = campaign_cmds::seats_in(server, &f, &table)?;
+    // An attachment no set covers is seen by each player a file they see
+    // shows it to (ADR 0113 K.3): told as such, never as hidden, so that
+    // the dialog says what the players are served (the scenario test of
+    // 2026-11-22: a map picture on a board they see read "Não vê").
+    if why == AccessWhy::Default
+        && !folder
+        && matches!(Kind::of_path(&full), Kind::Attachment | Kind::OtherFile)
+    {
+        for (p, _) in &seats {
+            let view = veil.view(&p.id);
+            let shown = server.service.with_key(&k, |ws| {
+                Ok(!crate::campaign_serve::is_hidden_in(ws, &view, &full))
+            })?;
+            if shown {
+                set.rows.insert(p.id.clone(), Level::See);
+            }
+        }
+        if !set.rows.is_empty() {
+            why = AccessWhy::Derived;
+        }
+    }
     let sees = |id: &str| id == me || veil.view(id).released(&full) || set.of(id) >= Level::See;
     let players: Vec<AccessPlayer> = seats
         .into_iter()
@@ -298,10 +319,16 @@ fn info(
                 && !facts.migrated.contains(&pk)
                 && let Some(s) = facts.sets.get(&pk)
             {
-                let is_folder = server
-                    .service
-                    .with_key(key, |ws| Ok(ws.is_folder(p)))
-                    .unwrap_or(false);
+                let there = |ws: &mut verso_core::Workspace| {
+                    let folder = ws.is_folder(p);
+                    Ok((folder, folder || ws.file_len(p).is_some()))
+                };
+                let (is_folder, there) = server.service.with_key(key, there).unwrap_or_default();
+                // The old name of a hidden folder keeps its set, for what is
+                // put there again (`campaign_left`): nobody's exception.
+                if !there {
+                    continue;
+                }
                 out.push(AccessException {
                     path: p.clone(),
                     folder: is_folder,
@@ -376,6 +403,35 @@ fn campaign_files(ws: &mut verso_core::Workspace, veil: &Veil, under: &str) -> V
                 && campaign::key(f) != campaign::key(under)
         })
         .collect()
+}
+
+/// The file at `path` was given a narrower access by the write that put
+/// another file over it (`campaign_came::put_over`): who lost it is told, as
+/// by *Access…*. `before` is the table as it was; nothing, when the access
+/// is what it was.
+pub(crate) fn narrowed(
+    server: &Server,
+    (folder, key): (&str, &str),
+    before: Option<Arc<Veil>>,
+    path: &str,
+) {
+    let (Some(was), Some(now)) = (before, campaign::veil_of(server, folder)) else {
+        return;
+    };
+    // What the write changed of it, it forgot (`campaign_came::give`): an
+    // ordinary edit reads the table once and for all.
+    if Arc::ptr_eq(&was, &now) || was.effective_set(path) == now.effective_set(path) {
+        return;
+    }
+    let one = [path.to_owned()];
+    match events_between(server, folder, &was, &now, &one) {
+        Ok(events) => {
+            let was = Some(Arc::clone(&was));
+            crate::campaign_sync::audience_events(server, folder, key, &events, was);
+        }
+        Err(e) => crate::log::warn(&format!("who lost {path}: {}", e.message)),
+    }
+    campaign_cmds::refresh(server, folder, key, &one, Some(was));
 }
 
 /// The paths of a path or a folder that change who sees them, for what the
@@ -460,9 +516,13 @@ pub async fn set(
         change.clone(),
     );
     let before_for = before.clone();
+    let hide = pure_hide(&change);
     let (touched, events, changed) = blocking(move || {
         let veil = before_for.ok_or_else(|| refused("not inside a table"))?;
         let mut fulls = Vec::new();
+        // The paths named that the server has not seen yet: only a pure
+        // hide may name one (see `pure_hide`).
+        let mut unseen = std::collections::HashSet::new();
         let known: std::collections::HashSet<String> = s.service.with_key(&k, |ws| {
             let mut all: std::collections::HashSet<String> = crate::campaign_serve::all_files(ws)
                 .iter()
@@ -477,7 +537,10 @@ pub async fn set(
                 return Err(refused("not inside a table"));
             }
             if !full.is_empty() && !known.contains(&campaign::key(&full)) {
-                return Err(refused("not a path of this folder"));
+                if !hide {
+                    return Err(refused("not a path of this folder"));
+                }
+                unseen.insert(full.clone());
             }
             fulls.push(full);
         }
@@ -497,6 +560,14 @@ pub async fn set(
         let notes = campaign_cmds::expand(&s, &k, &f, &fulls)?;
         let mut changed = 0_u32;
         for full in &fulls {
+            if unseen.contains(full) {
+                // Hidden before it arrives: the set holds for whatever comes
+                // in under it later, and a row left below by an earlier file
+                // of that name goes, so nothing under it is shown on arrival.
+                s.db.access_replace_under(&f, full, NodeSet::default(), false)
+                    .map_err(failed)?;
+                continue;
+            }
             let is_folder = s.service.with_key(&k, |ws| Ok(ws.is_folder(full)))?;
             match &c {
                 AccessChange::Set {
@@ -552,6 +623,8 @@ pub async fn set(
         Ok(())
     })
     .await;
+    // The players who gained notes hear it once (ADR 0110 item 11).
+    crate::table_news::released(server, &folder, &events).await;
     if !events.is_empty() {
         campaign::forget(server, &folder);
         let (s, f, k, b) = (
@@ -568,6 +641,23 @@ pub async fn set(
     }
     campaign_cmds::changed(server, &folder, &key, touched, before).await;
     to_value(AccessSetResult { changed })
+}
+
+/// Whether `change` hides a path from the whole table with no row for
+/// anyone, and nothing else: the most restrictive set there is, which can
+/// show nothing to anyone. It alone may name a path the server has not seen
+/// yet (ADR 0113 item 2): a window makes a folder on its own disk and hides
+/// it before it writes into it (the Universal VTT import's "players do not
+/// see this picture yet"), and the empty folder has not reached the server.
+fn pure_hide(change: &AccessChange) -> bool {
+    matches!(
+        change,
+        AccessChange::Set {
+            set,
+            secret_name: None,
+            keep_exceptions: false,
+        } if set.whole == AccessLevel::None && set.rows.is_empty()
+    )
 }
 
 /// A path the game master named: never through a share.

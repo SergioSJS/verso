@@ -18,6 +18,7 @@ import { readProfiles, type Profile } from "./theme/profiles";
 import { enter, readFolderThemes, reset, toStorage, type Slice } from "./theme/scope";
 import { fontAllowed, type InspiredBy, type Look } from "./theme/tokens";
 import { PHONE_MEDIA } from "./screen/phone";
+import { applySize } from "./screen/size";
 
 export type { Measure };
 export const page = document.querySelector<HTMLElement>(".work");
@@ -105,10 +106,24 @@ export type Settings = {
   boardFont: "hand" | "sans" | "mono";
   boardGrid: boolean;
   boardDoubleClick: "card" | "drawn";
+  /** When the grid aligner looks for a map's grid in its picture (ADR 0121
+   *  item 2, A2 of 2026-11-19): absent, the device's default ("auto" on a
+   *  computer, "ask" on a phone). */
+  boardGridDetect?: "auto" | "ask";
+  /** The frames a second this device draws a scene's weather at (ADR 0121
+   *  item 11, DECIDED 2026-11-21: a performance setting of the device,
+   *  never in the board's file); absent, 30. */
+  boardWeatherFps?: number;
   /** View › Open console, the window's inspector (ADR 0051, 2026-09-30). */
   devtools: boolean;
   /** A single click in a list opens a preview tab (2026-09-30). */
   previewTabs: boolean;
+  /** A pane with a single tab hides its tab bar, its tools in the tab's
+   *  header row. Off by default since 2026-12-10 (the maintainer: the bar
+   *  that went as a split left one tab in each pane read as broken). A new
+   *  name on purpose: `oneTabBar: false`, the default until then, is in
+   *  everyone's stored settings and was nobody's choice. */
+  hideOneTab: boolean;
   /** On a phone, the bar of verbs at the bottom is shown (the default);
    *  off, its verbs are in the top bar's sheet alone (2026-11-14). */
   phoneBottomBar: boolean;
@@ -214,6 +229,7 @@ export const DEFAULTS: Settings = {
   boardDoubleClick: "card",
   devtools: true,
   previewTabs: true,
+  hideOneTab: false,
   phoneBottomBar: true,
   phoneSwipe: true,
   stickers: true,
@@ -385,10 +401,11 @@ export function applySettings(): void {
   const measure = measureAttr(settings.measure);
   if (measure === null) delete document.documentElement.dataset["measure"];
   else document.documentElement.dataset["measure"] = measure;
-  // The window's own size is fixed (the interface, the settings dialog, the
-  // bars); the font size setting sets only the notes' text, through
-  // --note-scale (css/reading.css and the note's other text).
-  document.documentElement.style.fontSize = `${DEFAULTS.fontSize}px`;
+  // The window's own size is the screen's (screen/size.ts: the interface,
+  // the settings dialog, the bars); the font size setting sets only the
+  // notes' text, through --note-scale (css/reading.css and the note's
+  // other text).
+  applySize();
   document.documentElement.style.setProperty("--note-scale", String(noteScale(settings.fontSize, DEFAULTS.fontSize)));
   document.documentElement.classList.toggle("show-line-numbers-edit", Boolean(settings.lineNumbersEdit));
   document.documentElement.classList.toggle("show-line-numbers-source", Boolean(settings.lineNumbersSource));

@@ -15,6 +15,9 @@
 // from its bytes (at most 32 MB each): the window gives the page the drop
 // it would have got from the browser. In a browser the page's own drop
 // events do all this and none of these events ever come.
+//
+// The host's point is measured on the window, which the app's own zoom
+// (zoom.ts) does not change; the page's points are, so it is divided here.
 
 import { listen } from "@tauri-apps/api/event";
 
@@ -22,18 +25,42 @@ import { type FilesDropped, type FilesOver, commands } from "./bindings";
 import { ui } from "./dom";
 import { fail } from "./errors";
 import { importDropped } from "./importFiles";
+import { sayImport } from "./importNotice";
 import { imp } from "./importStrings";
 import { clearDropHints } from "./layout/drag";
+import { dropPageDrag, installPageDrag, pageDragging } from "./pageDrag";
+import { t } from "./strings";
 import { importFile } from "./theme/actions";
+import { webviewZoom } from "./zoom";
 
 /** The tree's drop target under a point: a folder row, else the tree's root. */
 function treeTarget(el: Element | null): HTMLElement | null {
   return el?.closest<HTMLElement>(".side [data-folder], #tree-root") ?? null;
 }
 
+/** The host's point in the page's own measure. */
+function pointOf(p: { x: number; y: number }): { x: number; y: number } {
+  const z = webviewZoom();
+  return { x: p.x / z, y: p.y / z };
+}
+
+/** The editor whose caret shows where a drop would land: it listens to the
+ *  browser's drag events, which the page does not get here. */
+let caretIn: Element | null = null;
+function showCaret(el: Element | null, x: number, y: number): void {
+  const text = el?.closest(".cm-content") ?? null;
+  if (caretIn && caretIn !== text) caretIn.dispatchEvent(new DragEvent("dragleave", { bubbles: true }));
+  caretIn = text;
+  text?.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+}
+
 function over(p: FilesOver): void {
+  const { x, y } = pointOf(p);
+  const at = p.over ? document.elementFromPoint(x, y) : null;
+  showCaret(at, x, y);
   clearDropHints();
-  if (p.over) treeTarget(document.elementFromPoint(p.x, p.y))?.classList.add("drop");
+  // Text dragged within the page is no file for the tree.
+  if (!pageDragging()) treeTarget(at)?.classList.add("drop");
 }
 
 /** What a browser would call the file: a note takes an image by its type. */
@@ -67,15 +94,22 @@ async function droppedBytes(): Promise<File[]> {
     return [];
   }
   if (taken.data.skipped.length > 0) {
-    ui.status.textContent = imp.summary({ made: 0, renamed: [], skipped: taken.data.skipped, failed: [], limitMb: 32 });
+    sayImport({ made: 0, renamed: [], skipped: taken.data.skipped, failed: [], limitMb: 32 }, true);
   }
   return taken.data.files.filter((f) => f.base64 !== null).map((f) => fileOf(f.name, f.base64 ?? ""));
 }
 
 async function dropped(p: FilesDropped): Promise<void> {
+  const { x, y } = pointOf(p);
+  showCaret(null, x, y);
   clearDropHints();
-  if (p.names.length === 0) return;
-  const at = document.elementFromPoint(p.x, p.y);
+  const at = document.elementFromPoint(x, y);
+  if (p.names.length === 0) {
+    // No file: the page's own drag, or another app's text or picture, which
+    // the host does not hand on.
+    if (!dropPageDrag(at, x, y)) ui.status.textContent = t.pasteHint;
+    return;
+  }
   // A theme file dropped anywhere on the window (ADR 0100 item 6).
   if (p.names.some((n) => n.toLowerCase().endsWith(".verso-theme"))) {
     const theme = (await droppedBytes()).find((f) => f.name.toLowerCase().endsWith(".verso-theme"));
@@ -93,7 +127,7 @@ async function dropped(p: FilesDropped): Promise<void> {
   try {
     const data = new DataTransfer();
     for (const f of files) data.items.add(f);
-    (at ?? document.body).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data, clientX: p.x, clientY: p.y }));
+    (at ?? document.body).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data, clientX: x, clientY: y }));
   } catch {
     ui.status.textContent = imp.summary({ made: 0, renamed: [], skipped: [], failed: files.map((f) => f.name), limitMb: 32 });
   }
@@ -101,6 +135,7 @@ async function dropped(p: FilesDropped): Promise<void> {
 
 /** Listen to the host's drag-and-drop events (the desktop app's). */
 export function installDropHost(): void {
+  installPageDrag();
   void listen<FilesOver>("files-over", (e) => over(e.payload));
   void listen<FilesDropped>("files-dropped", (e) => void dropped(e.payload));
 }

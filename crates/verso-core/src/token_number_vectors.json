@@ -1,0 +1,64 @@
+{
+  "about": "A token's number on a board (ADR 0121 Q12, decided 2026-12-06): the game master's window (app/ui/src/board/token.ts numbersOf, a window opened afresh) and the server (crates/verso-core/src/token_number.rs numbers) give each token of a name held two or more times one number. Each case: a board's nodes in its order, and the number of each token numbered (a token not listed shows none). Read by both test suites.",
+  "cases": [
+    {
+      "name": "stored, whatever the board's order",
+      "nodes": [
+        { "id": "g3", "type": "file", "file": "Criaturas/Goblin.md", "verso": { "token": { "size": 1, "number": 3 } } },
+        { "id": "g1", "type": "file", "file": "Criaturas/Goblin.md", "verso": { "token": { "size": 1, "number": 1 } } },
+        { "id": "g2", "type": "file", "file": "Criaturas/Goblin.md", "verso": { "token": { "size": 1, "number": 2 } } }
+      ],
+      "numbers": { "g3": 3, "g1": 1, "g2": 2 }
+    },
+    {
+      "name": "an older token with none: the lowest number no token holds, in the board's order",
+      "nodes": [
+        { "id": "a", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1 } } },
+        { "id": "b", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 1 } } },
+        { "id": "c", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1 } } }
+      ],
+      "numbers": { "a": 2, "b": 1, "c": 3 }
+    },
+    {
+      "name": "two tokens holding one number: the first in the board's order keeps it",
+      "nodes": [
+        { "id": "copy", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 2 } } },
+        { "id": "g1", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 1 } } },
+        { "id": "g2", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 2 } } }
+      ],
+      "numbers": { "copy": 2, "g1": 1, "g2": 3 }
+    },
+    {
+      "name": "a hidden token is counted, a name held once is not numbered",
+      "nodes": [
+        { "id": "a", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "name": "Goblin" } } },
+        { "id": "h", "type": "file", "file": "Goblin.md", "verso": { "secret": true, "token": { "size": 1 } } },
+        { "id": "ana", "type": "file", "file": "Ana.md", "verso": { "token": { "size": 1, "number": 1 } } },
+        { "id": "c", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "name": "Vulto" } } }
+      ],
+      "numbers": { "a": 1, "h": 2, "c": 3 }
+    },
+    {
+      "name": "counted by the note's name, case and folder aside, never by the face",
+      "nodes": [
+        { "id": "a", "type": "file", "file": "Monstros/Goblin.md", "verso": { "token": { "size": 1, "name": "Vulto" } } },
+        { "id": "b", "type": "file", "file": "Outros/goblin.MD", "verso": { "token": { "size": 1 } } },
+        { "id": "v", "type": "file", "file": "Vulto.md", "verso": { "token": { "size": 1 } } },
+        { "id": "card", "type": "file", "file": "Goblin.md" },
+        { "id": "t", "type": "text", "text": "x", "verso": { "token": { "size": 1 } } }
+      ],
+      "numbers": { "a": 1, "b": 2 }
+    },
+    {
+      "name": "a number that is no whole one from 1 is none",
+      "nodes": [
+        { "id": "z", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 0 } } },
+        { "id": "h", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 2.5 } } },
+        { "id": "s", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": "3" } } },
+        { "id": "big", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 10000 } } },
+        { "id": "ok", "type": "file", "file": "Goblin.md", "verso": { "token": { "size": 1, "number": 2 } } }
+      ],
+      "numbers": { "z": 1, "h": 3, "s": 4, "big": 5, "ok": 2 }
+    }
+  ]
+}

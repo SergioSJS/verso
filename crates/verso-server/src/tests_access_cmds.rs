@@ -684,3 +684,85 @@ fn keep_exceptions_leaves_the_files_with_their_own_set_untouched() {
         assert!(file["ok"][0]["own"].is_null(), "{file}");
     });
 }
+
+/// An attachment no set covers is seen by the players a file they see
+/// shows it to (ADR 0113 K.3, decided 2026-10-31): the game master's Access
+/// dialog says so — who sees it and why — instead of "hidden" (the scenario
+/// test of 2026-11-22: a scene's map picture on a board the players see, in
+/// their trees and downloadable, read "Não vê / oculto" in his dialog).
+#[test]
+fn an_attachment_a_file_they_see_shows_is_told_as_seen_by_them() {
+    block_on(async {
+        let mut m = mesa().await;
+        let got = m
+            .owner
+            .call(
+                "access_get",
+                json!({ "paths": ["Anexos/aberto.png", "Anexos/zqfechado.png"] }),
+            )
+            .await;
+        let infos = got["ok"].as_array().unwrap();
+        // Shown by Aberta.md, which both see.
+        assert_eq!(infos[0]["why"]["kind"], "derived", "{got}");
+        assert_eq!(infos[0]["own"], Value::Null, "{got}");
+        let rows = infos[0]["set"]["rows"].as_array().unwrap();
+        for id in [&m.ana_id, &m.bia_id] {
+            assert!(
+                rows.iter()
+                    .any(|r| r["account"] == json!(id) && r["level"] == "see"),
+                "{got}"
+            );
+        }
+        // Shown by nothing a player sees: hidden, by the table's default.
+        assert_eq!(infos[1]["why"]["kind"], "default", "{got}");
+        assert!(
+            infos[1]["set"]["rows"].as_array().unwrap().is_empty(),
+            "{got}"
+        );
+        // What the dialog says is what the players are served.
+        let listed = m.ana.call("list_entries", json!({})).await;
+        let has = |p: &str| {
+            listed["ok"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["path"] == p)
+        };
+        assert!(has("Anexos/aberto.png"), "{listed}");
+        assert!(!has("Anexos/zqfechado.png"), "{listed}");
+    });
+}
+
+/// A note kept only for its secret name has no access of its own: it follows
+/// its folder, and the game master's window is not told it is hidden.
+#[test]
+fn a_note_with_a_secret_name_alone_is_told_as_its_folder_shows_it() {
+    block_on(async {
+        let mut m = mesa().await;
+        let set = |whole: &str| json!({ "kind": "set", "set": { "whole": whole, "rows": [] }, "secret_name": null });
+        let done = m
+            .owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Mundo Zq"], "change": set("see") }),
+            )
+            .await;
+        assert!(done.get("ok").is_some(), "{done}");
+        let note = "Mundo Zq/Cripta Zq.md";
+        m.r.server
+            .db
+            .campaign_secret_name(&m.id, note, true)
+            .unwrap();
+        crate::campaign::forget(&m.r.server, &m.id);
+        let status = m.owner.call("campaign_status", json!({})).await;
+        let notes = status["ok"]["notes"].as_array().unwrap();
+        let told = |p: &str| notes.iter().find(|n| n["path"] == p).cloned().unwrap();
+        // The folder's own access is told too: the window reads it for the
+        // files that have none.
+        assert_eq!(told("Mundo Zq")["audience"]["kind"], "table", "{status}");
+        let kept = told(note);
+        assert_eq!(kept["secret_name"], true, "{kept}");
+        assert_eq!(kept["audience"]["kind"], "table", "{kept}");
+        assert_eq!(kept["released"], true, "{kept}");
+    });
+}

@@ -14,13 +14,16 @@
 
 import { startCompletion } from "@codemirror/autocomplete";
 import { EditorView, runScopeHandlers, type Rect } from "@codemirror/view";
+import { isTauri } from "@tauri-apps/api/core";
 import { h } from "../dom";
 import { icon } from "../icons";
 import { MAC } from "../platform";
 import { t } from "../strings";
 import { blockBar, type BlockBar } from "./blockbar";
 import { st } from "./strings";
-import { keyboardInset, onViewport, visibleBox } from "./viewport";
+import { keyboardUp } from "./pill";
+import { onTablet } from "./size";
+import { heldZoom, iosApp, keyboardInset, onViewport, visibleBox } from "./viewport";
 
 /** Made on install: the editor's extensions load this module in tests
  *  that have no page. */
@@ -148,15 +151,34 @@ function paint(): void {
   const blocks = (view ?? lastEditor)?.state.facet(blockBar);
   const editable = Boolean(blocks?.active());
   for (const b of blockButtons) b.hidden = !editable;
-  shownHeight = show ? bar.offsetHeight : 0;
+  const seat = show ? seatOf(view ?? lastEditor) : null;
+  shownHeight = show ? bar.offsetHeight + (seat?.lift ?? 0) : 0;
   // The room under the text grows by what the keyboard covers, so that
   // even the last line can scroll above it (`.sheet`, css/screen.css).
   document.documentElement.style.setProperty("--keyboard", `${coveredBelow()}px`);
+  // The keyboard (or its bar) owns the foot: the floating bar of verbs
+  // steps aside meanwhile (css/pill.css), the Table's composer too.
+  const typing = active instanceof HTMLElement ? active : null;
+  document.documentElement.classList.toggle("keyboard-up", show || keyboardUp(typing, Boolean(touchScreen?.matches), keyboardInset()));
   if (!show) return;
   const box = visibleBox();
-  bar.style.left = `${box.left}px`;
-  bar.style.width = `${box.width}px`;
+  bar.style.left = `${seat?.left ?? box.left}px`;
+  bar.style.width = `${seat?.width ?? box.width}px`;
   bar.style.top = `${box.bottom - shownHeight}px`;
+}
+
+/** On a tablet with nothing over its foot (keys of its own, or the keyboard
+ *  put away with the cursor still in the note) the bar is the note's: as
+ *  wide as its pane and above the status bar. Across the whole screen it lay
+ *  on the dice and on Send of the table's panel beside the note, seen on an
+ *  iPad (2026-12-23). `null`: the whole width, at the foot. */
+function seatOf(view: EditorView | null): { left: number; width: number; lift: number } | null {
+  if (!onTablet() || keyboardInset() > 0) return null;
+  const pane = view?.dom.closest(".pane")?.getBoundingClientRect();
+  if (!pane || pane.width === 0) return null;
+  const status = document.querySelector(".status-bar")?.getBoundingClientRect();
+  const lift = status && status.height > 0 ? Math.max(0, visibleBox().bottom - status.top) : 0;
+  return { left: pane.left, width: pane.width, lift };
 }
 
 /** The room the keyboard and its bar take at the bottom of the window:
@@ -215,6 +237,7 @@ export function tooltipSpace(): Rect {
 
 export function installKeyboard(): void {
   resizeToKeyboard();
+  holdPageZoom();
   bar = build();
   touchScreen = window.matchMedia("(pointer: coarse)");
   document.addEventListener("focusin", paint);
@@ -241,4 +264,12 @@ function resizeToKeyboard(): void {
   if (!/Android/.test(navigator.userAgent) || !("virtualKeyboard" in navigator)) return;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (meta && !meta.content.includes("interactive-widget")) meta.content += ", interactive-widget=resizes-content";
+}
+
+/** On an iPad, the app left and come back to had no tabs, no tools and no
+ *  bar at the foot (see `heldZoom`). In the app alone: in a browser a pinch
+ *  over the page is the reader's, and the browser puts its own zoom right. */
+function holdPageZoom(): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta && iosApp(isTauri(), navigator.platform, navigator.maxTouchPoints)) meta.content = heldZoom(meta.content);
 }

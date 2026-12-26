@@ -5,6 +5,7 @@
 // What the 3D dice's appearance settings say (ADR 0101, appearance; ADR
 // 0035): pt-BR and English. The names are Rolai's.
 
+import { phoneAware } from "../screen/phoneWords";
 import { LANG } from "../strings";
 import type { RollTime } from "./timeline";
 import type { MaterialId, SlotId, TextureId } from "./look";
@@ -56,7 +57,7 @@ type Words = {
 const pt: Words = {
   prefix: "Dados 3D",
   size: "Dados 3D: tamanho",
-  sizeDesc: "Quanto o dado ocupa na tela, de 70% a 160%. Os dados caem na parte de baixo do painel em uso; 100% é um dado de cerca de 70 pixels num notebook, e o tamanho acompanha a janela.",
+  sizeDesc: "Quanto o dado ocupa na tela, de 70% a 160%. Os dados caem na parte de baixo do painel em uso; 100% é um dado de cerca de 70 pixels num notebook e de 110 num tablet, e o tamanho acompanha a janela.",
   sizeValue: (p) => `${p}%`,
   time: "Duração da rolagem",
   timeDesc: "Quão depressa os dados caem: Rápida, Normal ou Lenta. Depois de parar, os dados ficam na mesa até você mexer em algo: um clique fora dos botões, Esc ou a próxima rolagem.",
@@ -100,7 +101,7 @@ const pt: Words = {
 const en: Words = {
   prefix: "3D dice",
   size: "3D dice: size",
-  sizeDesc: "How much room a die takes on the screen, from 70% to 160%. The dice fall on the lower part of the pane in use; 100% is a die about 70 pixels across on a laptop, and the size follows the window.",
+  sizeDesc: "How much room a die takes on the screen, from 70% to 160%. The dice fall on the lower part of the pane in use; 100% is a die about 70 pixels across on a laptop and 110 on a tablet, and the size follows the window.",
   sizeValue: (p) => `${p}%`,
   time: "Roll duration",
   timeDesc: "How fast the dice fall: Fast, Normal or Slow. Once they stop, the dice stay on the table until you touch something: a click away from the buttons, Esc or the next roll.",
@@ -141,4 +142,4 @@ const en: Words = {
   offGl: "3D dice unavailable on this computer (no graphics acceleration); rolls show in 2D.",
 };
 
-export const ls: Words = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const ls: Words = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

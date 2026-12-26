@@ -171,6 +171,11 @@ questionnaire of 2026-10-20; nothing is left `[PROPOSED]`.
    option A): the same command carries oracle questions, spark draws and
    table draws, one command and so one less surface to protect and test
    ([0083](0083-security-hardening-of-universo.md)).
+   `[DECIDED 2026-12-06]` At a server's table with no live room (the
+   palette, a board), the table's server draws too and its log keeps the
+   draw, through `table_oracle`, which carries the same ask; who is told an
+   oracle table's name is in [0107](0107-the-table-a-shared-roll-and-chat-log.md),
+   amendment of 2026-12-06.
 
 6. **Sparks.** Two pairs on request, Action + Theme and Descriptor + Focus,
    from original word lists in Portuguese and English, never copied from a

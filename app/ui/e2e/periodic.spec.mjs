@@ -120,7 +120,7 @@ test("the calendar: a week's number, the month's name and the year open or make 
   // The year is off: its number is not a button.
   await expect(cal.getByRole("button", { name: /2026$/ }).filter({ hasText: /^2026$/ })).toHaveCount(0);
   // The keyboard: ← from a week's first day to its number, → back.
-  await cal.getByRole("button", { name: "Criar a nota de 18 de outubro de 2026" }).focus();
+  await cal.getByRole("button", { name: /^18 de outubro de 2026/ }).click();
   await app.page.keyboard.press("ArrowLeft");
   await expect(cal.getByRole("button", { name: "Semana 43 de 2026" })).toBeFocused();
   await app.page.keyboard.press("ArrowUp");

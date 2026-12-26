@@ -13,6 +13,7 @@
 // directory, the sync note) are elements of their own, set apart in words
 // and in space.
 
+import { phoneAware } from "../screen/phoneWords";
 import type { LocalFolder } from "../bindings";
 import { h } from "../dom";
 import { currentFolder } from "../folder";
@@ -52,7 +53,7 @@ const en: typeof pt = {
   inPlace: (place) => `, in ${place}`,
   list: "Folders on this computer, most recent first",
 };
-const words = () => (document.documentElement.lang.startsWith("pt") ? pt : en);
+const words = () => phoneAware(document.documentElement.lang.startsWith("pt") ? pt : en);
 
 export interface ServedOptions {
   /** The section's heading: it carries the ticked count. */

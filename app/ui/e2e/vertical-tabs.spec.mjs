@@ -14,7 +14,9 @@ test("vertical tabs list the tabs one under another and keep the toggle reachabl
   const tabs = page.locator(".pane .tab");
   await expect(tabs).toHaveCount(3);
   const pane = page.locator(".pane").first();
-  await pane.locator(".pane-tools").getByRole("button", { name: "Abas na vertical" }).click();
+  // The tabs' side is in the pane's ⋯ (2026-12-06: "+" and ⋯ in sight).
+  await pane.locator(".pane-tools .pane-fold").filter({ visible: true }).click();
+  await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Abas na vertical" }).click();
   await expect(pane).toHaveClass(/vertical/);
 
   const boxes = [];
@@ -31,8 +33,8 @@ test("vertical tabs list the tabs one under another and keep the toggle reachabl
   expect(bodyBox.x).toBeGreaterThanOrEqual(boxes[0].x + boxes[0].width - 1);
   expect(bodyBox.width).toBeGreaterThan(300);
 
-  // The toggle is visible and clickable with the tabs open.
-  const toggle = pane.locator(".pane-tools").getByRole("button", { name: "Abas na horizontal" });
+  // The pane's ⋯ is visible and clickable with the tabs open.
+  const toggle = pane.locator(".pane-tools .pane-fold");
   await expect(toggle).toBeVisible();
   const tb = await toggle.boundingBox();
   const pb = await pane.boundingBox();
@@ -41,6 +43,7 @@ test("vertical tabs list the tabs one under another and keep the toggle reachabl
   expect(tb.y).toBeGreaterThanOrEqual(pb.y);
   expect(tb.y + tb.height).toBeLessThanOrEqual(col.y + col.height + 1);
   await toggle.click();
+  await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Abas na horizontal" }).click();
   await expect(pane).not.toHaveClass(/vertical/);
   await expect(tabs).toHaveCount(3);
   const h = [];
@@ -53,7 +56,8 @@ test("the palette can always leave vertical tabs", async ({ app }) => {
   await app.open();
   await row(app, "01 - Guia de Markdown e Sintaxe.md").dblclick();
   const pane = app.page.locator(".pane").first();
-  await pane.locator(".pane-tools").getByRole("button", { name: "Abas na vertical" }).click();
+  await pane.locator(".pane-tools .pane-fold").filter({ visible: true }).click();
+  await app.page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Abas na vertical" }).click();
   await expect(pane).toHaveClass(/vertical/);
   await app.command("Abas na horizontal");
   await expect(pane).not.toHaveClass(/vertical/);

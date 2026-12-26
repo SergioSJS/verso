@@ -7,7 +7,8 @@
 //! — the elements she sees, a locked marker with the same id for the card
 //! of a file she does not, no secret pin —, her edits reach the game
 //! master's window, and an edit that touches what she does not see is
-//! refused whole. Bia only sees the board: she follows its file.
+//! refused whole. Bia only sees the board: she follows it in a read-only
+//! shadow (ADR 0121 T2, `tests_board_readers.rs`).
 //!
 //! The canaries of `tests_board_players::LEAKS` are in everything hidden;
 //! every frame Ana hears is checked for them, as ADR 0087's tests do.
@@ -38,6 +39,7 @@ pub(crate) const LEAKS: &[&str] = &[
     "Barão Zq",
     "zqbody",
     "zqhidcolor",
+    "zqfogitem",
 ];
 
 /// What Ana does see of the board's text: a secret block of a text card is
@@ -61,13 +63,15 @@ pub(crate) fn file() -> String {
             { "id": "zqdraw", "type": "arrow", "startBinding": { "elementId": "zqpin" }, "x": 1, "y": 1 },
             { "id": "zqlabel", "type": "text", "text": "zqlabeltext", "containerId": "zqdraw" },
             { "id": "free", "type": "rectangle", "x": 9, "y": 9 },
+            { "id": "zqfogitem", "type": "rectangle", "x": 0, "y": 0, "locked": true, "opacity": 0,
+              "customData": { "verso": { "fog": { "of": "nowhere", "n": 1, "op": ["all", "cover"] } } } },
         ] },
     })
     .to_string()
 }
 
 /// The elements the game master's window draws of that file.
-fn elements() -> Vec<(&'static str, Value)> {
+pub(crate) fn elements() -> Vec<(&'static str, Value)> {
     let node = |id: &str, n: Value| {
         json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
             "link": "https://verso.invalid/board-node", "customData": { "canvas": n }, "id": id })
@@ -103,6 +107,12 @@ fn elements() -> Vec<(&'static str, Value)> {
     out.push((
         "free",
         json!({ "type": "rectangle", "index": "ab", "x": 9, "y": 9 }),
+    ));
+    // A stroke of fog (ADR 0121 T11a′), of no scene here: never served.
+    out.push((
+        "zqfogitem",
+        json!({ "type": "rectangle", "index": "ac", "x": 0, "y": 0, "locked": true, "opacity": 0,
+            "customData": { "verso": { "fog": { "of": "nowhere", "n": 1, "op": ["all", "cover"] } } } }),
     ));
     out
 }
@@ -210,6 +220,13 @@ impl Copy {
         collab_board::elements(&self.doc)
             .values()
             .any(|e| e.to_string().contains(needle))
+    }
+    /// The ids its shadow says are its person's own annotations (`mine`,
+    /// a read-only shadow's alone); `None` when it says nothing.
+    pub(crate) fn mine(&self) -> Option<String> {
+        let meta = self.doc.get_or_insert_map(META);
+        let txn = self.doc.transact();
+        meta.get(&txn, "mine").map(|v| v.to_string(&txn))
     }
     pub(crate) fn base(&self) -> String {
         let meta = self.doc.get_or_insert_map(META);
@@ -764,14 +781,15 @@ fn a_player_never_writes_the_whole_file_of_a_board_nor_chooses_for_the_room() {
 }
 
 #[test]
-fn a_player_who_only_sees_a_board_follows_its_file_as_before() {
+fn a_player_who_only_sees_a_board_reads_its_file_and_follows_it_read_only() {
     crate::tests::block_on(async {
         let mut m = mesa().await;
         let ana_id = m.ana_id.clone();
         access(&m, &[(&ana_id, Level::Edit)]);
         master_seeds(&mut m).await;
+        // In a read-only shadow since ADR 0121 T2 (`tests_board_readers.rs`).
         let (joined, _, _) = join(&mut m.bia, LEAKS).await;
-        assert!(refused(&joined), "{joined}");
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         // She reads the file with the hidden left out, whole text and all.
         let read = m.bia.call("read_text", json!({ "path": PATH })).await;
         let text = read["ok"]["text"].as_str().unwrap();
@@ -798,7 +816,7 @@ fn put_var(out: &mut Vec<u8>, mut n: u64) {
 }
 
 /// A presence update as y-protocols writes it: one client and its state.
-fn awareness(client: u64, state: &Value) -> String {
+pub(crate) fn awareness(client: u64, state: &Value) -> String {
     let mut out = Vec::new();
     put_var(&mut out, 1);
     put_var(&mut out, client);
@@ -845,7 +863,7 @@ fn the_selection_of_the_game_master_never_names_what_she_does_not_see() {
 }
 
 #[test]
-fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_anew() {
+fn what_an_element_becomes_to_her_is_told_in_her_shadow_and_her_level_closes_it() {
     crate::tests::block_on(async {
         let mut m = mesa().await;
         let ana_id = m.ana_id.clone();
@@ -855,22 +873,20 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
         assert!(ana.element("c-open").is_some());
 
         // The game master marks her card secret, in the room: it is nothing to
-        // her now, so her shadow is closed and the next is made anew without it.
+        // her now, and goes from her shadow, which stays (the review of
+        // 2026-12-22).
         let mut e = collab_board::elements(&gm)["c-open"].clone();
         e["customData"]["canvas"]["verso"] = json!({ "secret": true });
         let (sent, _) = send(&mut m.owner, &put(&gm, "c-open", 3, 40, &e), &[]).await;
         assert!(sent.get("ok").is_some(), "{sent}");
         let told = hear(&mut m.ana, 400, LEAKS).await;
-        assert!(
-            told.iter().any(|e| e["event"] == "collab-closed"),
-            "{told:?}"
-        );
-        let (_, again, _) = join(&mut m.ana, LEAKS).await;
-        assert_ne!(again.epoch, ana.epoch);
-        assert!(again.element("c-open").is_none());
+        let closed = |told: &[Value]| told.iter().any(|e| e["event"] == "collab-closed");
+        assert!(!closed(&told), "{told:?}");
+        ana.take(&told);
+        assert!(ana.element("c-open").is_none());
 
         // The file of the hidden card is released to the table: the card is
-        // hers, and the shadow is closed once more.
+        // hers, told as what it is now over the locked one she had.
         let released = m
             .owner
             .call(
@@ -879,20 +895,22 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
             )
             .await;
         assert!(released.get("ok").is_some(), "{released}");
+        let locked = ana.element("c-hid").unwrap();
         let told = hear(&mut m.ana, 500, LEAKS_AFTER_RELEASE).await;
+        assert!(!closed(&told), "{told:?}");
+        ana.take(&told);
+        let card = ana.element("c-hid").unwrap();
+        assert_eq!(card["customData"]["canvas"]["file"], "Barão Zq.md");
+        assert!(card["locked"].is_null());
         assert!(
-            told.iter().any(|e| e["event"] == "collab-closed"),
-            "{told:?}"
+            card["version"].as_i64() > locked["version"].as_i64(),
+            "a window keeps the drawing it has of the same version: {card}"
         );
-        let (_, third, _) = join(&mut m.ana, LEAKS_AFTER_RELEASE).await;
-        assert_eq!(
-            third.element("c-hid").unwrap()["customData"]["canvas"]["file"],
-            "Barão Zq.md"
-        );
-        assert!(third.element("c-hid").unwrap()["locked"].is_null());
+        let (_, later, _) = join(&mut m.ana, LEAKS_AFTER_RELEASE).await;
+        assert_eq!(later.epoch, ana.epoch, "the same room");
 
-        // Her level taken to *sees*: out of the room at once, and the board
-        // is followed by its file.
+        // Her level taken to *sees*: out of her shadow at once, and the board
+        // is followed in a read-only one (ADR 0121 T2).
         let ana_id = m.ana_id.clone();
         let set = json!({ "kind": "set", "set": { "whole": "see", "rows": [ { "account": ana_id, "level": "see" } ] }, "secret_name": null });
         let done = m
@@ -906,7 +924,7 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
             "{told:?}"
         );
         let (joined, _, _) = join(&mut m.ana, LEAKS_AFTER_RELEASE).await;
-        assert!(refused(&joined), "{joined}");
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         let (sent, _) = send(&mut m.ana, &seeded(&Doc::new()), LEAKS_AFTER_RELEASE).await;
         assert!(sent.get("err").is_some(), "{sent}");
     });

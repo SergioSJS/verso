@@ -52,3 +52,24 @@ test("the commands are in the palette, and a browser takes none of the keys", as
   await page.waitForTimeout(300);
   expect(await zooms(app)).toEqual([]);
 });
+
+test("a phone's or tablet's app, whose webview has no zoom, makes its letters and icons larger instead", async ({ app, page }) => {
+  // On the maintainer's iPad (2026-12-23) the row's + and − did nothing.
+  await app.open("?host=mobile&zoom=host");
+  const rem = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const was = await rem();
+  await app.key("Mod+,");
+  await page.locator(".settings-nav-item", { hasText: "Aparência" }).first().click();
+  const row = page.getByRole("group", { name: "Tamanho da letra e dos ícones" });
+  // The notes' text size points to this row: there is no window zoom here.
+  await expect(page.locator(".settings-body")).toContainText("em “Tamanho da letra e dos ícones”, abaixo");
+  await row.getByRole("button", { name: "Aumentar zoom" }).click();
+  await expect.poll(rem).toBeCloseTo(was * 1.1, 1);
+  for (let i = 0; i < 3; i++) await row.getByRole("button", { name: "Aumentar zoom" }).click();
+  await expect(row.getByRole("button", { name: "Aumentar zoom" })).toBeDisabled();
+  await expect.poll(rem).toBeCloseTo(was * 1.4, 1);
+  expect(await zooms(app)).toEqual([]);
+  // Kept for the next start.
+  await page.reload();
+  await expect.poll(rem).toBeCloseTo(was * 1.4, 1);
+});

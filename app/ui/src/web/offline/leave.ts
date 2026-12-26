@@ -44,7 +44,7 @@ export async function leave(signOut: () => Promise<void>): Promise<boolean> {
   const held = offline.available ? await offline.heldTotal() : 0;
   if (offline.available && (offline.keptFolders().length > 0 || held > 0)) {
     const n = (await offline.waitingTotal().catch(() => 0)) + held;
-    const sure = await confirm(s.signOutAsk(n), s.signOutYes, s.cancel);
+    const sure = await confirm(s.signOutAsk(n, held), s.signOutYes, s.cancel);
     if (!sure) return false;
   }
   await signOut();

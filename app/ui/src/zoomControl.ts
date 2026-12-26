@@ -8,8 +8,8 @@
 
 import { h } from "./dom";
 import { icon } from "./icons";
-import { currentZoom, onZoom, zoomIn, zoomOut, zoomReset, zoomWords } from "./zoom";
-import { ZOOM_MAX, ZOOM_MIN, zoomPercent } from "./zoomCore";
+import { currentZoom, onZoom, zoomIn, zoomOut, zoomEnds, zoomReset, zoomWords } from "./zoom";
+import { zoomPercent } from "./zoomCore";
 
 export function zoomControl(): HTMLElement {
   const wrap = h("span", "zoom-control");
@@ -33,8 +33,9 @@ export function zoomControl(): HTMLElement {
   reset.addEventListener("click", zoomReset);
   const paint = (z: number): void => {
     level.textContent = zoomWords.level(zoomPercent(z));
-    less.disabled = z <= ZOOM_MIN;
-    more.disabled = z >= ZOOM_MAX;
+    const { min, max } = zoomEnds();
+    less.disabled = z <= min;
+    more.disabled = z >= max;
     reset.disabled = z === 1;
   };
   paint(currentZoom());

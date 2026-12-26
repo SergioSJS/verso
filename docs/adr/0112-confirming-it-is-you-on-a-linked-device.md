@@ -8,7 +8,8 @@
   the account's password was one a test setup had set and kept in a file. The
   assistant recommended a proposal to confirm on the device instead.
 - Written by Sonnet 5.5 at the session's request. Accepted in part (2026-10-28):
-  items 1–3; nothing is built.
+  items 1–3; the password fallback decided 2026-10-29. **Built 2026-11-15**
+  (roadmap V.44, branch `feat/after-beta3`; "As built" below).
   To be read by the other model before it is accepted.
 - Related: [0083](0083-security-hardening-of-universo.md) (items 4, 6 and 17:
   token revocation, the fresh proof, the device page's typed code),
@@ -53,7 +54,9 @@ and left the OS prompt "possible later".
 ## Decision
 
 Items 1–3 were decided by the maintainer on 2026-10-28 (see "Status"); the
-rest below is still a proposal or `[OPEN]`. Nothing is built.
+rest below is still a proposal or `[OPEN]`. Items 1–3 are built, and items
+5 and 6 as their recommendations say (see "As built"); the sub-item of item 2
+is not built.
 
 1. **`[DECIDED 2026-10-28]` = (b).** What a desktop app linked by the device flow uses to prove.**
    - (a) The account password, as today. Works everywhere; a dead end for a
@@ -99,7 +102,9 @@ rest below is still a proposal or `[OPEN]`. Nothing is built.
      when it learns the session ended.
    - `[OPEN]` Whether a device linked before this exists is offered to make a
      key later. *Recommendation:* yes, on the next proof by password, with a
-     visible line saying so.
+     visible line saying so. **Not built** (2026-11-15): such a device proves
+     with the password; signing in again in Settings › Servers is a new
+     linking and makes a key.
 
 3. **`[DECIDED 2026-10-28]` = (a), browser windows unchanged.** Browser windows.
    - (a) Unchanged: password, or a passkey where the person added one.
@@ -177,7 +182,8 @@ browser (item 3 (b)) are options left open, not discarded.
 
 ## Status
 
-**Accepted in part (2026-10-28): items 1–3; not built.**
+**Accepted in part (2026-10-28): items 1–3. Built 2026-11-15** (V.44): items
+1–3, and items 5 and 6 as recommended, for the maintainer to confirm.
 
 The maintainer, 2026-10-28, item 1: *"(b) Touch ID/Hello + chave"*, with the
 option text he chose: *"Verificação do sistema + chave por aparelho; desafio de
@@ -189,10 +195,108 @@ browser windows unchanged. **Build order:** after the V1 blocking items
 (roadmap row [V.44](../roadmap.md)).
 
 Still open, not answered: whether a device linked before this exists is offered
-a key later (item 2's sub-item), item 5 (contract, crates, dependencies,
-guardrail) and item 6 (accessibility and languages). Item 4 is the assistant's
-analysis and decides nothing. Nothing is built.
+a key later (item 2's sub-item; not built), item 5 (contract, crates,
+dependencies, guardrail) and item 6 (accessibility and languages) — both built
+as their recommendations say, so the maintainer confirms or changes what is
+there. Item 4 is the assistant's analysis and decides nothing; "As built" says
+where the build falls short of it.
 
 *History (2026-10-23):* **Proposed.** Written by Sonnet 5.5 at the request of
 the session. Items 1 to 3, 5 and 6 were `[OPEN]` for the maintainer, each with
 a recommendation.
+
+## As built (2026-11-15, V.44)
+
+What the code does, for items 1–3 (decided) and 5–6 (built as recommended).
+Each "chosen in the code" is the builder's, for the maintainer to confirm.
+
+**The key, at linking.** `server_sign_in` makes an Ed25519 key pair (ring)
+when this computer has a system check and a keychain
+(`app/src-tauri/src/device_key.rs`, `for_sign_in`), and sends the public half
+as `key` with `POST /api/device/start`. The server keeps it with the pending
+code and, when the person approves, records it on the new session's row
+(`sessions.device_key`, schema 24, `crates/verso-server/src/db/proof.rs`) in
+the step that makes the session; it answers the start with `"key": true`, and
+the app keeps the private half (PKCS#8, base64) in the keychain as
+`device-key:<server address>` only then (`remote/sign_in.rs`). No route gives
+an existing session a key: a stolen token cannot add the thief's. One key per
+server.
+
+**The proof.** The window, told `prove_first`, asks the host how
+(`server_proof_way`: `device` with `mac` or `windows`, or `password`). With a
+key, the dialog offers *Confirmar com o Touch ID ou a senha do Mac* /
+*Confirmar com o Windows Hello* first and the password below it.
+`server_prove_device` asks the system's check first, then
+`POST /api/me/prove/device` for a challenge — single-use, 60 seconds, bound to
+the session, one per session at a time (`crates/verso-server/src/proof_device.rs`)
+— signs `verso device proof v1\n` and the challenge, and sends the signature
+to `POST /api/me/prove`, which stamps `proved_at` for the same ten minutes and
+routes as the password (item 2). The window never sees the key, the challenge
+or the signature.
+
+**Refusals.** A wrong signature, a replayed or expired challenge, one of
+another session, and a session with no key are each refused `signin_failed`
+after the sign-in's own delay and the server's turn, counted and said as a
+refused sign-in. Audit lines: `proved_device` (true or false) and
+`device_proof_expired` (a challenge left past its minute, written when the
+next challenge or answer sweeps it); never the key, the signature or the
+challenge. A session with no key is told `no_device_key` (404), and the app
+forgets its key for that server and offers the password.
+
+**The key ends with the session.** On the server it is a column of the
+session's row, gone with every `DELETE FROM sessions` (the person, an admin,
+a reset). The app forgets it on signing out, when sync hears the server
+ended this device's session, when the server answers 401 or `no_device_key`.
+
+**The system check** (`device_key/os.rs`): Project Robius's
+`robius-authentication` 0.3 (MIT) on macOS (LocalAuthentication's device-owner
+policy: Touch ID or the Mac's password) and Windows (Windows Hello through
+UserConsentVerifier, or the Windows credential prompt where Hello is not set
+up). Chosen in the code: this crate rather than our own calls, because
+LocalAuthentication and COM need `unsafe` outside the exceptions of ADR 0029;
+`cargo deny` passes. Linux (polkit would need an action file installed by the
+package, which an AppImage cannot do), Android and iOS have no check here and
+prove with the password. The tests never reach the real check or keychain.
+
+**Item 6.** The dialog's title and lines are in both languages
+(`app/ui/src/web/strings.ts`), say which method, put the focus on the
+system's check, keep the password field visible; a cancelled or failed check
+is said in words in the dialog's alert and the focus goes to the password; a
+server with no key hides the button.
+
+**Where it falls short of item 4** (chosen in the code, for the maintainer):
+the key is kept as a keychain secret (the `keyring` crate the app already
+uses), not as a key the keychain itself marks as needing the user's presence.
+The presence is asked by the app (LocalAuthentication, Windows Hello) before
+it reads the key. On macOS the item can be read without a prompt only by the
+app's own signature; on Windows any process of the user can read a Credential
+Manager secret. So malware in the unlocked session could read the key and
+sign without the person — the exposure item 4 names for a key that does not
+require presence. *Recommendation:* a later step moves the key into the
+Secure Enclave with `.userPresence` access control on macOS (needs the
+data-protection keychain and a keychain-access-groups entitlement in a signed
+build) and a Windows Hello key (`KeyCredentialManager`, TPM-backed) on
+Windows, so that the system enforces the presence itself.
+
+**Origin.** The signed text names no origin: the challenge is bound to the
+session that asked for it, and the key to the one sign-in that made it, so a
+signature asked by one server proves nothing at another (chosen in the code:
+the server's idea of its own origin differs behind a proxy, and a mismatch
+would only send the person to the password).
+
+**Contract.** Additive (N/N-1): `key` is an optional field of the start, an
+older server ignores it and does not answer `"key": true`, so the app keeps
+no key; an older app sends none. New host commands `server_proof_way` and
+`server_prove_device` (`ServerProofWay`, `DeviceProof` in
+`crates/verso-contract/src/proof.rs`); `server_prove` stays as the fallback.
+
+**Guardrail (item 5).** `crates/verso-server/src/tests_prove_device.rs`: the key
+recorded with the session, none without one, a bad key refused, no second key;
+a fresh signature proves and opens the share and admin routes, the browser's
+session keeping its own mark; a replay, another device's key or challenge, an
+expired challenge, a signature with no challenge each refused and audited;
+the key gone with the session. Seen failing with the checks taken out
+(signature not verified, challenge not consumed, expiry not checked: three
+tests fail). The host's `device_key/tests.rs` against a real `verso serve`;
+`app/ui/test/proveDialog.test.mjs` for the dialog.
+

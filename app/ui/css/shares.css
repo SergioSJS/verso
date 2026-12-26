@@ -26,7 +26,7 @@
 /* The folder switcher (item 5): the side bar's folder button opens it. */
 .folder-switcher { position: fixed; z-index: 60; min-width: 16rem; max-width: min(24rem, calc(100vw - 32px)); max-height: min(70vh, 32rem); overflow: auto; padding: .4rem; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); border-radius: 10px; box-shadow: 0 20px 50px -20px oklch(0% 0 0 / .4); }
 .folder-switcher section { padding: .2rem 0; }
-.folder-switcher section + section { border-top: 1px solid var(--hair); }
+.folder-switcher [role="region"] + [role="region"] { border-top: 1px solid var(--hair); }
 .folder-switcher h3 { font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: .35rem .5rem .2rem; font-weight: 600; }
 .folder-switcher ul { list-style: none; margin: 0; padding: 0; }
 .folder-switcher button { width: 100%; display: flex; align-items: baseline; gap: .5rem; text-align: left; padding: .4rem .5rem; border-radius: 6px; font-size: .9rem; color: var(--ink); }
@@ -91,6 +91,8 @@
 .table-chip[data-viewer="player"] { color: var(--ink-2); }
 .table-chip .icon { width: 12px; height: 12px; }
 .table-chip { max-width: 11rem; min-width: 0; }
+/* Under the folder's name, a row of its own: the table's name whole. */
+.side > .table-chip { align-self: flex-start; max-width: calc(100% - 2.1rem); margin: .1rem 1rem .35rem 1.1rem; }
 .table-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campaign-mark.table-badge { gap: .2rem; padding: 0 .4rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--brass-ink); font: inherit; font-size: .68rem; font-weight: 600; line-height: 1.5; cursor: pointer; }
 .campaign-mark.table-badge:hover, .campaign-mark.table-badge:focus-visible { background: var(--paper-3); color: var(--ink); }
@@ -144,11 +146,20 @@ details.cd-card[open] > summary::before { transform: rotate(90deg); }
 .cd-table th, .cd-table td { padding: .4rem .5rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--hair); }
 .cd-table thead th { font: 600 .74rem var(--ui); letter-spacing: .02em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .cd-table .cd-num, .cd-table thead th:nth-child(2), .cd-table thead th:nth-child(3), .cd-table thead th:nth-child(4) { width: 4.6rem; text-align: center; }
+.cd-table .cd-role-cell, .cd-table thead th.cd-col-role { width: 6.4rem; text-align: center; }
 .cd-who { font-weight: 600; min-width: 0; }
 .cd-who-box { display: flex; align-items: center; gap: .6rem; }
-.cd-who-text { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; }
+/* The seat's badge goes under the name when the two do not fit: beside it, a co-game-master's name stood one letter to a line (2026-12-22). */
+.cd-who-text { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; min-width: 0; }
 .cd-player-name { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .cd-online { color: var(--good); font-size: .7rem; }
+/* The co-game-master seat (ADR 0121 item 22, T9c): named beside the player's name, and its switch set apart from the rights. */
+.cd-role-badge { padding: 0 .4rem; border: 1px solid var(--brass-ink); border-radius: 999px; font: 600 .68rem var(--ui); letter-spacing: .02em; color: var(--brass-ink); white-space: nowrap; }
+.cd-role-badge[hidden] { display: none; }
+.cd-role-label { display: inline-flex; align-items: center; gap: .5rem; min-height: 32px; cursor: pointer; font-weight: 600; }
+/* On a desktop the column's header names the switch; the text stays for a reader. On a phone it is the switch's own word. */
+.cd-role-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cd-role-cell .cd-feedback { margin-left: .3rem; white-space: nowrap; }
 .cd-count-btn { min-width: 2.2rem; min-height: 32px; padding: 0 .5rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); font: 600 .85rem var(--ui); font-variant-numeric: tabular-nums; cursor: pointer; }
 .cd-count-icon, .cd-col-icon { display: none; }
 .cd-count-btn:hover { background: var(--paper-3); }
@@ -193,6 +204,8 @@ details.cd-card[open] > summary::before { transform: rotate(90deg); }
 .table-strip-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .table-strip-state.is-closed { color: var(--ink-3); }
 .table-strip-meta { flex: 1 1 auto; white-space: nowrap; color: var(--ink-2); }
+/* Why a received folder cannot be served is a sentence, and an address in it: it takes the lines it needs (a phone cut it at the edge, 2026-12-23). */
+.table-card-received .table-strip-meta { flex-basis: 14rem; white-space: normal; overflow-wrap: anywhere; }
 /* A narrow pane (a desktop split, the Mac beside the Mesa panel): the meta keeps one line and the actions go under it, never a column of words (seen live 2026-10-26). */
 .table-strip-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-left: auto; }
 .table-strip .btn { min-height: 30px; padding: .25rem .65rem; }
@@ -227,6 +240,11 @@ details.cd-card[open] > summary::before { transform: rotate(90deg); }
   .cd-table .cd-player > th, .cd-table .cd-player > td { display: block; width: auto; padding: 0; border: 0; text-align: left; }
   .cd-table .cd-player > td::before { content: none; }
   .cd-table .cd-player > .cd-num { text-align: center; }
+  /* The co-game-master's switch takes a line of its own under the row, its word beside it. */
+  .cd-table .cd-player > .cd-role-cell { grid-column: 1 / -1; text-align: left; margin-top: .1rem; }
+  .cd-role-label { min-height: 44px; margin: -6px 0; }
+  .cd-role-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; font-size: .85rem; }
+  .cd-role-label .switch input { inset: -6px -4px; width: calc(100% + 8px); height: calc(100% + 12px); }
   .cd-who-box { min-width: 0; gap: .5rem; }
   .cd-who-text { min-width: 0; }
   .cd-player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }

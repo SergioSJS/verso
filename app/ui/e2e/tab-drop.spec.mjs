@@ -24,7 +24,7 @@ test("a tab let go over the file tree lands nowhere; Escape gives a drag up", as
   // purpose), so with one tab no drop could split and nothing here would
   // tell a drop that lands nowhere from one refused.
   const tabs = page.locator(".pane .tab");
-  await tabs.first().click({ button: "right" });
+  await app.tabMenu();
   await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
   await expect(tabs).toHaveCount(2);
   const tab = tabs.first();

@@ -58,33 +58,55 @@ test("a server answers with JSON; Cloudflare's page or no network is no answer",
   assert.equal(await T.answers(async () => { throw new TypeError("Failed to fetch"); }), false);
 });
 
-test("the table offline: said as a dialog, tried again, and the page loaded anew when it answers", async () => {
+test("the table offline: said as a dialog, tried again, and gone when it answers, the page never loaded anew", async () => {
   document.body.innerHTML = `<button id="before">x</button>`;
   document.getElementById("before").focus();
   let up = false;
-  let reloaded = 0;
-  const box = T.showOffline(async () => (up ? json() : cloudflare()), () => reloaded++);
+  let back = 0;
+  const box = T.showOffline(async () => (up ? json() : cloudflare()), () => back++);
   assert.equal(box.getAttribute("role"), "alertdialog");
   assert.equal(document.getElementById(box.getAttribute("aria-labelledby")).textContent, "A mesa está offline");
   // Shown once, however many drops are heard.
   assert.equal(T.showOffline(), box);
-  const [retry, close] = box.querySelectorAll("button");
+  const [retry] = box.querySelectorAll("button");
   assert.equal(document.activeElement, retry);
   retry.click();
   await settle();
   await settle();
   assert.match(box.querySelector("[role=status]").textContent, /Ainda offline/);
-  assert.equal(reloaded, 0);
+  assert.equal(back, 0);
   up = true;
   retry.click();
   await settle();
   await settle();
-  assert.equal(reloaded, 1);
-  assert.match(box.querySelector("[role=status]").textContent, /A mesa voltou/);
-  // Close is the way back to what the browser kept; focus returns.
-  close.click();
+  // The window goes on where it was: what was typed there is in the page.
+  assert.equal(back, 1);
   assert.equal(document.querySelector(".web-offline"), null);
   assert.equal(document.activeElement.id, "before");
+  // By itself it tells the bridge to connect now.
+  let told = 0;
+  win.addEventListener(T.TABLE_BACK, () => told++);
+  T.showOffline(async () => json()).querySelector(".web-primary").click();
+  await settle();
+  await settle();
+  assert.equal(told, 1);
+  assert.equal(document.querySelector(".web-offline"), null);
+});
+
+test("Close is the way back to what the browser kept, and an answer after it takes nothing more away", async () => {
+  document.body.innerHTML = `<button id="before">x</button>`;
+  document.getElementById("before").focus();
+  let answer;
+  let back = 0;
+  const box = T.showOffline(() => new Promise((r) => (answer = r)), () => back++);
+  box.querySelector(".web-primary").click();
+  box.querySelector(".web-secondary").click();
+  assert.equal(document.querySelector(".web-offline"), null);
+  assert.equal(document.activeElement.id, "before");
+  answer(json());
+  await settle();
+  await settle();
+  assert.equal(back, 0);
 });
 
 test("Escape closes it, and English is whole", () => {

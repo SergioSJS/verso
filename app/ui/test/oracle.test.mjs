@@ -76,3 +76,72 @@ test("readTable reads only tables with a name and non-empty text entries within 
   assert.equal(readTable({ name: "T", entries: Array(TABLE_LIMITS.entries + 1).fill("a") }), null);
   assert.equal(readTable({ name: "T", entries: ["x".repeat(TABLE_LIMITS.entry + 1)] }), null);
 });
+
+/* ---------- a draw outside a live room at a server's table goes to the table (decided 2026-12-06) ---------- */
+
+{
+  const stub = {
+    name: "stub-room",
+    setup(b) {
+      b.onResolve({ filter: /^(\.\.\/bindings|\.\.\/collab|\.\.\/notify|\.\.\/table\/record)$/ }, (a) => (a.importer.endsWith("oracle/room.ts") ? { path: a.path, namespace: "stub" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => {
+        if (a.path === "../bindings") return { contents: "export const commands = {};", loader: "js" };
+        if (a.path === "../collab") return { contents: "export const liveRoom = () => false;", loader: "js" };
+        if (a.path === "../notify") return { contents: "export const flash = () => {};", loader: "js" };
+        return { contents: "export const tableSource = () => globalThis.__table; export const recordDraw = (...a) => globalThis.__recorded.push(a);", loader: "js" };
+      });
+    },
+  };
+  globalThis.addEventListener ??= () => {};
+  await esbuild.build({
+    stdin: { contents: `export * from "./src/oracle/room"; export { os } from "./src/oracle/strings";`, resolveDir: ".", loader: "ts" },
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    plugins: [stub],
+    outfile: "test/.bundles/oracleRoom.test-bundle.mjs",
+    logLevel: "error",
+    external: ["@tauri-apps/*"],
+  });
+  const r = await import("./.bundles/oracleRoom.test-bundle.mjs");
+
+  test("a draw at a server's table with no live room goes to the table, drawn by its server (decided 2026-12-06)", async () => {
+    const asked = [];
+    const answer = (ask) => ({ entry: { kind: "oracle", draw: ask.kind === "question" ? { kind: "question", roll: 12, answer: 0, words: [], by: "Sérgio", at: "2026-12-06T12:00:00Z" } : ask.kind === "spark" ? { kind: "spark", roll: 0, answer: null, words: ["a", "b", "c", "d"], by: "Sérgio", at: "2026-12-06T12:00:00Z" } : { kind: "table", roll: 2, answer: null, words: [ask.entries[1]], by: "Sérgio", at: "2026-12-06T12:00:00Z", table_name: "T" } } });
+    globalThis.__table = { server: true, secret: true, draw: async (ask, opts) => (asked.push({ ask, opts }), answer(ask)), making: () => Promise.reject(new Error("not a room")) };
+    globalThis.__recorded = [];
+    const q = await r.drawQuestion(undefined, "even", "the question stays here");
+    assert.ok(q.ok && q.shared, "the table's server drew it");
+    assert.equal(q.note, null);
+    assert.equal(q.value.roll, 12);
+    assert.ok(!JSON.stringify(asked).includes("the question stays here"), "the question's text never leaves the window");
+    const s = await r.drawSpark("Board.canvas", "en");
+    assert.ok(s.ok && s.shared);
+    assert.deepEqual([s.value.action, s.value.focus], ["a", "d"]);
+    const t = await r.drawTable(undefined, { name: "T", entries: ["a", "b"], note: "Tabelas/Encontros.md", block: "enc" });
+    assert.ok(t.ok && t.shared);
+    assert.equal(t.value.entry, "b");
+    // The table's note and name go with it, for the server to judge who is told the name; the Secret mode as a roll's.
+    assert.deepEqual(asked[2].opts, { source: "Tabelas/Encontros.md", name: "T", path: null, secret: true });
+    assert.equal(asked[1].opts.path, "Board.canvas");
+    // A built-in table has no note.
+    await r.drawTable(undefined, { name: "Reviravoltas", entries: ["x"] });
+    assert.deepEqual(asked[3].opts, { source: null, name: "Reviravoltas", path: null, secret: true });
+    // Offline (the server out of reach): drawn here, and said so.
+    globalThis.__table = { server: true, secret: false, draw: async () => ({ error: "out of reach", unavailable: true }) };
+    const off = await r.drawQuestion(undefined, "even", "?");
+    assert.ok(off.ok && !off.shared);
+    assert.equal(off.note, r.os.notAtTable);
+    // Refused by the server: not drawn, the reason said.
+    globalThis.__table = { server: true, secret: false, draw: async () => ({ error: "too fast: wait 1 s", unavailable: false }) };
+    const no = await r.drawSpark(undefined, "en");
+    assert.ok(!no.ok);
+    assert.equal(no.why, r.os.drawRefused("too fast: wait 1 s"));
+    // A window of its own (the local log keeps the draw): nothing to say.
+    globalThis.__table = { server: false };
+    const alone = await r.drawQuestion(undefined, "even", "?");
+    assert.equal(alone.note, null);
+    assert.ok(!alone.shared);
+    assert.match(r.os.notAtTable, /\S/);
+  });
+}

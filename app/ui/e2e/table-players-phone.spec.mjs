@@ -79,11 +79,12 @@ for (const theme of ["light", "dark"]) {
     const rows = t.locator("tr.cd-player");
     await expect(rows).toHaveCount(3);
     const boxes = await rows.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height }; }));
-    for (const b of boxes) expect(b.h).toBeLessThanOrEqual(64);
+    // A line for the name and the counts, a second for the co-game-master's switch and its word.
+    for (const b of boxes) expect(b.h).toBeLessThanOrEqual(100);
     const card = await dialog.locator(".cd-access").evaluate((el) => ({ over: el.scrollHeight - el.clientHeight, h: el.getBoundingClientRect().height }));
     expect(card.over).toBeLessThanOrEqual(0);
-    // The players' list stays as slim as before K.6 (the box per right for everyone sits under it, outside the bound).
-    expect((await t.boundingBox()).height).toBeLessThan(3 * 64 + 90);
+    // The players' list stays slim (two short lines a player) (the box per right for everyone sits under it, outside the bound).
+    expect((await t.boundingBox()).height).toBeLessThan(3 * 100 + 90);
     // One row each: the name, the two counts and the count of rights share a line.
     const line = await rows.first().evaluate((tr) => {
       const mid = (s) => { const r = tr.querySelector(s).getBoundingClientRect(); return r.top + r.height / 2; };
@@ -114,3 +115,46 @@ for (const theme of ["light", "dark"]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+// ADR 0121 T9c: the game master marks a player a co-game-master with a switch of its own, in the player's row (not
+// behind the rights' count, which counts the four rights only).
+test("the co-game-master switch: in the row, named, a real target, by keyboard, the badge beside the name, no sideways scroll @layout", async ({ app, page }) => {
+  const dialog = await owner(app);
+  const t = dialog.getByRole("table", { name: "Jogadores da mesa e o que cada um pode fazer" });
+  // Visible without opening anything: the rights' detail is closed and the switch is in Bia's row.
+  const sw = dialog.getByRole("switch", { name: "Bia é co-mestre da mesa" });
+  await expect(sw).toBeAttached();
+  const row = t.locator("tr.cd-player", { hasText: "Bia" });
+  await expect(row.getByRole("switch", { name: "Bia é co-mestre da mesa" })).toBeAttached();
+  await expect(row.locator(".cd-role-label")).toBeVisible();
+  // The word "Co-mestre" is on screen: the column's header on a desktop, the switch's own text on a phone.
+  if (phone(page)) await expect(row.locator(".cd-role-text")).toBeVisible();
+  else await expect(t.getByRole("columnheader", { name: "Co-mestre" })).toBeVisible();
+  await expect(t.locator(".cd-rights-list:visible")).toHaveCount(0);
+  const rights = t.getByRole("button", { name: /^Bia tem \d de 4 direitos/ });
+  await rights.click();
+  // The rights' detail holds the four rights alone: the seat is not one of them.
+  await expect(t.locator("tr.cd-detail:not([hidden]) .cd-rights-list").getByRole("switch")).toHaveCount(4);
+  await expect(t.locator("tr.cd-detail:not([hidden]) .cd-rights-list").getByRole("switch", { name: /co-mestre/ })).toHaveCount(0);
+  await rights.click();
+  // A target as big as the rights' own.
+  const label = await sw.locator("xpath=ancestor::label").boundingBox();
+  expect(label.height).toBeGreaterThanOrEqual(phone(page) ? 43 : 30);
+  await sw.focus();
+  await page.keyboard.press("Space");
+  await expect(sw).toBeChecked();
+  await expect(row.locator(".cd-feedback")).toContainText("Salvo");
+  await expect(dialog.locator(".cd-role-badge:not([hidden])")).toHaveText("Co-mestre");
+  // The count says 0 of the four: a co-game-master is not a fifth right.
+  await expect(t.getByRole("button", { name: /^Bia tem 0 de 4 direitos/ })).toBeVisible();
+  await expect(row.locator(".cd-rights .cd-count-n")).toHaveText("0/4");
+  // The row with the switch is as short as it needs, and nothing scrolls sideways.
+  const heights = await t.locator("tr.cd-player").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  if (phone(page)) for (const h of heights) expect(h).toBeLessThanOrEqual(100);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // And back, by the same key.
+  await sw.focus();
+  await page.keyboard.press("Space");
+  await expect(sw).not.toBeChecked();
+  await expect(dialog.locator(".cd-role-badge:not([hidden])")).toHaveCount(0);
+});

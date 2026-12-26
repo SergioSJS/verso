@@ -963,7 +963,43 @@ release feed and says in the administration console (`/admin`) when a new versio
   restarted.
 - Archive: replace `bin/universo` and `share/universo/ui` and restart.
 
-Back up both directories (section 2) before an update.
+Back up both directories (section 2) before an update, and update the
+server **before** the apps: a new server answers the apps of the version
+before, while a new app waits for an old server where that one does not know
+how yet (a board with a scene stays on the computer until the server is
+updated). Whoever types in a browser window meanwhile loses nothing from
+0.9.0-beta.5 on; the window of 0.9.0-beta.4 and before does, so ask them to
+stop for that minute.
+
+A version that changes the database copies it first, beside it, as
+`server.sqlite.schema-N` (N is the old one's number), and says where in the
+log. The version before cannot open the changed database (it stops with *the
+database is of a newer Verso*). To go back: stop the server, restore the
+backup of both directories, start the old version. With no backup, the
+copy alone brings back the accounts, the shares and the tables as they were:
+with the server stopped, put it in the place of `server.sqlite` and delete
+`server.sqlite-wal` and `server.sqlite-shm`, which belong to the database it
+replaces.
+
+**The copy alone does not bring back the folders**, which stay as the new
+version left them, and it knows nothing of what was done since the update.
+On a server with a table that means two things, both seen by the players:
+
+- What was hidden since the update is shown again where its folder is shown.
+- 0.9.0-beta.4 and before do not know scenes, and give the players a board
+  with one whole: the map under the fog, the walls, the tokens hidden from
+  them.
+
+So go back with the backup of both directories when there is one. With the
+copy alone, before the old version starts, take out of the folders the boards
+that have a scene and the files hidden since the update; put them back once
+the server is updated again.
+
+The copy is made only when the disk has room for it twice over; the log says
+when it was not. It is never deleted by the server and holds what the
+database holds, the accounts' password hashes too: it is readable by the
+server's user alone, and is yours to delete once the new version is running
+well.
 
 **From 0.7.0-beta.1**, the last version before the server was named
 UniVerso ([ADR 0078](../adr/0078-universo-the-name-of-verso-as-a-server.md)):

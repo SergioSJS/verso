@@ -198,9 +198,19 @@ export function repairedIndices(els: readonly El[]): El[] {
  *  holds a version of its own that wins and is still on its way
  *  (`mine`). Elements new to this window come in; the result is in the
  *  board's order, its indices repaired (`repairedIndices`). */
-export function mergeScene(local: readonly El[], remote: Iterable<El>, busy: ReadonlySet<string>, mine: (e: El) => boolean): El[] {
+export function mergeScene(local: readonly El[], remote: Iterable<El>, busy: ReadonlySet<string>, mine: (e: El) => boolean, gone?: ReadonlyMap<string, Rank>): El[] {
   const before = new Map(local.map((e) => [e.id, e] as const));
   const byId = new Map(before);
+  // What the room took away whole — every entry of it gone, as a player's
+  // shadow loses an element the fog or her sight hides now (ADR 0121 T11a,
+  // T12; the QA server of 2026-11-18: tokens behind a wall stayed drawn
+  // after vision was turned on) — goes from the board too, as a deletion at
+  // the rank `gone` gives it, unless this window is changing it right now.
+  for (const [id, r] of gone ?? []) {
+    const l = byId.get(id);
+    if (!l || l.isDeleted || busy.has(id)) continue;
+    byId.set(id, { ...l, isDeleted: true, version: r.version, versionNonce: r.nonce });
+  }
   for (const r of remote) {
     const l = byId.get(r.id);
     // The room's version, also at the same rank: two windows that drew the
@@ -343,15 +353,16 @@ export function stateOver(elements: readonly El[], state: BoardState): Partial<B
  *  window is changing right now kept: a text typed and the shape it is
  *  typed in, a shape drawn, resized or dragged, a line edited), and what of its state to change with it, in
  *  the same change (`stateOver`): a scene with a deleted element still
- *  selected is never handed to Excalidraw. `mine` as `mergeScene`'s. */
-export function remoteScene(local: readonly El[], remote: Iterable<El>, state: BoardState, mine: (e: El) => boolean): { elements: El[]; appState: Partial<BoardState> } {
+ *  selected is never handed to Excalidraw. `mine` and `gone` as
+ *  `mergeScene`'s. */
+export function remoteScene(local: readonly El[], remote: Iterable<El>, state: BoardState, mine: (e: El) => boolean, gone?: ReadonlyMap<string, Rank>): { elements: El[]; appState: Partial<BoardState> } {
   const busy = new Set<string>();
   const line = state.selectedLinearElement;
   // The shape a text is typed in is part of that edit: Excalidraw selects
   // it once the typing ends, deleted or not.
   for (const id of [state.editingTextElement?.id, state.editingTextElement?.containerId, state.resizingElement?.id, state.newElement?.id, state.multiElement?.id, line?.isEditing ? line.elementId : undefined]) if (id) busy.add(id);
   if (state.selectedElementsAreBeingDragged) for (const [id, on] of Object.entries(state.selectedElementIds)) if (on) busy.add(id);
-  const elements = mergeScene(local, remote, busy, mine);
+  const elements = mergeScene(local, remote, busy, mine, gone);
   return { elements, appState: stateOver(elements, state) };
 }
 

@@ -17,6 +17,20 @@ impl Syncer {
     pub(crate) fn seat(&self) -> Option<Value> {
         lock(&self.seat).clone()
     }
+
+    /// The sync is off: a folder of this computer alone is the person's own,
+    /// and who the server said they were there no longer counts (on a real
+    /// phone, 2026-12-23: sync off, and the folder still "only read").
+    pub(super) fn no_seat(&self) {
+        *lock(&self.seat) = None;
+    }
+
+    /// The folder's windows ask again who the person is there: its sync went
+    /// off by itself (a share revoked, a folder deleted on the server).
+    pub(super) fn seat_gone(&self, ctx: &Ctx) {
+        let windows = ctx.service.clients_of(&self.key);
+        (ctx.told)(&windows, "seat-changed", &Value::Null);
+    }
 }
 
 /// Ask the server who this device is at the folder, if that is stale; the

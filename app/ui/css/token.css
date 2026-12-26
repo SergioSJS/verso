@@ -1,0 +1,290 @@
+/* ---------- Tokens on the board (ADR 0121 step T4) ----------
+   A token is drawn inside its card's slot, clipped round (`cards.tsx`): its
+   picture, or its initials when it has none, and the eye-slash badge when
+   hidden. Pure at rest (the maintainer's decision of 2026-11-24): nothing of
+   it outside its square; its name, when the game master switched it on, on
+   a strip at its foot inside it (`.board-token-name`, tokenName.ts); its
+   bars in its HUD (tokenPanel.tsx), their value text (a number, or the
+   state's word), never colour alone. */
+/* The face is laid out at one size (96 px) and scaled to the token with a
+   transform (tokenFaceBox.tsx): the name, the bar's floor and the badge keep
+   their proportions on a fine grid, and the web view's smallest font never
+   raises them. */
+.board-token-face { position: relative; }
+/* ONE ring round a token (the maintainer's shots of 2026-11-19: a white
+   line, an amber one, a dashed one and the HUD's, round one portrait):
+   its own frame, a fixed width on the screen at any grid and zoom, never
+   scaled with the map (`--face-k`, the face's pixel on the screen, times
+   `--world-zoom` where Jogar's world scales it). Selected, a square box
+   round its cell (below). Hidden from the players: the eye-slash badge
+   alone. */
+/* A token a few pixels wide on the screen (a 10-unit grid at 50 %: 5 px;
+   the gate of 2026-11-19 (d), I-A: its ring and its box swallowed it, a grey
+   dot, a solid accent square) keeps its picture: below 16 px its ring thins
+   to 1 px (`--ring-w`, from its side on the screen, `--tok-s`) and its
+   selected box goes outside its cell (`--box-o`), never over the face. */
+.board-token { --ring-k: calc(var(--world-zoom, 1) * var(--face-k, 1)); --tok-s: calc(var(--face-w, 96px) * var(--ring-k)); --ring-w: clamp(1px, (var(--tok-s) - 6px) * .25, 2.5px); --box-o: clamp(0px, (16px - var(--tok-s)) * .5, 2.5px); position: relative; width: 100%; height: 100%; border-radius: 50%; background: var(--paper-2, var(--paper)); color: var(--ink); display: grid; place-items: center; font-family: var(--ui); container-type: size; }
+/* The ring is its own layer OVER the picture (the gate of 2026-11-19, B1:
+   an inset shadow of the token itself is painted under its picture, so a
+   token with a portrait showed no ring and no selection at all). */
+/* Laid out in the screen's pixels (`--ring-k` times the face, scaled back
+   by its inverse): WebKit snaps a shadow's width to whole layout pixels of
+   the face before its scale, so a ring of 2.5 / 6.5 face pixels at 1800 %
+   was no ring at all and the selected one 6.5 px (the ring spec's painted
+   pixels, Docker WebKit). The same when selected: its box says so. */
+.board-token::after { content: ""; position: absolute; left: 0; top: 0; width: calc(100% * var(--ring-k)); height: calc(100% * var(--ring-k)); transform: scale(calc(1 / var(--ring-k))); transform-origin: 0 0; z-index: 2; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 0 var(--ring-w) var(--token-ring, color-mix(in oklch, var(--ink) 55%, var(--paper))); }
+/* Selected: a SQUARE box round the token's cell, as Foundry marks a
+   controlled token, in the theme's accent (`--seal`, ADR 0109: never a
+   fixed colour), 2.5 px on the screen, over the picture; the ring stays the
+   token's thin neutral frame (decided 2026-11-19). The face is the cell,
+   on the board as in Jogar (cards.tsx); a token under 16 px on the screen
+   has its box outside the cell (`--box-o`, above). Excalidraw's own box and
+   handles are not drawn for a selection of tokens (tokenSelection.ts). */
+/* Its halo: a pixel of the theme's paper round the accent, outside the
+   box, so it reads on a map of the accent's own colour (the light theme's
+   dark red on a red carpet, the real-server round of 2026-11-20, F8); not
+   inside, where on a token of a few pixels it dulled the ring. */
+.board-token { --box-ink: inset 0 0 0 2.5px var(--seal), 0 0 0 1px var(--paper); }
+.board-token.is-selected::before { content: ""; position: absolute; left: calc(-1 * var(--box-o) / var(--ring-k)); top: calc(-1 * var(--box-o) / var(--ring-k)); width: calc(100% * var(--ring-k) + 2 * var(--box-o)); height: calc(100% * var(--ring-k) + 2 * var(--box-o)); transform: scale(calc(1 / var(--ring-k))); transform-origin: 0 0; z-index: 3; pointer-events: none; box-shadow: var(--box-ink); }
+.board-token-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.board-token-initials { font-weight: 700; font-size: 34cqmin; letter-spacing: .02em; color: var(--ink-2); user-select: none; }
+/* The name, when shown: inside the token, on a strip along the foot of its
+   box over a scrim of the theme's paper, cut with an ellipsis to its width;
+   14 % of its side, never under 9 px on the screen (`--ring-k`, the face's
+   pixel on the screen), as the table's canvas paints it (tokenDraw.ts,
+   tokenName.ts). On the board the card is unpainted (below): this box is
+   what a held token's copy shows, and what the tests measure. */
+.board-token-name { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; width: fit-content; margin-inline: auto; box-sizing: border-box; max-width: 100%; height: 1.3em; padding: 0 .4em; border-radius: min(.65em, calc(4px / var(--ring-k))); background: color-mix(in oklch, var(--paper) 82%, transparent); color: var(--ink); font: 600 max(14cqmin, calc(9px / var(--ring-k)))/1.3 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* A selected token's strip stands inside its box, 2.5 px (tokenDraw.ts `boxWidth`). */
+.board-token.is-selected > .board-token-name { bottom: calc(2.5px / var(--ring-k)); max-width: calc(100% - 5px / var(--ring-k)); }
+/* The marks of the tokens the viewer may see, over the scene's canvas (the
+   fog's veil, the shade outside a token's sight): the selected ones' square
+   boxes and who targets them (tokenMarks.tsx `TokenMarks`), the box drawn
+   there and not on the card. */
+.board-cards.board-token-marks { z-index: 3; }
+.board-card-slot[data-marked] .board-token.is-selected::before { content: none; }
+.board-token-box { position: absolute; box-sizing: border-box; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--seal), 0 0 0 1px var(--paper); }
+/* Hidden from the players (the game master's eye only): the eye-slash badge alone, a shape and not a colour (2026-11-19). */
+.board-token-hidden { position: absolute; top: 6%; left: 50%; z-index: 1; transform: translateX(-50%); display: grid; place-items: center; width: 28cqmin; height: 28cqmin; min-width: 12px; min-height: 12px; border-radius: 50%; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1.5px var(--paper); }
+.board-token-hidden .vtt-ico { width: 72%; height: 72%; }
+.board-token-step { position: relative; z-index: 1; border: 0; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 10cqmin; min-width: 1.6em; height: 100%; padding: 0; cursor: pointer; }
+.board-token-step:first-of-type { margin-left: auto; }
+.board-card-slot.is-active .board-token-step { pointer-events: auto; }
+.board-token-hint { margin: 0 0 .4rem; color: var(--ink-3); font-size: .8rem; }
+.board-token-image { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.board-token-dialog .board-export-box { width: min(58rem, 100%); padding-bottom: 0; container: tokenbox / inline-size; }
+.board-token-dialog .board-scene-look { margin-top: .8rem; }
+/* The auras' dialog holds one column of fields: a narrower box than the token's two-column one. */
+.board-token-dialog.board-aura-dialog .board-export-box { width: min(32rem, 100%); }
+/* The title and the size on one line; two columns where the card is wide. */
+.board-token-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.board-token-dialog-head h2 { margin: 0; }
+.board-token-dialog .board-scene-field.board-token-size { flex: none; flex-direction: row; align-items: center; gap: .5rem; }
+.board-token-size input, .board-token-size select { width: 4.5rem; }
+.board-token-cols { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.2rem; }
+@container tokenbox (min-width: 40rem) { .board-token-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.board-token-col { min-width: 0; }
+.board-token-col > .board-scene-look:first-child { margin-top: .8rem; }
+.board-token-dialog small, .board-token-hint { font-size: .78rem; color: var(--ink-3); }
+.board-outline-token small { color: var(--ink-3); }
+
+/* The token maker (item 19, T4b): the round preview over a checkerboard
+   (the transparent corners show), the zoom row, the ring's swatches. */
+.board-token-maker .board-export-box { max-height: 100%; overflow-y: auto; }
+.board-maker-stage { display: grid; justify-items: center; gap: .3rem; margin: .8rem 0; }
+.board-maker-preview { width: min(256px, 100%); aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; background: repeating-conic-gradient(var(--paper-2, #ddd) 0 25%, var(--paper) 0 50%) 0 0 / 16px 16px; outline-offset: 3px; }
+.board-maker-preview:focus-visible { outline: 3px solid var(--seal); }
+.board-maker-zoom { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.board-maker-zoom label { color: var(--ink-2); }
+.board-maker-zoom input[type="range"] { flex: 1; min-width: 0; }
+.board-maker-zoom button { min-width: 2.2rem; min-height: 2.2rem; }
+.board-maker-file { position: relative; display: inline-block; }
+.board-maker-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+/* "Escolher da pasta…" and "Do computador…" are one style: the file chooser's word is a span under an invisible input, dressed as the board dialogs' buttons. */
+.board-maker-file span { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 2.25rem; padding: .35rem .85rem; font: 500 .84rem/1.25 var(--ui); color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; }
+[data-radius] .board-maker-file span { border-radius: var(--radius-m); }
+.board-maker-file:hover span { background: var(--paper-3); border-color: var(--ink-3); }
+.board-maker-file:focus-within span { outline: 2px solid var(--brass-ink); outline-offset: -2px; }
+.board-maker-swatch { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 2px solid var(--ink-3); padding: 0; cursor: pointer; }
+.board-maker-swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+.board-token-maker input[type="color"] { width: 2.6rem; height: 2.2rem; padding: 0; }
+/* The maker's own foot: Cancelar and Criar stay in view on a phone, as the token dialog's (.is-foot). */
+.board-token-maker .board-token-dialog-actions.is-foot { justify-content: flex-end; }
+@media (pointer: coarse) {
+  .board-maker-file span { min-height: 44px; min-width: 44px; }
+  .board-maker-swatch, .board-token-maker input[type="color"] { width: 44px; height: 44px; }
+  .board-maker-zoom button { min-width: 44px; min-height: 44px; }
+}
+/* Over Excalidraw's floating toolbars on a phone: the dialog's buttons are reachable, its box scrolls. */
+.board-token-dialog { z-index: 100; }
+
+/* A selected token's HUD (tokenPanel.tsx), in place of Excalidraw's
+   shape properties, which are hidden while a token is selected: small
+   round buttons standing round the token (panelPlace.ts places them), its
+   hit points a pill above it; a slim strip at the pane's foot where the
+   ring does not fit. The box itself takes no pointer: a press between its
+   buttons reaches the token and the map under it. */
+.board-main { position: relative; }
+.board-canvas[data-token-selected] .excalidraw .selected-shape-actions-container,
+.board-canvas[data-token-selected] .excalidraw .mobile-shape-actions { display: none !important; }
+.board-token-hud { --hud: 32px; position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; color: var(--ink); font: .84rem var(--ui); will-change: transform; }
+.board-token-hud:not([data-mode]), .board-token-hud[data-mode="none"] { visibility: hidden; }
+.board-token-hud-col, .board-token-hud-pill { position: absolute; left: 0; top: 0; pointer-events: auto; }
+.board-token-hud-col { display: flex; flex-direction: column; gap: 6px; }
+.board-token-hud .vtt-btn.board-token-hud-btn { width: var(--hud); min-width: var(--hud); height: var(--hud); min-height: var(--hud); padding: 0; border-radius: 50%; color: var(--ink); background: var(--paper); border-color: color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); }
+.board-token-hud .vtt-btn.board-token-hud-btn[aria-pressed="true"], .board-token-hud .vtt-btn.board-token-hud-btn[aria-expanded="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
+/* Her light, lit: the flame filled, as the game master's on the token. */
+.board-token-hud-torch.is-lit svg { fill: #f59e0b; stroke: #92400e; }
+.board-token-hud-pill { display: inline-flex; align-items: center; gap: 2px; height: var(--hud); padding: 0 3px; border-radius: 999px; background: var(--paper); border: 1px solid color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); white-space: nowrap; }
+.board-token-hud-pill button { display: grid; place-items: center; width: calc(var(--hud) - 6px); height: calc(var(--hud) - 6px); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.board-token-hud-pill button:hover { background: var(--paper-3, var(--paper-2)); }
+.board-token-hud-pill button:focus-visible { outline: 2px solid var(--seal); outline-offset: 0; }
+.board-token-hud-val { position: relative; display: grid; place-items: center; min-width: 3.6rem; height: calc(var(--hud) - 10px); padding: 0 .45rem; border-radius: 999px; overflow: hidden; background: color-mix(in oklch, var(--ink) 12%, transparent); }
+.board-token-hud-val .vtt-pill-num { font-size: .8rem; }
+/* The token's name in its pill (2026-11-24): always, the strip on the token or not. */
+.board-token-hud-title { max-width: 7rem; padding: 0 .35rem 0 .45rem; overflow: hidden; text-overflow: ellipsis; font: 650 .84rem var(--ui); color: var(--ink); }
+/* The second bar, and the coarse state of a token whose numbers the viewer does not read. */
+.board-token-hud-val.is-second { min-width: 3rem; }
+.board-token-hud-val.is-second .vtt-pill-fill { background: oklch(62% 0.13 250 / .55); }
+.board-token-hud-val.is-state.is-hurt .vtt-pill-fill { background: oklch(72% 0.14 85 / .6); }
+.board-token-hud-val.is-state.is-badly .vtt-pill-fill { background: oklch(60% 0.17 35 / .6); }
+.board-token-hud-close { display: none !important; }
+/* The number as a field (tokenHpField.tsx): a click on it writes in it. */
+.board-token-hud-pill button.board-token-hud-val { width: auto; height: calc(var(--hud) - 10px); border-radius: 999px; background: color-mix(in oklch, var(--ink) 12%, transparent); font: inherit; cursor: text; }
+.board-token-hud-pill button.board-token-hud-val:hover { background: color-mix(in oklch, var(--ink) 20%, transparent); }
+.board-token-hud-field { width: 4.4rem; height: calc(var(--hud) - 8px); padding: 0 .4rem; border: 1px solid var(--seal); border-radius: 999px; background: var(--paper); color: var(--ink); font: 650 .84rem var(--ui); text-align: center; outline: none; }
+.board-token-hud-field[aria-invalid="true"] { border-style: dashed; }
+@media (pointer: coarse) { .board-token-hud-field { font-size: 16px; } }
+.board-token-hud-pill button.board-token-hud-dead[aria-pressed="true"] { color: var(--paper); background: var(--ink); }
+/* The states marked on it (tokenState.ts). */
+.board-token-hud-marks { display: inline-flex; gap: 2px; padding: 0 3px; }
+.board-token-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; color: #fff; }
+.board-token-mark .vtt-ico { width: 14px; height: 14px; }
+.board-token-hud-states { display: grid; grid-template-columns: 1fr 1fr; }
+.board-token-hud .vtt-menu.board-token-hud-menu.is-states { width: 19.5rem; }
+.board-token-hud-lights .vtt-menu-item { width: 100%; }
+.board-token-hud-reach { margin-left: auto; padding-left: 1rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.board-token-hud-lights .vtt-menu-item[aria-checked="true"], .board-token-hud-states .vtt-menu-item[aria-checked="true"] { background: var(--seal-wash); font-weight: 650; }
+/* The bar's tracker named in its pill (2026-11-18). */
+.board-token-hud-label { max-width: 4.5rem; padding: 0 .1rem 0 .3rem; overflow: hidden; text-overflow: ellipsis; font: 650 .74rem var(--ui); color: var(--ink-2); }
+/* In a crowd the pill is made narrow where the whole one would cover a
+   neighbour (panelPlace.ts placeHud; its width measured in tokenPanel.tsx,
+   NARROW_NAME_REM): the name cut short, the bars' labels away (each bar's
+   name stays its tip and its buttons' names). */
+.board-token-hud-pill[data-narrow] .board-token-hud-title { max-width: 3.2rem; }
+.board-token-hud-pill[data-narrow] .board-token-hud-label { display: none; }
+/* The token's settings: its buttons an icon with their words, as the HUD's. */
+.board-token-dialog .board-scene-field > label { color: var(--ink-2); }
+.board-token-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.board-token-dialog-actions.is-foot { position: sticky; bottom: 0; margin-top: 1rem; padding: .7rem 0 1rem; background: var(--paper); border-top: 1px solid var(--hair); }
+.board-token-dialog .vtt-btn { min-height: 2.25rem; font-size: .85rem; }
+/* In a narrow box (a phone) the foot is one compact row, in the desktop's order: the card's way back is its icon alone (its words stay its name for a screen reader and its tip). */
+@container tokenbox (max-width: 30rem) {
+  .board-token-dialog-actions.is-foot { flex-wrap: nowrap; gap: .4rem; margin-top: .6rem; padding: .5rem 0 .6rem; }
+  .board-token-dialog-actions.is-foot .board-token-unmake .vtt-btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .board-token-dialog-actions.is-foot .board-token-unmake { flex: none; min-width: 2.25rem; justify-content: center; }
+}
+@media (pointer: coarse) { @container tokenbox (max-width: 30rem) { .board-token-dialog-actions.is-foot .board-token-unmake { min-width: 44px; } } }
+@media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: var(--touch); } }
+/* The ⋯ menu, beside its button, away from the token where it fits
+   (panelPlace.ts `placeMenu` sets where). */
+.board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 15.5rem; min-width: 0; max-width: calc(100vw - 16px); max-height: var(--hud-mh, none); overflow-y: auto; overscroll-behavior: contain; }
+.board-token-hud-name { font-weight: 650; color: var(--ink) !important; overflow-wrap: anywhere; }
+.board-token-hud-size { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: .3rem; padding: .2rem .35rem .2rem .6rem; font: .85rem var(--ui); }
+.board-token-hud-size .vtt-pill-step { width: 1.9rem; height: 1.9rem; }
+.board-token-hud-size-value { min-width: 4.2rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.board-token-hud-ask { padding: .2rem .4rem .35rem; }
+.board-token-hud-ask p { margin: 0 0 .5rem; font: .85rem var(--ui); color: var(--ink); max-width: 15rem; }
+.board-token-hud-ask div { display: flex; justify-content: flex-end; gap: .35rem; }
+/* The strip: one row at the pane's foot, the same buttons in the same order. */
+.board-token-hud[data-mode="strip"] { z-index: 40; left: .5rem; right: .5rem; top: auto; bottom: .6rem; transform: none !important; width: auto !important; height: auto !important; display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 999px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .45); pointer-events: auto; }
+.board-token-hud[data-mode="strip"] :is(.board-token-hud-col, .board-token-hud-pill) { position: relative; transform: none !important; }
+.board-token-hud[data-mode="strip"] .board-token-hud-col { flex-direction: row; }
+.board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { margin-left: auto; }
+.board-token-hud[data-mode="strip"] .board-token-hud-close { display: inline-flex !important; width: var(--hud); min-width: var(--hud); height: var(--hud); border-radius: 50%; padding: 0; }
+.board-token-hud[data-mode="strip"] .vtt-menu.board-token-hud-menu { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; }
+.board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { position: static; }
+/* A phone's board: the strip over Excalidraw's own toolbar at the foot. */
+@media (max-width: 760px) { .board-token-hud[data-mode="strip"] { bottom: 4.1rem; } }
+/* A finger's HUD: PV − and + as big as the round buttons (they were 38 px), and 8 px between neighbours (panelPlace.ts `hudGap`), so that a finger meets one. */
+@media (pointer: coarse) {
+  .board-token-hud-col, .board-token-hud[data-mode="strip"] { gap: 8px; }
+  .board-token-hud-pill button { width: var(--hud); height: var(--hud); }
+  /* The number too, a press on it writes in it (it was 34 px, 2026-12-22). */
+  .board-token-hud-pill button.board-token-hud-val, .board-token-hud-pill .board-token-hud-field { height: var(--hud); }
+}
+@media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 44px; height: 44px; } .board-token-hud-size { gap: .15rem; padding-right: .25rem; } .board-token-hud-size-value { min-width: 3.4rem; } }
+
+/* "Token ou cartão?" for notes dropped on a scene (ADR 0121 P1-6). */
+.board-drop-ask-box { width: min(28rem, 100%); }
+.board-drop-ask-box p { margin: 0 0 .7rem; color: var(--ink-2); }
+.board-drop-ask-choices { display: flex; flex-direction: column; gap: .45rem; margin-bottom: .8rem; }
+.board-drop-ask-choice { display: flex; flex-direction: row; align-items: center; gap: .65rem; min-height: var(--touch); padding: .45rem .75rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.board-drop-ask-choice span { font-weight: 650; }
+.board-drop-ask-words { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
+.board-drop-ask-choice > .vtt-ico, .board-drop-ask-cancel > .vtt-ico { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
+.board-drop-ask-choice.primary > .vtt-ico { color: var(--seal); }
+.board-drop-ask-cancel { display: inline-flex; align-items: center; gap: .4rem; }
+.board-drop-ask-choice small { color: var(--ink-3); font-size: .8rem; }
+.board-drop-ask-choice:hover { background: var(--paper-3); }
+.board-drop-ask-choice.primary { border-color: var(--seal); box-shadow: inset 3px 0 0 var(--seal); }
+.board-drop-ask-choice:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+
+/* A token taken off the board: one line with its Desfazer, over the board
+   and over its dialogs (z-index above their 45). */
+.board-token-gone { position: absolute; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 46; display: flex; align-items: center; gap: .35rem; max-width: calc(100% - 32px); padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem var(--ui); }
+.board-token-gone span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.board-token-gone button { display: inline-flex; align-items: center; gap: .35rem; min-height: var(--touch); padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.board-token-gone button:hover { background: var(--paper-3); }
+.board-token-gone button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .board-token-gone { bottom: 5.5rem; }
+}
+/* A token's auras (auraLayer.tsx; ADR 0121, built 2026-11-21): a disc on
+   the cards' plane, under every token and over the maps, its colour from
+   the record (a fill and a ring, set inline). It takes no pointer. */
+.board-token-aura { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; }
+/* Targets (targetMarks.tsx; ADR 0124's T): each person's mark, a small ring
+   with a dot in that person's colour along the token's top edge (mine with
+   a thicker ring), and a dashed ring round a token I target. Not colour
+   alone: the ring's shape and the dashed ring say "target"; the marks are
+   named for a screen reader. */
+/* A target's mark: a disc in the marker's colour with the marker's initial
+   in white, ringed in white so it reads on a dark map and either theme
+   (UX 8 of the real-app test of 2026-11-21). */
+.board-token-target { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; display: grid; place-items: center; background: var(--seal); color: var(--seal-ink); border: 1.5px solid var(--seal-ink); box-shadow: 0 1px 3px oklch(0% 0 0 / .35); font: 700 10px/1 var(--ui); letter-spacing: 0; }
+.board-token-target.is-mine { border-width: 2.5px; }
+/* A person's mark is in her colour, not the accent: its initial and ring
+   are white there in either theme (each colour is dark enough, collab.ts);
+   the accent's ink stays for a mark with no colour (I3 of 2026-11-22). */
+.board-token-target.has-color { color: #fff; border-color: #fff; }
+.board-token-targeted { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; border: 2px dashed var(--seal); }
+.board-token-target-more { position: absolute; pointer-events: none; font-size: 10px; line-height: 12px; padding: 0 3px; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--ink-3); }
+/* The auras' dialog: five colours as round buttons, the chosen one framed. */
+.board-aura-colors { display: flex; gap: .4rem; flex-wrap: wrap; }
+.board-aura-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink-3); cursor: pointer; padding: 0; }
+.board-aura-swatch.is-on { box-shadow: 0 0 0 2px var(--ink); }
+.board-aura-swatch:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (pointer: coarse) { .board-aura-swatch { width: 44px; height: 44px; } }
+/* The board's tokens are drawn on the table's canvas (board/tokenDraw.ts,
+   2026-11-23): their cards and selected boxes stay, unpainted, for what
+   reads them. A held token's ghost is still drawn as a card, and the marks' layer
+   (the box over the fog) stays. */
+.board-cards.has-token-canvas > .board-cards-plane .board-token { opacity: 0; }
+.board-cards.has-token-canvas > .board-cards-plane .board-token-aura { opacity: 0; }
+/* A token's light, the game master's (tokenFlames.tsx): a flame at its
+   corner, lit or put out by a click; the selected token's reach. */
+.board-token-flames { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.board-token-flame { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid oklch(75% 0.02 70); background: oklch(20% 0.01 60 / .85); color: oklch(78% 0.02 70); pointer-events: auto; cursor: pointer; will-change: transform; }
+/* Too small a token for a button on it: the flame is seen, the press is the token's. */
+.board-token-flame.is-sign { border-width: 1px; pointer-events: none; }
+.board-token-flame svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.board-token-flame.is-lit { border-color: #f59e0b; color: #fbbf24; }
+.board-token-flame.is-lit svg { fill: #f59e0b; stroke: #fde68a; }
+.board-token-flame:hover { background: oklch(14% 0.01 60 / .95); }
+.board-token-flame:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.board-token-reach { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* The reach is a line alone (2026-12-22): filled, it laid orange over the
+   faces and the map under it, on top of the light's own glow. */
+.board-token-reach circle { fill: none; stroke: rgb(217 119 6 / .85); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.board-token-reach circle[data-ring="bright"] { stroke-dasharray: none; stroke-width: 1; }

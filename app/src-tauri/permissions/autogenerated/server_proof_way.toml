@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-server-proof-way"
+description = "Enables the server_proof_way command without any pre-configured scope."
+commands.allow = ["server_proof_way"]
+
+[[permission]]
+identifier = "deny-server-proof-way"
+description = "Denies the server_proof_way command without any pre-configured scope."
+commands.deny = ["server_proof_way"]

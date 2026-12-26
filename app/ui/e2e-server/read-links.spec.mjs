@@ -8,6 +8,7 @@
 import { expect, test as base } from "@playwright/test";
 
 import { leakFixtures } from "../e2e/leaks.mjs";
+import { pickFolder } from "./access-helpers.mjs";
 
 const test = base.extend(leakFixtures);
 
@@ -117,7 +118,7 @@ test("the administrator turns the links on in the console, and the owner makes o
   // The owner's window: the note's menu.
   await page.goto("/");
   await page.locator("#open").click();
-  await page.getByRole("dialog", { name: "Trocar de pasta" }).getByRole("button", { name: /Demo/ }).click();
+  await pickFolder(page.getByRole("dialog", { name: "Trocar de pasta" }), /Demo/);
   const row = page.locator(`#notes li[data-path="${NOTE}"] > button`);
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Copiar link de leitura…" }).click();

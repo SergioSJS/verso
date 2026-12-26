@@ -6,11 +6,51 @@
 .wb-import-drop { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .9rem; border: 1.5px dashed var(--hair); border-radius: 8px; }
 .wb-import-drop.over { border-color: var(--seal); background: var(--seal-wash); }
 .wb-import-hint { font-size: .85rem; color: var(--ink-2); }
+.wb-import-intro > p { margin: 0 0 .35rem; }
+.wb-import-how { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .2rem; }
+.wb-import-files { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; font-size: .82rem; }
+.wb-import-files:empty { display: none; }
+.wb-import-files li { display: inline-flex; align-items: center; gap: .15rem; max-width: 100%; padding-left: .6rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper-2, var(--paper)); }
+.wb-import-files li.is-bad { border-color: var(--seal); }
+.wb-import-files li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-import-box .wb-import-files button.wb-import-out { min-height: 1.9rem; width: 1.9rem; padding: 0; border: 0; border-radius: 999px; background: none; }
+.wb-import-files .wb-import-out svg { width: .8rem; height: .8rem; }
+@media (pointer: coarse) { .wb-import-box .wb-import-files button.wb-import-out { min-height: 44px; width: 44px; } }
 .wb-import-seen { margin: 0; padding-left: 1.1rem; font-size: .85rem; }
 .wb-import-seen:empty { display: none; }
 .wb-import-field { display: flex; flex-direction: column; gap: .2rem; font-size: .82rem; color: var(--ink-2); }
-.wb-import-field input, .wb-import-field select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); min-width: 0; }
+.wb-import-field input, .wb-import-field select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--control-line); border-radius: 6px; background: var(--paper); color: var(--ink); min-width: 0; }
 .wb-import-seed { display: flex; gap: .5rem; }
 .wb-import-seed input { flex: 1; }
+.wb-import-working { margin: 0; font-size: .82rem; color: var(--ink-2); }
 .wb-import-problem { margin: 0; min-height: 1.2em; font-size: .82rem; color: var(--seal); }
 .wb-import-problem:empty { min-height: 0; }
+/* The Universal VTT import's "players do not see this picture yet" (ADR 0121 item 7). */
+.wb-import-check { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .1rem .5rem; font-size: .85rem; }
+.wb-import-check[hidden] { display: none; }
+.wb-import-check input { width: 1.25rem; height: 1.25rem; margin: 0; }
+.wb-import-check label { min-height: 44px; display: flex; align-items: center; }
+.wb-import-check p { grid-column: 1 / -1; margin: 0; }
+/* The import dialogs' other buttons, as their answers (answers.css): an outline in the hair colour, 44 px for a finger. */
+.wb-import-box button:not(.save) { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: .35rem .85rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: .85rem; }
+.wb-import-box button:not(.save):hover:not(:disabled) { background: var(--paper-3); }
+.wb-import-box button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (pointer: coarse) { .wb-import-box button:not(.save) { min-height: 44px; } }
+/* The Universal VTT import's "Cada quadrado vale" (2026-11-26): the usual
+   worths as chips one tap picks (real radios: the arrows move between
+   them, a screen reader names the group), "Outro" opening a value and a
+   unit; 44 px for a finger, wrapped on a narrow phone. */
+.wb-import-scale { display: flex; flex-direction: column; gap: .45rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.wb-import-scale legend { padding: 0; margin-bottom: .35rem; font-size: .82rem; color: var(--ink-2); }
+.wb-import-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.wb-import-chip { position: relative; display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .85rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: .85rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+.wb-import-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.wb-import-chip:hover { background: var(--paper-3); }
+.wb-import-chip:has(input:checked) { border-color: var(--seal); background: var(--seal-wash, var(--paper-3)); color: var(--seal); font-weight: 600; }
+.wb-import-chip:has(input:focus-visible) { outline: 2px solid var(--seal); outline-offset: 2px; }
+.wb-import-other { display: flex; flex-wrap: wrap; gap: .6rem; }
+.wb-import-other[hidden] { display: none; }
+.wb-import-other input[type="number"] { width: 6rem; }
+.wb-import-other input[type="text"] { width: 6rem; }
+.wb-import-scale .wb-import-hint { margin: 0; font-size: .8rem; }
+@media (pointer: coarse), (max-width: 640px) { .wb-import-chip { min-height: 44px; } .wb-import-other input { min-height: 44px; box-sizing: border-box; } }

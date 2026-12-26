@@ -1,0 +1,320 @@
+/* ---------- The VTT mode rail (ADR 0124, steps R1 and R2) ----------
+   A vertical toolbar on the board's right edge, under the board's top-right
+   toolbar (board/modeRail.tsx): one mode at a time, the one chosen framed
+   and its icon filled (never colour alone), 32 px with a mouse and 44 px
+   with a finger. A mode's sub-column stands just left of it (the editors'
+   own bars, railed: editBar.tsx); its line of what to do now at the board's
+   foot. On a phone the rail is a bottom bar in the same order and the
+   sub-column a row above it. Excalidraw's own toolbar is Desenho's
+   sub-column: hidden in every other mode. Tokens mode is a layer over the
+   canvas (board/tokensMode.tsx) with the drag's path, ghost and distance;
+   the pings (board/pingLayer.tsx) an expanding ring and a name. */
+.board-rail { --rail-btn: 32px; position: absolute; right: 10px; top: var(--rail-top, 4.4rem); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 8px 22px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
+.board-rail-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--rail-btn); height: var(--rail-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 8px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.board-rail-btn .vtt-ico { width: 18px; height: 18px; }
+.board-rail-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+/* Above Excalidraw's own `.excalidraw button:focus-visible` (outline: transparent and a 1 px shadow), so the keyboard's ring shows round a mode. */
+.board-root .board-rail-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; box-shadow: none; }
+/* The mode chosen: a frame, a wash and the icon filled; a notch on the rail's edge. */
+.board-rail-btn.is-on { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
+.board-rail-btn.is-on .vtt-ico path { fill: color-mix(in oklch, currentColor 28%, transparent); }
+.board-rail:not(.is-phone) > .board-rail-btn.is-on::after { content: ""; position: absolute; right: -7px; top: 22%; bottom: 22%; width: 3px; border-radius: 2px; background: var(--seal); }
+.board-rail-btn[aria-disabled="true"] { opacity: .42; cursor: not-allowed; }
+.board-rail-btn[aria-disabled="true"]:hover { background: transparent; color: var(--ink-2); }
+.board-rail-div { flex: none; width: 70%; height: 1px; margin: 3px 0; background: var(--hair); }
+.board-rail-more-wrap { position: relative; display: inline-flex; }
+/* Above its ⋯ (the menus' own `top` set back: with both, it fell below the screen). */
+.board-rail-menu { position: absolute; right: 0; top: auto; bottom: calc(100% + 6px); z-index: 3; }
+@media (pointer: coarse) { .board-rail { --rail-btn: 44px; } }
+@media (forced-colors: active) { .board-rail-btn.is-on { border-color: Highlight; } }
+
+/* A mode's sub-rail (board/subRail.tsx; the maintainer, 2026-11-19: "um
+   novo trilho logo ao lado, coladinho do primeiro"): a second narrow column
+   of icons flush against the rail's left side, its top level with the
+   rail's; a tool's options pop out beside its icon. The rail is 32 px a
+   button + 4 px padding + 1 px border each side (44 px on touch). */
+.board-sub { --sub-btn: 32px; --rail-w: calc(32px + 10px); position: absolute; z-index: 9; top: var(--rail-top, 4.4rem); right: calc(10px + var(--rail-w)); display: flex; max-height: calc(100% - var(--rail-top, 4.4rem) - 4.5rem); padding: 3px 2px; border: 1px solid var(--hair); border-right: 0; border-radius: 10px 0 0 10px; background: var(--paper); box-shadow: -6px 8px 18px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
+@media (pointer: coarse) { .board-sub { --sub-btn: var(--touch); --rail-w: calc(44px + 10px); padding-inline: 1px; } }
+.board-sub-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.board-sub-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.board-sub-col > * + .board-sub-group, .board-sub-group + :where(.board-sub-btn) { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
+.board-sub-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--sub-btn); height: var(--sub-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.board-sub-btn .vtt-ico { width: 17px; height: 17px; }
+.board-sub-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.board-root .board-sub-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: -1px; box-shadow: none; }
+/* Chosen or on: a frame, a wash and the colour (never colour alone). */
+.board-sub-btn[aria-pressed="true"], .board-sub-btn[aria-expanded="true"] { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
+.board-sub-btn:disabled { opacity: .4; cursor: not-allowed; }
+.board-sub-btn:disabled:hover { background: transparent; color: var(--ink-2); }
+.board-sub-btn.is-danger { color: var(--red, var(--seal)); }
+.board-sub-btn .board-edit-swatch { width: 14px; height: 14px; }
+.board-sub-dot { display: block; border-radius: 50%; background: currentColor; }
+@media (forced-colors: active) { .board-sub-btn[aria-pressed="true"] { border-color: Highlight; } }
+/* The pop-outs: beside the column (above a phone's row), never cut by it. */
+.board-sub-pops { position: absolute; inset: 0; pointer-events: none; }
+.board-sub-pop { position: absolute; z-index: 3; display: flex; flex-direction: column; width: max-content; max-width: min(18rem, 80vw); padding: .3rem; border-radius: 8px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -12px oklch(0% 0 0 / .5); pointer-events: auto; }
+/* The brush's size: its name above, the slider and the number under it. */
+.board-sub-pop .board-sub-size { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .5rem; padding: .25rem .4rem; color: var(--ink); white-space: nowrap; }
+.board-sub-pop .board-sub-size > span { grid-column: 1 / -1; color: var(--ink-2); font-size: .75rem; }
+.board-sub-pop .board-sub-size input { width: 9rem; margin: 0; }
+.board-sub-value { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+@media (pointer: coarse) { .board-sub-size { min-height: 44px; } }
+.board-rail-note { color: var(--ink-2); }
+/* Its line of what to do now, at the board's foot. */
+.board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: min(calc(100% - 7rem), var(--rail-foot-max, 100%)); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
+.board-edit-foot > * { pointer-events: auto; }
+.board-edit-foot.is-quiet > * { pointer-events: none; opacity: .92; }
+/* The slim line keeps its paper on a narrow board too (the editors' bottom
+   sheet made it bare, for their own bar off the rail). */
+.board-edit-foot .board-edit-hint { justify-content: center; padding: .2rem .6rem; background: var(--paper); box-shadow: 0 0 0 1px var(--hair); }
+.board-edit-foot .board-edit-ask { justify-content: flex-start; background: var(--seal-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--seal) 40%, transparent); }
+
+/* What the board's foot repeated of the screen (the maintainer, 2026-11-20,
+   the space audit item 8): Excalidraw's undo and redo where the board's
+   own row has Desfazer (a board with a scene; the phone's top bar presses
+   them still, hidden), and its "?" on every board (its help is in the ☰
+   menu). The foot's line of what to do shows for 6 s when a mode or its
+   words change, then leaves; a question with its words (they left its two
+   buttons alone, 2026-12-22), a chip and the rail's note stay. */
+.excalidraw[data-rail-mode] .undo-redo-buttons, .board-canvas .excalidraw .help-icon { display: none !important; }
+.board-edit-foot .board-edit-hint:not(.board-edit-ask) .board-edit-hint-text:not(.board-rail-note) { display: inline-block; max-width: 60rem; max-height: 6rem; vertical-align: middle; animation: board-hint-out .3s ease-in 6s forwards; }
+.board-edit-foot .board-edit-hint:not(:has(> :not(.board-edit-hint-text):not(.board-edit-count))):not(:has(.board-rail-note)) { animation: board-hint-out .3s ease-in 6s forwards; }
+/* Its height goes too: at no width its words wrapped one a line, and the
+   status beside it ("Mapa pronto para os jogadores") stood in a tall empty
+   box (M8 of the real-app test of 2026-11-21). */
+@keyframes board-hint-out { to { opacity: 0; visibility: hidden; max-width: 0; max-height: 0; padding-inline: 0; overflow: hidden; } }
+@media (prefers-reduced-motion: reduce) { .board-edit-foot .board-edit-hint:not(.board-edit-ask) .board-edit-hint-text:not(.board-rail-note), .board-edit-foot .board-edit-hint { animation-delay: 6s !important; } }
+/* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-bottom-bar { visibility: hidden; }
+/* Out of the row's grid as well: hidden, its tools at a finger's size still
+   held the middle of the row, and on a tablet's 820 px the circle of who is
+   here, at its end, was cut by the board's right edge (2026-12-22). */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top > .shapes-section { position: absolute; }
+/* Who is here is said once, in the tab's own row above: the drawing's own
+   circles over the map said it a second time (2026-12-22). */
+.excalidraw .App-menu_top .UserList { display: none; }
+/* And its panel of the selection's properties (Opacidade, Camadas, Ações):
+   it stayed open over the board after the switch to Tokens (the real-app
+   retest of 2026-11-22). */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu__left,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .selected-shape-actions,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .selected-shape-actions-container,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .compact-shape-actions { visibility: hidden; }
+
+/* The table's bar on the rail: no mode and no tools in it any more. */
+.board-table-bar.is-railed .tbar-mode { display: none; }
+
+/* Tokens mode: the pointer is the layer's, never Excalidraw's. */
+.board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
+/* The empty board's right-click menu in Tokens mode (UX 6 of 2026-11-21):
+   where the click was, not under a bar. */
+/* With its menu open the layer stands over what is drawn on the tokens
+   (their flames, badges, pins and buttons), under the rail (2026-12-22). */
+.board-tokens-mode:has(> .board-empty-menu) { z-index: 8; }
+.board-tokens-mode .board-empty-menu, .board-map-menu { right: auto; top: auto; min-width: 12rem; }
+/* *Mover mapa* (board/mapMoveLayer.tsx, 2026-11-22): the whole board takes
+   the next press, over the modes' layers and under the rail; its line of
+   what to do at the top of the board. */
+.board-map-move { position: absolute; inset: 0; z-index: 9; touch-action: none; outline: none; cursor: move; }
+.excalidraw--mobile > .board-map-move, .excalidraw--mobile > .board-map-menu { z-index: 62; }
+.board-map-move-hint { position: absolute; left: 50%; top: 4.4rem; transform: translateX(-50%); max-width: calc(100% - 2rem); padding: .35rem .75rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); font: .85rem var(--ui); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); pointer-events: none; text-align: center; }
+.board-tokens-mode[data-over="token"] { cursor: grab; }
+.board-tokens-mode.is-dragging { cursor: grabbing; }
+/* Shift + a drag on the map: the tokens in the box are selected. */
+.board-tokens-box { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px solid var(--seal); background: color-mix(in oklch, var(--seal) 14%, transparent); border-radius: 3px; pointer-events: none; }
+/* A quiet, neutral ring: the seal's thick red frame read as an error (UX 10
+   of the real-app test of 2026-11-21); still seen in both themes. */
+.board-tokens-mode:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ink) 38%, transparent); }
+.fingers-only .board-tokens-mode:focus-visible { box-shadow: none; }
+.excalidraw.is-space .board-tokens-mode { cursor: grab; }
+.excalidraw.is-panning .board-tokens-mode { cursor: grabbing; }
+/* The pins and their labels stay above it: a click opens one. */
+.excalidraw[data-rail-mode="tokens"] .board-pins, .excalidraw[data-rail-mode="notes"] .board-pins { z-index: 4; }
+/* So does a scene's "A grade precisa ser alinhada de novo": shown, it is pressed
+   (it lay under the Tokens layer, seen and dead; the layer is see-through). */
+.excalidraw[data-rail-mode="tokens"] .board-scene-badges, .excalidraw[data-rail-mode="notes"] .board-scene-badges { z-index: 4; }
+/* The drag's ruler: the path from where the token stands, its ghost on the cells, the distance. */
+.board-tokens-ruler { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.board-tokens-path-under { stroke: oklch(0% 0 0 / .55); stroke-width: 7; stroke-linecap: round; }
+.board-tokens-path { stroke: var(--seal); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 6; }
+.board-tokens-from { fill: var(--seal); stroke: var(--paper); stroke-width: 2; }
+.board-tokens-ghost { fill: color-mix(in oklch, var(--seal) 18%, transparent); stroke: var(--seal); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.board-tokens-far-bg { fill: var(--paper); stroke: var(--seal); stroke-width: 1.5; }
+.board-tokens-far { fill: var(--ink); font: 650 13px var(--ui); }
+
+/* The pings: a ring that grows twice, a dot and the pinger's name, two seconds. */
+.board-pings { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
+.board-ping { --ping: var(--seal); position: absolute; width: 0; height: 0; }
+.board-ping-ring { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--ping); box-shadow: 0 0 0 1.5px oklch(100% 0 0 / .8); animation: board-ping-grow 1s ease-out both; }
+.board-ping-ring.is-late { animation-delay: .5s; }
+.board-ping-dot { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--ping); box-shadow: 0 0 0 2px oklch(100% 0 0 / .9); animation: board-ping-fade 2s ease-in both; }
+.board-ping-name { position: absolute; left: 14px; top: -34px; padding: 1px 7px; border-radius: 6px; border: 1.5px solid var(--ping); background: var(--paper); color: var(--ink); font: 650 .78rem/1.5 var(--ui); white-space: nowrap; animation: board-ping-fade 2s ease-in both; }
+@keyframes board-ping-grow { from { transform: scale(.35); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+@keyframes board-ping-fade { 0%, 75% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .board-ping-ring { animation: board-ping-fade 2s ease-in both; transform: scale(1.7); }
+  .board-ping-ring.is-late { display: none; }
+}
+
+/* "Trazer todos aqui" asked: Não, and the seconds left. */
+.board-bring-ask button { font-weight: 650; }
+.board-bring-left { margin-left: .3rem; font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* The chosen mode and its tools as one tab (the maintainer, 2026-11-22: one
+   background and one outline, no line between, the joins curved inwards):
+   the column (placed by board/railTab.ts, `data-tab`) and the chosen button
+   take the seal's wash; the button opens on the column's side, and across
+   the rail's edge (its 1 px border and 4 px padding) a strip of the wash
+   with a curve above and below joins them — each curve a 1 px ring of the
+   rail's own line, centred so it runs on from the rail's edge and the
+   button's. Level with the rail's top or foot (`data-tab-foot`), the rail's
+   corner there is squared so the column's edge runs on along the rail's,
+   the column's own corner rounded as the rail's. The rail's shadow moved
+   right by its blur less its spread, so none of it falls on the column (a
+   dark seam down the wash at their meeting; the column may sit in a
+   layer under the rail's). Tokens only. With no head of its own (the
+   mode's icon again, gone 2026-11-22), a column of one tool is still as
+   tall as the chosen button and the joins' curves above and below it. */
+.board-sub[data-tab="top"], .board-sub[data-tab="mid"] { box-sizing: border-box; min-height: calc(var(--rail-w) + 8px); top: calc(var(--rail-top, 4.4rem) + var(--sub-shift, 0px)); max-height: calc(100% - var(--rail-top, 4.4rem) - var(--sub-shift, 0px) - 4.5rem); border-radius: 12px 0 0 12px; background: var(--seal-wash); }
+.board-root:has(.board-sub[data-tab="top"]) .board-rail:not(.is-phone) { border-top-left-radius: 0; }
+.board-root:has(.board-sub[data-tab-foot]) .board-rail:not(.is-phone) { border-bottom-left-radius: 0; }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) { box-shadow: 10px 8px 22px -12px oklch(0% 0 0 / .45); }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-width: 1px 1px 1px 0; border-color: var(--hair); border-radius: 0 8px 8px 0; background: var(--seal-wash); }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { content: none; }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before { content: ""; position: absolute; left: -5px; top: -5px; bottom: -5px; width: 5px; pointer-events: none;
+  background:
+    radial-gradient(circle at 100% 0, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) top / 5px 5px no-repeat,
+    radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) bottom / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 0 5px / 5px calc(100% - 10px) no-repeat; }
+/* The chosen button the rail's first or last (`data-tab-end`, the
+   maintainer, 2026-11-22: Som's tab ended in a step under the rail): the
+   tab meets the rail's edge. Behind the button (z-index -1: over the
+   rail's own background and line, under its buttons) the wash fills the
+   rail's padding round it out to the rail's line, drawn again on that end
+   and on the right with the rail's corner, and across the rail at the
+   button's other side; the strip's curve on that end gives way to the
+   wash, short of the line. Offsets from the button's padding box (its
+   1 px borders but the column's side). */
+.board-root:has(.board-sub[data-tab-end]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-radius: 0; }
+.board-root:has(.board-sub[data-tab-end]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { content: ""; position: absolute; z-index: -1; left: -5px; right: -6px; width: auto; box-sizing: border-box; border: 1px solid var(--hair); border-left: 0; background: var(--seal-wash); pointer-events: none; }
+.board-root:has(.board-sub[data-tab-end="head"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-color: transparent transparent var(--hair); }
+.board-root:has(.board-sub[data-tab-end="head"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { top: -6px; bottom: -1px; border-radius: 0 12px 0 0; }
+.board-root:has(.board-sub[data-tab-end="head"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before {
+  background:
+    radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) bottom / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 0 0 / 5px calc(100% - 5px) no-repeat; }
+.board-root:has(.board-sub[data-tab-end="foot"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-color: var(--hair) transparent transparent; }
+.board-root:has(.board-sub[data-tab-end="foot"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { top: -1px; bottom: -6px; border-radius: 0 0 12px 0; }
+.board-root:has(.board-sub[data-tab-end="foot"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before {
+  background:
+    radial-gradient(circle at 100% 0, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) top / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 0 5px / 5px calc(100% - 5px) no-repeat; }
+/* The phone, turned: the row stands on the bar, open at its foot; the chosen
+   button open at its top, the curves at its two upper corners. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub[data-tab="flat"] { left: var(--sub-left, 50%); bottom: var(--sub-bottom, calc(50px + env(safe-area-inset-bottom))); transform: none; min-width: calc(44px + 2 * 9px); justify-content: center; border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--seal-wash); box-shadow: 0 -6px 18px -12px oklch(0% 0 0 / .4); }
+.board-root:has(.board-sub[data-tab="flat"]) .board-rail.is-phone .board-rail-btn.is-on { border-width: 0 1px; border-color: var(--hair); border-radius: 0; background: var(--seal-wash); }
+.board-root:has(.board-sub[data-tab="flat"]) .board-rail.is-phone .board-rail-btn.is-on::before { content: ""; position: absolute; left: -5px; right: -5px; top: -1px; height: 5px; pointer-events: none;
+  background:
+    radial-gradient(circle at 0 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) left / 5px 5px no-repeat,
+    radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) right / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 5px 0 / calc(100% - 10px) 5px no-repeat; }
+.board-root:has(.board-sub[data-tab]) .board-rail .board-rail-btn.is-on:hover { background: var(--seal-wash); }
+@media (forced-colors: active) { .board-root:has(.board-sub[data-tab]) .board-rail .board-rail-btn.is-on { border-color: Highlight; } }
+
+/* The phone: the rail a bottom bar in the same order; the sub-column a row above it. */
+.board-rail.is-phone { --rail-btn: 44px; left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: center; gap: 0; padding: 0 16px calc(env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+.board-rail.is-phone .board-rail-div { width: 1px; height: 60%; margin: 0 3px; }
+.board-rail.is-phone .board-rail-menu { right: 0; top: auto; bottom: calc(100% + 6px); }
+.excalidraw--mobile .board-rail { z-index: 62; }
+/* The phone: the sub-rail a row of the same icons, in the same order, just
+   above the bar of modes (45 px); the foot's line above the row, or above
+   the bar where a mode has no tools. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub { --sub-btn: var(--touch); top: auto; right: auto; left: 50%; bottom: calc(50px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-height: none; max-width: calc(100% - 16px); padding: 1px 3px; border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); }
+/* Fog with the brush is eight tools: whole at 44 px from 390 px up (no gap
+   but the groups' lines); a narrower phone makes them narrower, all of them,
+   never shorter, and cuts none off. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub-btn { flex: 0 1 var(--sub-btn); min-width: 30px; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-group { min-width: 0; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col, .excalidraw:has(> .board-rail.is-phone) .board-sub-group { flex-direction: row; gap: 0; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col { overflow-x: auto; overflow-y: hidden; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group { margin: 0 0 0 1px; padding: 0 0 0 2px; border-top: 0; border-left: 1px solid var(--hair); }
+/* A lone tool after a group keeps its own frame, as in the column. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub-group + .board-sub-btn { margin: 0 0 0 2px; padding: 0; border: 2px solid transparent; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-group + .board-sub-btn:is([aria-pressed="true"], [aria-expanded="true"]) { border-color: var(--seal); }
+/* The bar is taller by the system's gesture strip (its own padding), and
+   what stands on it as much higher: on a real phone, 2026-12-23, the foot's
+   line was half under it. */
+.excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: calc(52px + env(safe-area-inset-bottom)); max-width: calc(100% - 16px); }
+.excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + var(--touch) + 6px + 8px + env(safe-area-inset-bottom)); }
+/* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;
+   sideways it is a column at the right edge, so in Desenho the rail's bar
+   stops short of it — in Desenho alone, and not a reader's, who has no
+   column: elsewhere it left 52 px of nothing at the right (2026-12-22). */
+@media (max-width: 760px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) and (orientation: portrait) {
+  .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+}
+@media (max-width: 760px) and (orientation: landscape), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .board-canvas .excalidraw--mobile[data-rail-mode="draw"]:not([data-rail-seat="reader"]) .board-rail.is-phone { right: var(--rail, 0px); }
+  .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+}
+/* Where a tooltip cannot be seen (a finger), the count is in the foot's line. */
+@media (pointer: coarse) { .board-edit-foot .board-edit-hint .board-edit-count.is-phone { display: inline; color: var(--ink); } }
+/* Where the board's tools sit in its footer (a narrow desktop pane), or
+   Excalidraw's own bar is at the foot (a tablet), the line of what to do
+   now stands above them. */
+.excalidraw:has(.footer-center .board-ex-tools) .board-edit-foot { bottom: 4.6rem; }
+/* "Back to the content" (Excalidraw's, a view with nothing in it): above the board's search and the foot's line, never on them. */
+.board-canvas .excalidraw:not(.excalidraw--mobile):is(:has(.footer-center .board-ex-tools), :has(.board-edit-foot > *)) .floating-status-stack { bottom: 4.6rem; }
+.board-canvas .excalidraw:not(.excalidraw--mobile):has(.footer-center .board-ex-tools):has(.board-edit-foot > *) .floating-status-stack { bottom: 7.4rem; }
+.excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit-foot { bottom: 7.5rem; }
+/* The grid aligner (ADR 0121 item 2) opened from the rail's ⋯ takes the
+   board until Pronto or Esc: the rail, its sub-rail and their foot step
+   aside, as Excalidraw's bottom bar does, so its strip (a sheet on a
+   phone) lies over nothing of theirs. */
+.excalidraw.is-aligning > :is(.board-rail, .board-sub, .board-edit-foot, .board-rail-stack) { visibility: hidden; }
+/* The rail's notes (the pause — solo play's too, answer B2 —, a bring's
+   or a call's question, Back, the call's notice, a player's lines): one
+   stack at the board's top middle, clear of the foot's line and of a
+   phone's rows of modes and tools; under the board's top tools
+   (Excalidraw's toolbar in Desenho, a tablet's wide island: railLayer.tsx
+   measures them as --rail-under). Kept clear of the rail and its
+   sub-rail on the right (7.5rem each side: a tablet's 44 px rail and 42 px
+   tools; a note as wide as 9rem allowed lay over Medir's Régua · Área). */
+.excalidraw > .board-rail-stack { position: absolute; top: var(--rail-under, 3.5rem); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: .4rem; width: max-content; max-width: calc(100% - 15rem); pointer-events: none; }
+/* On a phone held sideways too a note is no wider than reads well, clear of the panels' tabs at both edges. */
+.excalidraw:has(> .board-rail.is-phone) > .board-rail-stack { max-width: min(100% - 16px, 40rem); }
+.board-rail-stack:empty { display: none; }
+.board-rail-stack > * { pointer-events: auto; }
+.board-rail-stack > .board-pause-note.is-railed, .board-rail-stack > .board-bring-note.is-on { position: static; transform: none; max-width: 100%; }
+/* Beside an open panel the stack is narrow: a note's words keep a line's
+   width and its buttons theirs, under them where both do not fit ("Não 2 s"
+   on two lines, "Voltar para onde eu estava" on three: the iPad, 2026-12-23). */
+.board-rail-stack > .board-bring-note.is-on { flex-wrap: wrap; justify-content: center; box-sizing: border-box; }
+.board-rail-stack > .board-bring-note.is-on > span { flex: 1 1 8.5rem; min-width: 0; }
+.board-bring-note.is-on button { white-space: nowrap; }
+.board-rail-alone, .board-rail-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .7rem; max-width: 100%; box-sizing: border-box; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .9rem var(--ui); }
+.board-rail-alone p, .board-rail-help p { margin: 0; flex: 1 1 14rem; min-width: 0; }
+.board-rail-alone button, .board-rail-help button { min-height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); font: inherit; cursor: pointer; }
+@media (pointer: coarse) { .board-rail-alone button, .board-rail-help button { min-height: var(--touch); } }
+/* A finger's window is small: the first help and the mode's hint said the same over a third of the map (2026-12-22). The hint comes once the help is closed. */
+@media (pointer: coarse) { .excalidraw:has(> .board-rail-stack > .board-rail-help) > .board-edit-foot.is-quiet { display: none; } }
+/* A call's question before the board opens (play/callAsk.ts): at the
+   window's top, over everything but dialogs. */
+.table-call-ask.is-on { position: fixed; top: 4.5rem; bottom: auto; left: 50%; transform: translateX(-50%); z-index: 990; }
+/* The map's picture still seen by the table: in the stack, not at the foot,
+   where it lay over the fog editor's question (2026-11-20). */
+.board-rail-stack > .board-map-guard-chip { position: static; max-width: 100%; }
+
+/* A reader's Desenho (ADR 0124 fork 3, 2026-11-20): her pen, marker and
+   eraser are the sub-rail's; Excalidraw's toolbar and its shape panel are
+   hidden, as in the other modes. */
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .App-menu_top .shapes-section,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .App-bottom-bar,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .App-menu__left,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions-container,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .compact-shape-actions { visibility: hidden; }
+/* Excalidraw's own icon buttons say `visibility: visible`, and so showed
+   alone in a hidden panel (a pen's "Pressure", 2026-12-22). */
+.excalidraw[data-rail-mode]:is([data-rail-seat="reader"], :not([data-rail-mode="draw"])) :is(.App-menu__left, .selected-shape-actions, .selected-shape-actions-container, .compact-shape-actions) .ToolIcon_type_button--show { visibility: inherit; }

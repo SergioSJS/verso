@@ -16,7 +16,7 @@ import { pickImages } from "../attach";
 import { button, h, ui } from "../dom";
 import { play3d, will3d } from "../dice3d";
 import { readNotation, rollHere } from "../dice/notation";
-import { keyboardInset, onViewport } from "../screen/viewport";
+import { afterPress, keyboardInset, onViewport } from "../screen/viewport";
 import { icon } from "../icons";
 import { isServerTable, type ServerTable, type TableSource } from "./model";
 import { charsOf, checkFile, fileKind, COUNTER_FROM, IMAGE_MAX, MESSAGE_MAX, paceWait, readTyped, sendable, toBase64 } from "./send";
@@ -44,7 +44,7 @@ export async function rollNotation(notation: string, accepted?: () => void): Pro
     if ("error" in r) return refusalOf(r.error);
     accepted?.();
     if (t.secret) ui.status.textContent = tt.secretRollStatus;
-    if (r.entry.roll && will3d("", r.entry.roll)) await play3d("", r.entry.roll).catch(() => undefined);
+    if (r.entry.roll && will3d("", r.entry.roll)) await play3d("", r.entry.roll, undefined, true).catch(() => undefined);
     return null;
   }
   const read = readNotation(notation);
@@ -52,10 +52,13 @@ export async function rollNotation(notation: string, accepted?: () => void): Pro
   const roll = rollHere(read);
   accepted?.();
   const fall = will3d("", roll);
-  if (fall) await play3d("", roll).catch(() => undefined);
+  if (fall) await play3d("", roll, undefined, true).catch(() => undefined);
   recordRoll("", roll);
   return null;
 }
+
+/** The person's own lines at the table that say `text`. */
+const saidBy = (t: ServerTable, text: string): string[] => t.entries().filter((e) => e.mine && e.text === text).map((e) => e.id);
 
 /** An image waiting in the box to be sent with Enter (pasted, dropped or picked). */
 interface Staged {
@@ -76,6 +79,9 @@ export class Compose {
   private readonly tray: Tray;
   private readonly staged: Staged[] = [];
   private busy = false;
+  /** What did not go for want of a connection, and the person's lines that
+   *  said the same before it. */
+  private unsent: { text: string; before: ReadonlySet<string> } | null = null;
 
   constructor() {
     this.el.setAttribute("aria-label", tt.inputLabel);
@@ -96,6 +102,8 @@ export class Compose {
     this.send.type = "submit";
     this.send.setAttribute("aria-label", tt.send);
     this.send.title = tt.send;
+    // The field keeps the focus, and a phone its keyboard, for the next one.
+    this.send.addEventListener("mousedown", (e) => e.preventDefault());
     this.attach.setAttribute("aria-label", ts.attach);
     this.attach.title = ts.attach;
     // One box, as a chat box is: the images waiting above the text, the text, and a small toolbar on the bottom edge
@@ -119,7 +127,14 @@ export class Compose {
         void this.submit();
       }
     });
+    // The link is back: the line about it goes, the text stays to be sent.
+    addEventListener("verso:reconnected", () => {
+      if (this.unsent) this.error.hidden = true;
+    });
     this.field.addEventListener("input", () => {
+      // A roll is no misspelt word: no red line under it, nor the phone's
+      // "add to dictionary" at a tap on it.
+      this.field.spellcheck = !this.field.value.startsWith("/");
       this.grow();
       this.count();
       this.error.hidden = true;
@@ -134,10 +149,10 @@ export class Compose {
       void picking.then((files) => this.stage(files));
     });
     // A phone: the sheet rises above the keyboard while the field has it.
-    const follow = (): void => {
+    const follow = afterPress((): void => {
       if (document.activeElement === this.field) document.body.style.setProperty("--table-kb", `${keyboardInset()}px`);
       else document.body.style.removeProperty("--table-kb");
-    };
+    });
     this.field.addEventListener("focus", follow);
     this.field.addEventListener("blur", follow);
     onViewport(follow);
@@ -153,6 +168,7 @@ export class Compose {
   sync(src: TableSource): void {
     const t = isServerTable(src) ? src : null;
     this.tray.sync(src);
+    if (t) this.wentAfterAll(t);
     const mayAttach = !!t && (t.canSendImage() || t.canSendFile());
     this.attach.hidden = !mayAttach;
     // A phone's field is one line wide: the short hints (the paperclip says images; the dice row is under it).
@@ -160,6 +176,17 @@ export class Compose {
     this.field.placeholder = t ? (mayAttach && !narrow ? tt.placeholderImage : tt.placeholder) : narrow ? tt.placeholderLocalShort : tt.placeholderLocal;
     if (!mayAttach) this.dropStaged();
     this.ready();
+  }
+
+  /** A message whose answer was lost with the connection, and which the
+   *  table has all the same: gone from the box, or Enter would say it twice. */
+  private wentAfterAll(t: ServerTable): void {
+    const u = this.unsent;
+    if (!u || saidBy(t, u.text).every((id) => u.before.has(id))) return;
+    this.unsent = null;
+    if (this.field.value.trim() !== u.text) return;
+    this.field.value = "";
+    this.field.dispatchEvent(new Event("input"));
   }
 
   /** The message field the dice row writes its roll in. */
@@ -214,6 +241,7 @@ export class Compose {
     if (typed.kind === "long") return this.fail(tt.tooLong(typed.length, MESSAGE_MAX));
     if (typed.kind === "badRoll") return this.fail(tt.badRoll(typed.typed));
     this.busy = true;
+    this.unsent = null;
     this.ready();
     // What was typed when the command went out: the field is emptied once it is
     // accepted, but never over something typed meanwhile.
@@ -240,7 +268,9 @@ export class Compose {
       if (typed.kind === "empty") return;
       if (typed.kind === "say") {
         if (!t) return;
+        const before = new Set(saidBy(t, typed.text));
         const refused = await t.say(typed.text);
+        if (refused === tt.notSent) this.unsent = { text: typed.text, before };
         if (refused) return this.fail(this.refusal(refused));
         clear();
       } else {

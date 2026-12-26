@@ -15,7 +15,7 @@ import * as esbuild from "esbuild";
 
 await esbuild.build({
   stdin: {
-    contents: 'export { askSession } from "./src/web/sessionAsk"; export { SyncLink } from "./src/web/offline/link";',
+    contents: 'export { askSession } from "./src/web/sessionAsk"; export { SyncLink } from "./src/web/offline/link"; export { speaksWith } from "./src/web/api";',
     resolveDir: ".",
     loader: "ts",
   },
@@ -25,7 +25,7 @@ await esbuild.build({
   outfile: "test/.bundles/sessionAsk.test-bundle.mjs",
   logLevel: "error",
 });
-const { askSession, SyncLink } = await import("./.bundles/sessionAsk.test-bundle.mjs");
+const { askSession, SyncLink, speaksWith } = await import("./.bundles/sessionAsk.test-bundle.mjs");
 
 const answer = (ok, body) => async () => ({ ok, json: async () => body });
 
@@ -63,7 +63,10 @@ class FakeSocket {
   fire(type, ev = {}) {
     for (const fn of this.listeners[type] ?? []) fn(ev);
   }
-  send() {}
+  sent = [];
+  send(text) {
+    this.sent.push(JSON.parse(text).cmd);
+  }
   close() {}
 }
 const realSetTimeout = setTimeout;
@@ -80,16 +83,16 @@ after(() => {
   for (const l of links) l.stop();
 });
 
-function link(ask) {
-  const heard = { gone: [], down: 0, asked: 0 };
+function link(ask, speaks = () => true) {
+  const heard = { gone: [], down: 0, asked: 0, mismatch: 0 };
   const events = {
     open() {},
     push() {},
     down: () => heard.down++,
     gone: (what, reason) => heard.gone.push([what, reason]),
-    mismatch() {},
+    mismatch: () => heard.mismatch++,
   };
-  const l = new SyncLink("f1", events, () => "", async () => {
+  const l = new SyncLink("f1", events, speaks, async () => {
     heard.asked++;
     return ask;
   });
@@ -145,5 +148,34 @@ describe("The sync connection refused before it opened", () => {
     await settle(5);
     assert.equal(heard.asked, 0, "a drop after the socket opened is the network's");
     l.stop();
+  });
+});
+
+// The review of the upgrade's fixes, 2026-12-24: the window went on with a
+// server updated one release ahead, and its kept folder's sync stopped for
+// good: what was typed meanwhile stayed on the device until a reload.
+describe("The sync connection to a server of another build", () => {
+  const hello = (contract, contractVersion) => JSON.stringify({ hello: { contract, contractVersion } });
+  test("one contract apart it goes on; further apart it waits for the page that matches", async () => {
+    globalThis.document = { querySelector: () => ({ content: "ours", dataset: { number: "3" } }) };
+    try {
+      for (const [said, goesOn] of [
+        [hello("ours", 3), true],
+        [hello("theirs", 3), true],
+        [hello("theirs", 4), true],
+        [hello("theirs", 5), false],
+        [hello("theirs", 1), false],
+        [hello("theirs", undefined), false],
+      ]) {
+        sockets.length = 0;
+        const { l, heard } = link("signed-in", speaksWith);
+        l.start();
+        sockets[0].fire("message", { data: said });
+        assert.deepEqual([sockets[0].sent, heard.mismatch], goesOn ? [["open_server_folder"], 0] : [[], 1], said);
+        l.stop();
+      }
+    } finally {
+      delete globalThis.document;
+    }
   });
 });

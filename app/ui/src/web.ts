@@ -27,6 +27,10 @@ import { watchDeskOnPhone } from "./deskOnPhone";
 import { localSignInNotes, watchIfLocal, watchTableOffline } from "./web/localTable";
 import { setPasskeysOffered } from "./web/passkeys";
 import { afterFailedStart } from "./web/openingRefused";
+import { tellStale } from "./web/staleBuild";
+
+// A page passed through (the sign-in, an invitation taken) is replaced by
+// the one it leads to: Back never comes to it again, spent.
 
 // The folder button is on the page before the window's script, which this
 // one imports only after the server said who is signed in: a click on it
@@ -65,8 +69,19 @@ async function visitor(token: string): Promise<void> {
     },
     { once: true },
   );
-  await loaded;
+  const window_ = await loaded;
+  window_.installPageBack(() => location.href);
+  tellStale(window_.serverUpdate);
   openHeld();
+}
+
+/** The window's address: the page's, naming the folder it shows now. */
+function folderAddress(): string {
+  const url = new URL(location.href);
+  const id = currentFolderId();
+  if (id) url.searchParams.set("folder", id);
+  else url.searchParams.delete("folder");
+  return url.href;
 }
 
 /** How many changes a page before this one kept when the server ended the
@@ -90,6 +105,19 @@ async function start(): Promise<void> {
   if (location.pathname.startsWith("/r/")) {
     const token = decodeURIComponent(location.pathname.slice("/r/".length)).split("/")[0] ?? "";
     return visitor(token);
+  }
+  // The game master's view of his table as one player sees it (ADR 0110
+  // item 13): the same window as a link's, through that player's eyes.
+  if (location.pathname.startsWith("/v/")) {
+    const token = decodeURIComponent(location.pathname.slice("/v/".length)).split("/")[0] ?? "";
+    const { lensPage } = await import("./play/lensPage");
+    return lensPage(token, async (board) => {
+      const loaded = import("./main");
+      // The player window opens the board it was asked for once the folder is shown (ADR 0121 T7b').
+      if (board) addEventListener("verso:folder-shown", () => void loaded.then((m) => m.openNote(board, false)), { once: true });
+      tellStale((await loaded).serverUpdate);
+      openHeld();
+    });
   }
   // Copying works over plain HTTP too, where the browser gives no
   // clipboard of its own (ADR 0073 item 6, amended 2026-10-16).
@@ -151,7 +179,7 @@ async function start(): Promise<void> {
     const pairing = s.pairing !== false;
     if (path === "/pair" && pairing) return pairPage(s.link === true);
     if (path !== "/signin") {
-      location.href = `/signin?next=${encodeURIComponent(path === "/pair" ? "/" : path + location.search)}`;
+      location.replace(`/signin?next=${encodeURIComponent(path === "/pair" ? "/" : path + location.search)}`);
       return;
     }
     signInPage(false);
@@ -164,20 +192,20 @@ async function start(): Promise<void> {
   }
   if (!s.account) {
     if (path !== "/signin") {
-      location.href = `/signin?next=${encodeURIComponent(path + location.search)}`;
+      location.replace(`/signin?next=${encodeURIComponent(path + location.search)}`);
       return;
     }
     return signInPage(s.mail);
   }
   if (path === "/signin") {
-    location.href = "/";
+    location.replace("/");
     return;
   }
   // The administration is a console of its own (ADR 0077), served with or
   // without the window.
   if (path === "/admin" || path.startsWith("/admin/")) {
     if (!s.account.admin) {
-      location.href = "/";
+      location.replace("/");
       return;
     }
     const { consolePage } = await import("./web/console");
@@ -198,7 +226,9 @@ async function start(): Promise<void> {
   if (path === "/account") history.replaceState(null, "", "/");
   document.documentElement.dataset.host = "server";
   await pullSettings(s.account);
-  pushSettings();
+  // A change the account kept refusing is said, in the window's own toast
+  // (imported later, for the reason given at plainHttpNotice below).
+  pushSettings((title, sentence) => void import("./main").then((m) => m.flash("warning", title, sentence)));
   // Ask the browser to keep this site's storage (ADR 0073 item 8): WebKit
   // is likelier to grant it to a page installed on the home screen; a
   // refusal changes nothing today, when nothing is kept offline.
@@ -207,7 +237,11 @@ async function start(): Promise<void> {
   // A computer that serves: its table can go away under the window (the
   // computer off, asleep, the link ended), said as the table offline.
   if (s.local) watchTableOffline();
-  plainHttpNotice();
+  // The window's toast, through the window's own module: ./notify, imported
+  // here (statically, or as an entry of its own), takes the window's modules
+  // in an order where main.ts runs before settings.ts — the sign-in never
+  // drew, or the window broke on a setting not yet made (2026-11-21).
+  void plainHttpNotice((title, sentence) => import("./main").then((m) => m.flash("info", title, sentence)));
   plainHttpMark();
   // The reader's role is shown by the closed lock beside the folder's name
   // (screen/frame.ts), not by a line at the top (maintainer, 2026-10-23).
@@ -216,6 +250,11 @@ async function start(): Promise<void> {
     document.documentElement.dataset.role = next ?? "";
   });
   const window_ = await import("./main");
+  // Back on a phone goes back inside the window (screen/browserBack.ts).
+  window_.installPageBack(folderAddress);
+  tellStale(window_.serverUpdate);
+  // The file list's foot is the window's (screen/frame.ts): its mark now.
+  plainHttpMark();
   openHeld();
   if (others.length > 0) {
     const me = s.account.id;
@@ -269,7 +308,10 @@ void start().catch((e: unknown) => {
   }
   if (next.reload) {
     notice(w().failedReloading, "error", true);
-    setTimeout(() => location.reload(), 3000);
+    // The main script has one name in every build: a copy the browser kept
+    // of the build before asks for pieces that are gone, and a reload alone
+    // asks for it again. Fetched anew, it is the one the reload finds.
+    void fetch("/main.js", { cache: "reload", signal: AbortSignal.timeout(5000) }).catch(() => undefined).finally(() => setTimeout(() => location.reload(), 3000));
   } else {
     notice(w().failedReload, "error", true);
   }

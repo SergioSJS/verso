@@ -112,7 +112,37 @@ async function pull(attempt: number): Promise<void> {
 /** Keep what the server said of a file. */
 export function remember(path: string, access: FileAccess | null | undefined): void {
   if (!access) return;
-  told.set(norm(path), access);
+  const p = norm(path);
+  told.set(p, access);
+  const waits = waiting.get(p);
+  if (!waits) return;
+  waiting.delete(p);
+  for (const go of waits) go(true);
+}
+
+/** Who waits for the word on a file, after what was said of it was forgotten. */
+const waiting = new Map<string, ((heard: boolean) => void)[]>();
+/** How long the word on a file is waited for: the listing that follows every change of access brings it. */
+const WORD_MS = 3000;
+
+/** Resolves when the word on `path` is in: at once if it is already, or if no
+ *  side says any (a folder of this computer alone); false when none came. */
+export function heardOf(path: string): Promise<boolean> {
+  const p = norm(path);
+  if (told.has(p) || (folderAccessNow() === null && !syncedRole)) return Promise.resolve(true);
+  return new Promise((done) => {
+    const go = (heard: boolean): void => {
+      clearTimeout(late);
+      done(heard);
+    };
+    const late = setTimeout(() => {
+      const left = (waiting.get(p) ?? []).filter((x) => x !== go);
+      if (left.length > 0) waiting.set(p, left);
+      else waiting.delete(p);
+      done(false);
+    }, WORD_MS);
+    waiting.set(p, [...(waiting.get(p) ?? []), go]);
+  });
 }
 
 /** What the server last said of `path`, if it did. */
@@ -207,14 +237,30 @@ export function hearAccess(): void {
   };
   for (const name of ["readNote", "readText", "createNote", "writeText", "writeBoard"]) wrap(name, one);
   wrap("writeNote", (d) => one((d as { note?: unknown } | null)?.note));
+  /** Whether the files of the folder shown were listed: the opening lists them itself. */
+  let listed = false;
   wrap("listEntries", (d) => {
     const entries = (d as { path: string; access?: FileAccess }[]) ?? [];
-    for (const e of entries) remember(e.path, e.access);
+    let moved = false;
+    for (const e of entries) {
+      if (e.access && told.get(norm(e.path))?.level !== e.access.level) moved = true;
+      remember(e.path, e.access);
+    }
+    listed = true;
     askRights(entries.filter((e) => !e.access).map((e) => e.path));
+    if (moved) changed();
   });
-  // The person's role or the folder changed: what was said is stale.
-  onCan(forgetAccess);
+  // The person's role or the folder changed: what was said is stale. The
+  // files the window lists already are asked of again: nothing else lists
+  // them after a lost connection came back, and the pencil of the notes a
+  // player edits went from the file list until a reload (2026-12-22).
+  onCan(() => {
+    forgetAccess();
+    // A synced folder's files are asked of the host instead (`askRights`).
+    if (listed && !syncedRole) void commands.listEntries();
+  });
   addEventListener("verso:folder-shown", () => {
+    listed = false;
     told.clear();
     asked.clear();
   });

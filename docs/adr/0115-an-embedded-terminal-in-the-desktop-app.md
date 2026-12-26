@@ -520,6 +520,35 @@ choices, for the maintainer to confirm; no new decision of his:
   against injected script is unchanged — compiling WebAssembly already
   needs a script that runs.
 
+**Amendment (2026-11-19, the Windows round on VM 103) — `[PROPOSED]`,
+chosen in the code, for the maintainer to confirm.** On a Windows with only
+Windows PowerShell 5.1 (no PowerShell 7), the effective execution policy is
+Restricted, so the `.ps1` launchers npm installs (`npx.ps1`, `claude.ps1`,
+`gemini.ps1`) are refused: *"running scripts is disabled"*. The same happens
+in any Windows PowerShell window on such a machine; it is not of Verso's
+making. Three ways out were put: (a) leave it, and the lesson says to install
+PowerShell 7 or change the policy; (b) start `powershell.exe` with
+`-ExecutionPolicy RemoteSigned` for its process; (c) have the AI tools'
+launcher (item 14) start a tool through its `.cmd` launcher. The
+coordinator of the round chose **(c)**, the recommended one:
+
+- **As built:** `pty::typed_word` types, on Windows, `claude.cmd` instead of
+  `claude` when the first directory of the `PATH` that holds the tool has a
+  `.cmd` beside its `.ps1` (`pty::launcher_word`); a native `.exe` found
+  first, a `.cmd` alone, or nothing found, types the plain word. macOS and
+  Linux type the word as before. The execution policy is never changed, and
+  the shell is started as before (`-NoLogo` only).
+- **What a person typing by hand meets:** lesson 36 ("Terminal, CLI e
+  Agentes de IA", both vaults) says in one paragraph that Windows
+  PowerShell 5.1 refuses npm's `.ps1` launchers under the Restricted policy,
+  and that PowerShell 7 (`pwsh`) or typing `npx.cmd` avoids it.
+- **Tests:** `tests_terminal.rs`,
+  `a_tool_with_a_cmd_beside_its_ps1_starts_through_the_cmd` and
+  `off_windows_a_tool_starts_by_its_word`; the check on a real Windows is in
+  [`manual-checks.md`](../reference/manual-checks.md).
+- **Not chosen:** (a) and (b), as put above; no reason beyond the choice of
+  (c) is recorded.
+
 ### Open questions
 
 | # | Question | Options | Recommendation |

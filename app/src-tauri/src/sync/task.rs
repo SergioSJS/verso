@@ -37,6 +37,64 @@ pub(crate) fn tell(ctx: &Ctx, s: &Syncer, event: &str, payload: Value) {
     }
 }
 
+/// Why the server's folder is not in its list: deleted from the server
+/// (its folder trash names it, ADR 0123), said with
+/// [`verso_contract::FOLDER_DELETED`]; or gone, or out of the account's reach.
+pub(crate) fn not_listed(listed: &Value, folder: &str) -> ContractError {
+    let deleted = listed["deleted"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|f| f["id"] == folder);
+    ContractError {
+        kind: ErrorKind::NotFound,
+        message: if deleted {
+            format!(
+                "{}: the server's folder was deleted from the server",
+                verso_contract::FOLDER_DELETED
+            )
+        } else {
+            "the server's folder is gone, or this account no longer reaches it".to_owned()
+        },
+    }
+}
+
+/// Whether an error says the server's folder was deleted from the server.
+fn says_deleted(e: &ContractError) -> bool {
+    e.kind == ErrorKind::NotFound && e.message.contains(verso_contract::FOLDER_DELETED)
+}
+
+impl Syncer {
+    /// The server's folder was deleted from the server (ADR 0123): sync
+    /// turns off as for a revoked share — the files here stay as they are,
+    /// nothing is deleted on this device — and the folder's state says so,
+    /// and when, until sync is turned on again.
+    pub(crate) fn deleted(&self, ctx: &Ctx) {
+        let revoked = engine::Revoked {
+            at: log::now(),
+            name: lock(&self.status).folder_name.clone(),
+            deleted: true,
+        };
+        log::write(
+            "WARN",
+            "sync",
+            &format!(
+                "turned off: folder {}: {} was deleted from {} ({}); the files here are kept",
+                self.key, revoked.name, self.url, self.folder
+            ),
+        );
+        if let Err(e) = self.turned_off(ctx.config.as_deref(), Some(revoked)) {
+            log::write(
+                "ERROR",
+                "sync",
+                &format!("turning off a deleted folder's sync: {}", e.message),
+            );
+        }
+        (ctx.shown)(&self.key, &off_status(ctx.config.as_deref(), &self.key));
+        self.seat_gone(ctx);
+    }
+}
+
 /// Run a folder's sync until it is turned off or no window shows the
 /// folder: connected, a pass, then waiting for a reason — the watcher, the
 /// server's push, the person, the scan's five minutes — for the next;
@@ -60,6 +118,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
         };
         let mut l = match linked {
             Ok(l) => l,
+            // Deleted from the server while this device was away (ADR 0123).
+            Err(e) if says_deleted(&e) => {
+                s.deleted(&ctx);
+                return;
+            }
             Err(e) => {
                 // The network is down, or the server: offline either way.
                 let offline = matches!(e.kind, ErrorKind::Unavailable | ErrorKind::Unreachable);
@@ -76,7 +139,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                 s.set(&ctx, |st| {
                     st.state = if offline { "offline" } else { "error" }.to_owned();
                     st.message = Some(e.message.clone());
-                    let problem = problem_of(&e, s.cloud.is_some());
+                    let problem = problem_here(&ctx, &s, &e);
                     st.versions = if problem == "version" {
                         lock(&s.versions).clone()
                     } else {
@@ -109,6 +172,8 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
         let mut ended = false;
         // The folder's owner revoked the share: sync turns off.
         let mut revoked = false;
+        // The folder itself was deleted from the server (ADR 0123).
+        let mut deleted = false;
         while !gone(&s) {
             let passed = pass(&ctx, &s, &mut l).await;
             // The link works: the next time it is lost, the wait starts over.
@@ -134,7 +199,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                     s.set(&ctx, |st| {
                         st.state = "error".to_owned();
                         st.message = Some(e.message.clone());
-                        st.problem = Some(problem_of(&e, s.cloud.is_some()).to_owned());
+                        st.problem = Some(problem_here(&ctx, &s, &e).to_owned());
                     });
                 }
             }
@@ -167,6 +232,8 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                         Some(remote::Heard::Event(e, payload)) => tell(&ctx, &s, &e, payload),
                         Some(remote::Heard::Gone(what, _)) if what == "session" => {
                             log::write("INFO", "sync", "signed out: the server ended this device's session");
+                            // Its key ended with it (ADR 0112 item 2).
+                            crate::device_key::forget(&*ctx.secrets, &s.url);
                             ended = true;
                             break true;
                         }
@@ -174,6 +241,13 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                             if what == "folder" && why.as_deref() == Some("revoked") =>
                         {
                             revoked = true;
+                            break true;
+                        }
+                        Some(remote::Heard::Gone(what, why))
+                            if what == "folder"
+                                && why.as_deref() == Some(verso_contract::FOLDER_DELETED) =>
+                        {
+                            deleted = true;
                             break true;
                         }
                         _ => break true,
@@ -189,6 +263,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
             if revoked {
                 s.live.lost();
                 s.revoked(&ctx);
+                return;
+            }
+            if deleted {
+                s.live.lost();
+                s.deleted(&ctx);
                 return;
             }
             if lost {
@@ -222,10 +301,21 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
     }
 }
 
-/// The person signed in to the server at `url` again (Settings › Servers):
-/// each folder that syncs with it tries at once, its wait started over,
-/// instead of waiting for its next scan.
-pub(crate) fn signed_in<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &str) {
+/// What `e` is, as [`problem_of`] reads it, but a session refused by a server
+/// this device signed out of is not one the server ended.
+fn problem_here(ctx: &Ctx, s: &Syncer, e: &ContractError) -> &'static str {
+    let problem = problem_of(e, s.cloud.is_some());
+    let left = || servers::find(ctx.config.as_deref(), &s.url).is_ok_and(|l| l.is_none());
+    if problem == "signed_out" && left() {
+        return "not_signed_in";
+    }
+    problem
+}
+
+/// The person signed in to the server at `url` again, or out of it (Settings ›
+/// Servers): each folder that syncs with it tries at once, its wait started
+/// over, instead of waiting for its next scan.
+pub(crate) fn accounts_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &str) {
     let syncs: Vec<_> = lock(&app.state::<App>().syncs)
         .values()
         .filter(|s| s.of_server(url))

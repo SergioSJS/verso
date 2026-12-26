@@ -15,6 +15,7 @@ import { cells } from "../table";
 import { TableEditor } from "../tableEditor";
 import { icon } from "../icons";
 import { t } from "../strings";
+import { largeDiagram } from "../largeView";
 import { renderMermaid } from "../mermaid";
 import { hasCapability } from "../capabilities";
 import { planValueEdit, sameText, type Refusal, type Value, type ValuePath, type WriteOutcome } from "../statblock/edit";
@@ -22,6 +23,7 @@ import { isStatblockFence, renderStatblock } from "../statblock/render";
 import { isRollFence, parseRoll } from "../rollblock/format";
 import { rollCard } from "../rollblock/card";
 import { startOf, FrontmatterWidget } from "./widgets";
+import { valueWritten } from "./valueWritten";
 import { mathSpans, inlineText, aloneInParagraph } from "./math";
 import { frontmatterEnd } from "./frontmatter";
 import { audioTarget } from "../audio/state";
@@ -167,6 +169,7 @@ function writeStatblock(view: EditorView, el: HTMLElement, text: string, key: Va
   const plan = planValueEdit(slice, key, value);
   if ("why" in plan) return { ok: false, why: plan.why };
   view.dispatch({ changes: { from: inside.from + plan.from, to: inside.from + plan.to, insert: plan.insert } });
+  for (const told of view.state.facet(valueWritten)) told(inside.from + plan.from, slice.slice(plan.from, plan.to), plan.insert);
   return { ok: true };
 }
 
@@ -256,7 +259,7 @@ export class BlockWidget extends WidgetType {
 
       const mount = document.createElement("div");
       mount.className = "mermaid-svg-container";
-      el.append(mount);
+      el.append(largeDiagram(mount, false), mount);
 
       el.addEventListener("click", (e) => {
         if ((e.target as HTMLElement).closest("button")) return;

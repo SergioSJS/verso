@@ -59,7 +59,11 @@ async function stubPlay(page, { gesture = false } = {}) {
     window.__untouched = () => (touched = !refuse);
     window.__plays = [];
     HTMLMediaElement.prototype.play = function () {
-      if (!touched) return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+      if (!touched) {
+        // As Safari does (an iPad, 2026-12-23): refused, and "playing" and "pause" said all the same.
+        setTimeout(() => ["playing", "pause"].forEach((t) => this.dispatchEvent(new Event(t))), 20);
+        return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+      }
       window.__plays.push(this.getAttribute("src"));
       this.dispatchEvent(new Event("playing"));
       return Promise.resolve();
@@ -143,7 +147,10 @@ test("the game master's Music tab: the folder's tracks as a list, play, pause, t
   await now(view).getByRole("button", { name: "Pausar" }).click();
   await expect.poll(async () => (await app.calls("table_sound")).at(-1)).toEqual(expect.objectContaining({ wish: "pause" }));
   await expect(now(view).getByRole("button", { name: "Continuar" })).toBeVisible();
+  // A player, who has no such button, reads it in the heading (2026-12-23).
+  await expect(now(view).getByRole("heading", { name: "Pausada" })).toBeVisible();
   await now(view).getByRole("button", { name: "Continuar" }).click();
+  await expect(now(view).getByRole("heading", { name: "Tocando agora" })).toBeVisible();
   const master = view.getByRole("slider", { name: "Volume da mesa" });
   await master.fill("40");
   await master.dispatchEvent("change");
@@ -228,6 +235,20 @@ test("a refusal is said in the window's language, never the server's English", a
   });
   await view.locator(".music-folders").getByRole("button", { name: "Tocar “taverna”" }).click();
   await expect(page.locator("#status")).toHaveText("Esta pasta não tem mesa: a música toca só nesta janela.");
+});
+
+test("a folder without sound files tells who can put them where, and a player only that nothing plays", async ({ app, page }) => {
+  for (const [role, told] of [["owner", true], ["reader", false]]) {
+    await app.open("?vault=empty");
+    await page.evaluate((r) => {
+      const t = window.__harness.table;
+      t.role = r;
+      t.up = true;
+    }, role);
+    const view = await openMusic(page);
+    await expect(now(view)).toContainText("Nada tocando");
+    await expect(view.getByText(/Ponha MP3/)).toBeVisible({ visible: told });
+  }
 });
 
 test("a player's Music tab: no controls, their own volume, mute and Follow; a track they do not see is named as one, with why, and nothing is fetched", async ({ app, page }, info) => {

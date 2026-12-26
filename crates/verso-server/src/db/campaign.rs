@@ -239,6 +239,25 @@ fn campaign(r: &rusqlite::Row<'_>) -> rusqlite::Result<Campaign> {
 }
 
 impl Db {
+    /// The key the names of the tokens' pictures are made with for the
+    /// players (`faces`), made the first time it is asked for and kept: the
+    /// names stay the same across restarts, as a device's copy of a board
+    /// holds them.
+    pub fn face_key(&self) -> R<String> {
+        const KEY: &str = "players.face_key";
+        if let Some(k) = self.setting(KEY)? {
+            return Ok(k);
+        }
+        let made = crate::crypto::token()?;
+        self.conn()
+            .execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+                params![KEY, made],
+            )
+            .map_err(e)?;
+        Ok(self.setting(KEY)?.unwrap_or_default())
+    }
+
     /// The tables of `folder`, the shortest root first.
     pub fn campaigns_of(&self, folder: &str) -> R<Vec<Campaign>> {
         let conn = self.reader();
@@ -322,6 +341,7 @@ impl Db {
                 params![folder, root],
             )
             .map_err(e)?;
+            super::table_play::undone(&tx, folder, root)?;
             rehome_log(&tx, folder)?;
             forget_players_logs(&tx, folder)?;
         }
@@ -549,10 +569,15 @@ impl Db {
     }
 
     /// `from` (a note or a folder) was renamed or moved to `to`: the state
-    /// of what it holds, and the tables rooted in it, follow.
+    /// of what it holds, and the tables rooted in it, follow, over what the
+    /// name kept of a folder that left it (`campaign_left`).
     pub fn campaign_move(&self, folder: &str, from: &str, to: &str) -> R<usize> {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(e)?;
+        if from != to && !to.is_empty() {
+            drop_state_under(&tx, folder, to)?;
+            super::left::leave(&tx, folder, from, &under_sql(from))?;
+        }
         let under = under_sql(from);
         let mut touched = 0;
         for (table, column) in [
@@ -580,8 +605,30 @@ impl Db {
             params![folder, from, under, to],
         )
         .map_err(e)?;
+        touched += super::table_play::moved(&tx, folder, from, to)?;
         tx.commit().map_err(e)?;
         Ok(touched)
+    }
+
+    /// The table at `root` is about to follow its files to the folder `to`,
+    /// where they came one by one: what each brought there is kept at its old
+    /// name, for [`Self::campaign_move`] to carry with the rest.
+    pub fn campaign_gathered(&self, folder: &str, root: &str, to: &str) -> R<()> {
+        let conn = self.conn();
+        for table in ["campaign_access", "campaign_files"] {
+            conn.execute(
+                &format!(
+                    "UPDATE OR REPLACE {table} SET path = {}
+                     WHERE folder = ?1 AND ?2 <> '' AND {}
+                       AND path IN (SELECT path FROM manifest WHERE folder = ?1)",
+                    rebased("path"),
+                    under_of("path")
+                ),
+                params![folder, to, under_sql(to), root],
+            )
+            .map_err(e)?;
+        }
+        Ok(())
     }
 
     /// `path` (a note or a folder) went into the bin, at `bin`: the access
@@ -597,8 +644,10 @@ impl Db {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(e)?;
         drop_binned_tables(&tx, folder, bin)?;
+        super::left::leave(&tx, folder, path, &under_sql(path))?;
         let mut touched = state_moved(&tx, folder, path, bin)?;
         touched += tables_moved(&tx, folder, (path, bin), ("campaigns", "campaigns_binned"))?;
+        touched += super::table_play::dropped(&tx, folder, path)?;
         tx.commit().map_err(e)?;
         Ok(touched)
     }
@@ -636,6 +685,7 @@ impl Db {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(e)?;
         let under = under_sql(path);
+        super::left::leave(&tx, folder, path, &under)?;
         let mut touched = 0;
         for (table, column) in [
             ("campaign_access", "path"),
@@ -658,6 +708,7 @@ impl Db {
             params![folder, path, under],
         )
         .map_err(e)?;
+        touched += super::table_play::dropped(&tx, folder, path)?;
         rehome_log(&tx, folder)?;
         forget_players_logs(&tx, folder)?;
         tx.commit().map_err(e)?;
@@ -669,8 +720,9 @@ impl Db {
     /// its role writes): the notes granted to it are granted to no one, it is
     /// in no audience, and what its log kept goes — so that if it is let in
     /// again it begins anew, and never inherits the audiences it had or counts
-    /// what happened while it was out. Nothing, if it still reads the folder
-    /// by another way.
+    /// what happened while it was out. What was kept from it alone stays kept
+    /// from it ([`GIVEN`]). Nothing, if it still reads the folder by another
+    /// way.
     pub fn campaign_account_left(&self, folder: &str, account: &str) -> R<()> {
         let mut conn = self.conn();
         let tx = conn.transaction().map_err(e)?;
@@ -702,13 +754,19 @@ impl Db {
             self.refresh_images(&conn);
             return Ok(());
         }
+        tx.execute(
+            &format!("DELETE FROM campaign_access WHERE folder = ?1 AND account = ?2 AND {GIVEN}"),
+            params![folder, account],
+        )
+        .map_err(e)?;
         for table in [
-            "campaign_access",
             "campaign_viewer",
             "campaign_skip",
             "campaign_lost",
             "campaign_gone",
             "campaign_rights",
+            "table_news",
+            "campaign_pins",
         ] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE folder = ?1 AND account = ?2"),
@@ -721,6 +779,16 @@ impl Db {
         Ok(())
     }
 }
+
+/// A player's row of `campaign_access` that gives them no less than everyone
+/// has of the path. One that gives less keeps it from them: forgotten, it
+/// would open to them what the game master hid from them alone, the day they
+/// are let in again (found by the shuffled orders, 2026-12-25, order 3062).
+const GIVEN: &str = "NOT EXISTS (
+  SELECT 1 FROM campaign_access w WHERE w.folder = campaign_access.folder
+     AND w.path = campaign_access.path AND w.account IS NULL
+     AND CASE w.level WHEN 'edit' THEN 2 WHEN 'see' THEN 1 ELSE 0 END
+       > CASE campaign_access.level WHEN 'edit' THEN 2 WHEN 'see' THEN 1 ELSE 0 END)";
 
 /// The players' logs of `folder` begin after its last change, once: from
 /// here on a note is released to some players. The change before it is
@@ -761,9 +829,11 @@ fn forget_players_logs(conn: &rusqlite::Connection, folder: &str) -> R<()> {
             .map_err(e)?;
     }
     // What a player was given of a file goes; the whole table's row stays
-    // with the file.
+    // with the file, and what kept it from a player alone.
     conn.execute(
-        "DELETE FROM campaign_access WHERE folder = ?1 AND account IS NOT NULL",
+        &format!(
+            "DELETE FROM campaign_access WHERE folder = ?1 AND account IS NOT NULL AND {GIVEN}"
+        ),
         [folder],
     )
     .map_err(e)?;

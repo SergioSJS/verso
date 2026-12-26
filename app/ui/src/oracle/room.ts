@@ -4,9 +4,11 @@
 
 /** The oracle in a room (ADR 0102 item 5, decided 2026-10-20): in a note
  *  open in a room, the server draws — its generator, not this window's — and
- *  the others hear the draw as they hear dice; alone, offline, or when the
- *  room does not answer, the window draws as before (ADR 0088 item 7). The
- *  question's text never leaves the window. */
+ *  the others hear the draw as they hear dice; at a server's table with no
+ *  live room (the palette, a board), the table's server draws and its log
+ *  keeps the draw as a room's (decided 2026-12-06); alone, offline, or when
+ *  the server does not answer, the window draws as before (ADR 0088 item
+ *  7). The question's text never leaves the window. */
 
 import { commands, type CollabOracle, type ContractError, type OracleAsk, type OracleDraw } from "../bindings";
 import { liveRoom } from "../collab";
@@ -22,14 +24,28 @@ import { rollOracleTable, tableDrawn, type OracleTable, type TableRollResult } f
  *  says why it is only this window's, when it was meant to be shared. */
 export type Drawn<T> = { ok: true; value: T; shared: boolean; note: string | null } | { ok: false; why: string };
 
-/** Ask the server of the note's room for `ask`; null when this window is not
- *  in a live room (draw here), else the answer or why it was refused. A
- *  room that does not answer is drawn here, and said. */
-async function inRoom(path: string | undefined, ask: OracleAsk): Promise<{ draw: OracleDraw } | { here: string | null } | { why: string }> {
-  if (!path || !liveRoom(path)) return { here: null };
+/** An oracle table's note (`source`, a table of the folder; none for a
+ *  built-in) and name, which the table's server keeps with a draw made from
+ *  no room and tells only to whoever sees that note. */
+type From = { source?: string | null; name?: string | null };
+
+/** Ask the server of the note's room for `ask`, else, at a server's table,
+ *  the table's server; `here` when this window draws it (no server, or one
+ *  that does not answer: said), else the answer or why it was refused. */
+async function inRoom(path: string | undefined, ask: OracleAsk, from: From = {}): Promise<{ draw: OracleDraw } | { here: string | null } | { why: string }> {
+  const table = tableSource();
+  if (!path || !liveRoom(path)) {
+    if (!isServerTable(table)) return { here: null };
+    // No live room (the palette, a board): the table's server draws and its
+    // log keeps it, in the Secret mode a roll from there takes (decided 2026-12-06).
+    const r = await table.draw(ask, { source: from.source ?? null, name: from.name ?? null, path: path ?? null, secret: table.secret }).catch((e: unknown) => ({ error: String(e), unavailable: true }));
+    if ("entry" in r && r.entry.draw) return { draw: r.entry.draw };
+    if ("error" in r && !r.unavailable) return { why: os.drawRefused(r.error) };
+    // Out of the server's reach: drawn here, on no log, and said.
+    return { here: os.notAtTable };
+  }
   const call = commands.collabOracle(path, ask).catch((e: unknown): { status: "error"; error: ContractError } => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError }));
   // The server also appends this draw to the table and tells this window, which is not news (ADR 0107).
-  const table = tableSource();
   const r = isServerTable(table) ? await table.making(call, (a) => (a.status === "ok" ? claimDraw(path, a.data) : null)) : await call;
   if (r.status === "ok") return { draw: r.data };
   if (r.error.kind === "unavailable") return { here: os.drawnHere };
@@ -73,7 +89,7 @@ export async function drawSpark(path: string | undefined, lang: "pt" | "en"): Pr
 /** An entry of `table`. */
 export async function drawTable(path: string | undefined, table: OracleTable): Promise<Drawn<TableRollResult | null>> {
   if (table.entries.length < 1) return { ok: true, value: null, shared: false, note: null };
-  const served = await inRoom(path, { kind: "table", entries: [...table.entries] });
+  const served = await inRoom(path, { kind: "table", entries: [...table.entries] }, { source: table.note ?? null, name: table.name });
   if ("why" in served) return { ok: false, why: served.why };
   if ("draw" in served) {
     const value = tableDrawn(table, served.draw.roll, served.draw.words[0] ?? "");

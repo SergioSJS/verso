@@ -8,6 +8,7 @@
 // heading, a link's label) are in the interface's language. Pure.
 
 import { fitName } from "../attachName";
+import { aligned, gridless, sceneData } from "../board/scene";
 import type { Dungeon, DungeonText } from "./dungeon";
 import { dungeonBody } from "./dungeon";
 import type { PictureInfo } from "./picture";
@@ -175,13 +176,19 @@ export function settlementNote(o: { title: string; generator: string; version: s
 /** The width a village's or a city's picture is laid at on the board. */
 export const SETTLEMENT_WIDTH = 2000;
 
-/** A village's or a city's board: its picture as the map (ADR 0090), the
- *  note as a card beside it. */
-export function settlementBoard(path: string, picture: PictureInfo, notePath: string): { nodes: Record<string, unknown>[]; edges: never[] } {
+/** A village's or a city's board: its picture the map (ADR 0090) of a
+ *  scene with no grid drawn ("Sem grade", the polish round of 2026-11-19:
+ *  a city map is a scene as a dungeon's is, its pins, tokens, fog and
+ *  ruler working there; its scale is the usual one until the game master
+ *  sets it), the note as a card beside it. */
+export function settlementBoard(path: string, picture: PictureInfo, notePath: string, o: { lang?: string; hash?: string | null; title?: string } = {}): { nodes: Record<string, unknown>[]; edges: never[] } {
   const height = Math.round((SETTLEMENT_WIDTH * picture.height) / picture.width);
+  const box = { x: 0, y: 0, width: SETTLEMENT_WIDTH, height };
+  const scene = sceneData(aligned({ grid: gridless(o.lang ?? "en"), map: null, anchor: null, rest: {} }, box, { id: "wv-map", box }, o.hash ?? null));
   return {
     nodes: [
-      { id: "wv-map", type: "file", file: path, x: 0, y: 0, width: SETTLEMENT_WIDTH, height, verso: { map: true, locked: true } },
+      { id: "wv-scene", type: "group", ...(o.title ? { label: o.title } : {}), ...box, verso: { scene } },
+      { id: "wv-map", type: "file", file: path, ...box, verso: { map: true, locked: true } },
       { id: "wv-note", type: "file", file: notePath, x: SETTLEMENT_WIDTH + 80, y: 0, width: 480, height: 480 },
     ],
     edges: [],

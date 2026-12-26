@@ -125,6 +125,10 @@ test("a table with a die column chooses by range; others every row alike (item 3
   assert.equal(rowOf(ranged, 1).text, "Nada");
   assert.equal(rowOf(ranged, 51).text, "[[Lobos]]");
   assert.equal(rowOf(ranged, 100).text, "Um dragão");
+  // The percentile die reaches 100 too: `00` is 100 (Atlas bug hunt, 2026-12-03).
+  const pct = readTable(["| d% | Tesouro |", "| --- | --- |", "| 01-95 | Nada |", "| 96-00 | Uma espada |"]);
+  assert.equal(rowOf(pct, 100).text, "Uma espada");
+  assert.equal(rowOf(pct, 96).text, "Uma espada");
   // The README's header is read too, and a comma list of totals.
   const lookup = readTable(["| dice: 1d20 | Heading |", "| --- | --- |", "| 1-2 | Um |", "| 13,14 | Dois |"]);
   assert.equal(lookup.notation, "1d20");
@@ -152,4 +156,16 @@ test("a heard roll names the die that was clicked; an older peer's names none, a
   assert.equal(occurrenceOf({ occurrence: 0 }), 0);
   for (const o of [undefined, null, -1, 1.5, Number.NaN]) assert.equal(occurrenceOf({ occurrence: o }), 0, String(o));
   assert.equal(occurrenceOf(rollHere("1d20")), 0);
+});
+
+// The palette's roller (review 2026-12-06): a double click on Roll, or a
+// double Enter, at a server's table made two server rolls, both in
+// everyone's log; the note's card, the composer and a statblock's roll all
+// wait for the one on its way.
+test("the roller rolls once while a roll is on its way", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/dice/roller.ts", import.meta.url), "utf8");
+  const submit = src.slice(src.indexOf("const submit = async () => {"));
+  assert.match(submit, /^const submit = async \(\) => \{\n\s+if \(busy\) return;\n\s+busy = true;\n\s+go\.setAttribute\("aria-busy", "true"\);\n\s+try \{/);
+  assert.match(submit, /\} finally \{\n\s+busy = false;\n\s+go\.removeAttribute\("aria-busy"\);\n\s+\}/);
 });

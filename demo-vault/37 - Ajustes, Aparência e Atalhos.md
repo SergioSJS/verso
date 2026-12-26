@@ -26,6 +26,8 @@ A lista da esquerda vem em quatro grupos. Uma seção só aparece onde vale: a d
 - **Atalhos**: as teclas de cada comando.
 - **Créditos e agradecimentos**: quem e o que o Verso usa, com os avisos que cada licença pede.
 
+No pé da lista, **Apoie no Ko-fi** abre no seu navegador a página onde dá para pagar um café a quem faz o Verso, que é gratuito.
+
 **Notas & Editor**
 - **Editor**: abas de pré-visualização, o modo em que as notas abrem, a correção ortográfica, as alças dos blocos, as sugestões de link e os números de linha.
 - **Arquivos e links**: o espaço da pasta e o tamanho da lixeira, o prazo do histórico de versões, pastas de build e `.gitignore`, o tamanho máximo de um arquivo importado, as pastas ocultas do seletor, o formato dos links novos, e as pastas de anexos e dos templates.
@@ -58,6 +60,7 @@ Experimente: em **Arquivos e links**, desligue **Ignorar pastas de build** e vej
   - **Tom do escuro**, no tema escuro: **Suave** (o padrão, para ler e escrever por horas), **Profundo** (quase preto, para um quarto escuro ou uma tela OLED) e **Penumbra** (mais claro).
 - **Texto**: o **Tamanho da fonte**, de 12 a 30 pixels, e a **Largura do texto**: **Do tema** (o padrão: segue a largura do tema, ou a do Verso), **Estreita** (40 rem), **Média** (48 rem), **Padrão** (100 caracteres), **Larga** (72 rem) ou **Tela inteira**. O tamanho da fonte muda só o texto das notas — leitura e edição —, nunca a interface nem esta janela; a largura que você escolher vale por cima da do tema, e o efeito aparece na hora.
 - **Zoom da janela** (no aplicativo de mesa): − , o nível e + , com **Redefinir (100%)**, o mesmo zoom dos atalhos; cada mudança de zoom também aparece por um instante num selo no canto da janela.
+- **Tamanho da letra e dos ícones** (no app de celular e de tablet, no lugar do zoom): − , o nível e + , de 80 % a 140 %, só neste aparelho; o mapa do board não muda. Num tablet tudo já nasce um pouco maior que no computador.
 - **Mais opções de texto**: a fonte do texto da interface e a cor de destaque dos títulos, de âmbar a ametista.
 - **Botões da faixa lateral**: cada um com o seu interruptor; a engrenagem de Ajustes fica sempre, para que haja volta.
 

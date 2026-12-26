@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wheel-precise"
+description = "Enables the wheel_precise command without any pre-configured scope."
+commands.allow = ["wheel_precise"]
+
+[[permission]]
+identifier = "deny-wheel-precise"
+description = "Denies the wheel_precise command without any pre-configured scope."
+commands.deny = ["wheel_precise"]

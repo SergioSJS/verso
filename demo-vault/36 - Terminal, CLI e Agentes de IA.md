@@ -28,6 +28,8 @@ O terminal vem **desligado**. Um shell num app de notas não é para todo mundo;
 
 Em **Ajustes › Aplicação › Recursos**, ligue **Terminal**. O atalho **Tudo** não liga o terminal: ele fica desligado até você ligar à mão, como os Dados 3D. Desligar fecha as abas de terminal abertas e encerra os programas delas.
 
+No primeiro terminal de cada vez que o app abre, o sistema pergunta **Permitir um terminal nesta sessão?**: **Permitir** abre o shell, e os próximos terminais não perguntam mais até você fechar o app. Com **Cancelar**, a aba diz que o terminal não foi permitido nesta sessão, e o botão **Permitir** dela pergunta de novo.
+
 ### Abrir um terminal
 
 - Na paleta (`⌘ ⇧ P`, ou `Ctrl + Shift + P`): **Novo terminal**. Ele abre na raiz da pasta da janela.
@@ -56,20 +58,22 @@ O terminal recebe quase todas as teclas. Estas continuam do app, e são o caminh
 | Buscar nas notas | `⌘ K` | `Ctrl + K` |
 | Fechar a aba | `⌘ W` | `Ctrl + W` |
 
-- **Copiar e colar:** com texto selecionado, `⌘ C` (ou `Ctrl + C`) copia; sem seleção, `Ctrl + C` interrompe o programa, como em qualquer terminal. `⌘ V` (ou `Ctrl + V`) cola.
+- **Copiar e colar:** com texto selecionado, `⌘ C` (ou `Ctrl + C`) copia; sem seleção, `Ctrl + C` interrompe o programa, como em qualquer terminal. No Windows e no Linux, `Ctrl + Shift + C` também copia a seleção, como no Terminal do Windows e no do GNOME. `⌘ V` (ou `Ctrl + V`) cola.
 - No Mac, `⌘` nunca vai para o shell, e **Option** digita acentos e caracteres especiais. Para atalhos no estilo Emacs com Option, ligue **Option como Meta** em **Ajustes › Terminal e agentes**.
 - **Limpar**, acima do terminal e no menu da aba, apaga o que já foi escrito na tela.
 
 ### Fechar, recarregar, sair
 
 - Fechar a aba encerra o shell e tudo o que ele abriu. Se um programa ainda roda nele, o Verso pergunta antes (no Windows, pergunta sempre).
-- Digitar `exit` fecha a aba; a barra de status diz com que código o terminal terminou.
+- Digitar `exit` fecha a aba; a barra de status diz com que código o terminal terminou (num painel estreito, a frase quebra a linha em vez de ser cortada).
 - **Recarregar a janela** (`⌘ R`) não mata o que roda: a aba volta e encontra o mesmo shell, com o que ele escreveu por último. Fechar o app encerra os terminais (perguntando, se há programa rodando); ao abrir de novo, a aba começa um shell novo no mesmo lugar.
 
 ### Em cada sistema
 
 - **macOS:** o seu shell de login (`$SHELL`, normalmente o `zsh`), com o `~/.zprofile` e o `~/.zshrc`; o `PATH` do Homebrew e do `npm` vem junto. Na primeira vez que um programa no terminal abre `~/Documents`, o macOS pergunta se o **Verso** pode acessar a pasta.
 - **Windows:** o PowerShell (`pwsh.exe` quando instalado, senão o `powershell.exe`). Em **Ajustes › Terminal e agentes › Shell do terminal** você troca pelo **Prompt de Comando**. O `wsl` funciona digitado no PowerShell.
+
+  O Windows PowerShell 5.1, o que vem com o Windows, tem a política de execução **Restricted**: ele recusa os lançadores `.ps1` que o `npm` instala, e `npx` digitado dá *a execução de scripts foi desabilitada neste sistema*. O PowerShell 7 (`pwsh`) não tem esse bloqueio; no 5.1, digite `npx.cmd` (e `claude.cmd`, `gemini.cmd`). O botão **Ferramentas de IA** já abre a ferramenta pelo `.cmd` dela, e o Verso não muda a política do seu Windows.
 - **Linux:** o seu shell de login (`$SHELL`, ou o `bash`).
 
 Para leitores de tela, **Modo leitor de tela no terminal** (em **Ajustes › Terminal e agentes**) faz o leitor anunciar o que o terminal escreve.
@@ -92,14 +96,14 @@ Rode-o no terminal do app ou em qualquer outro:
 
 | Comando | Faz |
 | :--- | :--- |
-| `verso index ~/Notas` | indexa a pasta |
+| `verso index ~/Notas` | indexa a pasta e diz quanto espaço ela ocupa |
 | `verso search ~/Notas reunião` | busca nas notas (`--limit 50` para mais resultados) |
 | `verso backlinks ~/Notas "Projeto Alpha"` | quem aponta para uma nota (pelo nome, como num link, ou pelo caminho dentro da pasta) |
-| `verso backlinks ~/Notas --unresolved` | os links que não levam a nenhuma nota: notas que ainda não existem, e anexos |
+| `verso backlinks ~/Notas --unresolved` | os links sem destino: não há nota nem arquivo com esse nome na pasta |
 | `verso ~/Notas` | abre a pasta no app — com o app aberto, numa janela própria |
 | `verso help` | a ajuda completa |
 
-`--json` devolve a resposta em JSON, para scripts; `--lang pt-BR` ou `--lang en` escolhe o idioma.
+`search` e `backlinks` olham antes o que mudou na pasta, então a resposta é de agora: não é preciso indexar primeiro. `--json` devolve a resposta em JSON, para scripts; `--lang pt-BR` ou `--lang en` escolhe o idioma.
 
 ---
 
@@ -116,23 +120,27 @@ Em **Ajustes › Terminal e agentes**:
 Em **Agentes: uma pasta ou todo o Verso** você escolhe:
 
 - **Um servidor por pasta** (o padrão): cada cofre que você adiciona vira um servidor próprio, e o agente vê só ele.
-- **Um servidor para todo o Verso**: um servidor só, `verso`, adicionado uma vez. Ele atende os cofres marcados em **Esta pasta é visível para agentes** — nenhum até você marcar. O agente pergunta quais existem (`list_folders`) e diz em qual quer ler.
+- **Um servidor para todo o Verso**: um servidor só, `verso`, adicionado uma vez. Ele atende os cofres marcados em **Esta pasta é visível para agentes** — nenhum até você marcar. O agente pergunta quais existem (`list_folders`) e diz em qual quer ler; sem nenhum marcado, ele mesmo conta a você onde marcar.
 
-Nos dois modos o app não precisa estar aberto: o agente inicia o `verso` sozinho. Tudo o que um agente lê fica registrado em `agents.log`, na pasta de configuração do Verso.
+Nos dois modos o app não precisa estar aberto: o agente inicia o `verso` sozinho. Depois de atualizar o Verso, feche e abra de novo o programa do agente, para ele iniciar o `verso` novo. Tudo o que um agente lê fica registrado em `agents.log`, na pasta de configuração do Verso.
 
 ### As ferramentas do agente
 
 O agente ganha estas ferramentas, todas só de leitura:
 
 - `search` (buscar) e `list_notes` (listar as notas e os boards — também só as de uma tag, como `projeto`, de uma propriedade, como `status: ativo`, ou de um tipo, como `Personagem` — veja [[13 - Notas Tipadas]]);
-- `read_note` (ler uma nota, com as propriedades e as tags dela);
+- `read_note` (ler uma nota, com as propriedades e as tags dela, e quais linhas são de um bloco `[!secret]`);
+- `list_dates` (o que tem data entre dois dias: eventos, sessões e prazos, como no calendário — veja [[12 - Notas Diárias, Calendário e Templates]]);
 - `links` e `backlinks` (as ligações de uma nota — e, quando a ligação é uma propriedade do frontmatter, como `aliado: "[[Barão]]"`, qual é a relação);
-- `read_board` (ler um board: os cartões, as setas com as relações, os textos desenhados);
+- `read_board` (ler um board: os cartões, as setas com as relações, os textos desenhados — e, numa cena de jogo, a grade, a luz, as portas, os teleportes e os tokens, com o que está escondido dos jogadores);
 - `query_base` (consultar uma base, como a tabela que o Verso mostra);
-- `unresolved` (os links sem destino) e `index` (atualizar o índice);
+- `unresolved` (os links sem destino, nem nota nem arquivo) e `index` (atualizar o índice);
 - `list_folders` (os cofres visíveis, no modo de todo o Verso).
 
 Experimente pedir: *"quais notas têm a tag projeto e o que o Tour do Verso mostra?"*. Ele lê; quem escreve é você.
+
+> [!TIP] Segredos do mestre
+> O agente lê a pasta inteira, com os blocos secretos e o que está escondido no board, e sabe o que é segredo. Dá para pedir *"escreva o resumo da sessão para os jogadores, sem os segredos"*. Confira antes de mandar: quem decide o que contar é você.
 
 ---
 

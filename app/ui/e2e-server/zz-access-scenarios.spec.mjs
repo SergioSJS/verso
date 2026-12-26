@@ -147,10 +147,14 @@ test("b. Ana edits the group's board live and the game master gets it; Bruno, wh
 
     // Bruno only sees: what he draws is none.
     await openBoard(bruno.page, folder.id, "Quadro do grupo");
+    // His board has all of it first, Ana's text too: counted before it came in
+    // (WebKit, 2026-11-19), her text arriving read as his.
+    await expect.poll(async () => (await scene(bruno.page)).some((e) => e.type === "text" && e.text === "da Ana"), { timeout: 30_000 }).toBe(true);
     const before = (await scene(bruno.page)).length;
     await drawText(bruno.page, "do Bruno antes", [250, 420]);
     await bruno.page.waitForTimeout(1500);
     expect((await scene(bruno.page)).length).toBe(before);
+    expect((await scene(bruno.page)).some((e) => e.text === "do Bruno antes")).toBe(false);
     expect(await drawn(gm)).not.toContain("do Bruno antes");
     expect(await traces(bruno.page, HIDDEN_BOARD)).toEqual([]);
 
@@ -198,6 +202,8 @@ test("c. a folder set, then an exception on one file, then back to the folder: w
         return treeOf(p);
       }, { timeout: 30_000 }).toEqual([true, true]);
     }
+    // The status line said there was no note: it follows what she was given.
+    await expect(ana.page.locator("#status")).toHaveText("2 notas em dia");
     await openNoteBy(ana.page, "Zqtaverna");
     await expect(ana.page.locator(".leaf:not([hidden])")).toContainText("zqmarcatav", { timeout: 30_000 });
 
@@ -445,23 +451,41 @@ test("g. a board and a picture Ana has open drop their content when the game mas
     edges: [],
   });
   const files = { "Zqquadro.canvas": board, "Livre.md": "# Livre\n" };
-  await scenario(browser, gm, info, "retirar", files, async ({ folder, ana, set }) => {
+  await scenario(browser, gm, info, "retirar", files, async ({ folder, ana, bruno, set }) => {
     await invoke(gm, "create_file", { path: "Zqfigura.png", base64: PNG.toString("base64") });
     await set(["Zqquadro.canvas", "Zqfigura.png", "Livre.md"], "see");
     await openBoard(ana.page, folder.id, "Zqquadro");
     await expect.poll(async () => (await scene(ana.page)).length).toBeGreaterThanOrEqual(2);
     const cards = () => ana.page.evaluate(() => JSON.stringify((window.__VERSO_TEST__?.board?.getSceneElements() ?? []).map((e) => e.customData ?? null)));
     expect(await cards()).toContain("zqcartaoum");
-    // A double click keeps the board's tab (a preview tab is replaced by the next file opened).
-    await ana.page.locator(".tab-list .tab").first().dblclick();
+    // Alone in its room she is told nothing; with Bruno there, that it is live.
+    await openBoard(bruno.page, folder.id, "Zqquadro");
+    const live = ana.page.locator("#live-state");
+    await expect(live).toBeVisible({ timeout: 30_000 });
+    // A double click keeps the board's tab (a preview tab is replaced by the
+    // next file opened); with the bar of a single tab hidden, its menu,
+    // from the tab's header row, keeps it.
+    // (By its name: a player with no tab open lands on the table's page, a tab before it.)
+    const tab = ana.page.locator(".tab-list .tab", { hasText: "Zqquadro" });
+    if (await tab.isVisible()) await tab.dblclick();
+    else {
+      await ana.page.locator(".pane.one-tab .leaf:not([hidden]) .leaf-head").first().click({ button: "right", position: { x: 12, y: 3 } });
+      await ana.page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Manter aberta" }).click();
+    }
     // The picture, from the tree, in a tab of its own.
     await ana.page.locator('#notes li[data-path="Zqfigura.png"] > button').click();
     await expect(ana.page.locator(".leaf:not([hidden]) img").first()).toBeVisible({ timeout: 30_000 });
+
+    // The board in front again: what is taken away is what she looks at.
+    await openNoteBy(ana.page, "Zqquadro");
+    await expect(live).toBeVisible({ timeout: 30_000 });
 
     // The game master takes both away: no closing, no reload.
     await set(["Zqquadro.canvas", "Zqfigura.png"], "none");
     await expect(ana.page.locator(".leaf.unshared")).toHaveCount(2, { timeout: 30_000 });
     await expect(ana.page.locator(".tab-list .tab", { hasText: "Sem acesso" })).toHaveCount(2);
+    // Nor does the bar go on saying the board is live (2026-12-22).
+    await expect(live).toBeHidden();
     expect(await traces(ana.page, ["Zqquadro", "Zqfigura", "zqcartaoum", "zqcartaodois"]), await where(ana.page, "Zqquadro")).toEqual([]);
     await expect(ana.page.locator("#status")).not.toContainText(/Zqquadro|Zqfigura/);
     expect(await ana.page.locator(".leaf img[src*='Zqfigura']").count()).toBe(0);

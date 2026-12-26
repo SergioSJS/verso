@@ -15,7 +15,7 @@
 
 import { emit } from "@tauri-apps/api/event";
 import type { ContractError, FolderInfo, SyncStatus } from "../../bindings";
-import { pageContract, signedIn } from "../api";
+import { signedIn, speaksWith } from "../api";
 import { lang } from "../strings";
 import type { OfflineCore } from "./core";
 import { SyncLink } from "./link";
@@ -59,6 +59,7 @@ const offStatus = (): SyncStatus => ({
   sending: 0,
   receiving: 0,
   deletions: null,
+  deletions_here: null,
   conflicts: [],
   refused: [],
   cloud_only: [],
@@ -225,7 +226,7 @@ export class Offline {
         gone: (what, reason) => void this.gone(id, what, reason),
         mismatch: () => runner.syncer.problem("version", "the server speaks another contract than this page"),
       },
-      pageContract,
+      speaksWith,
     );
     const syncer = new Syncer({
       store,
@@ -503,6 +504,20 @@ export class Offline {
       case "folder_sync_stop":
         if (id && r) await this.turnOff(id);
         return done(this.statuses.get(id ?? "") ?? offStatus());
+      // A merge by block of this copy (ADR 0122 item 9): seen and undone
+      // here, as the desktop's.
+      case "folder_sync_merges":
+        return done(r ? await r.syncer.merges() : []);
+      case "folder_sync_merge_view":
+        if (!r) throw { kind: "refused", message: "this folder does not sync" };
+        return done(await r.syncer.mergeView(Number(args["id"])));
+      case "folder_sync_merge_undo": {
+        if (!r) throw { kind: "refused", message: "this folder does not sync" };
+        const copy = await r.syncer.mergeUndo(Number(args["id"]));
+        if (this.core && this.coreFor === id && this.store) await this.core.catchUp(this.store).catch(() => undefined);
+        this.schedule(id!, 0);
+        return done(copy);
+      }
       case "note_made_from_template":
         if (r) await r.syncer.madeFromTemplate(String(args["path"] ?? ""), String(args["text"] ?? ""));
         // The server's own answer (nothing) follows when online.
@@ -559,7 +574,7 @@ export class Offline {
             reject({ kind: "failed", message: "the server speaks another contract than this page" });
           },
         },
-        pageContract,
+        speaksWith,
       );
       link.start();
       window.setTimeout(() => {
@@ -770,6 +785,8 @@ export class Offline {
     dispatchEvent(new CustomEvent("verso:offline-worker", { detail: this.progress() }));
   }
 
+  private searchWords: string | undefined;
+
   /** The window is answered from this device's copy (or no longer): what is
    *  computed from the notes here — the search, the links, the graph — says
    *  so (ADR 0092 item 4). */
@@ -784,7 +801,10 @@ export class Offline {
     }
     const search = document.getElementById("search") as HTMLInputElement | null;
     if (search) {
-      search.placeholder = on ? o().searchOffline : "";
+      // Its own words come back with the server: emptied, the field had none
+      // from the first lost link to the next load.
+      this.searchWords ??= search.placeholder;
+      search.placeholder = on ? o().searchOffline : this.searchWords;
       search.title = on ? o().offlineMark : "";
     }
   }

@@ -7,6 +7,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { icon } from "../icons";
 import { fitWhenSizeless } from "../imageFit";
+import { largeButton } from "../largeView";
 import { imageLink, webFrame } from "../sanitize";
 
 /** Where a widget's range starts now. CodeMirror keeps a widget's DOM while
@@ -96,7 +97,7 @@ export class ImageWidget extends WidgetType {
       grip.addEventListener("pointermove", move);
       grip.addEventListener("pointerup", up);
     });
-    box.append(img, grip);
+    box.append(img, grip, largeButton(() => img, () => this.alt));
     return box;
   }
   /** Clicks on the image stay on the image: the source is not revealed

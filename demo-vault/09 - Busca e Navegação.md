@@ -51,20 +51,20 @@ Dentro de uma nota sendo editada, `⌘⇧H` é o **Destaque** da barra de format
 
 ## Voltar e Avançar
 
-Cada painel lembra por onde passou: **‹** e **›** na barra de abas, `⌘[` e `⌘]`, ou os botões de voltar e avançar do mouse.
+Cada painel lembra por onde passou: **‹** e **›** no canto de cima, à esquerda, da janela, ao lado do botão dos arquivos — valem para o painel em foco: com a tela dividida, clique num painel para andar nele —, `⌘[` e `⌘]`, ou os botões de voltar e avançar do mouse. No celular, o **⋯** do painel tem Voltar e Avançar, e no Android o **Voltar** do sistema também volta pelo painel, depois de fechar o que estiver aberto. Quando não há para onde ir, a seta fica apagada.
 
 ---
 
 ## O Painel da Direita
 
-`⌘⌥→`, ou o botão no canto direito da barra de status, abre o painel com seis abas:
+`⌘⌥→`, ou o botão no canto de cima, à direita, da janela, abre o painel com seis abas:
 
 - **Estrutura** — os títulos da nota aberta;
 - **Links** — quem aponta para ela (os **Backlinks**, e as **Menções sem link**) e, embaixo, para onde ela aponta (os **Links de saída**);
 - **Tags** — as tags do cofre;
 - **Favoritos** — as notas marcadas com a estrela;
 - **Focos** — as raízes nomeadas da árvore de arquivos;
-- **Calendário** — as notas diárias (veja [[12 - Notas Diárias, Calendário e Templates]]).
+- **Calendário** — as notas com data, os eventos e as notas diárias (veja [[12 - Notas Diárias, Calendário e Templates]]).
 
 Numa mesa, o painel ganha também **Mesa** e **Música**. Uma aba se oculta e muda de lugar pelo botão direito — veja [[10 - Abas, Painéis, Espaços de Trabalho e Janelas]].
 

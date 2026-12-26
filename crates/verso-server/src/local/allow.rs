@@ -87,6 +87,7 @@ pub const READ: &[&str] = &[
     "table_history",
     "table_say",
     "table_roll",
+    "table_oracle",
     "table_pin",
     "table_delete",
     // The table's music (ADR 0116): a phone listens — the server's clock,
@@ -94,10 +95,29 @@ pub const READ: &[&str] = &[
     // master's, which no phone is.
     "table_time",
     "table_cannot_play",
+    // What a phone's person hears of a scene's sound sources, from her
+    // own tokens (ADR 0124 item 11): files she sees and how loud, nothing
+    // of a source's place.
+    "table_hear",
     // A phone hears the game master's live share (ADR 0116 Q1 a: the
     // desktop shares, the web and the phone listen).
     "table_share_listen",
     "campaign_status",
+    // Playing at a table (ADR 0110 phase 2): a player's own reads.
+    "table_dashboard",
+    "table_pins",
+    "table_initiative",
+    // Whether a scene is paused: every viewer is told (ADR 0121 T10).
+    "table_pauses",
+    // Where this window plays at a table (ADR 0121 item 13): every viewer
+    // says it, a phone too; nothing of anyone else is answered.
+    "table_here",
+    // A scene's map under fog, as tiles (ADR 0121 T11b): every viewer's.
+    "table_fog_map",
+    "table_fog_tiles_get",
+    // A token's sight as its player is served it: the game master's and a
+    // co-game-master's, the server's rule answers (ADR 0121 T12).
+    "table_sight_view",
     "collab_awareness",
     "collab_present",
     "set_embed_origins",
@@ -204,6 +224,7 @@ pub const REFUSED: &[&str] = &[
     "take_dropped",
     "reveal",
     "open_url",
+    "open_support_page",
     "open_window",
     "new_window",
     "popout_target",
@@ -218,11 +239,22 @@ pub const REFUSED: &[&str] = &[
     "web_url",
     "device_name",
     "set_device_name",
+    // The calendars this computer reads by a secret address (ADR 0127 item
+    // 8): the person's own, never a remote phone's, which reads its own.
+    "calendar_links",
+    "calendar_link_add",
+    "calendar_link_read",
+    "calendar_link_change",
     "folder_sync",
     "folder_sync_cloud_cancel",
     "folder_sync_cloud_check",
     "folder_sync_cloud_start",
     "folder_sync_confirm",
+    // The merges by block this device made (ADR 0122 item 9): the
+    // computer's own sync, like the rest of it.
+    "folder_sync_merges",
+    "folder_sync_merge_view",
+    "folder_sync_merge_undo",
     "folder_sync_now",
     "folder_sync_pause",
     "folder_sync_start",
@@ -239,6 +271,17 @@ pub const REFUSED: &[&str] = &[
     // app paired") is the device's own, never a remote phone's.
     "server_pair",
     "server_prove",
+    // ADR 0112: the system's check (Touch ID, Windows Hello) and this
+    // device's key are the device's own, never a remote phone's.
+    "server_proof_way",
+    "server_prove_device",
+    // A server's folder deleted from the server (ADR 0123): its owner's, at
+    // the computer, never a phone's.
+    "server_folder_deletion",
+    "server_folder_delete",
+    "server_folder_restore",
+    "server_folder_purge",
+    "server_prove_at",
     "server_retry",
     "window_server",
     "discover_servers_start",
@@ -258,8 +301,14 @@ pub const REFUSED: &[&str] = &[
     "read_link_revoke",
     "read_link_secrets",
     "log_read",
+    // Solo play's sight (ADR 0121 item 10, no server): the app's own, over
+    // a folder of this computer; never a phone's, whose sight is a table's.
+    "board_solo_sight",
+    "board_solo_clear",
+    "board_solo_route",
     "table_clear",
     "table_play",
+    "table_play_scene",
     "table_sound",
     // Sharing audio (ADR 0116 section B) is the desktop host's capture and
     // the game master's: no phone captures, none shares (item 27).
@@ -291,6 +340,39 @@ pub const REFUSED: &[&str] = &[
     "access_get",
     "access_set",
     "table_rights_set",
+    // The game master's at a table (ADR 0110 phase 2).
+    "table_next_set",
+    "table_session_open",
+    "table_session_close",
+    "table_show",
+    "table_lens",
+    "table_pin_reveal",
+    "table_initiative_edit",
+    // The doors of a table's scenes as played: the game master's alone (ADR 0121 T8).
+    "table_doors",
+    "table_doors_edit",
+    // The doors a player sees and turns (decided 2026-11-22).
+    "table_doors_seen",
+    "table_door_turn",
+    // Pausing a scene: the game master's alone (ADR 0121 T10); reading the
+    // pause is every viewer's, a phone's too.
+    "table_pause_set",
+    // Where everyone is, and calling a player to a scene: who runs the
+    // table's play (ADR 0121 item 13), never from a phone.
+    "table_where",
+    "table_summon",
+    // Uploading a scene's tiles: the game master's alone (ADR 0121 T11b).
+    "table_fog_tiles",
+    "table_fog_tiles_put",
+    // The fog's memory reset, forgotten, its scope changed, a ghost
+    // removed: the game master's alone; a live drag fed to sight and a
+    // token's way to a place: whoever moves the token (ADR 0121 T12, 5a).
+    "table_fog_reset",
+    "table_fog_forget",
+    "table_sight_scope",
+    "table_ghost_remove",
+    "table_sight_drag",
+    "table_sight_route",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",
@@ -299,6 +381,10 @@ pub const REFUSED: &[&str] = &[
     "recent_folders",
     "cli_status",
     "open_devtools",
+    // Which device turned the Mac's last wheel (app/src-tauri/src/wheel.rs):
+    // the desktop host's own event, never a phone's; the web bridge answers
+    // it in the page.
+    "wheel_precise",
     // The desktop's own menu (the Mac bar, and the in-window menu of Windows
     // and Linux): it acts on this window, and a phone has none.
     "set_menu_commands",
@@ -519,6 +605,7 @@ mod tests {
             "server_sign_in",
             "folder_sync_start",
             "server_copy_make",
+            "calendar_link_read",
             "folder_sync_cloud_check",
             "folder_sync_cloud_start",
             "folder_sync_cloud_cancel",

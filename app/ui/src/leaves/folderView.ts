@@ -13,6 +13,7 @@ import { button, h, ui } from "../dom";
 import { fail } from "../errors";
 import { deleteEntry, textBase64 } from "../files";
 import { allEntries, allFiles, allNotes, currentFolder, folderName, iconOfPath } from "../folder";
+import { withoutStills } from "../videoStills";
 import { humanDate, humanSize, kindLabel } from "../format";
 import { icon } from "../icons";
 import { noteImages } from "../images";
@@ -21,10 +22,11 @@ import { armDrag } from "../layout/drag";
 import { Pane } from "../layout/pane";
 import { tableViewer } from "../access";
 import { tableCard } from "../tableCard";
+import { tableDashboard } from "../play/dashboard";
 import { receivedHost, receivedLine } from "../receivedHere";
 import { serveCard } from "../serveHere";
 import { isSeated, servedHere } from "../seatState";
-import { campaign } from "../campaign";
+import { campaign, isTableRoot } from "../campaign";
 import { mayShare } from "../shares";
 import { crumbsFor, crumbsNav, layout, liveHolder, openFolder, openNote, persistSoon } from "../layout/spaces";
 import { roomSide } from "../collab";
@@ -192,7 +194,9 @@ export class FolderLeaf extends Leaf {
     if (key === this.tableFor) return;
     this.tableFor = key;
     const card = tableCard(this.path);
-    this.tableBox.replaceChildren(...(card ? [card] : []));
+    // A table's own folder: its dashboard is the page's home (ADR 0110 item 8, P1 = a).
+    const dash = card && isTableRoot(this.path) ? tableDashboard(this.path) : null;
+    this.tableBox.replaceChildren(...(card ? [card] : []), ...(dash ? [dash] : []));
     this.tableBox.hidden = !card;
     // No table to offer: a folder of this computer received from another
     // account on a UniVerso says why it is not served from here (ADR 0117
@@ -200,12 +204,15 @@ export class FolderLeaf extends Leaf {
     if (!card && can("local_folders")) void this.paintReceived(key);
   }
   private async paintReceived(asked: string): Promise<void> {
-    const r = await commands.localServerFolders();
+    // This folder's row alone: the whole list reads the attachments setting
+    // of every folder served in part, and one in Downloads made macOS ask
+    // for Downloads at a start (the test of 2026-11-22).
+    const r = await commands.localServerFolder(currentFolder);
     if (r.status !== "ok" || asked !== this.tableFor) return;
-    const host = receivedHost(r.data, currentFolder);
+    const row = r.data ?? undefined;
+    const host = receivedHost(row ? [row] : [], currentFolder);
     // A folder of this computer not served: *Serve from this computer*
     // (ADR 0117 D2, R4); one received from another account says why not.
-    const row = r.data.find((f) => f.key === currentFolder);
     const card = host ? receivedLine(host) : row && !servedHere() ? serveCard() : null;
     if (!card) return;
     this.tableBox.replaceChildren(card);
@@ -506,7 +513,12 @@ export class FolderLeaf extends Leaf {
     this.cols.hidden = grid;
     persistSoon();
   }
+  /** A folder's tab says it is the folder that is no longer shared. */
+  protected override readonly unsharedWords = { title: t.unsharedFolderTitle, body: t.unsharedFolderBody };
   async load(path: string): Promise<void> {
+    // Taken away: every redraw of the open pages passes here, and its path
+    // is no longer its own (`Leaf.unshare`).
+    if (this.unshared) return;
     this.cancelReposition?.();
     this.path = path;
     this.setTitle(path === "" ? folderName || "/" : name(path));
@@ -559,7 +571,7 @@ export class FolderLeaf extends Leaf {
       this.title.style.color = "";
     }
     void this.paintNote(folderNote, path);
-    const direct = [...allNotes, ...allFiles].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== folderNote);
+    const direct = [...allNotes, ...withoutStills(allFiles)].filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== folderNote);
     this.rows = [
       ...folders.map((f): FolderRow => ({ path: f, kind: "folder", label: f.split("/").pop() ?? f, ...under(f) })),
       ...direct.map((p): FolderRow => {

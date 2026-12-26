@@ -17,6 +17,8 @@ import { activeFocusItem, addFocusPrompt, focusesList, focusesSummary, FocusWith
 import { allEntries, popout } from "./folder";
 import { icon, type IconName } from "./icons";
 import { danger as markDanger, isDanger } from "./menuDanger";
+import { keysOf } from "./menuRowKeys";
+import { prettyKeys } from "./keyNames";
 import { showStickerPicker } from "./labels";
 import { layout, openFolder, openNote } from "./layout/spaces";
 import { convertToBoard, newBoard } from "./leaves/board";
@@ -44,6 +46,8 @@ import { hasCapability } from "./capabilities";
 import { showWorldWizard } from "./dialogs/worldWizard";
 import { showWatabouImport } from "./watabou/dialog";
 import { showNewMap } from "./watabou/newMap";
+import { showUvttImport } from "./uvtt/dialog";
+import { uw } from "./uvtt/words";
 import { ww } from "./watabou/words";
 import { listAll } from "./tree/tree";
 import { clearSelection, enterSelectMode } from "./tree/selection";
@@ -212,7 +216,12 @@ export let menuOpener: Element | null = null;
  *  (`menuitemcheckbox`): the menu stays open when it is used, so that several
  *  can be ticked, and every check row of its list is read again once its
  *  action is done. */
-export type MenuItem = [label: string, run: () => unknown, iconName?: IconName, sub?: MenuItem[], check?: () => boolean];
+export type MenuItem = MenuRow | MenuSep;
+/** The icon is never left out (ADR 0126): a row without one does not compile. */
+export type MenuRow = [label: string, run: () => unknown, iconName: IconName, sub?: MenuItem[] | undefined, check?: () => boolean];
+/** A line between two parts. */
+export type MenuSep = ["—", () => unknown];
+const isSep = (it: MenuItem): it is MenuSep => it[0] === "—";
 /** A row that opens a submenu of its own. */
 export function group(label: string, iconName: IconName, sub: MenuItem[]): MenuItem {
   return [label, () => {}, iconName, sub];
@@ -236,6 +245,8 @@ export function createMenuItems(folder = ""): MenuItem[] {
     ...(notes ? [[t.newBase, () => void newBase(folder), "calendar"] as MenuItem] : []),
     // ADR 0120: a map exported from Watabou's generators.
     ...(notes ? [[ww.command, () => showWatabouImport(folder), "foldedMap"] as MenuItem, [ww.newMap, () => showNewMap(folder), "foldedMap"] as MenuItem] : []),
+    // ADR 0121 item 7: a map exported as Universal VTT, as a board with a scene.
+    ...(notes && boards ? [[uw.command, () => showUvttImport(folder), "foldedMap"] as MenuItem] : []),
     ...(boards ? [[boardText.newBoard, () => void newBoard(folder || settings.boardFolder.trim().replace(/^\/+|\/+$/g, "")), "board"] as MenuItem] : []),
     ...(notes ? [[t.newWebPage, () => newWebPagePrompt(folder), "globe"] as MenuItem] : []),
     // Files from the system through its picker, for whoever cannot drag (A11Y.10).
@@ -249,16 +260,16 @@ export function createMenuItems(folder = ""): MenuItem[] {
 export function tidyMenu(items: MenuItem[]): MenuItem[] {
   const out: MenuItem[] = [];
   for (const it of items) {
-    if (it[3]) {
+    if (!isSep(it) && it[3]) {
       const sub = tidyMenu(it[3]);
       if (sub.length === 0) continue;
       out.push([it[0], it[1], it[2], sub]);
       continue;
     }
-    if (it[0] === "—" && (out.length === 0 || out[out.length - 1]![0] === "—")) continue;
+    if (isSep(it) && (out.length === 0 || isSep(out[out.length - 1]!))) continue;
     out.push(it);
   }
-  while (out.length > 0 && out[out.length - 1]![0] === "—") out.pop();
+  while (out.length > 0 && isSep(out[out.length - 1]!)) out.pop();
   return out;
 }
 
@@ -394,20 +405,17 @@ function buildList(ul: HTMLElement, items: MenuItem[]): void {
   const checks: Array<() => void> = [];
   const checkRows: HTMLElement[] = [];
   let busy = false;
-  // A list with any icon keeps an icon's room on each row, so every
-  // label of it starts at the same place.
-  ul.classList.toggle("menu-iconed", items.some((it) => it[0] !== "—" && !!it[2]));
   ul.replaceChildren(
     ...items.map((item) => {
-      const [label, run, iconName, sub, check] = item;
       // The list items are layout only: the menu's items are its buttons.
       const li = h("li");
       li.setAttribute("role", "none");
-      if (label === "—") {
+      if (isSep(item)) {
         li.className = "menu-sep";
         li.setAttribute("role", "separator");
         return li;
       }
+      const [label, run, iconName, sub, check] = item;
       const b = h("button");
       b.type = "button";
       if (isDanger(item)) b.classList.add("menu-danger");
@@ -417,9 +425,15 @@ function buildList(ul: HTMLElement, items: MenuItem[]): void {
         mark.setAttribute("aria-hidden", "true");
         b.append(mark);
       }
-      if (iconName) b.append(icon(iconName));
-      else b.append(h("span", "menu-icon-room"));
+      b.append(icon(iconName));
       b.append(h("span", "", label));
+      // Its keys at the right end, read by the eye; the name stays the label.
+      const combo = keysOf(item);
+      if (combo) {
+        const k = h("kbd", "menu-keys", prettyKeys(combo));
+        k.setAttribute("aria-hidden", "true");
+        b.append(k);
+      }
       b.setAttribute("role", check ? "menuitemcheckbox" : "menuitem");
       li.append(b);
       if (check && mark) {

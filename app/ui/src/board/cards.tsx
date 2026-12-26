@@ -3,19 +3,37 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { nextPictureWait, pictureShouldRestart } from "./pictureRetry";
-import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { onFilesChanged } from "./fileNews";
+import { forgetCopy } from "./pictureCopy";
+import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CARD_COMMAND } from "./command";
 import { mapStrings } from "./mapStrings";
 import { MapTiles, SecretBadge, useMapInfo } from "./mapsView";
 import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./dataCard";
-import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, type Outline } from "./model";
+import { isHidden } from "./hidden";
+import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, namesPart, nodeData, nodeName, nodePart, type Outline, partName } from "./model";
 import { PageCard } from "./page";
+import { boardNumbering, isToken, labelsOf, tokenOf } from "./token";
+import { TokenCard } from "./tokenCard";
 import { type BoardStrings } from "./strings";
 import { BoardIcon, ICO, OpenIcon, SwapIcon } from "./tools";
 import { BoardHost, CardEditing } from "./types";
 import { ext, IMAGE, kindOf } from "../paths";
 import { sharpFactor } from "./sharp";
+import { openStep } from "./openTimes";
 import { audioTarget } from "../audio/state";
+import { type Box } from "./pictureCut";
+import { PictureView } from "./pictureView";
+import { type TokenFaces, TokenFacesCtx } from "./tokenDraw";
+import { faceSide, faceStyle } from "./tokenFaceBox";
+import { hearHeld, heldTokens } from "./tokenSelection";
+import { mayLift, TokenMarks } from "./tokenMarks";
+import { namesInside } from "./tokenName";
+import { TokenAuras, before } from "./auraLayer";
+import { type Sees } from "./seeingAs";
+import { isVideoFile } from "./videoMap";
+import { VideoCard } from "./videoCard";
+import { ambienceStrings } from "./ambienceStrings";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
  *  frame, head or title (its name is the picture's alternative text; open
@@ -36,6 +54,13 @@ export function isBarePicture(node: CanvasNode, host: BoardHost): boolean {
   return node.type === "file" && IMAGE.test(ext(file)) && host.exists(file);
 }
 
+/** A card of a video in the folder: drawn as the video alone, as a picture
+ *  is (a scene's map may be one, ADR 0121 item 9). */
+export function isBareVideo(node: CanvasNode, host: BoardHost): boolean {
+  const file = typeof node.file === "string" ? node.file : "";
+  return node.type === "file" && isVideoFile(file) && host.exists(file);
+}
+
 /** A node drawn by Verso inside its element. */
 export function Card({
   id,
@@ -53,7 +78,14 @@ export function Card({
   interacting,
   interact,
   setView,
+  seenAt,
+  seenZoom = 0,
 }: {
+  /** A picture alone laid out larger than the view: where its picture box
+   *  stands on the board, and the zoom it is laid out at (`seenZoom`). Its
+   *  picture is then drawn for the view only (`PictureView`). */
+  seenAt?: Box | undefined;
+  seenZoom?: number;
   /** A data file's card shows its text or its diagram (`verso.view`). */
   setView: (id: string, view: CardView) => void;
   /** The card is entered (the pointer is the page's, not the board's), and
@@ -94,6 +126,8 @@ export function Card({
   const [open, setOpen] = useState(false);
   const s = host.strings;
   const file = typeof node.file === "string" ? node.file : "";
+  // A heading, a block or a page alone, when the card names one.
+  const part = nodePart(node);
   const text = typeof node.text === "string" ? node.text : "";
   const url = typeof node.url === "string" ? node.url : "";
   const missing = node.type === "file" && !host.exists(file);
@@ -110,6 +144,28 @@ export function Card({
   const tiled = isMapPicture && rect !== undefined && (mapInfo?.state === "ready" || mapInfo?.state === "cutting");
   const mapPending = isMapPicture && host.maps !== undefined && mapInfo === null;
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  // Laid out larger than the view, a raster picture is drawn for the view
+  // (an SVG keeps its own path, `Sharp`; a crop its own box): its <img>s
+  // stay, unpainted, for their loading, their name and their menu.
+  const viewed = picture && !crop && seenAt !== undefined && seenZoom > 0 && ext(file) !== "svg";
+  const mainImg = useRef<HTMLImageElement>(null);
+  const fullImg = useRef<HTMLImageElement>(null);
+  const redraw = useRef<(() => void) | null>(null);
+  const closeUp = viewed && seenAt !== undefined && seenZoom * (window.devicePixelRatio || 1) * seenAt.w > PICTURE_COPY;
+  const viewSource = useCallback((): HTMLImageElement | null => {
+    const full = fullImg.current;
+    if (closeUp && full && full.complete && full.naturalWidth > 0) return full;
+    const main = mainImg.current;
+    return main && main.complete && main.naturalWidth > 0 ? main : null;
+  }, [closeUp]);
+  // A picture loaded: decoded before it is drawn (never in the frame of a
+  // pan), then drawn.
+  const viewLoaded = useCallback((img: HTMLImageElement): void => {
+    void img
+      .decode()
+      .catch(() => undefined)
+      .then(() => redraw.current?.());
+  }, []);
   // The crop's part as large as the card holds it at its proportions,
   // measured in the card's own pixels: a size from container units went
   // wrong in the app's web view under the cards' zoom until a redraw.
@@ -147,7 +203,9 @@ export function Card({
   const pdf = node.type === "file" && !missing && ext(file) === "pdf";
   // A sound file is its player (ADR 0116, amendment of 2026-11-01).
   const audio = node.type === "file" && !missing && audioTarget(file) && host.renderAudio !== undefined;
-  const bodyless = node.type === "file" && !missing && !note && !pdf && !picture && !textFile && !audio;
+  const video = isBareVideo(node, host);
+  const bare = picture || video;
+  const bodyless = node.type === "file" && !missing && !note && !pdf && !bare && !textFile && !audio;
   const pdfEl = useRef<HTMLDivElement>(null);
   const audioEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -162,14 +220,14 @@ export function Card({
     let stop: (() => void) | null = null;
     let gone = false;
     const cancel = draw(id, async () => {
-      if (!gone) stop = host.renderPdf(el, file);
+      if (!gone) stop = host.renderPdf(el, file, part);
     });
     return () => {
       gone = true;
       cancel();
       stop?.();
     };
-  }, [pdf, id, file, host, draw]);
+  }, [pdf, id, file, part, host, draw]);
   // A picture card draws the picture's copy, in its turn, and the original
   // over it for a close view (`cardPicture`): undefined while it waits.
   const [copy, setCopy] = useState<string | null | undefined>(undefined);
@@ -187,13 +245,27 @@ export function Card({
   const failedToLoad = useCallback((): void => {
     broken.current = true;
     const wait = nextPictureWait(tries);
-    if (wait === null) return;
+    // Given up: the card no longer says it is loading.
+    if (wait === null) return setDecoded(true);
     window.clearTimeout(retryTimer.current);
     retryTimer.current = window.setTimeout(() => setTries((n) => n + 1), wait);
   }, [tries]);
+  // A picture still not decoded after a moment says so (the gate's D15: a
+  // map stayed a blank card for 2.5 s with no sign).
+  const [decoded, setDecoded] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setDecoded(false);
+    setSlow(false);
+    if (!picture) return;
+    const t = window.setTimeout(() => setSlow(true), 400);
+    return () => window.clearTimeout(t);
+  }, [picture, file, epoch, tries]);
   const pictureLoaded = useCallback((): void => {
+    openStep(`map:${file}`);
     broken.current = false;
-  }, []);
+    setDecoded(true);
+  }, [file]);
   useEffect(() => {
     if (!picture || !pictureShouldRestart(broken.current)) return;
     window.clearTimeout(retryTimer.current);
@@ -206,6 +278,18 @@ export function Card({
     broken.current = false;
     setTries(0);
   }, [file]);
+  // The picture's file changed on disk: its copy made again (the one before
+  // was kept for the window's life, the Atlas bug hunt of 2026-12-03).
+  useEffect(() => {
+    if (!picture) return;
+    const mine = file.normalize("NFC");
+    return onFilesChanged((paths) => {
+      if (!paths.has(mine)) return;
+      forgetCopy(host.fileSrc(file));
+      setCopy(undefined);
+      setEpoch((n) => n + 1);
+    });
+  }, [picture, file, host]);
   useEffect(() => {
     if (!picture || tiled || mapPending) return;
     let gone = false;
@@ -227,8 +311,8 @@ export function Card({
       el.replaceChildren();
       return;
     }
-    return draw(id, () => (note ? host.renderNote(el, file) : host.renderText(el, text)));
-  }, [id, node.type, note, file, text, host, tick, open, draw]);
+    return draw(id, () => (note ? host.renderNote(el, file, part) : host.renderText(el, text)));
+  }, [id, node.type, note, file, part, text, host, tick, open, draw]);
   useEffect(() => {
     if (editing && note && !open) setOpen(true);
     if (!editing && open) {
@@ -252,6 +336,7 @@ export function Card({
     const cmd = command.current;
     command.current = null;
     if (cmd) ed.run(cmd);
+    else if (part) ed.focusPart(part);
     else ed.focusAt(at.current[0], at.current[1]);
     return () => {
       // Gone from the board (deleted, or the board closed): what was
@@ -289,16 +374,16 @@ export function Card({
   const kind = node.type === "text" ? s.textCard : node.type === "link" ? (isPage(node) && host.web ? s.pageCard : s.linkCard) : ext(file) || node.type;
   return (
     <div
-      className={`board-card board-card-${node.type}${missing ? " board-card-missing" : ""}${picture ? " board-card-bare" : ""}`}
+      className={`board-card board-card-${node.type}${missing ? " board-card-missing" : ""}${bare ? " board-card-bare" : ""}`}
       aria-label={s.card(kind, nodeName(node, s))}
       data-fill={background && fill !== "solid" ? fill : undefined}
       style={background ? ({ "--card-bg": background } as CSSProperties) : undefined}
       ref={root}
       tabIndex={-1}
     >
-      {node.type === "file" && !picture && (
+      {node.type === "file" && !bare && (
         <div className="board-card-head" onKeyDown={(e) => { if (e.key === "Escape" && interacting && textFile && view === "diagram") { e.stopPropagation(); e.preventDefault(); interact(id, false); } }}>
-          <span className="board-card-title" data-preview-path={note ? file : undefined}>{nodeName(node, s)}</span>
+          <span className="board-card-title" data-preview-path={note ? file : undefined} data-preview-target={note && part ? `${file}#${part}` : undefined} data-preview-quiet={note && part && !namesPart(host) ? "" : undefined}>{namesPart(host) ? partName(node, nodeName(node, s)) : nodeName(node, s)}</span>
           {textFile && diagramOk && (
             <DataControls id={id} file={file} view={view} setView={(v) => (readOnly ? setLocalView(v) : setView(id, v))} interacting={interacting} interact={interact} host={host} />
           )}
@@ -306,7 +391,7 @@ export function Card({
             <SwapIcon />
           </button>
           {!missing && (
-            <button type="button" className="board-card-open" title={s.openTitle} aria-label={`${s.open}: ${nodeName(node, s)}`} onClick={(e) => host.openFile(file, e.metaKey || e.ctrlKey, textFile && diagramOk ? view : undefined)}>
+            <button type="button" className="board-card-open" title={s.openTitle} aria-label={`${s.open}: ${nodeName(node, s)}`} onClick={(e) => host.openFile(file, e.metaKey || e.ctrlKey, textFile && diagramOk ? view : undefined, part)}>
               <OpenIcon />
             </button>
           )}
@@ -327,6 +412,7 @@ export function Card({
         </div>
       )}
       {audio && <div ref={audioEl} className="board-card-audio" />}
+      {video && <VideoCard file={file} host={host} name={nodeName(node, s)} unreadable={ambienceStrings(host.lang).videoUnreadable} />}
       {pdf && (
         // Laid out at the zoom the card is shown at, not scaled with it:
         // pdf.js draws its pages at the size they are seen.
@@ -344,6 +430,12 @@ export function Card({
           {mapInfo.state === "unsupported" ? ms.tooBig : ms.tilesFailed(mapInfo.message)}
         </p>
       )}
+      {picture && !tiled && slow && !decoded && (
+        // At the screen's size whatever the zoom (the card is drawn scaled).
+        <p className="board-map-note board-map-loading" role="status" data-testid="board-map-loading" style={{ zoom: 1 / zoom } as CSSProperties}>
+          {ms.loading}
+        </p>
+      )}
       {picture && !tiled && !mapPending && copy !== undefined && (crop ? (
         // The part of the picture the card shows (its crop), at the crop's
         // proportions, centred in the card.
@@ -359,11 +451,39 @@ export function Card({
           </div>
         </div>
       ) : (
-        <div className="board-card-image" data-path={file}>
+        <div className="board-card-image" data-path={file} data-view={viewed ? "1" : undefined}>
           <Sharp factor={sharp} w={Number(node.width) || 250} h={Number(node.height) || 250}>
-            <img key={`${epoch}-${tries}`} src={copy ?? host.fileSrc(file)} alt={nodeName(node, s)} draggable={false} decoding="async" onError={failedToLoad} onLoad={pictureLoaded} />
+            <img
+              key={`${epoch}-${tries}`}
+              ref={mainImg}
+              src={copy ?? host.fileSrc(file)}
+              alt={nodeName(node, s)}
+              draggable={false}
+              decoding="async"
+              style={viewed ? UNPAINTED : undefined}
+              onError={failedToLoad}
+              onLoad={(e) => {
+                pictureLoaded();
+                if (viewed) viewLoaded(e.currentTarget);
+              }}
+            />
           </Sharp>
-          {copy && <img className="pic-full" src={host.fileSrc(file)} alt="" draggable={false} decoding="async" loading="lazy" />}
+          {copy && (
+            <img
+              ref={fullImg}
+              className="pic-full"
+              src={host.fileSrc(file)}
+              alt=""
+              draggable={false}
+              decoding="async"
+              loading={closeUp ? "eager" : "lazy"}
+              style={viewed ? UNPAINTED : undefined}
+              onLoad={(e) => {
+                if (viewed) viewLoaded(e.currentTarget);
+              }}
+            />
+          )}
+          {viewed && seenAt && <PictureView at={seenAt} z={seenZoom} source={viewSource} again={redraw} />}
         </div>
       ))}
       {node.type === "link" && isPage(node) && host.web && <PageCard id={id} url={url} host={host} web={host.web} interacting={interacting} interact={interact} />}
@@ -397,6 +517,19 @@ export function Card({
 }
 
 export const MemoCard = memo(Card);
+
+/** An <img> kept for its loading, its name and its menu, and not painted:
+ *  its picture is drawn for the view (`PictureView`). */
+const UNPAINTED = { visibility: "hidden" } as const;
+
+/** A picture card's picture box on the board, the same object while its
+ *  element is (`MemoCard` is drawn again only for a change). */
+const seenBoxes = new WeakMap<El, Box>();
+function seenBox(e: El): Box {
+  let b = seenBoxes.get(e);
+  if (!b) seenBoxes.set(e, (b = { x: e.x, y: e.y, w: e.width, h: e.height }));
+  return b;
+}
 
 /** Queue a card's drawing; the function returned takes it back if it has
  *  not started. */
@@ -480,9 +613,26 @@ export const CARD_PICTURE_WIDTH = 420;
  *  WebKit keeps a minimum font size, and a picture shrunk does not blur. */
 export const LAYOUT_ZOOM = 0.75;
 
+/** A card laid out wider or taller than this many pixels (a map zoomed in
+ *  close) is not a layer of its own: WebKit painted such a layer wrong — a
+ *  map at 800 % lost its drawn walls across, its picture squeezed — and
+ *  stretched one too large for its backing. */
+export const HUGE = 4096;
+
 /** What is drawn above a card: the elements above it in the board's order
  *  that reach into it, as one vector picture placed in scene units. */
 export type Overlay = { x: number; y: number; svg: string };
+
+// A token's card on the board is drawn where the board has the token, in
+// the same frame as everything drawn round it: never gliding (the
+// maintainer's report of 2026-11-19, on the board: "a borda do Tolkien
+// moveu primeiro do que o Tolkien"). Excalidraw's own selection box, the
+// HUD's ring and buttons and the game master's outline of sight are all
+// drawn from the element's place; a card gliding 140 ms behind them was
+// the token drawn behind its own outline. Excalidraw's box is drawn on
+// its canvas from the element alone, so it could follow a glide only by
+// moving the element itself every frame (the scene, its room, its save):
+// no token glides (the board is the only place that draws tokens).
 
 /** The cards, drawn by Verso over Excalidraw's canvas — not inside
  * Excalidraw's own embeddable boxes. Those are scaled with a CSS transform,
@@ -502,7 +652,7 @@ export type Overlay = { x: number; y: number; svg: string };
  * shape selected over a card shows its handles. What is drawn above a card
  * in the board's order is drawn again over it, cut to the card's shape. */
 export function CardLayer({
-  cards,
+  cards: given,
   overlays,
   view,
   live,
@@ -518,7 +668,28 @@ export function CardLayer({
   draw,
   interact,
   setView,
+  under,
+  selected,
+  sees,
+  ground,
+  canvasMaps,
+  tokenFaces,
 }: {
+  /** Where the tokens' faces are told, for the table's canvas to draw them (tokenDraw.ts). */
+  tokenFaces?: TokenFaces | undefined;
+  /** The table's own canvas under every card (the scenes' maps, sceneMaps.ts). */
+  ground?: JSX.Element | undefined;
+  /** The map cards that canvas draws: their slot keeps only what is drawn over them. */
+  canvasMaps?: ReadonlySet<string> | undefined;
+  /** The game master's token view, when shown: only the tokens it sees
+   *  have their marks over the fog (tokenMarks.tsx `TokenMarks`). */
+  sees?: Sees | null | undefined;
+  /** The elements selected on the board: a selected token's own ring is
+   *  its selection's (token.css), with no ring drawn round it. */
+  selected?: readonly string[] | undefined;
+  /** What lies beneath every card, placed for the view: a player's map
+   *  under fog, as tiles (ADR 0121 T11b), with what is drawn over it. */
+  under?: ((v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null) | undefined;
   setView: (id: string, view: CardView) => void;
   swap: (id: string) => void;
   /** Enter a page card, or leave it. */
@@ -543,6 +714,17 @@ export function CardLayer({
 }): JSX.Element {
   const z = view.zoom;
   const laidOut = z >= LAYOUT_ZOOM;
+  const master = host.tokens?.master() ?? false;
+  // A window that does not run the table draws nothing hidden from the
+  // players, whatever it holds (Jogar's filter, kept on the board when Jogar
+  // went, ADR 0124 R7): the server never serves one (its projection), and
+  // were one ever to arrive, no card, token or name of it reaches the
+  // page.
+  const cards = useMemo(() => (host.tokens && !master ? given.filter((e) => !isHidden(e)) : given), [given, master, host.tokens]);
+  // Tokens are named as the board numbers them: a player's window by the
+  // numbers she was served (one number for everyone, decided 2026-12-06).
+  const labels = useMemo(() => labelsOf(cards, boardNumbering(host.path()), !!host.tokens && !master), [cards, host, master]);
+  const picked = useMemo(() => new Set(selected ?? []), [selected]);
   const keep = useRef({ editing, active });
   keep.current = { editing, active };
   // The wheel inside an entered card scrolls the card. Excalidraw pans the
@@ -550,6 +732,14 @@ export function CardLayer({
   // event stops at the layer, before Excalidraw's own listener on its root.
   // With ⌘ or ⌃ it is a zoom, and the board still takes it.
   const layer = useRef<HTMLDivElement>(null);
+  // The tokens held (dragged): drawn again in a layer over the scene's
+  // walls and sight (tokenSelection.ts `heldTokens`).
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  useEffect(() => setRoot(layer.current?.closest<HTMLElement>(".excalidraw") ?? null), []);
+  const held = useSyncExternalStore(
+    useCallback((run: () => void) => (root ? hearHeld(root, run) : () => {}), [root]),
+    () => heldTokens(root),
+  );
   useEffect(() => {
     const el = layer.current;
     if (!el) return;
@@ -572,7 +762,7 @@ export function CardLayer({
     // this never depends on that order).
     const menu = (e: MouseEvent): void => {
       const target = e.target as Element | null;
-      if (!target?.closest?.(".board-card-slot.is-active") || target.closest(".board-card-editor, .board-card-image, img, a")) return;
+      if (!target?.closest?.(".board-card-slot.is-active") || target.closest(".board-card-editor, .board-card-image:not(.board-card-video), img, a")) return;
       const canvas = el.closest(".board-canvas")?.querySelector<HTMLCanvasElement>("canvas.excalidraw__canvas.interactive");
       if (!canvas) return;
       e.preventDefault();
@@ -615,10 +805,41 @@ export function CardLayer({
     cull(live.current ?? view);
     onLaidOut(view);
   });
+  // The tokens over every other card, whatever the board's order: a token
+  // teleported into another scene kept its place in the order, under that
+  // scene's map, which covered its portrait (the real-Mac review of
+  // 2026-11-20, M1). The others keep the board's order.
+  const stacked = useMemo(() => {
+    const isTok = (e: El): boolean => {
+      const n = nodeData(e);
+      return !!n && isToken(n);
+    };
+    return [...cards.filter((e) => !isTok(e)), ...cards.filter(isTok)];
+  }, [cards]);
+  // The tokens; those the viewer may see have their marks over the fog,
+  // with their selected boxes and who targets them (tokenMarks.tsx
+  // `TokenMarks`). A token is pure at rest (2026-11-24): its name, when the
+  // game master switched it on, is written inside it (`named`).
+  const tokens = cards.flatMap((e) => {
+    const node = nodeData(e);
+    return node && isToken(node) ? [{ e, node, label: labels.own.get(e.id) ?? "", shared: labels.shared.has(e.id), selected: picked.has(e.id) }] : [];
+  });
+  const lifted = tokens.filter((t) => mayLift(t.e, sees));
+  const lift = new Set(lifted.map((t) => t.e.id));
+  /** Whether token `e` writes its name inside it at zoom `z` (tokenName.ts). */
+  const named = (e: El, node: CanvasNode): boolean => {
+    const t = tokenOf(node);
+    return t?.label === true && namesInside(t.size, Math.min(e.width, e.height) * z) && (labels.own.get(e.id) ?? "").trim() !== "";
+  };
   return (
-    <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
-      <div className={`board-cards-plane${z * (window.devicePixelRatio || 1) * CARD_PICTURE_WIDTH > PICTURE_COPY ? " is-close" : ""}`} ref={plane}>
-        {cards.map((e) => {
+    <>
+    <div className={`board-cards${active ? " has-active" : ""}${tokenFaces ? " has-token-canvas" : ""}`} ref={layer}>
+      {ground}
+      <TokenFacesCtx.Provider value={tokenFaces ?? null}>
+      <div className="board-cards-plane" ref={plane}>
+        {under?.(view, overlays)}
+        {/* The tokens' auras, under every token and over the maps (auraLayer.tsx). */}
+        {before(stacked.length - tokens.length, <TokenAuras key="board-auras" tokens={tokens} scrollX={view.scrollX} scrollY={view.scrollY} z={z} />, stacked.map((e) => {
           const node = nodeData(e);
           if (!node) return null;
           // The card fills the shape up to the inner edge of its stroke: the
@@ -626,37 +847,84 @@ export function CardLayer({
           // as on Obsidian's canvas: its card covers the stroke and the
           // rounded corners, and the shape's frame is not seen.
           const sw = typeof e["strokeWidth"] === "number" ? (e["strokeWidth"] as number) : 1;
-          const bare = isBarePicture(node, host);
+          // A token (ADR 0121 T4) is drawn round, over its whole box.
+          const token = isToken(node);
+          const bare = token || isBarePicture(node, host) || isBareVideo(node, host);
           // Excalidraw's stroke spreads past half its width by its
-          // antialiasing: a picture covers one unit more.
-          const inset = bare ? -(sw / 2 + 1) : sw / 2;
+          // antialiasing: a picture covers one unit more. A token's face is
+          // its cell, as in Jogar (the gate of 2026-11-19 (d), I-B: covering
+          // the stroke, a 10-unit token was 13 wide and its selected box,
+          // the cell, cut across its portrait); its box shows no stroke.
+          const inset = token ? 0 : bare ? -(sw / 2 + 1) : sw / 2;
           const w = Math.max(1, e.width - 2 * inset);
           const h = Math.max(1, e.height - 2 * inset);
-          const r = bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
-          const box = {
-            width: `${w}px`,
-            height: `${h}px`,
-            ...(laidOut ? { zoom: z } : { transform: `scale(${z})`, transformOrigin: "0 0" }),
-          } as CSSProperties;
+          // A token draws itself round (token.css): its slot is not cut
+          // round, so its selected square box round its cell is seen whole.
+          const r = token || bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
+          // A picture alone is laid out at its element's own box, whatever
+          // the cover round it (2026-11-18: a map stretched over the stroke's
+          // cover sat a unit and a half off its walls and grid, 30 px at a
+          // door zoomed in): the cover is the card's paper, the picture
+          // exactly where the board has it.
+          const pad = bare && !token ? sw / 2 + 1 : 0;
+          // The original is laid over the copy once the copy would be drawn
+          // larger than it is: by the card's own width for a picture alone
+          // (a map 2,000 wide shows its full pixels at 50 %, not past 190 %).
+          const close = z * (window.devicePixelRatio || 1) * (bare && !token ? e.width : CARD_PICTURE_WIDTH) > PICTURE_COPY;
+          // A picture alone is laid out at the size it is seen, in the
+          // screen's pixels, with no CSS zoom: WebKit drew a picture under a
+          // large zoom squeezed across (a map at 800 % lost its drawn walls
+          // across, 2026-11-18); it has no text to keep sharp.
+          const flat = pad > 0 && laidOut;
+          // Laid out larger than the view, the picture is drawn for the
+          // view only: the real app's web view painted the wrong pixels of
+          // a map laid out at 1400 % and past (the triage of 2026-11-19).
+          const seen = flat && (w * z > view.width || h * z > view.height);
+          // A token's face is laid out at one size and scaled to its box:
+          // its name, bar and badge keep their proportions at any grid and
+          // zoom (a 10-unit token was laid out 13 px wide, and the web
+          // view's smallest font made its name and value cover it).
+          const box = (
+            token
+              ? faceStyle(w, h, z)
+              : flat
+              ? { width: `${w * z}px`, height: `${h * z}px`, "--pic-pad": `${pad * z}px` }
+              : {
+                  width: `${w}px`,
+                  height: `${h}px`,
+                  ...(pad ? { "--pic-pad": `${pad}px` } : {}),
+                  // Scaled: what keeps the screen's size inside undoes it (the
+                  // loading notice, maps.css).
+                  ...(laidOut ? { zoom: z } : { transform: `scale(${z})`, transformOrigin: "0 0", "--card-unscale": 1 / z }),
+                }
+          ) as CSSProperties;
           const angle = typeof e.angle === "number" && e.angle !== 0 ? e.angle : 0;
           const over = angle ? undefined : overlays.get(e.id);
           return (
             <div
               key={e.id}
               data-card={e.id}
-              className={`board-card-slot${active === e.id ? " is-active" : ""}`}
+              className={`board-card-slot${token ? " is-token" : ""}${active === e.id ? " is-active" : ""}${close ? " is-close" : ""}${Math.max(w, h) * z > HUGE ? " is-huge" : ""}`}
+              data-marked={token && lift.has(e.id) ? "" : undefined}
               style={{
                 left: `${(e.x + inset + view.scrollX) * z}px`,
                 top: `${(e.y + inset + view.scrollY) * z}px`,
                 width: `${w * z}px`,
                 height: `${h * z}px`,
-                clipPath: `path("${cardPath(w * z, h * z, r * z)}")`,
+                // A token draws itself round and is not cut: its selected
+                // box, outside its cell when it is small (token.css), is seen.
+                ...(token ? {} : { clipPath: `path("${cardPath(w * z, h * z, r * z)}")` }),
                 ...(angle ? { transform: `rotate(${angle}rad)`, transformOrigin: "50% 50%" } : {}),
               }}
             >
               <div className="board-card-box" style={box}>
+                {canvasMaps?.has(e.id) ? null : token ? (
+                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} named={named(e, node)} />
+                ) : (
                 <MemoCard
-                  zoom={laidOut ? z : 1}
+                  zoom={laidOut && !flat ? z : 1}
+                  seenAt={seen ? seenBox(e) : undefined}
+                  seenZoom={seen ? z : 0}
                   id={e.id}
                   fill={typeof e.fillStyle === "string" ? e.fillStyle : "solid"}
                   background={typeof e.backgroundColor === "string" && e.backgroundColor !== "transparent" && e.backgroundColor.toLowerCase() !== CARD_PAPER ? e.backgroundColor : null}
@@ -672,19 +940,49 @@ export function CardLayer({
                   interact={interact}
                   setView={setView}
                 />
+                )}
                 {over && (
                   <div
                     className="board-card-over"
-                    style={{ left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }}
+                    style={
+                      flat
+                        ? { left: `${(over.x - e.x - inset) * z}px`, top: `${(over.y - e.y - inset) * z}px`, transform: `scale(${z})`, transformOrigin: "0 0" }
+                        : token
+                          ? { left: `${((over.x - e.x - inset) * faceSide(w, z)) / w}px`, top: `${((over.y - e.y - inset) * faceSide(w, z)) / w}px`, transform: `scale(${w / faceSide(w, z)})`, transformOrigin: "0 0" }
+                          : { left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }
+                    }
                     dangerouslySetInnerHTML={{ __html: over.svg }}
                   />
                 )}
               </div>
             </div>
           );
-        })}
+        }))}
       </div>
+      </TokenFacesCtx.Provider>
     </div>
+      {held.length > 0 && (
+        // A held token over the walls' lines and the sight's shade (the gate
+        // of 2026-11-19 (d)): its face drawn again, where the one beneath
+        // it is, in a layer above them (board.css), while it is dragged.
+        <div className="board-cards board-cards-held" aria-hidden="true" data-testid="board-cards-held">
+          <div className="board-cards-plane" style={{ transform: plane.current?.style.transform ?? "" }}>
+            {cards.flatMap((e) => {
+              const node = held.includes(e.id) ? nodeData(e) : null;
+              if (!node || !isToken(node)) return [];
+              return [
+                <div key={e.id} className="board-card-slot is-token" data-held={e.id} style={{ left: `${(e.x + view.scrollX) * z}px`, top: `${(e.y + view.scrollY) * z}px`, width: `${e.width * z}px`, height: `${e.height * z}px` }}>
+                  <div className="board-card-box" style={faceStyle(e.width, e.height, z)}>
+                    <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={null} active={false} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} named={named(e, node)} />
+                  </div>
+                </div>,
+              ];
+            })}
+          </div>
+        </div>
+      )}
+      <TokenMarks tokens={lifted} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} plane={plane} />
+    </>
   );
 }
 

@@ -13,6 +13,9 @@ export type WatabouWords = {
   command: string;
   title: string;
   intro: string;
+  /** What to export from each generator: its name, and the way. */
+  how: readonly (readonly [string, string])[];
+  remove: (name: string) => string;
   choose: string;
   dropHere: string;
   where: string;
@@ -43,6 +46,8 @@ export type WatabouWords = {
   tooBig: (name: string) => string;
   /** What will be made, before it is. */
   makes: (folder: string, board: "drawing" | "picture" | null, files: string[]) => string;
+  /** The map goes into the open board `board`, not a board of its own. */
+  intoBoard: (board: string) => string;
   exists: string;
   made: (folder: string) => string;
   untitledDungeon: string;
@@ -66,7 +71,14 @@ export type WatabouWords = {
 const pt: WatabouWords = {
   command: "Importar mapa do Watabou…",
   title: "Importar mapa do Watabou",
-  intro: "Exporte o mapa em watabou.github.io: no One Page Dungeon, Export as › PNG… (Shift+E: o mapa sozinho, sem giro) e Export as › JSON (as salas), mais Export as › Markdown (a semente) — ou, para a página inteira com título e notas, View › Rotate-to-fit desligado, Export as › SVG e Save as PNG; no Dwellings, Export › as JSON e, em cada andar, as SVG e as PNG; numa vila ou cidade, o JSON e o PNG; no Perilous Shores, o Save em JSON. Depois escolha ou solte os arquivos aqui.",
+  intro: "Exporte o mapa em watabou.github.io e escolha ou solte os arquivos aqui:",
+  how: [
+    ["One Page Dungeon", "Export as › PNG… (Shift+E: o mapa sozinho, sem giro), JSON (as salas) e Markdown (a semente). Ou a página inteira, com título e notas: View › Rotate-to-fit desligado, Export as › SVG e Save as PNG."],
+    ["Dwellings", "Export › as JSON e, em cada andar, as SVG e as PNG."],
+    ["Vila ou cidade", "o JSON e o PNG."],
+    ["Perilous Shores", "Save em JSON."],
+  ],
+  remove: (name) => `Tirar ${name}`,
   choose: "Escolher arquivos…",
   dropHere: "ou solte os arquivos aqui",
   where: "Pasta",
@@ -94,6 +106,7 @@ const pt: WatabouWords = {
   tooBig: (name) => `${name} é grande demais para um export do Watabou.`,
   makes: (folder, board, files) => `Cria a pasta “${folder}” com a nota${board === "picture" ? ", o board com o desenho do Watabou" : board ? ", o board com o desenho" : ""}${files.length > 0 ? ` e ${files.join(", ")}` : ""}.`,
   exists: "Já existe algo com esse nome nessa pasta.",
+  intoBoard: (board) => `O mapa entra no board “${board}”, à direita do que já está nele, cada cena coberta de névoa.`,
   made: (folder) => `Mapa importado em “${folder}”.`,
   untitledDungeon: "Masmorra",
   untitledRegion: "Região",
@@ -129,7 +142,14 @@ const pt: WatabouWords = {
 const en: WatabouWords = {
   command: "Import Watabou map…",
   title: "Import Watabou map",
-  intro: "Export the map at watabou.github.io: from One Page Dungeon, Export as › PNG… (Shift+E: the map alone, never turned) and Export as › JSON (the rooms), plus Export as › Markdown (the seed) — or, for the whole page with its title and notes, View › Rotate-to-fit off, Export as › SVG and Save as PNG; from Dwellings, Export › as JSON and, on each floor, as SVG and as PNG; from a village or a city, the JSON and the PNG; from Perilous Shores, Save as JSON. Then choose or drop the files here.",
+  intro: "Export the map at watabou.github.io and choose or drop the files here:",
+  how: [
+    ["One Page Dungeon", "Export as › PNG… (Shift+E: the map alone, never turned), JSON (the rooms) and Markdown (the seed). Or the whole page, with its title and notes: View › Rotate-to-fit off, Export as › SVG and Save as PNG."],
+    ["Dwellings", "Export › as JSON and, on each floor, as SVG and as PNG."],
+    ["A village or a city", "the JSON and the PNG."],
+    ["Perilous Shores", "Save as JSON."],
+  ],
+  remove: (name) => `Take out ${name}`,
   choose: "Choose files…",
   dropHere: "or drop the files here",
   where: "Folder",
@@ -157,6 +177,7 @@ const en: WatabouWords = {
   tooBig: (name) => `${name} is too large for a Watabou export.`,
   makes: (folder, board, files) => `Creates the folder “${folder}” with the note${board === "picture" ? ", the board with Watabou's drawing" : board ? ", the board with the drawing" : ""}${files.length > 0 ? ` and ${files.join(", ")}` : ""}.`,
   exists: "Something with that name is already in that folder.",
+  intoBoard: (board) => `The map goes into the board “${board}”, to the right of what it already holds, each scene covered with fog.`,
   made: (folder) => `Map imported into “${folder}”.`,
   untitledDungeon: "Dungeon",
   untitledRegion: "Region",

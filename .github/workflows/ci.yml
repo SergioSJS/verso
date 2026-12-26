@@ -92,6 +92,12 @@ jobs:
       # only shrinks. Node and git only.
       - name: source files under the size limit (ADR 0067)
         run: node scripts/check-sizes.mjs
+      # A menu's row is the shared one, and no floating box wraps a row of
+      # buttons (the icon of each row is held by the types). Node and git only.
+      - name: menus and floating boxes keep one shape (ADR 0126)
+        run: |
+          node --test scripts/check-ui-shape.test.mjs
+          node scripts/check-ui-shape.mjs
       # The demo vault's boards are their modules' and the app's embedded
       # copy is the folder's: built, never edited by hand. Node and git only.
       - name: demo vault built from its sources (ADR 0058)

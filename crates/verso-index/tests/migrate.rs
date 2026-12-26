@@ -247,3 +247,51 @@ fn version_13_is_carried_to_version_14_with_the_names_searched_and_nothing_read_
     assert_eq!(index.search("pitão", 10).unwrap().len(), 1);
     index.check().unwrap();
 }
+
+/// Version 16 takes what stands in a hidden scene out of what a player
+/// searches: every board is read again, and no note is.
+#[test]
+fn version_15_is_carried_to_version_16_with_the_boards_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("i.sqlite");
+    {
+        let mut index = Index::open(&file).unwrap();
+        for path in ["Nota.md", "Mesa.canvas"] {
+            index
+                .upsert(path, stamp(), "corpo\n", &verso_dialect::parse("corpo\n"))
+                .unwrap();
+        }
+    }
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch("UPDATE meta SET value = '15' WHERE key = 'schema';")
+        .unwrap();
+    let index = Index::open(&file).unwrap();
+    assert_eq!(index.stamp_of("Nota.md").unwrap(), Some(stamp()));
+    assert_ne!(index.stamp_of("Mesa.canvas").unwrap(), Some(stamp()));
+}
+
+/// An index of a newer version is told apart without opening it: opening
+/// makes it anew in this version's shape. One of this version, one that is
+/// not there and a file that is no index are not newer.
+#[test]
+fn an_index_of_a_newer_version_is_told_apart_and_left_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("i.sqlite");
+    assert!(!Index::is_newer(&path));
+    drop(Index::open(&path).unwrap());
+    assert!(!Index::is_newer(&path));
+    let newer = (verso_index::SCHEMA_VERSION + 1).to_string();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute("UPDATE meta SET value = ?1 WHERE key = 'schema'", [&newer])
+        .unwrap();
+    drop(conn);
+    assert!(Index::is_newer(&path));
+    let said: String = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT value FROM meta WHERE key = 'schema'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(said, newer);
+}

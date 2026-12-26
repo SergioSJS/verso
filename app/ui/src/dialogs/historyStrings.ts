@@ -5,6 +5,7 @@
 // The words of a file's version history (ADR 0091), in pt-BR and English
 // (ADR 0035).
 
+import { phoneAware } from "../screen/phoneWords";
 const pt = {
   title: "Histórico de versões",
   titleOf: (name: string) => `Histórico de versões — ${name}`,
@@ -138,5 +139,5 @@ const en: typeof pt = {
 };
 
 export function historyStrings(): typeof pt {
-  return document.documentElement.lang.startsWith("pt") ? pt : en;
+  return phoneAware(document.documentElement.lang.startsWith("pt") ? pt : en);
 }

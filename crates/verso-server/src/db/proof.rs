@@ -21,6 +21,16 @@ pub(super) const PROOF: &str = r"
 ALTER TABLE sessions ADD COLUMN proved_at INTEGER NOT NULL DEFAULT 0;
 ";
 
+/// Schema 24: a device session's public key (ADR 0112 item 1 (b)), the
+/// raw 32 bytes of an Ed25519 key the app made when it was linked and keeps
+/// in the system's keychain. It lives on the session's own row, so it ends
+/// with the session in the same step — the person removes the device, an
+/// admin ends its sessions, a reset revokes them (ADR 0112 item 2). A
+/// session from before it has none and proves with the password.
+pub(super) const DEVICE_KEY: &str = r"
+ALTER TABLE sessions ADD COLUMN device_key BLOB;
+";
+
 impl Db {
     /// When session `id` last proved who it is; `None` when there is no
     /// such session.
@@ -43,6 +53,35 @@ impl Db {
             )
             .map_err(e)?
             > 0)
+    }
+
+    /// The device session that token `token` opens records `key`, its
+    /// public key — once: a session that has one keeps it, and only a
+    /// device's session takes one. Called when the device's approval made
+    /// the session, never by a route of its own: a stolen token cannot
+    /// give its session a key of the thief's. False when nothing took it.
+    pub fn keep_device_key(&self, token: &str, key: &[u8]) -> R<bool> {
+        Ok(self
+            .conn()
+            .execute(
+                "UPDATE sessions SET device_key = ?2
+                 WHERE hash = ?1 AND kind = 'device' AND device_key IS NULL",
+                params![crate::crypto::hash(token), key],
+            )
+            .map_err(e)?
+            > 0)
+    }
+
+    /// The public key session `id` recorded at its linking, if any.
+    pub fn device_key(&self, id: &str) -> R<Option<Vec<u8>>> {
+        Ok(self
+            .reader()
+            .query_row("SELECT device_key FROM sessions WHERE id = ?1", [id], |r| {
+                r.get::<_, Option<Vec<u8>>>(0)
+            })
+            .optional()
+            .map_err(e)?
+            .flatten())
     }
 
     /// Every session of `account` proved `seconds` earlier than it did: the

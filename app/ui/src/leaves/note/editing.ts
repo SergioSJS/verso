@@ -9,7 +9,7 @@ import { foldEffect, syntaxHighlighting, unfoldEffect } from "@codemirror/langua
 import { foldedCount } from "./folds";
 import { languages } from "@codemirror/language-data";
 import { EditorState, type Extension, Prec, Transaction } from "@codemirror/state";
-import { type KeyBinding, keymap, lineNumbers } from "@codemirror/view";
+import { type KeyBinding, keymap, lineNumbers, panels } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { Strikethrough, Table, TaskList } from "@lezer/markdown";
 import { EditorView } from "codemirror";
@@ -91,6 +91,8 @@ export function editorState(this: NoteLeaf, doc: string, shared: Extension = [])
       // asking, not only when its list is open.
       linkSuggestFor(() => this.path),
       baseEditorExtensions,
+      // The search opens above the sheet, outside what scrolls.
+      panels({ topContainer: this.searchBox }),
       // A square of the colour beside a colour code (ADR 0108).
       colourSwatches(),
       this.lineNumbersCompartment.of(this.shouldShowLineNumbers() ? lineNumbers() : []),
@@ -132,7 +134,7 @@ export function editorState(this: NoteLeaf, doc: string, shared: Extension = [])
         }
         // Undone or redone: the panel's rows go back to what the file
         // says; an edit of a key that differs from it is refused.
-        if (this.note && u.transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"))) this.props.render(this.note.properties, this.note.text, this.readOnly, this.note.note_type);
+        if (this.note && u.transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"))) this.props.render(this.note.properties, this.note.text, this.readOnly, this.note.note_type, false);
         if (u.docChanged) {
           // Another person's edit, from the room: not this tab's to save.
           const remote = this.collab !== null && u.transactions.every((tr) => !tr.docChanged || tr.annotation(ySyncAnnotation) !== undefined);

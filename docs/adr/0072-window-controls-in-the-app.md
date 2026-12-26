@@ -25,6 +25,14 @@
   or the graph the pinch and Ctrl with the wheel keep zooming that view;
   in the browser version the browser's own zoom applies and Verso does
   not take the keys.
+  2026-12-23 — the phone's and the tablet's app. The maintainer, of his
+  iPad: *"ta tudo tao pequenininho no ipad"* (everything is so tiny on the
+  iPad), and of a quarter larger, *"agora ficou gigantesco"* (now it is
+  gigantic). The webview's zoom is the desktop's alone in Tauri, so the
+  settings' row did nothing there. Built: a tablet's letters are 17 px to
+  the desktop's 15 and its icons 15 % larger (`screen/size.ts`), and the row
+  sets that size in a phone's or a tablet's app, 80 % to 140 %, kept per
+  device. The numbers are chosen in the code, on his iPad's screen.
 
 ## Context
 
@@ -60,14 +68,42 @@ Proposed by the author; decided by the maintainer on 2026-10-08 (Status).
    (`windows.rs`). The app's top row reserves the buttons' width at its left — the
    left ribbon's top, and the tab bar's start when the side bars are
    hidden — so nothing sits under them, and that strip drags the window.
+   **The top row's own controls (the maintainer, 2026-12-06, after showing
+   two other apps that have them there):** the side bars' toggles left the
+   status bar for the top row, not duplicated there: at the left, beside
+   the system's buttons (after Windows' and Linux's menu button), the file
+   list's toggle with the back and forward arrows (‹ ›), which act on the
+   focused pane's history, dimmed (`aria-disabled`) when there is no step,
+   their keys in their tips; at the right, the right panel's toggle (left
+   of Windows' and Linux's buttons), with the Table's unread count. Each
+   stays in its corner whether its panel is open or closed — over the side
+   bar's first row when it is open, at the left of the pane's tabs when it
+   is closed —, and the corner it takes is reserved as the system's
+   buttons' is, in a browser's window too; the folder's picker is a row of
+   its own under the top row, above the table's chip, the search and the
+   tree. A pane's header row that would wrap again beside that corner, or
+   a part of it not fit (a board's bar at its fewest icons), starts below
+   the top row instead. One pair of arrows for the window (the maintainer,
+   2026-12-06, on seeing two): the panes' own ‹ › left their tools (ADR
+   0076 item 4); a split's other pane is walked by focusing it, the
+   arrows' tips saying they act on the focused pane, and a phone's pane
+   ⋯ still starts with back and forward. The
+   finish he chose from three pictures: the arrows one pill, the toggle a
+   step apart, the folder's picker a soft card (a border and the page's
+   colour), no line under the row. A file opened without its folder
+   (ADR 0114) keeps the arrows; a phone keeps its bottom bar (ADR 0076).
+   `[PROPOSED]` (chosen in the code, his to confirm): the ribbon has no
+   toggle of a side bar any more — its *Arquivos* button, at its foot
+   since 2026-11-24, would be a second one —, the top row's is the one,
+   over its column.
 2. **Windows: the app's own buttons.** `decorations: false` on the same
    windows; minimize, maximize/restore and close at the right end of the
    app's top row, with their labels for assistive technology (ADR 0035)
    and the system's hover colors (close in red). The empty parts of the top
    row drag the window; a double click maximizes or restores. The right
    side bar, open or closed, never sits under the buttons: the top row
-   keeps their width at its right end, and the side bar's own toggle stays
-   left of them. Set on `main` in the configuration and on the `window-*`
+   keeps their width at its right end, and the right panel's toggle, in
+   that row since 2026-12-06 (item 1), stays left of them. Set on `main` in the configuration and on the `window-*`
    builder, as on macOS; the window permissions these need —
    `start-dragging`, `minimize`, `toggle-maximize`, `close`; `is-maximized`
    and the double click's `internal-toggle-maximize` are in `core:default`
@@ -110,9 +146,10 @@ Proposed by the author; decided by the maintainer on 2026-10-08 (Status).
   row's centre; the reserved corner covers them either way. Why, read in
   tao 0.35: it places them only when its own view draws, which the web
   view covering it never lets happen; a resize by a pixel at creation does
-  not make it draw either (tried). So the side bar's head centres the
-  folder's name on the buttons, as VS Code's title bar does with the
-  system's place; moving the buttons as Obsidian does would take `unsafe`
+  not make it draw either (tried). So the top row's left group (the file
+  list's toggle and the arrows, 2026-12-06; until then the side bar's head
+  with the folder's name) is centred on the buttons, as VS Code's title bar
+  is with the system's place; moving the buttons as Obsidian does would take `unsafe`
   code (forbidden, ADR 0029) or a dependency such as the plugin set aside
   above — not taken; **the maintainer, 2026-10-08: "Sem unsafe por
   enquanto"**.

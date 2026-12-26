@@ -10,7 +10,7 @@
 // row; the console's line says a computer inspects the window. Android's
 // and the desktop's are unchanged.
 
-import { expect, test } from "./fixtures.mjs";
+import { deviceWord, expect, test } from "./fixtures.mjs";
 
 async function section(app, page, name) {
   await app.key("Mod+,");
@@ -51,6 +51,15 @@ test("an iPad's notifications have no Updates row, and its console is a computer
   await expect(page.locator(".settings-body")).toContainText("abre num computador ligado a este aparelho");
 });
 
+test("an iPad's sync says it runs on the screen, with no switch of Android's", async ({ app, page }) => {
+  await app.open("?host=ios");
+  await section(app, page, "Sincronizar");
+  const body = page.locator(".settings-body");
+  await expect(body).toContainText("Sincroniza com o Verso na tela");
+  await expect(body).not.toContainText("Android");
+  await expect(body).not.toContainText("segundo plano");
+});
+
 test("the desktop's notifications keep the Updates row", async ({ app, page }) => {
   await app.open();
   await section(app, page, "Notificações");
@@ -73,7 +82,7 @@ async function switcher(page) {
 test("an iPad's folder switcher offers no other folder to open", async ({ app, page }) => {
   await app.open("?host=ios");
   const box = await switcher(page);
-  await expect(box.getByRole("region", { name: "Neste celular" })).toBeVisible();
+  await expect(box.getByRole("region", { name: `Neste ${deviceWord(page)}` })).toBeVisible();
   await expect(box.getByRole("button", { name: "Abrir outra pasta…" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await app.open("?host=mobile");

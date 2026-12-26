@@ -62,6 +62,19 @@ pub(crate) async fn local_server_folders<R: tauri::Runtime>(
     platform::folders(app).await
 }
 
+/// The row of one folder of this computer (by its key), the window's own:
+/// what its folder page says about serving it, with no other folder read
+/// (`local_server_folders` reads the attachments setting of each folder
+/// served in part).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn local_server_folder<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    key: String,
+) -> Result<Option<LocalFolder>, ContractError> {
+    platform::folder(app, key).await
+}
+
 /// Tick or untick a folder (by its key). A folder that also syncs with a
 /// UniVerso is ticked like any other; one shared with this person by
 /// another account is not (ADR 0081 item 4).

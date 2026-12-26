@@ -174,21 +174,25 @@ export function edgeFor(body: string): string {
   return c ? toHex(mix(c, BLACK, 0.5)) : "#333333";
 }
 
-/** A finish: the parameters of three.js's physical material. */
-export type Finish = { roughness: number; metalness: number; opacity: number; clearcoat: number; env: number };
+/** A finish: the material Rolai's dice package makes for a die of this
+ *  material (`@3d-dice/dice-box-threejs` 0.0.12, MIT; light.ts says how it
+ *  was read). `none` ("Fosco") is its Phong material; the others its
+ *  standard one, with no reflections; plastic, a name not in its list,
+ *  gets the standard material's own defaults. */
+export type Finish = { kind: "standard"; color: number; roughness: number; metalness: number } | { kind: "phong"; color: number; specular: number; shininess: number };
 export type Material = Exclude<MaterialId, "auto">;
 export const FINISHES: Record<Material, Finish> = {
-  plastic: { roughness: 0.38, metalness: 0.03, opacity: 1, clearcoat: 0.4, env: 0.45 },
-  metal: { roughness: 0.5, metalness: 0.6, opacity: 1, clearcoat: 0, env: 1 },
-  wood: { roughness: 0.9, metalness: 0, opacity: 1, clearcoat: 0, env: 0.15 },
-  glass: { roughness: 0.1, metalness: 0, opacity: 0.85, clearcoat: 0.45, env: 0.45 },
-  none: { roughness: 0.95, metalness: 0, opacity: 1, clearcoat: 0, env: 0 },
+  plastic: { kind: "standard", color: 0xffffff, roughness: 1, metalness: 0 },
+  metal: { kind: "standard", color: 0xdddddd, roughness: 0.5, metalness: 0.6 },
+  wood: { kind: "standard", color: 0xdddddd, roughness: 0.9, metalness: 0 },
+  glass: { kind: "standard", color: 0xdddddd, roughness: 0.1, metalness: 0 },
+  none: { kind: "phong", color: 0xb5b5b5, specular: 0xffffff, shininess: 5 },
 };
 
 /** The material each texture brings with it (Rolai's, from the dice
  *  library's list); the "Automático" choice follows it. */
 export const NATURAL: Record<TextureId, Material> = {
-  none: "plastic", marble: "glass", speckles: "none", glitter: "none", stars: "none", astral: "none", cloudy: "none", fire: "metal", water: "glass", ice: "glass", paper: "wood", wood: "wood", metal: "metal", stainedglass: "glass", skulls: "none", dragon: "none", leopard: "wood", tiger: "wood", lizard: "none", bird: "wood",
+  none: "none", marble: "glass", speckles: "none", glitter: "none", stars: "none", astral: "none", cloudy: "none", fire: "metal", water: "glass", ice: "glass", paper: "wood", wood: "wood", metal: "metal", stainedglass: "glass", skulls: "none", dragon: "none", leopard: "wood", tiger: "wood", lizard: "none", bird: "wood",
 };
 
 export function materialOf(style: Pick<DiceStyle, "material" | "texture">): Material {
@@ -198,11 +202,16 @@ export function materialOf(style: Pick<DiceStyle, "material" | "texture">): Mate
 /** The die's width on screen, in pixels, at 100% on a window of 1440 x 900. */
 export const BASE_PX = 72;
 
+/** How much more a die takes on a tablet: its pixels are finer than a
+ *  laptop's, so 72 of them were a die of 14 mm on the maintainer's iPad
+ *  ("pequenininho", 2026-12-23); half as much again is a real d20's 21. */
+const TABLET = 1.5;
+
 /** The die's width on screen for a window of `w` x `h`: the size in
  *  percent, scaled with the window's area (a phone gets a little less, a
- *  big screen a little more), within bounds. */
-export function diePixels(sizePercent: number, w: number, h: number): number {
-  const scale = Math.min(1.5, Math.max(0.85, Math.sqrt(Math.max(1, w * h)) / Math.sqrt(1440 * 900)));
+ *  big screen a little more), within bounds, and by a tablet's screen. */
+export function diePixels(sizePercent: number, w: number, h: number, tablet = false): number {
+  const scale = Math.min(1.5, Math.max(0.85, Math.sqrt(Math.max(1, w * h)) / Math.sqrt(1440 * 900))) * (tablet ? TABLET : 1);
   return Math.round((BASE_PX * clampSize(sizePercent) * scale) / 100);
 }
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-fog-tiles-put"
+description = "Enables the table_fog_tiles_put command without any pre-configured scope."
+commands.allow = ["table_fog_tiles_put"]
+
+[[permission]]
+identifier = "deny-table-fog-tiles-put"
+description = "Denies the table_fog_tiles_put command without any pre-configured scope."
+commands.deny = ["table_fog_tiles_put"]

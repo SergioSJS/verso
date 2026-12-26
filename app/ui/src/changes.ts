@@ -16,11 +16,14 @@ import { BoardLeaf } from "./leaves/board";
 import { onFileMade } from "./leaves/conflict";
 import { DataLeaf } from "./leaves/data";
 import { FolderLeaf } from "./leaves/folderView";
+import { GraphLeaf } from "./leaves/graph";
 import { Leaf } from "./leaves/leaf";
 import { NoteLeaf } from "./leaves/note";
+import { PdfLeaf } from "./leaves/pdf";
 import { panel } from "./main";
 import { name } from "./paths";
 import { filesArrived } from "./table/arrival";
+import { filesChanged } from "./board/fileNews";
 import { searchNotes } from "./search";
 import { t } from "./strings";
 import { listAll } from "./tree/tree";
@@ -52,7 +55,7 @@ export async function afterFileChange(): Promise<void> {
   if (ui.search.value.trim() !== "") await listAll();
   await searchNotes(ui.search.value);
   void panel.loadTags();
-  for (const s of spaces) for (const p of s.layout.panes()) for (const l of p.leaves) if (l.kind === "folder") void l.load(l.path);
+  reloadFolderPages();
   // A change made outside that this run found before the watcher did.
   tellOutcomes(await recheckAll("all"));
   refreshBases();
@@ -82,8 +85,12 @@ export async function changedOutside(change: FolderChanged): Promise<void> {
     ui.status.textContent = t.movedElsewhere(moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", "));
   }
   const changed = new Set([...change.changed, ...change.removed]);
+  // A folder gone or renamed takes what was under it.
+  const touched = (path: string): boolean => changed.has(path) || change.removed.some((r) => path.startsWith(`${r}/`));
   // A picture of the table waiting for its file (it comes by sync after the entry) asks again.
   filesArrived(change.changed);
+  // A picture a board keeps read (a map, a token's art, a card's copy) is read again.
+  filesChanged(change.changed);
   // The folder's settings changed outside this window — another window,
   // sync, another program (ADR 0070): read again.
   let named = false;
@@ -100,12 +107,18 @@ export async function changedOutside(change: FolderChanged): Promise<void> {
   const outcomes = await recheckAll(changed.size > 0 ? changed : null);
   if (change.key !== currentFolder) return;
   if (changed.size > 0 && schemaTouched(changed)) retypeOpen();
-  for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) if ((l instanceof BoardLeaf || l instanceof DataLeaf) && changed.has(l.path)) void l.recheck();
+  for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) {
+    if ((l instanceof BoardLeaf || l instanceof DataLeaf) && touched(l.path)) void l.recheck();
+    else if (l instanceof PdfLeaf) l.folderChanged(changed);
+    else if (l instanceof GraphLeaf) l.folderChanged();
+  }
   tellOutcomes(outcomes);
   showProblems(change.index);
   // A note this app wrote (another window's view, a card moved) is current
-  // in the index already, and not named: the views ask again all the same.
-  refreshBases();
+  // in the index already, and named apart (`written`): the views ask again
+  // all the same. A batch that names nothing it cannot (a walk, an older
+  // side) or that changed the lists: anything may have changed.
+  refreshBases(change.written && !change.listing && moved.length === 0 ? [...changed, ...change.written] : null);
 }
 /** The open notes that name a type, read again with their type, after a
  *  schema may have changed: a note holding one was written here (`from`,
@@ -147,8 +160,16 @@ export function refreshLists(): void {
     // The lists are read: a board waiting for a picture that arrived by sync can draw it.
     dispatchEvent(new Event("verso:files-listed"));
     if (ui.search.value.trim() !== "") await searchNotes(ui.search.value);
+    reloadFolderPages();
   })());
-  for (const s of spaces) for (const p of s.layout.panes()) for (const l of p.leaves) if (l.kind === "folder") whenNotRenaming(l.el, () => void l.load(l.path));
+}
+/** The open folders' pages drawn again. Run once the lists are read: a
+ *  page draws and counts what they hold, and one drawn before them stayed
+ *  as the folder was (2026-12-23). */
+export function reloadFolderPages(): void {
+  for (const s of spaces) for (const p of s.layout.panes()) for (const l of p.leaves) {
+    if (l instanceof FolderLeaf) whenNotRenaming(l.el, () => void l.load(l.path));
+  }
 }
 export type Outcome = { leaf: NoteLeaf; outcome: "same" | "read" | "conflict" | "gone" | "back" };
 /** Every open note checked against the disk. `changed`: the notes that

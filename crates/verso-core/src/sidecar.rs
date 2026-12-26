@@ -17,9 +17,10 @@
 //! a temporary name, a chmod of it, a rename over the sidecar, a read. The
 //! rename means a reader never sees half a file. There is no fsync: losing
 //! a sidecar costs an entry in a listing, not a note — the requirements of
-//! ADR 0029 are for notes and live in `verso-fs`. The one exception is a
+//! ADR 0029 are for notes and live in `verso-fs`. The exceptions are a
 //! synced folder's state ([`write_sync`]), whose loss costs the sync's
-//! base: flushed, file and directory, as `verso-fs` writes. The directory is the
+//! base, and the servers signed in to ([`write_servers`]), whose loss costs
+//! every sign-in and pairing: flushed, file and directory, as `verso-fs` writes. The directory is the
 //! index's, created at 0700, and the sidecar is `0600` like the index file
 //! (ADR 0046) — set on the temporary, so the name it takes is never wider.
 
@@ -55,10 +56,13 @@ impl Sidecar {
         std::fs::rename(&temporary, Self::path_for(index))
     }
 
-    /// Read the sidecar of the index at `index`.
+    /// Read the sidecar of the index at `index`; its folder is where it is
+    /// now (an update of an iOS app moves it: `installs.rs`).
     pub fn read(index: &Path) -> std::io::Result<Self> {
         let text = std::fs::read_to_string(Self::path_for(index))?;
-        Ok(serde_json::from_str(&text)?)
+        let mut read: Self = serde_json::from_str(&text)?;
+        read.folder = crate::installs::here(read.folder);
+        Ok(read)
     }
 }
 
@@ -78,12 +82,15 @@ pub fn known_folders(config: &Path) -> Vec<PathBuf> {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(sidecar) = Sidecar::read(&path) else {
             continue;
         };
-        let Ok(sidecar) = serde_json::from_str::<Sidecar>(&text) else {
+        // An index left under the key an earlier version made for the
+        // folder (an iOS app's, with the install's name in it) names
+        // nothing that key opens.
+        if path.file_stem().and_then(|s| s.to_str()) != Some(&crate::key_for(&sidecar.folder)) {
             continue;
-        };
+        }
         found.push((sidecar.indexed_at, sidecar.folder));
     }
     found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
@@ -127,10 +134,14 @@ pub(crate) fn read_agents(config: &Path) -> Option<Vec<String>> {
     }
 }
 
-/// A temporary name of this process's own: two processes writing at once
-/// (the app and a server, two servers) never write into one temporary.
+/// A temporary name of this write's own: two processes writing at once
+/// (the app and a server, two servers), or two threads of one, never write
+/// into one temporary — one truncating what the other wrote, or renaming
+/// it away from under the other's rename.
 fn temporary(config: &Path, name: &str) -> std::path::PathBuf {
-    config.join(format!("{name}.{}.tmp", std::process::id()))
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    config.join(format!("{name}.{}.{n}.tmp", std::process::id()))
 }
 
 pub(crate) fn write_agents(config: &Path, visible: &[String]) -> std::io::Result<()> {
@@ -164,7 +175,7 @@ pub(crate) struct Servers {
 }
 
 /// The servers signed in to: none when the file is missing or does not
-/// read (a sign-in again writes it anew).
+/// read. Only for reading: a change goes through [`change_servers`].
 pub(crate) fn read_servers(config: &Path) -> Servers {
     std::fs::read_to_string(config.join("servers.json"))
         .ok()
@@ -172,11 +183,100 @@ pub(crate) fn read_servers(config: &Path) -> Servers {
         .unwrap_or_default()
 }
 
-pub(crate) fn write_servers(config: &Path, servers: &Servers) -> std::io::Result<()> {
-    let temporary = temporary(config, "servers.json");
-    std::fs::write(&temporary, serde_json::to_vec_pretty(servers)?)?;
-    private(&temporary)?;
-    std::fs::rename(&temporary, config.join("servers.json"))
+/// A list of this device's, read to be changed and written again: none
+/// when the file is missing. One that is there and does not read (cut
+/// short, edited by hand, written by a newer app) is never written over —
+/// that would lose every other sign-in and every paired computer's pin: it
+/// is renamed aside to `<name>.unreadable-<nanoseconds>`, whole, as a
+/// synced folder's state is ([`read_sync`]), and the change starts from
+/// none. Another error of the read is an error: nothing is written.
+fn to_change<T: Default + serde::de::DeserializeOwned>(
+    config: &Path,
+    name: &str,
+) -> std::io::Result<T> {
+    let file = config.join(name);
+    match std::fs::read_to_string(&file) {
+        Ok(text) => {
+            if let Ok(read) = serde_json::from_str(&text) {
+                return Ok(read);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
+        // Not UTF-8: as unreadable as a file cut short.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
+        Err(e) => return Err(e),
+    }
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    match std::fs::rename(
+        &file,
+        config.join(format!("{name}.unreadable-{}", since.as_nanos())),
+    ) {
+        // Set aside by another process meanwhile: nothing of it is lost.
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    sync_dir(config)?;
+    Ok(T::default())
+}
+
+/// The calendars of other services this device reads (ADR 0127 item 8), in
+/// `<config>/calendars.json`, `0600`: names and hosts, never an address.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub(crate) struct Calendars {
+    #[serde(default)]
+    pub(crate) calendars: Vec<crate::calendars::Calendar>,
+}
+
+/// The calendars read: none when the file is missing or does not read. Only
+/// for reading: a change goes through [`change_calendars`].
+pub(crate) fn read_calendars(config: &Path) -> Calendars {
+    std::fs::read_to_string(config.join("calendars.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// The calendars read, changed and written again, one change at a time in
+/// this process, as the sign-ins are ([`change_servers`]).
+pub(crate) fn change_calendars<T>(
+    config: &Path,
+    change: impl FnOnce(&mut Vec<crate::calendars::Calendar>) -> T,
+) -> std::io::Result<T> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut kept: Calendars = to_change(config, "calendars.json")?;
+    let out = change(&mut kept.calendars);
+    write_durably(config, "calendars.json", &serde_json::to_vec_pretty(&kept)?)?;
+    Ok(out)
+}
+
+/// Written durably, as a synced folder's state ([`write_sync`]): a file
+/// cut short by a power cut would lose every sign-in and pairing.
+fn write_servers(config: &Path, servers: &Servers) -> std::io::Result<()> {
+    write_durably(config, "servers.json", &serde_json::to_vec_pretty(servers)?)
+}
+
+/// The servers signed in to, read, changed by `change` and written again,
+/// one change at a time in this process: a synced folder's link
+/// remembering a paired computer while a window signs in to a server never
+/// reads before the other's write and writes over it (the review of
+/// 2026-12-06).
+pub(crate) fn change_servers<T>(
+    config: &Path,
+    change: impl FnOnce(&mut Servers) -> T,
+) -> std::io::Result<T> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut servers: Servers = to_change(config, "servers.json")?;
+    let out = change(&mut servers);
+    write_servers(config, &servers)?;
+    Ok(out)
 }
 
 /// The folders the windows showed at the last remembering
@@ -217,7 +317,7 @@ pub(crate) fn read_recent_files(config: &Path) -> Vec<PathBuf> {
     std::fs::read_to_string(config.join("recent-files.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Files>(&text).ok())
-        .map(|f| f.files)
+        .map(|f| f.files.into_iter().map(crate::installs::here).collect())
         .unwrap_or_default()
 }
 
@@ -227,6 +327,21 @@ pub(crate) fn write_recent_files(config: &Path, files: &[PathBuf]) -> std::io::R
     std::fs::write(&temporary, body)?;
     private(&temporary)?;
     std::fs::rename(&temporary, config.join("recent-files.json"))
+}
+
+/// The keys of the folders with a sync state kept here ([`read_sync`]).
+pub(crate) fn synced_keys(config: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(config) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let key = name.strip_prefix("sync-")?.strip_suffix(".json")?;
+            Some(key.to_owned())
+        })
+        .collect()
 }
 
 /// A synced folder's state (ADR 0079 item 3): `<config>/sync-<key>.json`,
@@ -289,16 +404,26 @@ pub(crate) fn write_sync(
     key: &str,
     state: &crate::sync::State,
 ) -> std::io::Result<()> {
+    write_durably(
+        config,
+        &format!("sync-{key}.json"),
+        &serde_json::to_vec(state)?,
+    )
+}
+
+/// `body` as `<config>/<name>`, durably: a temporary of this process's own,
+/// `0600`, its bytes flushed to the disk, renamed over the file, and the
+/// directory flushed so that the rename survives a power cut (invariant 9).
+fn write_durably(config: &Path, name: &str, body: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let name = format!("sync-{key}.json");
-    let temporary = temporary(config, &name);
+    let temporary = temporary(config, name);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .open(&temporary)?;
     private(&temporary)?;
-    file.write_all(&serde_json::to_vec(state)?)?;
+    file.write_all(body)?;
     file.sync_all()?;
     drop(file);
     std::fs::rename(&temporary, config.join(name))?;
@@ -486,5 +611,72 @@ mod tests {
             load_checked(Some(dir.path()), "k").unwrap(),
             Loaded::Found(Box::new(synced()))
         );
+    }
+
+    /// A `servers.json` that does not read (cut short by a power cut, edited
+    /// by hand, written by a newer app) is never written over: the next
+    /// sign-in sets it aside whole, beside the new one, so every other
+    /// sign-in and paired computer's pin is still there to be put back.
+    #[test]
+    fn a_servers_file_that_does_not_read_is_set_aside_never_overwritten() {
+        let config = tempfile::tempdir().unwrap();
+        let at = Some(config.path());
+        let damaged = br#"{"servers":[{"url":"https://a.casa","token":"zqtoken","email":"a","name":"A"}],"paired":[{"url":"#;
+        std::fs::write(config.path().join("servers.json"), damaged).unwrap();
+        let login = crate::servers::ServerLogin {
+            url: "https://notas.casa".into(),
+            token: "t".into(),
+            email: "ana@casa.lan".into(),
+            name: "Ana".into(),
+        };
+        crate::servers::keep(at, login.clone()).unwrap();
+        assert_eq!(crate::servers::list(at).unwrap(), vec![login]);
+        let aside: Vec<_> = std::fs::read_dir(config.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("servers.json.unreadable-")
+            })
+            .collect();
+        assert_eq!(aside.len(), 1, "set aside once");
+        assert_eq!(
+            std::fs::read_to_string(aside[0].path()).unwrap().as_bytes(),
+            damaged
+        );
+        // No temporary left behind.
+        assert!(
+            std::fs::read_dir(config.path())
+                .unwrap()
+                .filter_map(Result::ok)
+                .all(|e| !e.file_name().to_string_lossy().ends_with(".tmp"))
+        );
+    }
+    /// The same for the list of calendars: the keychain's addresses would
+    /// have no name left.
+    #[test]
+    fn a_calendars_file_that_does_not_read_is_set_aside_too() {
+        let config = tempfile::tempdir().unwrap();
+        let at = Some(config.path());
+        let one = crate::calendars::Calendar {
+            id: "a".into(),
+            name: "Agenda".into(),
+            host: "calendar.google.com".into(),
+        };
+        std::fs::write(config.path().join("calendars.json"), "{ cut").unwrap();
+        assert_eq!(crate::calendars::list(at).unwrap(), []);
+        crate::calendars::keep(at, one.clone()).unwrap();
+        assert_eq!(crate::calendars::list(at).unwrap(), [one]);
+        let aside = std::fs::read_dir(config.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("calendars.json.unreadable-")
+            })
+            .expect("kept aside");
+        assert_eq!(std::fs::read_to_string(aside.path()).unwrap(), "{ cut");
     }
 }

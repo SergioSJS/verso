@@ -187,7 +187,7 @@ export class DataDiagram {
   private overflow(anchor: HTMLElement): void {
     const r = anchor.getBoundingClientRect();
     const levels: MenuItem[] = [];
-    for (let i = 1; i <= 6; i++) levels.push([dgw.level(i), () => this.setBase({ kind: "depth", depth: i })]);
+    for (let i = 1; i <= 6; i++) levels.push([dgw.level(i), () => this.setBase({ kind: "depth", depth: i }), "outline"]);
     const lr = (this.model?.dir ?? "lr") === "lr";
     const items: MenuItem[] = [
       [dgw.foldAll, () => this.setBase({ kind: "depth", depth: 1 }), "collapse"],

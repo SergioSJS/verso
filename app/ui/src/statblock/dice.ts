@@ -29,21 +29,24 @@ export const D20_RULES: DiceRule[] = [
 /** Dice written as dice and nothing else: for a layout of no system. */
 export const PLAIN_RULES: DiceRule[] = [{ pattern: String.raw`\b(\d{0,3}d(?:\d{1,4}|%|F)(?: ?[+-] ?\d{1,5})?)\b`, template: "$1" }];
 
-/** The time one card may spend matching dice rules. */
+/** The time one card may spend matching dice rules: only the matching
+ *  counts, never the drawing round it nor a pattern judged for the first
+ *  time (`checkPattern`), which on a slow or busy device took the whole of
+ *  it and left the first sheet opened with no dice. */
 export const CARD_BUDGET_MS = 250;
 const clock = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
-let deadline = Infinity;
+let left = Infinity;
 let spent = false;
 
-/** Opens a card's budget: from now, rule matching stops once `ms` pass. */
+/** Opens a card's budget: rule matching stops once it has taken `ms`. */
 export function beginDiceBudget(ms: number = CARD_BUDGET_MS): void {
-  deadline = clock() + ms;
+  left = ms;
   spent = false;
 }
 /** Closes the budget and says whether it ran out (the card skipped rules). */
 export function endDiceBudget(): boolean {
   const out = spent;
-  deadline = Infinity;
+  left = Infinity;
   spent = false;
   return out;
 }
@@ -83,13 +86,14 @@ export function diceIn(text: string, rules: readonly DiceRule[]): Piece[] {
   type Hit = { from: number; to: number; notation: string; rule: number };
   const hits: Hit[] = [];
   rules.forEach((rule, ri) => {
-    if (spent || clock() > deadline) {
+    if (spent || left < 0) {
       spent = true;
       return;
     }
     const re = regexOf(rule.pattern);
     if (!re) return;
     re.lastIndex = 0;
+    const t0 = clock();
     let n = 0;
     for (const m of text.matchAll(re)) {
       if (++n > MAX_MATCHES) break;
@@ -97,6 +101,7 @@ export function diceIn(text: string, rules: readonly DiceRule[]): Piece[] {
       const notation = readNotation(fill(rule.template, m));
       if (notation) hits.push({ from: m.index, to: m.index + m[0].length, notation, rule: ri });
     }
+    left -= clock() - t0;
   });
   hits.sort((a, b) => a.from - b.from || a.rule - b.rule);
   const out: Piece[] = [];

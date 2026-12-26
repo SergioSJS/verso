@@ -12,10 +12,25 @@ export function atEnd(m: { scrollHeight: number; scrollTop: number; clientHeight
   return m.scrollHeight - m.scrollTop - m.clientHeight < NEAR_END;
 }
 
+/** Whether the log still follows its end after a scroll event. Only the person going up lets go of it: the event
+ *  comes a frame after the log was put at its end, and what was drawn above it meanwhile (the initiative, the
+ *  composer growing) had left the end lower: the log stopped following by itself, and a table that came back after
+ *  a dropped connection stood at its old messages, all "new" (the iPad at a table, 2026-12-23). */
+export function stillStuck(was: boolean, lastTop: number, m: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean {
+  return atEnd(m) || (was && m.scrollTop >= lastTop - 1);
+}
+
+/** Whether the log goes back to its end after a scroll event: it followed the end, and what was drawn above it left
+ *  it short of there. Never where the person went up, however little: a slow drag was undone at each frame. */
+export function putBack(was: boolean, lastTop: number, m: { scrollTop: number }): boolean {
+  return was && m.scrollTop >= lastTop;
+}
+
 /** After the log was drawn again: follow the end, or leave the person where they are and count what is new.
- *  `mine`: an entry of this window was added (the person just sent it, so they see it whatever they scrolled to). */
-export function afterDraw(s: { stuck: boolean; mine: boolean; fresh: number; unseen: number }): { follow: boolean; unseen: number } {
-  if (s.stuck || s.mine) return { follow: true, unseen: 0 };
+ *  `mine`: an entry of this window was added (the person just sent it, so they see it whatever they scrolled to).
+ *  `empty`: the log had nothing until now: no one was reading above, and nothing of it is news. */
+export function afterDraw(s: { stuck: boolean; mine: boolean; empty?: boolean; fresh: number; unseen: number }): { follow: boolean; unseen: number } {
+  if (s.stuck || s.mine || s.empty) return { follow: true, unseen: 0 };
   return { follow: false, unseen: s.unseen + s.fresh };
 }
 

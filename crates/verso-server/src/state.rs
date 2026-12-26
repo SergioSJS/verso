@@ -374,6 +374,12 @@ pub struct Server {
     pub campaigns: crate::campaign::Cache,
     /// The windows at each folder's table (ADR 0107).
     pub tables: crate::table::Tables,
+    /// Where each player's window plays at a table (ADR 0121 item 13), in
+    /// memory only.
+    pub places: crate::table_where::Places,
+    /// The game masters' view-only pages of a table as a player sees it
+    /// (ADR 0110 item 13), in memory only.
+    pub lenses: crate::lens::Lenses,
     /// The tables' music, in memory only (ADR 0116 section A).
     pub sounds: crate::table_sound::Sounds,
     /// The tables' live shares and their frames, in memory only (ADR 0116
@@ -393,6 +399,9 @@ pub struct Server {
     pub signin_links: Mutex<HashMap<Vec<u8>, (String, std::time::Instant, String)>>,
     /// The passkey ceremonies under way (ADR 0074 item 3).
     pub ceremonies: crate::passkeys::Ceremonies,
+    /// The challenges handed to linked devices for a proof by their key
+    /// (ADR 0112 item 2), single-use, a minute each.
+    pub device_proofs: crate::proof_device::Challenges,
     /// The runtime, for what the watcher's thread hands over.
     pub runtime: std::sync::OnceLock<tokio::runtime::Handle>,
     /// The folders' version histories (ADR 0091), in the data directory.
@@ -403,6 +412,9 @@ pub struct Server {
     /// `verso_core::sync::PROTOCOL`, unless [`Server::speak_sync`] set an
     /// older one.
     sync: std::sync::atomic::AtomicU32,
+    /// Whether its hello says it cuts what a scene hides from the players:
+    /// always, unless [`Server::speak_of_scenes`] says otherwise.
+    scenes: std::sync::atomic::AtomicBool,
     /// Set when this is "this app is a server" (ADR 0096) and not a
     /// dedicated server: the one local owner, the phones paired to it, the
     /// folders ticked, the addresses served.
@@ -434,6 +446,20 @@ impl Server {
     pub fn speak_sync(&self, version: u32) {
         self.sync
             .store(version.min(verso_core::sync::PROTOCOL), Ordering::Relaxed);
+    }
+
+    /// Whether what a scene hides is cut before a player is served it: what
+    /// the hello says, so that an app never sends a scene to a server of a
+    /// release that would show it whole (2026-12-24).
+    #[must_use]
+    pub fn cuts_scenes(&self) -> bool {
+        self.scenes.load(Ordering::Relaxed)
+    }
+
+    /// Say nothing of scenes, as a server of a release before them, or say
+    /// it again, as one updated: an app is tested against it.
+    pub fn speak_of_scenes(&self, cuts: bool) {
+        self.scenes.store(cuts, Ordering::Relaxed);
     }
 
     pub fn new(config: Config, db: Db, contract: String, commit: String) -> Arc<Self> {
@@ -496,13 +522,17 @@ impl Server {
             rooms: crate::collab::Rooms::default(),
             campaigns: crate::campaign::Cache::default(),
             tables: crate::table::Tables::default(),
+            places: crate::table_where::Places::default(),
+            lenses: crate::lens::Lenses::default(),
             sounds: crate::table_sound::Sounds::default(),
             relay: crate::audio_relay::Relay::default(),
             ceremonies: crate::passkeys::Ceremonies::default(),
+            device_proofs: crate::proof_device::Challenges::default(),
             mail: std::sync::OnceLock::new(),
             signin_links: Mutex::new(HashMap::new()),
             runtime: std::sync::OnceLock::new(),
             sync: std::sync::atomic::AtomicU32::new(verso_core::sync::PROTOCOL),
+            scenes: std::sync::atomic::AtomicBool::new(true),
             history,
             this: std::sync::OnceLock::new(),
             local,
@@ -762,6 +792,21 @@ impl Server {
     }
 }
 
+/// What the watcher found changed on the disk: who may not see it any more
+/// leaves its room, its room hears it, and the folder's log for sync has it
+/// (ADR 0079 item 4). What the server wrote itself is in the log already,
+/// under who wrote it.
+pub(crate) fn changed_by_hand(
+    server: &Server,
+    key: &str,
+    (changed, removed): (&[String], &[String]),
+) {
+    crate::campaign_outside::before_the_rooms(server, key, changed);
+    crate::collab::changed_outside(server, key, changed, removed);
+    let paths: Vec<String> = changed.iter().chain(removed).cloned().collect();
+    crate::sync::reconcile_key(server, key, None, &paths);
+}
+
 /// The service's events, to the windows that show the folder.
 struct ServerEvents {
     server: std::sync::Weak<Server>,
@@ -770,10 +815,24 @@ struct ServerEvents {
 impl verso_service::Events for ServerEvents {
     fn progress(&self, clients: &[String], progress: &IndexProgress) {
         if let Some(s) = self.server.upgrade() {
-            s.push(
-                clients,
-                &serde_json::json!({ "event": "index-progress", "payload": progress }),
-            );
+            // The file being indexed, and how many there are, are the
+            // folder's: whoever reads through the log and the veil (a
+            // player of a table) hears that a walk is on, and no name of
+            // a note hidden from them (the play test of 2026-12-22).
+            let (readers, whole) = crate::readers::split(&s, clients);
+            if !whole.is_empty() {
+                s.push(
+                    &whole,
+                    &serde_json::json!({ "event": "index-progress", "payload": progress }),
+                );
+            }
+            if !readers.is_empty() {
+                s.push(
+                    &readers,
+                    &serde_json::json!({ "event": "index-progress", "payload": {
+                        "phase": progress.phase, "file": null } }),
+                );
+            }
         }
     }
 
@@ -789,10 +848,7 @@ impl verso_service::Events for ServerEvents {
                 let server = Arc::clone(&s);
                 let c = changed.clone();
                 rt.spawn_blocking(move || {
-                    crate::collab::changed_outside(&server, &c.key, &c.changed, &c.removed);
-                    // And the folder's log for sync (ADR 0079 item 4).
-                    let paths: Vec<String> = c.changed.iter().chain(&c.removed).cloned().collect();
-                    crate::sync::reconcile_key(&server, &c.key, None, &paths);
+                    changed_by_hand(&server, &c.key, (&c.changed, &c.removed));
                     if let Ok(payload) = serde_json::to_value(&c) {
                         crate::readers::push_folder_changed(&server, &c.key, &readers, &payload);
                     }

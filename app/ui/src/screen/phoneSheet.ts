@@ -128,7 +128,8 @@ function verbGrid(): HTMLElement {
     if (getComputedStyle(v).display === "none") continue;
     const b = h("button", "phone-sheet-verb");
     b.type = "button";
-    const label = v.querySelector(".bottom-bar-label")?.textContent ?? "";
+    // The verb's word: the pill shows only its mark (frame.ts).
+    const label = v.dataset["word"] ?? "";
     const mark = v.querySelector(".icon")?.cloneNode(true);
     if (mark) b.append(mark);
     b.append(h("span", "", label));

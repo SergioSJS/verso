@@ -239,6 +239,7 @@ async fn run(
         "contract": server.contract,
         "contractVersion": verso_contract::compat::VERSION,
         "sync": server.sync(),
+        "scenes": server.cuts_scenes(),
         "account": crate::api::account_json(&who.account),
     }});
     // A device older than the sync this server follows is told so in the
@@ -271,9 +272,9 @@ async fn run(
     let account = who.account.id.clone();
     let who = Arc::new(who);
     let mut log_budget = (std::time::Instant::now(), 0_u32);
-    // The last room update of this connection still being taken: the next
-    // waits for it (`collab_update` in order, below).
-    let mut last_update: Option<tokio::sync::oneshot::Receiver<()>> = None;
+    // The room commands of this connection still being taken: the next
+    // waits for them (`collab_order.rs`).
+    let mut order = crate::collab_order::Order::default();
     let requests = Arc::new(Semaphore::new(REQUESTS));
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING_EVERY, PING_EVERY);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -327,6 +328,7 @@ async fn run(
                 if !write(&mut socket, Message::Ping(Default::default()), &client, &account).await {
                     break;
                 }
+                crate::table::silent(&server, &client, unanswered > 0);
                 unanswered += 1;
             }
             // Read only while a request may start: past [`REQUESTS`] under
@@ -335,7 +337,9 @@ async fn run(
                 let Some(Ok(message)) = incoming else { break };
                 // Anything heard, a pong or a request, says the other end
                 // is there.
-                unanswered = 0;
+                if std::mem::take(&mut unanswered) > 1 {
+                    crate::table::silent(&server, &client, false);
+                }
                 // An audio frame, told by its first byte: the relay's, never a request.
                 if let Message::Binary(b) = &message && verso_contract::is_audio_frame(b) {
                     crate::table_share::frame(&server, &client, b.clone());
@@ -423,26 +427,16 @@ async fn run(
                 } else {
                     server.fair.command(&who.account.id, &request.cmd)
                 };
-                // A window's room updates are taken in the order it sent
-                // them (ADR 0083 item 14): each waits for the one before
-                // to be taken, so the room never holds one aside for an
-                // earlier one still on its way. The connection's other
-                // commands stay side by side.
-                let in_order = (request.cmd == "collab_update").then(|| {
-                    let (done, taken) = tokio::sync::oneshot::channel::<()>();
-                    (last_update.replace(taken), done)
-                });
+                // A window's room updates, and its leave and join of a
+                // room, are taken in the order it sent them (ADR 0083 item
+                // 14, `collab_order.rs`). Its other commands stay side by side.
+                let in_order = order.turn(&request.cmd, &request.args);
                 tokio::spawn(async move {
                     if !turn.is_zero() {
                         tokio::time::sleep(turn).await;
                     }
                     let done = match in_order {
-                        Some((before, done)) => {
-                            if let Some(before) = before {
-                                let _ = before.await;
-                            }
-                            Some(done)
-                        }
+                        Some(turn) => Some(turn.wait().await),
                         None => None,
                     };
                     let id = request.id;
@@ -827,6 +821,33 @@ pub(crate) async fn command(
         }
         c if crate::campaign_cmds::is_command(c) => {
             crate::campaign_cmds::command(server, who, client, c, args).await // ADR 0110
+        }
+        c if crate::table_doors::is_command(c) => {
+            crate::table_doors::command(server, who, client, c, args).await // ADR 0121 T8
+        }
+        c if crate::table_doors_seen::is_command(c) => {
+            crate::table_doors_seen::command(server, who, client, c, args).await // doors for players, 2026-11-22
+        }
+        c if crate::table_pause::is_command(c) => {
+            crate::table_pause::command(server, who, client, c, args).await // ADR 0121 T10
+        }
+        c if crate::table_where::is_command(c) => {
+            crate::table_where::command(server, who, client, c, args).await // ADR 0121 item 13
+        }
+        c if crate::table_fog::is_command(c) => {
+            crate::table_fog::command(server, who, client, c, args).await // ADR 0121 T11a
+        }
+        c if crate::table_sight_cmds::is_command(c) => {
+            crate::table_sight_cmds::command(server, who, client, c, args).await // ADR 0121 T12
+        }
+        c if crate::table_fog_tiles::is_command(c) => {
+            crate::table_fog_tiles::command(server, who, client, c, args).await // ADR 0121 T11b
+        }
+        c if crate::table_initiative::is_command(c) => {
+            crate::table_initiative::command(server, who, client, c, args).await // ADR 0121 T6
+        }
+        c if crate::table_play::is_command(c) => {
+            crate::table_play::command(server, who, client, c, args).await // ADR 0110 phase 2
         }
         c if crate::table::is_command(c) => {
             crate::table::command(server, who, client, c, args).await // ADR 0107
@@ -1350,14 +1371,17 @@ pub(crate) async fn folder_run(
     let c = client.to_owned();
     let n = name.to_owned();
     let folder_id = folder.to_owned();
+    let player = veiled.then(|| who.account.id.clone());
     let by = crate::trash::by_name(who, None);
     // `_moving`: a window's move kept until its reconciliation, below.
     let (answer, _moving) = blocking(move || {
         // Nothing typed is left behind a rename or a bin.
+        let mut before = crate::window_moves::Before::default();
         if moves {
             crate::collab::write_all(&s, &key)?;
+            before = crate::window_moves::before(&s, &key, &n, &args);
             // The players who see what goes, remembered while it is there.
-            crate::campaign_cmds::before_write(&s, &folder_id, &key, &n, &args);
+            crate::campaign_cmds::before_write(&s, &folder_id, &key, &n, &args)?;
         }
         // A window's move, its files kept for its own reconciliation.
         let mut kept: Option<crate::sync::Moving> = None;
@@ -1393,7 +1417,8 @@ pub(crate) async fn folder_run(
             } else {
                 // A move carries the table's state in the same session.
                 let (answer, moving) = crate::sync::moving(&s, &key, (&n, &moved_args), || {
-                    crate::campaign_cmds::carrying(&s, (&service, &c), &folder_id, &n, args)
+                    let cmd = (n.as_str(), player.as_deref());
+                    crate::campaign_cmds::carrying(&s, (&service, &c), &folder_id, cmd, args)
                 });
                 kept = moving;
                 #[cfg(test)]
@@ -1401,8 +1426,11 @@ pub(crate) async fn folder_run(
                 answer
             }
         };
-        if moves && let Ok(notes) = service.with(&c, ops::list_notes) {
-            crate::collab::close_missing(&s, &key, &notes);
+        if moves {
+            if let Ok(a) = &answer {
+                crate::window_moves::told(&s, (&key, &c), (&n, &moved_args), a, &before);
+            }
+            crate::collab::close_missing(&s, &key, &c);
         }
         if moves && answer.is_err() {
             crate::campaign_cmds::write_failed(&s, &folder_id, &n, &moved_args);

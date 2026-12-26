@@ -4,11 +4,12 @@
 
 import { h } from "../dom";
 import { allEntries, allFiles, allNotes } from "../folder";
+import { withoutStills } from "../videoStills";
 import { recents } from "../history";
 import { icon } from "../icons";
 import { renderSticker, resolveColor } from "../labels";
 import { openNote } from "../layout/spaces";
-import { dirOf, iconFor, kindOf, name } from "../paths";
+import { dirOf, ext, iconFor, IMAGE, kindOf, name } from "../paths";
 import { settings } from "../settings";
 import { t } from "../strings";
 import { asCombobox, asDialog, closed, opened } from "./a11y";
@@ -29,16 +30,31 @@ export function score(label: string, path: string, typed: string): number {
   return i === typed.length ? 10 : 0;
 }
 
+/** What a file is chosen for (`QuickSwitcher.pick`). */
+export interface PickOnly {
+  notes?: boolean;
+  pictures?: boolean;
+  /** The question, in the asker's words. */
+  title?: string;
+  /** A file of the folder: the ones beside it come first. */
+  near?: string;
+}
+
 /* ---------- ⌘P ---------- */
 export class QuickSwitcher {
   readonly el = h("div", "quick");
   readonly box = h("div", "quick-box");
   readonly input = h("input");
   readonly list = h("ul", "quick-list");
+  /** Nothing has what was typed: said, never an empty box. */
+  private readonly none = h("p", "quick-none", t.noMatches);
   private items: string[] = [];
   private sel = 0;
   /** A board asked for a file (`pick`): the choice goes there, nothing opens. */
   private picking: ((path: string | null) => void) | null = null;
+  /** What a pick asks for: the folder's notes or pictures alone, the ones
+   *  beside `near` first, and its own words. */
+  private only: PickOnly | null = null;
   constructor() {
     this.el.hidden = true;
     this.input.type = "text";
@@ -46,12 +62,19 @@ export class QuickSwitcher {
     this.input.setAttribute("aria-label", t.quick);
     asCombobox(this.input, this.list, "quick-list");
     asDialog(this.el, t.quick, () => this.hide());
-    this.box.append(this.input, this.list);
+    this.none.setAttribute("role", "status");
+    this.none.hidden = true;
+    this.box.append(this.input, this.list, this.none);
     this.el.append(this.box);
     document.body.append(this.el);
     this.input.addEventListener("input", () => this.update());
     this.input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") this.hide();
+      if (e.key === "Escape") {
+        // It answers for this box alone: what asked for the file (a board's
+        // dialog, the token maker) stays open under it.
+        e.stopPropagation();
+        this.hide();
+      }
       else if (e.key === "ArrowDown") {
         e.preventDefault();
         this.sel = Math.min(this.sel + 1, this.items.length - 1);
@@ -68,12 +91,27 @@ export class QuickSwitcher {
     this.el.addEventListener("mousedown", (e) => {
       if (e.target === this.el) this.hide();
     });
+    addEventListener("verso:files-listed", () => this.refresh());
   }
   /** What was listed last is forgotten: it is drawn again when the switcher
-   *  opens (a file the person lost sight of is not left in the page). */
+   *  opens (a file the person lost sight of is not left in the page), or
+   *  now, when it is open. */
   forget(): void {
     this.items = [];
     this.list.replaceChildren();
+    this.refresh();
+  }
+  /** The folder's files were listed again under the open switcher: its own
+   *  list too, the chosen line still chosen. One opened before the files
+   *  came stayed empty until another letter was typed (2026-12-22). */
+  private refresh(): void {
+    if (this.el.hidden) return;
+    const chosen = this.items[this.sel];
+    this.update();
+    const at = chosen === undefined ? -1 : this.items.indexOf(chosen);
+    if (at <= 0) return;
+    this.sel = at;
+    this.paint();
   }
   show(query = ""): void {
     opened(this.el);
@@ -86,14 +124,24 @@ export class QuickSwitcher {
   hide(restore = true): void {
     this.el.hidden = true;
     closed(this.el, restore);
+    if (this.only) this.words(t.quick);
+    this.only = null;
     const picking = this.picking;
     this.picking = null;
     picking?.(null);
   }
-  /** Choose a note or file of the folder, and wait: its path, or null. */
-  pick(query = ""): Promise<string | null> {
+  private words(title: string): void {
+    this.input.placeholder = title;
+    this.input.setAttribute("aria-label", title);
+    this.el.setAttribute("aria-label", title);
+  }
+  /** Choose a note or file of the folder, and wait: its path, or null.
+   *  `only`: its notes or its pictures alone, asked for in the asker's words. */
+  pick(query = "", only: PickOnly | null = null): Promise<string | null> {
     this.hide();
     return new Promise<string | null>((resolve) => {
+      this.only = only;
+      if (only?.title) this.words(only.title);
       this.show(query);
       this.picking = resolve;
     });
@@ -133,10 +181,13 @@ export class QuickSwitcher {
       if (base.includes(q)) return 6;
       return Math.max(sub(base) * 2, sub(full));
     };
-    this.items = [...allNotes, ...allFiles]
+    const only = this.only;
+    const beside = only?.near === undefined ? null : dirOf(only.near);
+    const files = withoutStills(allFiles);
+    this.items = (only?.notes ? allNotes.filter((p) => ext(p) === "md") : only?.pictures ? files.filter((p) => IMAGE.test(ext(p))) : [...allNotes, ...files])
       .map((p) => [p, score(p)] as const)
       .filter(([, sc]) => sc > 0)
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .sort((a, b) => b[1] - a[1] || (beside === null ? 0 : Number(dirOf(b[0]) === beside) - Number(dirOf(a[0]) === beside)) || a[0].localeCompare(b[0]))
       .slice(0, 12)
       .map(([p]) => p);
     this.sel = 0;
@@ -144,6 +195,8 @@ export class QuickSwitcher {
   }
   private paint(): void {
     this.input.removeAttribute("aria-activedescendant");
+    // A folder with no picture at all says so before anything is typed.
+    this.none.hidden = this.items.length > 0 || (this.input.value.trim() === "" && !this.only?.pictures);
     this.list.replaceChildren(
       ...this.items.map((p, i) => {
         const li = h("li", i === this.sel ? "selected" : "");

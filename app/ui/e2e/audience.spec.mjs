@@ -51,8 +51,15 @@ const row = (app, path) => app.page.locator(`#notes li[data-path="${path}"] > bu
 
 async function open(app, path = "Mundo/Cripta.md") {
   const page = app.page;
-  if ((page.viewportSize()?.width ?? 1500) <= 760) await page.getByRole("button", { name: "Arquivos" }).click();
-  if (!(await row(app, path).isVisible())) await page.locator('#notes summary[data-folder="Mundo"]').click();
+  const width = page.viewportSize()?.width ?? 1500;
+  if (width <= 760) await page.getByRole("button", { name: "Arquivos" }).click();
+  // Up to 1100 px the tree is a drawer too (2026-11-20).
+  else if (width <= 1100) await page.locator("#toggle-side").click();
+  // Asked of the folder once it is drawn: a row not drawn yet is not a closed
+  // folder, and a click then closed the folder drawn open meanwhile.
+  const folder = page.locator('#notes summary[data-folder="Mundo"]');
+  await expect(folder).toBeVisible();
+  if ((await folder.getAttribute("aria-expanded")) === "false") await folder.click();
   await row(app, path).click();
   await expect(page.locator(".note-sheet")).toBeVisible();
 }
@@ -335,7 +342,7 @@ test("an edit grant shows as 'edita', and the indicator is absent where it means
   await app.writeOutside("Fora.md", "# Fora\n");
   await app.folderChanged(["Fora.md"], true);
   await row(app, "Fora.md").click();
-  await expect(app.page.locator(".note-sheet .note-title").first()).toBeVisible();
+  await expect(app.page.locator(".note-head .note-title").first()).toBeVisible();
   await expect(app.page.locator(".note-access:not([hidden])")).toHaveCount(0);
 });
 
@@ -344,7 +351,7 @@ test("on a folder of this computer alone, no indicator", async ({ app }) => {
   await app.writeOutside("Nota.md", "# Nota\n");
   await app.folderChanged(["Nota.md"], true);
   await row(app, "Nota.md").click();
-  await expect(app.page.locator(".note-sheet .note-title").first()).toBeVisible();
+  await expect(app.page.locator(".note-head .note-title").first()).toBeVisible();
   await expect(app.page.locator(".note-access:not([hidden])")).toHaveCount(0);
 });
 
@@ -403,6 +410,18 @@ test("a player's indicator says who sees the note, never a game-master control o
   await expect(b).toHaveAccessibleName("Quem vê esta nota: só você e o mestre");
 });
 
+test("on a board the indicator says who sees the board, not the note", async ({ app }) => {
+  await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana"), "Mundo/Quadro.canvas": { audience: { kind: "table" } } });
+  await app.page.evaluate(() => {
+    window.__harness.core.files.get("Mundo/Quadro.canvas").bytes = new TextEncoder().encode(JSON.stringify({ nodes: [{ id: "t", type: "text", text: "oi", x: 0, y: 0, width: 200, height: 60 }], edges: [] }));
+  });
+  await row(app, "Mundo/Quadro.canvas").click();
+  const b = app.page.locator(".note-access-btn:visible");
+  await expect(b).toHaveAccessibleName("Quem vê este board: toda a mesa");
+  await b.click();
+  await expect(app.page.getByRole("dialog", { name: /Quem vê este board/ })).toContainText("Toda a mesa vê este board.");
+});
+
 test("a player cannot reach a note it cannot see, so there is no indicator for it", async ({ app }) => {
   await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana"), "Mundo/Diario.md": players("acc-bia") });
   await expect(row(app, "Mundo/Diario.md")).toHaveCount(0);
@@ -413,7 +432,9 @@ test("a player cannot reach a note it cannot see, so there is no indicator for i
 test("the indicator fits at any width: no horizontal overflow, a touch-sized button, a popover on the screen @layout", async ({ app }) => {
   await setup(app, "owner", { "Mundo/Cripta.md": players("acc-bia", "acc-caio") });
   await open(app);
-  const b = button(app);
+  // On a phone who sees the note is the ⋯ sheet's verb (2026-11-20).
+  const phoneSized = (app.page.viewportSize()?.width ?? 1500) <= 760;
+  const b = phoneSized ? await phoneAccess(app) : button(app);
   await expect(b).toBeVisible();
   const box = await b.boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(36);
@@ -428,16 +449,25 @@ test("the indicator fits at any width: no horizontal overflow, a touch-sized but
   expect(await app.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
+/** On a phone the title's row is the top bar's (2026-11-20): who sees the
+ *  note is the ⋯ sheet's "Esta nota" verb, a target of 44 px or more. */
+async function phoneAccess(app) {
+  await app.page.locator(".pane.focused .phone-title").click();
+  const verb = app.page.locator('.phone-sheet [data-verb="access"]');
+  await expect(verb).toBeVisible();
+  return verb;
+}
+
 test("on a phone the dialog is a bottom sheet with a close button and 44 px targets, and nothing overflows", async ({ app }, info) => {
   await setup(app, "owner", { "Mundo/Cripta.md": players("acc-bia", "acc-caio") }, { phone: true });
   await open(app);
   const b = button(app);
-  await expect(b).toBeVisible();
-  const box = await b.boundingBox();
+  const verb = await phoneAccess(app);
+  const box = await verb.boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(44);
   expect(box.height).toBeGreaterThanOrEqual(44);
   await shot(app.page, info, "101-depois-nota-mestre-telefone-fechado-claro");
-  await b.click();
+  await verb.click();
   const d = dialogOf(app);
   await expect(d).toHaveClass(/is-sheet/);
   const sheet = await d.boundingBox();
@@ -463,13 +493,14 @@ test("on a phone the dialog is a bottom sheet with a close button and 44 px targ
   await expect(b.locator(".note-access-count")).toHaveText("3/3");
   await close.click();
   await expect(d).toBeHidden();
-  await expect(b).toBeFocused();
+  // The keyboard back on the top bar the sheet came from.
+  await expect(app.page.locator(".pane.focused .phone-title")).toBeFocused();
 });
 
 test("a player's phone sheet shows who sees it, with no control", async ({ app }, info) => {
   await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana", "acc-bia") }, { phone: true });
   await open(app);
-  await button(app).click();
+  await (await phoneAccess(app)).click();
   const p = pop(app);
   await expect(p).toHaveClass(/is-sheet/);
   // A dialog the finger opened: its close button has the focus.
@@ -494,7 +525,7 @@ test("in a narrow pane the count gives way and the icon and its name stay; a lon
   await expect(b.locator(".note-access-count")).toBeVisible();
   // A pane 300 px wide, and a title that cannot fit.
   await app.page.evaluate(() => {
-    const sheet = document.querySelector(".note-sheet");
+    const sheet = document.querySelector(".note-head");
     sheet.style.width = "300px";
     sheet.style.maxWidth = "300px";
     sheet.querySelector(".note-title").textContent = "Uma cripta com um nome muito comprido que nunca cabe numa linha só ".repeat(2);
@@ -502,10 +533,10 @@ test("in a narrow pane the count gives way and the icon and its name stay; a lon
   await expect(b.locator(".note-access-count")).toBeHidden();
   await expect(b).toBeVisible();
   await expect(b).toHaveAccessibleName("Quem vê esta nota: 2 de 3 jogadores");
-  const row = await app.page.locator(".note-sheet .title-row").first().boundingBox();
+  const row = await app.page.locator(".note-head .title-row").first().boundingBox();
   const at = await b.boundingBox();
   expect(at.x + at.width).toBeLessThanOrEqual(row.x + row.width + 1);
-  const star = await app.page.locator(".note-sheet .star").first().boundingBox();
+  const star = await app.page.locator(".note-head .star").first().boundingBox();
   expect(star.x + star.width).toBeLessThanOrEqual(row.x + row.width + 1);
   await shot(app.page, info, "98-depois-nota-mestre-painel-estreito-claro");
   await b.hover();
@@ -522,7 +553,7 @@ test("in a narrow pane a player's popover stays whole", async ({ app }, info) =>
   await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana", "acc-bia") });
   await open(app);
   await app.page.evaluate(() => {
-    const sheet = document.querySelector(".note-sheet");
+    const sheet = document.querySelector(".note-head");
     sheet.style.width = "300px";
     sheet.style.maxWidth = "300px";
   });

@@ -8,7 +8,8 @@ signed with minisign `RWS1zv2nvs/ng1hA0YspwOg7wGda98zkXjVfx8m9CtT5obRW5zabNHaT`.
 
 Verso is a notes app for plain Markdown files. Point it at a folder — an
 Obsidian vault works as it is — and it gives you an editor, boards, bases,
-search and a graph over those files, on macOS, Windows and Linux. Nothing is
+search and a graph over those files, on macOS, Windows, Linux, Android, iPad
+and iPhone, and in a browser through a server of your own. Nothing is
 locked in a database: the files are the notes, and Verso never rewrites one
 you only opened. It is made first for preparing tabletop RPG sessions
 ([ADR 0036](docs/adr/0036-tabletop-rpg-support.md)), and is useful for any
@@ -50,14 +51,26 @@ way to V1, in daily use by the maintainer.
   Excalidraw plugin.
 - **Bases.** `.base` files shown as tables, Kanban boards and lists, and
   embedded live in notes.
+- **Playing.** A board is also a virtual tabletop: scenes with a square or
+  hex grid over your map, tokens made from notes, walls and doors, fog, light
+  and sight, sound, dice and a log of the table's rolls. Each player sees only
+  what their tokens see, live, from a browser or the app; in a folder of your
+  computer it serves for solo play
+  ([ADR 0121](docs/adr/0121-a-virtual-tabletop-layer-on-the-board.md)).
 - **Organizing.** A file tree with multiple selection, stickers, colors and
   covers, folder pages, manual order and focuses shared with make.md, daily
-  notes with a calendar, and templates offered when a note is created.
-- **Media and the web.** A PDF reader with two-page spreads, pictures, web
-  pages kept as notes, and HTML files.
+  notes, a calendar of everything that has a date, with your Google or Outlook
+  calendar beside it, and templates offered when a note is created.
+- **Media and the web.** A PDF reader that remembers your place and keeps
+  your marks in a note beside the file, pictures, web pages kept as notes, and
+  HTML files.
 - **Finding.** Full-text search, open by name, a command palette, find and
   replace across notes, tabs (pinned and preview), split panes, workspaces,
   and one folder per window.
+- **Together, on your own server.** UniVerso, the optional server, keeps
+  folders on a machine of yours and opens them in a browser; it syncs them
+  with the apps, for use offline too, and shares them with who you invite,
+  who see only what you let them ([ADR 0073](docs/adr/0073-self-hosted-server-first.md)).
 - **Your way.** Themes, palettes, fonts, language and your own shortcuts.
 - **Agents and the terminal.** The `verso` command indexes, searches and
   lists backlinks; `verso mcp` is a read-only MCP server, for one folder or
@@ -81,6 +94,8 @@ A test release is published as "Verso Beta" — its files start with
 | Mac with an Intel processor | `Verso-X.Y.Z-macos-x64.zip`: unzip into `/Applications` | signed ad hoc, not by a registered developer: allow it once in System Settings → Privacy & Security → "Open Anyway" |
 | Windows 10 and 11, x64 (run so far on Windows 11) | `Verso-X.Y.Z-windows-x64-setup.exe`, an installer for your user | unsigned: SmartScreen asks once (More info → Run anyway) |
 | Linux, x64 and ARM64 | `Verso-X.Y.Z-linux-amd64.deb` for Ubuntu (22.04 and later), Linux Mint, Debian (12 and later), Pop!_OS; `Verso-X.Y.Z-linux-x86_64.rpm` for Fedora (36 and later); `Verso-X.Y.Z-linux-x86_64.AppImage` for any other; on ARM64 (a Raspberry Pi 4 or 5, 64-bit) the same names say `arm64` (`.deb`) and `aarch64` (`.rpm`, `.AppImage`) | the AppImage: make it executable and run it |
+| Android phone or tablet, 10 or newer | `Verso-X.Y.Z-android-arm64.apk` | Android asks to allow installing from this browser or app |
+| iPad or iPhone, iOS 16 or newer | `Verso-X.Y.Z-ios.ipa`, through AltStore | the release's page says how |
 
 `verso-X.Y.Z-SHA256SUMS` lists every file's sha256, and its `.sig` signs
 the list with the key above: the app's updater and UniVerso's installer
@@ -97,7 +112,7 @@ the same command line for a machine without the app.
 ## Try it: the tutorial
 
 Open a folder, and with no note open choose **Import the demo content**: Verso writes its
-tutorial there — about twenty notes, one per area of the app, and two
+tutorial there — some sixty notes, by area of the app, and three
 boards. Start with the **Tour do Verso** board, then **Treino do Board** to
 learn drawing ([ADR 0058](docs/adr/0058-demo-vault-as-tutorial.md)). The
 same content lives in `demo-vault/`.

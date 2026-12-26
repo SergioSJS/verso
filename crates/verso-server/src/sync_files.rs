@@ -6,6 +6,7 @@
 //! ADR 0067).
 
 use super::*;
+use crate::campaign_came::Out;
 
 /// A piece of the file a device reads, from the disk: the answer and the
 /// piece's bytes. The first piece says the file's hash, which the device
@@ -159,7 +160,7 @@ pub(super) fn put(
     client: &str,
     (folder, key): (&str, &str),
     by: Author<'_>,
-    (replacer, said): (&str, &str),
+    (replacer, said, player): (&str, &str, Option<&str>),
     (mut args, inside): (Value, Inside<'_>),
     data: Option<Bytes>,
 ) -> Result<Value, ContractError> {
@@ -168,6 +169,12 @@ pub(super) fn put(
     let size: u64 = arg(&args, "size")?;
     let hash: String = arg(&args, "hash")?;
     let base: Option<String> = arg(&args, "base")?;
+    let of: Option<Vec<verso_core::sync::Was>> = arg(&args, "of")?;
+    let like: Option<Vec<verso_core::sync::Was>> = arg(&args, "like")?;
+    let still: Option<Vec<usize>> = arg(&args, "still")?;
+    let waited: Option<Vec<verso_core::sync::Was>> = arg(&args, "waited")?;
+    let strange: Option<bool> = arg(&args, "strange")?;
+    let since: Option<i64> = arg(&args, "since")?;
     let piece = piece_of(&mut args, data)?;
     drop(args);
     if size > LARGEST {
@@ -179,6 +186,28 @@ pub(super) fn put(
         // it, rather than after its last piece; its temporary file beside
         // where it will land.
         let (p, _) = as_kept(server, folder, &path, inside)?;
+        let sent = p.clone();
+        let left = move |ws: &mut Workspace| {
+            Ok(crate::campaign_left::table_was_there(
+                server,
+                folder,
+                ws,
+                (&sent, since),
+            ))
+        };
+        if base.is_none() && server.service.with_key(key, left)? {
+            return Err(refused(verso_contract::TABLE_LEFT));
+        }
+        // An app from before the rule (0.9.0-beta.4) names nothing: a new file
+        // of whoever gives the access at a table may be any it hides there.
+        let like = like.unwrap_or_else(|| {
+            let veil = crate::campaign::veil_of(server, folder);
+            let gives = base.is_none()
+                && veil.is_some_and(|v| v.in_table(&p))
+                && crate::campaign_came::gives(server, folder, &p, player);
+            let any = (verso_core::sync::TOO_MANY.to_owned(), String::new());
+            gives.then_some(any).into_iter().collect()
+        });
         let hold = crate::quota::reserve(server, key, &p, size)?;
         let staged = server.service.with_key(key, move |ws| Ok(ws.stage(&p)?))?;
         let upload = Arc::new(Mutex::new(Upload {
@@ -188,6 +217,11 @@ pub(super) fn put(
             size,
             hash: hash.clone(),
             base: base.clone(),
+            of: of.unwrap_or_default(),
+            like,
+            still: still.unwrap_or_default(),
+            waited: waited.unwrap_or_default(),
+            strange: strange.unwrap_or(false),
             hold,
         }));
         let mut up = lock(&server.transfers.up);
@@ -244,11 +278,15 @@ pub(super) fn put(
         } else {
             let sha = std::mem::take(&mut u.sha);
             let hold = u.hold.take();
-            u.staged.take().map(|staged| (staged, sha, hold))
+            let of = std::mem::take(&mut u.of);
+            let like = (std::mem::take(&mut u.like), std::mem::take(&mut u.still));
+            let waited = (std::mem::take(&mut u.waited), u.strange);
+            let said = (of, like, waited);
+            u.staged.take().map(|staged| (staged, sha, hold, said))
         }
     };
     drop(piece);
-    let Some((staged, sha, hold)) = complete else {
+    let Some((staged, sha, hold, (of, (like, still), (waited, strange)))) = complete else {
         return Ok(json!({ "done": false }));
     };
     drop_it();
@@ -262,13 +300,45 @@ pub(super) fn put(
     crate::quota::check_holding(server, key, &path, size, hold.as_ref())?;
     let p = path.clone();
     let new_hash = hash.clone();
-    let (head, landed) = {
-        let (landed, quick, kept) = server.service.with_key(key, move |ws| {
+    // Another file put over the one there may narrow who sees it.
+    let before = base
+        .is_some()
+        .then(|| crate::campaign::veil_of(server, folder));
+    let (head, landed) =
+        {
+            let bytes = hash.clone();
+            let (landed, quick, kept) = server.service.with_key(key, move |ws| {
             // New, under the other form of a name a file holds: taken.
             if other && base.is_none() && now(ws, &p)?.is_some() {
                 return Err(form_taken());
             }
             let revision = is_now(ws, &p, base.as_deref())?;
+            // A file that may be one the table had under another name is
+            // given its access before anyone can read it.
+            let staged = std::cell::RefCell::new(Some(staged));
+            let read = || {
+                let mut staged = staged.borrow_mut();
+                let file = staged.as_mut().filter(|_| size <= crate::alike::MOST)?;
+                file.contents().ok()
+            };
+            let mut new = crate::campaign_came::New {
+                path: &p,
+                of: &of,
+                like: &like,
+                still: &still,
+                waited: &waited,
+                strange,
+                hash: (size > 0).then_some(bytes.as_str()),
+                bytes: &read,
+                player,
+                away: true,
+                aside: false,
+            };
+            match crate::campaign_came::taken_out(server, folder, ws, &new) {
+                Out::Free => {}
+                Out::Unread => new.aside = true,
+                Out::Kept => return Err(refused(verso_contract::KEPT_AT_TABLE).into()),
+            }
             // The version this write replaces goes to the bin first, when
             // its bytes differ (ADR 0080 item 12): an outside program's
             // stale save, carried here by sync, can be undone (F18).
@@ -284,28 +354,34 @@ pub(super) fn put(
                 },
                 _ => None,
             };
-            let written = ws.write_staged(&p, staged, revision.as_deref())?;
+            let written = crate::campaign_came::write(server, folder, ws, &new, |ws| {
+                let file = staged.borrow_mut().take().ok_or_else(|| refused("no such file"))?;
+                Ok(ws.write_staged(&p, file, revision.as_deref())?)
+            })?;
             // The written file's own time: the next walk skips it.
             let quick = quick_of(&written, size).unwrap_or_else(|| format!("{size}:0"));
             Ok((on_disk(ws, &p), quick, kept))
         })?;
-        if let Some(kept) = &kept {
-            crate::trash::replaced(server, folder, kept, &path, replacer);
-        }
-        let head = reconcile_paths(
-            server,
-            folder,
-            key,
-            by,
-            &[(
-                path.clone(),
-                Now::Written(hash.clone(), i64::try_from(size).unwrap_or(i64::MAX), quick),
-            )],
-        )?;
-        (head, landed)
-    };
+            if let Some(kept) = &kept {
+                crate::trash::replaced(server, folder, kept, &path, replacer);
+            }
+            let head = reconcile_paths(
+                server,
+                folder,
+                key,
+                by,
+                &[(
+                    path.clone(),
+                    Now::Written(hash.clone(), i64::try_from(size).unwrap_or(i64::MAX), quick),
+                )],
+            )?;
+            (head, landed)
+        };
     // Landed and counted in the folder's record: its room given back.
     drop((only, hold));
+    if let Some(before) = before {
+        crate::access_cmds::narrowed(server, (folder, key), before, &landed);
+    }
     told(server, key, std::slice::from_ref(&landed), &[], &[]);
     // Where it landed: the spelling the server keeps for the name — in
     // another case too, where the disk folds names ([`as_spelled`]): a

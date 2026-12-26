@@ -30,7 +30,7 @@ No **Editar**, cada parágrafo, item de lista ou título é um bloco que se arra
 
 ## A Barra de Formatação
 
-Nos modos Editar e Fonte, acima da nota:
+Nos modos Editar e Fonte, acima da nota (no celular, numa linha só: arraste-a para o lado para ver o resto):
 
 | Botão | Faz | Atalho |
 | :--- | :--- | :--- |
@@ -65,7 +65,7 @@ Experimente nesta linha vazia, no modo Editar:
 
 ## Salvar
 
-O Verso salva sozinho um instante depois que você para de escrever — o tempo fica em **Ajustes › Geral › Autosave (segundos após parar)**. `⌘S` salva na hora. Enquanto há algo por salvar, um **•** e o botão **Salvar** aparecem ao lado do título.
+O Verso salva sozinho um instante depois que você para de escrever — o tempo fica em **Ajustes › Geral › Autosave (segundos após parar)**. `⌘S` salva na hora. Enquanto há algo por salvar, um **•** e o botão **Salvar** aparecem ao lado do título. No celular o botão só aparece se a nota demorar a ser salva.
 
 ---
 
@@ -87,6 +87,7 @@ Se outro programa (o Obsidian, o Git, um editor) muda uma nota aberta:
 ## Mais Ajustes do Editor
 
 - **Ajustes › Editor › Correção ortográfica** liga e desliga o sublinhado de erros.
+- O que você digita fica **como digitado**: aspas retas (`"`) e hífens (`---`) não viram “aspas curvas” nem travessão, mesmo com essa opção ligada no Mac. Quem preferir a troca liga no menu do botão direito sobre o texto, em **Substituições**.
 - **Ajustes › Editor › Números de linha**, um por modo: Leitura, Editar e Fonte.
 - `Tab` e `⇧Tab` mudam o nível de uma lista.
 - Na paleta, **Contrair todas as seções** e **Expandir todas as seções**.

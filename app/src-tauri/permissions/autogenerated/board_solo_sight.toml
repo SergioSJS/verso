@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-solo-sight"
+description = "Enables the board_solo_sight command without any pre-configured scope."
+commands.allow = ["board_solo_sight"]
+
+[[permission]]
+identifier = "deny-board-solo-sight"
+description = "Denies the board_solo_sight command without any pre-configured scope."
+commands.deny = ["board_solo_sight"]

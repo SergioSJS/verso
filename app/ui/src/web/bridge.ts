@@ -15,21 +15,26 @@
 
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { ContractError, FolderInfo } from "../bindings";
-import { api, ApiError, byApp, pageContract, signedIn } from "./api";
+import type { ContractError, DeletedServerFolder, FolderInfo } from "../bindings";
+import { api, ApiError, byApp, pageContract, signedIn, takesContract } from "./api";
 import { noNetwork, offline } from "./offline/manager";
 import { o } from "./offline/strings";
 import { notice } from "./notice";
+import { helloOf } from "./staleBuild";
 import { pickFiles } from "./pickFiles";
 import { readLinkCall } from "./readLinkOwner";
+import { folderBinCall } from "./folderBinCall";
 import { FULL_RETRY, phonesFullMost } from "./phonesFull";
 import { saidOnClose } from "./openingRefused";
-import { bridgeReady } from "./localTable";
+import { bridgeReady, TABLE_BACK } from "./localTable";
 import { eventCall } from "./events";
 import { w } from "./strings";
 import { linkNotePath, soleFolder, type Listed } from "./landing";
 import { sortMessage } from "../table/sound/frameHeader";
 import { askSession } from "./sessionAsk";
+import { refuseUnanswered } from "./refuseUnanswered";
+import { LinkWatch } from "./linkWatch";
+import { SUPPORT_PAGE } from "../support";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 
@@ -74,11 +79,49 @@ let chooser: (() => Promise<string | null>) | null = null;
 let reconnect = 0;
 
 let connecting = false;
+/** When the socket being made was asked for, and how long it may take: a
+ *  network that drops what is sent leaves it neither open nor refused for a
+ *  minute or more. */
+let askedAt = 0;
+const OPENS_WITHIN = 15_000;
+/** Takes the connection as closed: the browser closed it, or the watch
+ *  found it dead (`connect`). */
+let ended: (code: number, reason: string) => void = () => undefined;
+/** The connection that died without closing (web/linkWatch.ts). */
+const watch = new LinkWatch({
+  now: () => performance.now(),
+  later: (f, ms) => window.setTimeout(f, ms),
+  cancel: (id) => clearTimeout(id),
+  waiting: () => pending.size > 0,
+  unsent: () => socket?.bufferedAmount ?? 0,
+  reach: serverInReach,
+  ask: () => void request("capabilities", {}).catch(() => undefined),
+  dead: () => ended(1006, ""),
+});
+/** How long the server has to answer over another connection. */
+const REACH_WITHIN = 5_000;
+
+/** Whether the server answers at all, over another connection: any answer of
+ *  its own; none, or a proxy's that finds no server behind it, is no. */
+async function serverInReach(): Promise<boolean> {
+  const stop = new AbortController();
+  const late = window.setTimeout(() => stop.abort(), REACH_WITHIN);
+  try {
+    return (await fetch("/api/state", { credentials: "same-origin", cache: "no-store", signal: stop.signal })).status < 500;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(late);
+  }
+}
 
 /** The token of the read link this tab shows (ADR 0105): the window of
  *  someone with no account, which speaks to `/r/<token>/ws` and asks
  *  nothing else of the server. */
 let visitor: string | null = null;
+/** Where the visitor's routes are: `/r` for a read link, `/v` for a game
+ *  master's view of the table as a player sees it (ADR 0110 item 13). */
+let visitorBase = "/r";
 /** Said when the link ends under the open window; the connection is then
  *  left closed, not tried again. */
 let onLinkEnded: (() => void) | null = null;
@@ -86,6 +129,9 @@ let linkEnded = false;
 /** The server ended the session: the window is on its way to the sign-in
  *  page, takes nothing more into the device's copy, and connects no more. */
 let sessionOver = false;
+/** The server came back too far from this page to speak with it: the
+ *  connection is left closed until the person reloads. */
+let tooFar = false;
 /** Who waits for the connection to come up again: a read link's folder
  *  asked when the one before dropped. */
 const backUp: (() => void)[] = [];
@@ -132,8 +178,14 @@ let reopening = false;
 
 function send(id: number, cmd: string, args: unknown): void {
   const text = JSON.stringify({ id, cmd, args: args ?? {} });
-  if (socket && open && !reopening) socket.send(text);
+  if (socket && open && !reopening) put(socket, text);
   else waiting.push({ id, text, cmd, args });
+}
+
+/** On its way, and its answer watched for. */
+function put(ws: WebSocket, text: string): void {
+  ws.send(text);
+  watch.asked();
 }
 
 /** Whether the connection is down: closed and tried again, the browser says
@@ -188,7 +240,18 @@ window.setTimeout(() => {
   }
 }, GIVE_UP);
 addEventListener("offline", () => {
-  if (!open) wentDown();
+  // Open still, for the browser: the connection has no way out now, unless
+  // the server is on this very machine. Looked at, not presumed.
+  if (open) watch.look();
+  else wentDown();
+});
+/** How long out of sight before a connection is looked at on the way back:
+ *  a phone cuts the network of a page nobody looks at. */
+const AWAY = 20_000;
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") hiddenAt = Date.now();
+  else if (open && hiddenAt > 0 && Date.now() - hiddenAt > AWAY) watch.look();
 });
 addEventListener("online", () => {
   gaveUp = false;
@@ -227,9 +290,25 @@ function onMessage(data: string): void {
     return;
   }
   if (m.hello) {
-    const hello = m.hello as { contract: string };
+    const hello = m.hello as { contract: string; contractVersion?: number; commit?: string };
     if (pageContract() && hello.contract !== pageContract()) {
-      // A server updated under an open page: the page that matches it
+      // A server updated under a page in use. What was typed while it was
+      // away is in the page alone: a reload here lost it (2026-12-24). The
+      // page goes on as an app of another release does, gives back what it
+      // holds, and the window offers the reload (staleBuild.ts).
+      if (openedOnce && takesContract(hello.contractVersion)) {
+        helloOf(hello.commit, true);
+        return;
+      }
+      // Too far apart to speak: what is on the screen stays, to be copied,
+      // and nothing of it goes to the server.
+      if (openedOnce) {
+        tooFar = true;
+        ended(1006, "");
+        notice(w().newVersionStuck, "error");
+        return;
+      }
+      // A page that has shown nothing yet: the one that matches the server
       // is one reload away — once; a second mismatch is said, not looped.
       if (!sessionStorage.getItem("verso.reloadedFor")) {
         sessionStorage.setItem("verso.reloadedFor", hello.contract);
@@ -241,6 +320,7 @@ function onMessage(data: string): void {
       return;
     }
     sessionStorage.removeItem("verso.reloadedFor");
+    helloOf(hello.commit);
     return;
   }
   if (m.folder) {
@@ -275,7 +355,9 @@ function onMessage(data: string): void {
     // or moved it to its other server (ADR 0117 R9), said as that.
     const shut = reason === "closed" || reason === "moved";
     if (!shut) {
-      notice(w().folderGone, "error");
+      // Deleted from the server by its owner or the admin (ADR 0123): said
+      // as that, not as an access taken away.
+      notice(reason === "folder_deleted" ? w().folderDeleted : w().folderGone, "error");
       folderId = null;
       remember(null);
     }
@@ -303,12 +385,18 @@ function sessionEnded(): void {
 function connect(): void {
   if (sessionOver) return;
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const at = visitor ? `/r/${encodeURIComponent(visitor)}/ws` : "/api/ws";
+  const at = visitor ? `${visitorBase}/${encodeURIComponent(visitor)}/ws` : "/api/ws";
   const ws = new WebSocket(`${scheme}://${location.host}${at}`);
   socket = ws;
   connecting = true;
+  askedAt = Date.now();
   let cameUp = false;
+  // Neither open nor refused: given up, and tried again as a refused one.
+  const tooLong = window.setTimeout(() => {
+    if (!cameUp) end(1006, "");
+  }, OPENS_WITHIN);
   ws.addEventListener("open", () => {
+    if (over) return;
     connecting = false;
     cameUp = true;
     open = true;
@@ -338,7 +426,7 @@ function connect(): void {
         offline.mark(false);
         const id = nextId++;
         const reopened = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-        ws.send(JSON.stringify({ id, cmd: "open_server_folder", args: { id: folderId } }));
+        put(ws, JSON.stringify({ id, cmd: "open_server_folder", args: { id: folderId } }));
         // The folder's key, from the answer: the window hears a change of
         // its own folder only (changes.ts).
         let key = "";
@@ -352,7 +440,7 @@ function connect(): void {
             reopening = false;
             // Dropped again meanwhile: what waits goes with the next one.
             if (socket !== ws || !open) return Promise.reject(new Error("dropped"));
-            for (const w_ of waiting.splice(0)) ws.send(w_.text);
+            for (const w_ of waiting.splice(0)) put(ws, w_.text);
             return request("reindex", {});
           })
           .then((index) => emit("folder-changed", { key, changed: [], removed: [], listing: true, index }))
@@ -365,7 +453,7 @@ function connect(): void {
       return;
     }
     routedOffline = false;
-    for (const w_ of waiting.splice(0)) ws.send(w_.text);
+    for (const w_ of waiting.splice(0)) put(ws, w_.text);
   });
   // Sorted by the first byte before anything else is read (ADR 0116 item
   // 19): text to the JSON path; an audio frame of a live share to the
@@ -374,11 +462,23 @@ function connect(): void {
   // is not for this window.
   ws.binaryType = "arraybuffer";
   ws.addEventListener("message", (e) => {
+    // Taken as dead already: what it still brings was refused, and the
+    // connection after it is the one that speaks.
+    if (over) return;
     const m = sortMessage(e.data);
     if (m?.kind === "text") onMessage(m.text);
     else if (m?.kind === "audio") audioFrames?.onmessage(m.bytes.buffer as ArrayBuffer);
+    watch.heard();
   });
-  ws.addEventListener("close", (ev) => {
+  ws.addEventListener("close", (ev) => end(ev.code, ev.reason));
+  // Once for a socket: the browser says a dead one closed long after.
+  let over = false;
+  const end = (code: number, reason: string): void => {
+    if (over) return;
+    over = true;
+    clearTimeout(tooLong);
+    watch.stop();
+    ws.close();
     connecting = false;
     if (linkEnded || sessionOver) {
       open = false;
@@ -397,7 +497,7 @@ function connect(): void {
     // (ADR 0096 item 13): it accepted the socket and closed it with this
     // code and `phones_connected:<most>` (crates/verso-server/src/rpc.rs).
     // Said in words, once per refusal, and tried again slowly.
-    const most = phonesFullMost(ev.code, ev.reason);
+    const most = phonesFullMost(code, reason);
     const fullSaid = most === null ? null : w().phonesFull(most);
     // A connection refused before it ever came up (too many from one
     // address, the server not there yet) is said at each try: the window
@@ -407,15 +507,15 @@ function connect(): void {
     open = false;
     reopening = false;
     // What was asked and not answered may or may not have happened: it is
-    // refused as unavailable, never sent again (a write twice is worse).
-    // (A request not sent yet, for a folder kept on this device, waits to be
-    // answered from the copy: it has not happened anywhere.)
-    const unsent = new Set(folderId !== null && offline.keeps(folderId) ? waiting.map((q) => q.id) : []);
-    for (const [id, p] of pending) {
-      if (unsent.has(id)) continue;
-      pending.delete(id);
-      p.reject({ kind: "unavailable", message: fullSaid ?? w().offline, transport: true } satisfies ContractError & { transport: boolean });
-    }
+    // refused as unavailable and leaves the queue, never sent again (a
+    // write twice is worse). (A request not sent yet, for a folder kept on
+    // this device, waits to be answered from the copy: it has not happened
+    // anywhere.)
+    refuseUnanswered(pending, waiting, folderId !== null && offline.keeps(folderId), {
+      kind: "unavailable",
+      message: fullSaid ?? w().offline,
+      transport: true,
+    } satisfies ContractError & { transport: boolean });
     quick = Date.now() - openedAt < LIVED ? quick + 1 : 0;
     retry++;
     // Dropped: said to the window as the desktop's host says it (ADR 0084
@@ -423,16 +523,29 @@ function connect(): void {
     if (retry === 1) void emit("server-gone", { url: location.origin, what: "connection", address: null, reason: null });
     // A folder kept on this device goes on from its copy (ADR 0092).
     wentDown();
+    if (tooFar) return;
     reconnect = window.setTimeout(connect, fullSaid ? FULL_RETRY : Math.min(30_000, 1000 * 2 ** Math.min(retry + quick, 5)));
-  });
+  };
+  ended = end;
 }
 
-// The browser says the network is back: tried now, not after the wait.
-addEventListener("online", () => {
-  if (open || connecting || socket === null) return;
+// The browser says the network is back: tried now, not after the wait. A
+// connection still open is one of the network before, looked at; one being
+// made since then goes nowhere, and another takes its place.
+const STUCK = 2_000;
+const connectNow = (): void => {
+  if (socket === null || sessionOver || linkEnded || tooFar) return;
+  if (open) return watch.look();
+  if (connecting) {
+    if (Date.now() - askedAt < STUCK) return;
+    ended(1006, "");
+  }
   clearTimeout(reconnect);
   connect();
-});
+};
+addEventListener("online", connectNow);
+// And the table that was offline, once it answers (web/localTable.ts).
+addEventListener(TABLE_BACK, connectNow);
 
 /** Commands only the browser answers; the rest go to the server. */
 async function local(cmd: string, a: Record<string, unknown>): Promise<{ answered: true; value: unknown } | { answered: false }> {
@@ -515,10 +628,16 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
       if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
       return done(null);
     }
+    case "open_support_page":
+      window.open(SUPPORT_PAGE, "_blank", "noopener,noreferrer");
+      return done(null);
     case "restart_app":
       location.reload();
       return done(null);
     case "open_devtools":
+      return done(null);
+    // Which device turned the wheel: only the Mac's app can tell (app/src-tauri/src/wheel.rs).
+    case "wheel_precise":
       return done(null);
     case "log_read":
       return done("");
@@ -550,6 +669,14 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
     case "read_link_create":
     case "read_link_revoke":
       return done(await readLinkCall(folderId, cmd, a));
+    // The folder itself deleted from the server (ADR 0123), over HTTP with
+    // the session.
+    case "server_folder_deletion":
+    case "server_folder_delete":
+    case "server_folder_restore":
+    case "server_folder_purge":
+    case "server_prove_at":
+      return done(await folderBinCall(cmd, a));
     // The folder switcher (ADR 0081 item 5): in a browser the account is
     // this server's, its folders and shares are its own, and nothing is on
     // this computer.
@@ -564,15 +691,16 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
     }
     case "server_folders": {
       try {
-        const r = await api<{ folders: { id: string; name: string; role: string; owner: { name: string } | null; share: boolean; missing?: boolean }[]; mayCreate?: boolean }>("GET", "/api/folders");
+        const r = await api<{ folders: { id: string; name: string; role: string; owner: { name: string } | null; share: boolean; missing?: boolean }[]; mayCreate?: boolean; deleted?: DeletedServerFolder[] }>("GET", "/api/folders");
         return done({
           folders: r.folders.map((f) => ({ id: f.id, name: f.name, role: f.role, owner: f.owner?.name ?? null, share: f.share, missing: f.missing ?? false })),
           may_create: r.mayCreate === true,
+          deleted: r.deleted ?? [],
         });
       } catch (e) {
         // No network: the folders kept on this device, which open without it.
         if (noNetwork(e) && offline.keptFolders().length > 0) {
-          return done({ folders: offline.keptFolders().map((k) => ({ id: k.id, name: k.name, role: k.role, owner: null, share: false, missing: false })), may_create: false });
+          return done({ folders: offline.keptFolders().map((k) => ({ id: k.id, name: k.name, role: k.role, owner: null, share: false, missing: false })), may_create: false, deleted: [] });
         }
         throw e;
       }
@@ -732,7 +860,7 @@ export function startBridge(choose: () => Promise<string | null>): void {
   );
   const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string, protocol?: string) => string } }).__TAURI_INTERNALS__;
   internals.convertFileSrc = (path: string) =>
-    visitor ? `/r/${encodeURIComponent(visitor)}/f/${encodePath(path)}` : `/f/${encodeURIComponent(folderId ?? "-")}/${encodePath(path)}`;
+    visitor ? `${visitorBase}/${encodeURIComponent(visitor)}/f/${encodePath(path)}` : `/f/${encodeURIComponent(folderId ?? "-")}/${encodePath(path)}`;
   // What asked to hear the window's events before now hears them.
   bridgeReady();
   connect();
@@ -740,8 +868,9 @@ export function startBridge(choose: () => Promise<string | null>): void {
 
 /** Start the window of a read link (ADR 0105): the same bridge, to the
  *  link's own socket. `ended` is called once if the link ends. */
-export function startVisitorBridge(token: string, ended: () => void): void {
+export function startVisitorBridge(token: string, ended: () => void, base = "/r"): void {
   visitor = token;
+  visitorBase = base;
   onLinkEnded = ended;
   folderId = "link";
   startBridge(async () => null);

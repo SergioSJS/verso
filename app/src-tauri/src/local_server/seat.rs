@@ -185,13 +185,16 @@ pub(crate) async fn dial(
 }
 
 /// A file the server answered in process, as the window is served it: the
-/// headers a server's file carries, never kept.
+/// headers a server's file carries, never kept; a piece of a video with
+/// its range, as a remote server's is passed back (`remote.rs`).
 pub(crate) fn served(a: Answer) -> Served {
     let mut headers = Vec::new();
     for name in [
         "Content-Type",
         "Content-Security-Policy",
         "X-Content-Type-Options",
+        "Content-Range",
+        "Accept-Ranges",
     ] {
         if let Some((_, v)) = a.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)) {
             headers.push((name, v.clone()));
@@ -202,5 +205,43 @@ pub(crate) fn served(a: Answer) -> Served {
         status: a.status,
         headers,
         body: a.body,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A video's piece through the seat keeps what the media player reads
+    /// (Fable 2026-11-22 server I3): its `206`, its range, its type.
+    #[test]
+    fn a_seats_video_piece_keeps_its_range() {
+        let a = Answer {
+            status: 206,
+            headers: vec![
+                ("content-type".to_owned(), "video/mp4".to_owned()),
+                ("content-range".to_owned(), "bytes 2-5/10".to_owned()),
+                ("accept-ranges".to_owned(), "bytes".to_owned()),
+                ("set-cookie".to_owned(), "never".to_owned()),
+            ],
+            body: b"2345".to_vec(),
+        };
+        let s = served(a);
+        assert_eq!(s.status, 206);
+        let got = |n: &str| {
+            s.headers
+                .iter()
+                .find(|(k, _)| *k == n)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(got("Content-Range"), Some("bytes 2-5/10"));
+        assert_eq!(got("Accept-Ranges"), Some("bytes"));
+        assert_eq!(got("Content-Type"), Some("video/mp4"));
+        assert!(
+            s.headers
+                .iter()
+                .all(|(k, _)| !k.eq_ignore_ascii_case("set-cookie"))
+        );
+        assert_eq!(s.body, b"2345");
     }
 }

@@ -83,9 +83,10 @@ export const tryInvoke = (page, cmd, args = {}) =>
   );
 
 /** An account made from an invitation link, in a context whose windows can be read (`__VERSO_TEST__`). */
-export async function account(browser, gm, { email, name, password, folder, role }) {
+export async function account(browser, gm, { email, name, password, folder, role }, options = {}) {
   const made = await api(gm, "POST", "/api/admin/invitations", { email, ...(folder ? { folder, role } : {}) });
-  const context = await browser.newContext({ locale: "pt-BR" });
+  // `options`: the context's own (a screen's pixel ratio, its size).
+  const context = await browser.newContext({ locale: "pt-BR", ...options });
   await context.addInitScript(() => {
     window.__VERSO_TEST__ = {};
   });
@@ -106,7 +107,8 @@ export async function account(browser, gm, { email, name, password, folder, role
  * hides every file.
  */
 export async function setup(browser, gm, info, label, files) {
-  const tag = `${label}-${info.project.name}`;
+  // A repetition (`--repeat-each`) has its own folder and accounts.
+  const tag = `${label}-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   await gm.context().addInitScript(() => {
     window.__VERSO_TEST__ = {};
   });
@@ -136,6 +138,34 @@ export async function setup(browser, gm, info, label, files) {
 }
 
 /** The folder on screen, for a member. */
+/** A folder picked in the open folder switcher, past a group's "N more…"
+ *  when the group is longer than the rows it shows first (the capped list,
+ *  7ca4fec2c): the suite's earlier tests leave the admin many folders, and
+ *  since 2026-11-17 enough of them sort before "Demo" (Anotações…,
+ *  Co-mestre…) to push it past the first rows in the second and third
+ *  projects. A person does the same: "N more…", then the folder. */
+export async function pickFolder(dialog, name) {
+  const folder = dialog.getByRole("button", { name });
+  const more = dialog.getByRole("button", { name: /^Mais \d+…$/ });
+  await expect(folder.or(more).first()).toBeVisible({ timeout: 30_000 });
+  while (!(await folder.first().isVisible()) && (await more.count()) > 0) await more.first().click();
+  const page = dialog.page();
+  // The folder open already (the window opened its last folder on load):
+  // the switcher is closed, as a person in it would. Picked, the folder
+  // opens again, and until the server answers the tree on screen is the
+  // earlier opening's, whose clicks that opening's end drops (a reader's
+  // note never opened, WebKit, 2026-12-07).
+  if ((await folder.getAttribute("aria-current")) === "true") {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    return;
+  }
+  await folder.click();
+  // Opened once the window names it: what is pressed from then on is kept
+  // until its tabs are back (layout/restoring.ts).
+  await expect(page.locator("#folder")).toHaveText(name, { timeout: 30_000 });
+}
+
 export async function openFolder(page, id) {
   await page.goto(`/?folder=${id}`);
   await expect(page.locator("#notes li").first()).toBeVisible({ timeout: 30_000 });
@@ -206,11 +236,11 @@ export async function openNoteBy(page, name) {
   await expect(page.locator(".leaf:not([hidden])")).toBeVisible({ timeout: 30_000 });
 }
 
-/** A note opened and put in edit mode, as the sheets of the table are. */
+/** A note opened and put in edit mode, as the sheets of the table are; a phone's switch is one button, named by what it is in. */
 export async function openSheet(page, name) {
   await openNoteBy(page, name);
   await expect(page.locator(".leaf:not([hidden]) .note-sheet")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Editar", exact: true }).first().click();
+  await page.getByRole("button", { name: /^(Editar|Leitura\. Tocar para editar)$/ }).first().click();
   await expect(page.locator(".leaf:not([hidden]) .editor.live .cm-content")).toBeVisible();
 }
 
@@ -289,3 +319,44 @@ export const where = (page, word) =>
     for (let i = html.indexOf(w); i >= 0 && out.length < 3; i = html.indexOf(w, i + 1)) out.push(html.slice(Math.max(0, i - 160), i + 80));
     return out.join("\n---\n");
   }, word);
+
+/** A table player lands on the board itself, in Tokens mode, when she
+ *  opens a board with a scene (ADR 0124 R7: Jogar is gone, the rail is
+ *  always on). */
+export async function seeBoard(page) {
+  await expect(page.getByTestId("board-rail")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("board-rail-tokens")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+}
+
+/** A point of the board on the page. */
+export async function boardToPage(page, x, y) {
+  const s = await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board.getAppState();
+    return { x: a.scrollX, y: a.scrollY, z: a.zoom.value, left: a.offsetLeft, top: a.offsetTop };
+  });
+  return { x: (x + s.x) * s.z + s.left, y: (y + s.y) * s.z + s.top };
+}
+
+/** A token selected on the board as a player selects it in Tokens mode
+ *  (ADR 0124 R2): a left click on it, unless it is selected already (a
+ *  second click soon after opens its note). */
+export async function pickToken(page, id) {
+  const chosen = () => page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id);
+  if (await chosen()) return;
+  const mid = await page.evaluate((i) => {
+    const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === i);
+    return { x: e.x + e.width / 2, y: e.y + e.height / 2 };
+  }, id);
+  const at = await boardToPage(page, mid.x, mid.y);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(chosen, { timeout: 10_000 }).toBe(true);
+}
+
+/** A key pressed on the board for the token `id`: selected, the focus on
+ *  the board's Tokens mode, then the key (an arrow moves it a cell). */
+export async function keyOnToken(page, id, key) {
+  await pickToken(page, id);
+  await page.locator(".board-tokens-mode").focus();
+  await page.keyboard.press(key);
+}

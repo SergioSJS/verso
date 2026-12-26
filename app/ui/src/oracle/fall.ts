@@ -15,5 +15,5 @@ export async function fallOf(sides: number, value: number): Promise<void> {
   if (!Number.isInteger(sides) || !Number.isInteger(value) || value < 1 || value > sides) return;
   const roll = oracleRoll(sides, value);
   if (!will3d("", roll)) return;
-  await play3d("", roll).catch(() => undefined);
+  await play3d("", roll, undefined, true).catch(() => undefined);
 }

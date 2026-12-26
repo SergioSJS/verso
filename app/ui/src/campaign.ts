@@ -11,13 +11,14 @@
 // server drew.
 
 import { listen } from "@tauri-apps/api/event";
-import { forgetAccess, may, onAccess, tableViewer } from "./access";
+import { folderAccess, forgetAccess, may, onAccess, tableViewer } from "./access";
 import { HIDDEN, TABLE } from "./audience";
 import { refreshCan } from "./can";
 import { openAccess } from "./accessDialog";
 import { ac } from "./accessStrings";
 import { commands, type CampaignAudience, type CampaignChanged, type CampaignGrant, type CampaignNote, type CampaignStatus, type CampaignTable, type ContractError } from "./bindings";
 import { openCampaignDialog } from "./campaignDialog";
+import { showItems } from "./play/show";
 import { tableBadge } from "./tableChip";
 import { cp } from "./campaignStrings";
 import { LANG } from "./strings";
@@ -26,6 +27,8 @@ import { told } from "./errors";
 import { icon } from "./icons";
 import type { MenuItem } from "./menu";
 import { reachOf, type Reach, type SyncDetail } from "./table/reach";
+import { reloadFolderPages } from "./changes";
+import { holdStatus } from "./quietStatus";
 import { loadShares, mayShare } from "./shares";
 import { listAll } from "./tree/tree";
 import { seatFirst } from "./seatState";
@@ -56,9 +59,33 @@ export function isTableRoot(path: string): boolean {
   return status.tables.some((t) => t.root === path);
 }
 
-/** The state the server keeps of the note at `path`, if it keeps one. */
+/** Whether the person may make a table here: the folder is hers, and the
+ *  window knows the tables there are. Away from the server the list is
+ *  empty while the folder may well be a table (who she is there is kept):
+ *  a game master signed out of it was offered to make it one again. */
+export function mayMakeTable(): boolean {
+  return mayShare() && !(status.tables.length === 0 && folderAccess()?.table === true);
+}
+
+/** The state that holds for the file at `path`: the one the server keeps of
+ *  it, else the nearest folder's, up to the table's own — a file with no
+ *  access of its own follows its folder (ADR 0113 item 2), and the server
+ *  tells the game master the folders' too. None: nobody was given it. Read
+ *  as the file's own alone, a note the whole table saw through its folder
+ *  wore the lock of a hidden one (found by the rehearsal of 2026-12-25). */
 export function noteState(path: string): CampaignNote | undefined {
-  return states.get(path);
+  const own = states.get(path);
+  if (own) return own;
+  const root = tableFor(path)?.root;
+  if (root === undefined) return undefined;
+  let at = path;
+  while (at !== root && at !== "") {
+    const cut = at.lastIndexOf("/");
+    at = cut < 0 ? "" : at.slice(0, cut);
+    const s = states.get(at);
+    if (s) return s;
+  }
+  return undefined;
 }
 
 /** Whether the note at `path` is hidden from the table: the game master's
@@ -69,9 +96,9 @@ export function hiddenFromTable(path: string): boolean {
 }
 
 /** Who sees the note at `path`: the game master's view of the table's
- *  state (a note the server keeps no entry of is hidden). */
+ *  state (one that neither has an access nor a folder with one is hidden). */
 export function noteAudience(path: string): CampaignAudience {
-  const s = states.get(path);
+  const s = noteState(path);
   if (!s) return HIDDEN;
   if (s.audience) return s.audience;
   return s.released || s.grant.kind !== "none" ? TABLE : HIDDEN;
@@ -80,6 +107,28 @@ export function noteAudience(path: string): CampaignAudience {
 /** The table's players, as the game master knows them. */
 export function tablePlayers(): { id: string; name: string }[] {
   return status.players.map((p) => ({ id: p.id, name: p.name }));
+}
+
+/** The players of the table that holds `path` (an older server that does
+ *  not say where each plays: every player of the folder); none outside a
+ *  table. */
+export function tablePlayersAt(path: string): { id: string; name: string }[] {
+  const t = tableFor(path);
+  if (!t) return [];
+  return status.players.filter((p) => !p.roots || p.roots.length === 0 || p.roots.includes(t.root)).map((p) => ({ id: p.id, name: p.name }));
+}
+
+/** The names of the players of the table that holds `path` who do not see
+ *  it — of `among` (accounts) only, when given; null where this window is
+ *  not told (only the game master's is). */
+export function blindTo(path: string, among: readonly string[] | null = null): string[] | null {
+  if (status.viewer !== "owner" || !tableFor(path)) return null;
+  const s = noteState(path);
+  if (s && !s.sees) return null;
+  const sees = s?.sees ?? [];
+  return tablePlayersAt(path)
+    .filter((p) => !sees.includes(p.id) && (!among || among.includes(p.id)))
+    .map((p) => p.name);
 }
 
 const names = (ids: string[]): string => {
@@ -124,7 +173,7 @@ export function setStatus(next: CampaignStatus): void {
 }
 
 /** The game master's mark on a note a table keeps hidden. */
-export function hiddenMark(path: string): HTMLElement | null {
+function hiddenMark(path: string): HTMLElement | null {
   if (!hiddenFromTable(path)) return null;
   const mark = h("span", "campaign-mark hidden-mark");
   mark.setAttribute("role", "img");
@@ -136,7 +185,7 @@ export function hiddenMark(path: string): HTMLElement | null {
 
 /** A pencil on a file a player edits (ADR 0113 section F); none on the ones
  *  it only reads, and none for the game master, who edits all. */
-export function editMark(path: string): HTMLElement | null {
+function editMark(path: string): HTMLElement | null {
   if (tableViewer() !== "player" || !noteLike(path) || !tableFor(path) || !may(path, "edit")) return null;
   const mark = h("span", "campaign-mark edit-mark");
   mark.setAttribute("role", "img");
@@ -144,6 +193,12 @@ export function editMark(path: string): HTMLElement | null {
   mark.title = cp.youEdit;
   mark.append(icon("edit"));
   return mark;
+}
+
+/** What a file's row says of the table: the lock of a hidden note, for the
+ *  game master, or the pencil of one the player edits. */
+export function fileMark(path: string): HTMLElement | null {
+  return hiddenMark(path) ?? editMark(path);
 }
 
 /** The badge of a folder that is a table: a button, "Mesa" (tableChip.ts). */
@@ -161,7 +216,7 @@ export function markCampaign(): void {
   }
   for (const li of ui.treeRoot.querySelectorAll<HTMLElement>("li[data-path]")) {
     const path = li.dataset["path"] ?? "";
-    const mark = hiddenMark(path) ?? editMark(path);
+    const mark = fileMark(path);
     if (mark) li.querySelector(".row-name")?.after(mark);
   }
 }
@@ -174,7 +229,9 @@ async function run(call: () => Promise<{ status: "ok"; data: CampaignStatus } | 
     return false;
   }
   setStatus(r.data);
-  say(done);
+  // Kept over the "Saved." of a board being saved meanwhile: it took the
+  // place of "Released to the table." in under a second (2026-12-23).
+  holdStatus(ui.status, done);
   return true;
 }
 
@@ -226,12 +283,25 @@ export async function setRight(root: string, accounts: string[], right: RightNam
   return run(() => commands.tableRightsSet(root, accounts, right, on), done);
 }
 
+/** Mark a player a co-game-master of the table at `root`, or take the seat
+ *  back (ADR 0121 item 22, T9c): a role beside player, set through the same
+ *  command as the rights and never counted among them. */
+export async function setCoMaster(root: string, account: string, on: boolean, done: string): Promise<boolean> {
+  return run(() => commands.tableRightsSet(root, [account], "co_master", on), done);
+}
+
+/** Whether the person is a co-game-master of the table that holds `path`
+ *  (what the server told of the table, never a role the window kept). */
+export function coMasterAt(path: string): boolean {
+  return tableFor(path)?.co_master === true;
+}
+
 type Kind = "folder" | "note" | "board" | string;
 
 /** "Ana edita · 2 veem": what the table's state says of the file, for the one
  *  row of the menu that opens its access (ADR 0113 section F). */
 export function accessSummary(path: string): string {
-  const s = states.get(path);
+  const s = noteState(path);
   const name = (id: string): string => status.players.find((p) => p.id === id)?.name ?? "";
   const edits = s?.edits ?? [];
   const sees = (s?.sees ?? []).filter((id) => !edits.includes(id));
@@ -260,10 +330,10 @@ export function campaignEntryItems(path: string, kind: Kind): MenuItem[] {
       ];
     }
     if (table) return [[ac.open, () => void openAccess([path]), "users"]];
-    return [[cp.makeTable, () => void makeTable(path), "user"]];
+    return mayMakeTable() ? [[cp.makeTable, () => void makeTable(path), "user"]] : [];
   }
   if (!table) return [];
-  return [[`${ac.open} · ${accessSummary(path)}`, () => void openAccess([path]), hiddenFromTable(path) ? "lock" : "users"]];
+  return [[`${ac.open} · ${accessSummary(path)}`, () => void openAccess([path]), hiddenFromTable(path) ? "lock" : "users"], ...showItems(path)];
 }
 
 /** The one row of the menu of a selection: the access of all of it. */
@@ -275,7 +345,7 @@ export function accessSelectionItems(paths: string[]): MenuItem[] {
 /** The rows of the menu of the tree's root. */
 export function campaignRootItems(): MenuItem[] {
   if (!mayShare()) return [];
-  return isTableRoot("") ? [[cp.tableSettings, () => openCampaignDialog(""), "user"]] : tableFor("") ? [] : [[cp.makeTableWhole, () => void makeTable(""), "user"]];
+  return isTableRoot("") ? [[cp.tableSettings, () => openCampaignDialog(""), "user"]] : tableFor("") || !mayMakeTable() ? [] : [[cp.makeTableWhole, () => void makeTable(""), "user"]];
 }
 
 /** The tables are heard: a release, a hide, a table made or undone. The
@@ -285,12 +355,24 @@ export function hearCampaign(): void {
   // The marks follow who the person is: the seat arrives with the capabilities.
   onAccess(markCampaign);
   void listen<CampaignChanged>("campaign-changed", () => void loadCampaign());
+  // Who the person is at a synced folder arrives with its first pass over
+  // the link (`seat-changed`): its tables are asked again then. Asked at
+  // the opening, before the link was up, they were none, and the game
+  // master of a synced table had no Pausar, no player window and no where
+  // line — and, with no table known, a pause of solo play kept on this
+  // computer (QA of 2026-11-20, M4).
+  void listen("seat-changed", () => void loadCampaign());
   // What the person may do changed (ADR 0113): what was said of the files is
   // stale, the tree is read again with the new answers, and the open files
   // follow (access.ts).
+  // Files renamed or moved, here or in another window: who sees them went
+  // with them, and what is kept of it here names the old paths.
+  addEventListener("verso:files-moved", () => {
+    if (status.tables.length > 0) void loadCampaign();
+  });
   void listen("access-changed", () => {
     forgetAccess();
-    void listAll();
+    void listAll().then(reloadFolderPages);
     void loadCampaign();
   });
 }

@@ -209,12 +209,184 @@ pub fn named_only(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(encode(&entries))
 }
 
+/// The most points one ruler holds (a start, a few waypoints, an end).
+pub const RULER_POINTS_MOST: usize = 32;
+
+/// A ruler (ADR 0121 item 3) as it is told: the scene it measures on and
+/// its points in board units, nothing else of what the window sent. `None`
+/// when it is not of that form, or has no scene or points: fails closed.
+fn ruler_of(v: &Value) -> Option<Value> {
+    let scene = v
+        .get("scene")?
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 128)?;
+    let points = v.get("points")?.as_array()?;
+    if points.is_empty() || points.len() > RULER_POINTS_MOST {
+        return None;
+    }
+    let mut kept = Vec::with_capacity(points.len());
+    for p in points {
+        let xy = p.as_array().filter(|a| a.len() == 2)?;
+        let (x, y) = (xy[0].as_f64()?, xy[1].as_f64()?);
+        if !x.is_finite() || !y.is_finite() || x.abs() > 1.0e9 || y.abs() > 1.0e9 {
+            return None;
+        }
+        kept.push(json!([x, y]));
+    }
+    Some(json!({ "scene": scene, "points": kept }))
+}
+
+/// Whether every point of a ruler as [`ruler_of`] tells it passes `seen_at`.
+fn ruler_seen(r: &Value, seen_at: &dyn Fn([f64; 2]) -> bool) -> bool {
+    r.get("points")
+        .and_then(Value::as_array)
+        .is_some_and(|points| {
+            points.iter().all(|p| {
+                match (
+                    p.get(0).and_then(Value::as_f64),
+                    p.get(1).and_then(Value::as_f64),
+                ) {
+                    (Some(x), Some(y)) => seen_at([x, y]),
+                    _ => false,
+                }
+            })
+        })
+}
+
+/// "Bring everyone here" (ADR 0121 item 13, T7b) as it is told: a rectangle in
+/// board coordinates (`x`, `y`, width, height) and a number that tells one
+/// call from the next, and nothing else of what the window sent — never an
+/// element's id, a name or a scene: an id a viewer may not see would be told
+/// (N-I11). `None` when it is not of that form: fails closed.
+fn bring_of(v: &Value) -> Option<Value> {
+    let rect = v.get("rect")?.as_array().filter(|a| a.len() == 4)?;
+    let mut kept = Vec::with_capacity(4);
+    for (i, n) in rect.iter().enumerate() {
+        let n = n.as_f64().filter(|n| n.is_finite() && n.abs() <= 1.0e9)?;
+        // The width and the height are a size: positive, and not the world.
+        if i >= 2 && !(n > 0.0 && n <= 1.0e8) {
+            return None;
+        }
+        kept.push(json!(n));
+    }
+    let n = v.get("n")?.as_u64().filter(|n| *n < (1_u64 << 53))?;
+    Some(json!({ "rect": kept, "n": n }))
+}
+
+/// A ping (ADR 0124: a plain ping everyone at the table sees, the
+/// maintainer's "alta prioridade" of 2026-11-19) as it is told: the scene it
+/// marks, a point in board units and a number that tells one ping from the
+/// next — nothing else of what the window sent. Who pinged is the state's
+/// own `user`, stamped by the server. `None` when it is not of that form:
+/// fails closed.
+fn ping_of(v: &Value) -> Option<Value> {
+    let scene = v
+        .get("scene")?
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 128)?;
+    let at = v.get("at")?.as_array().filter(|a| a.len() == 2)?;
+    let (x, y) = (at[0].as_f64()?, at[1].as_f64()?);
+    if !x.is_finite() || !y.is_finite() || x.abs() > 1.0e9 || y.abs() > 1.0e9 {
+        return None;
+    }
+    let n = v.get("n")?.as_u64().filter(|n| *n < (1_u64 << 53))?;
+    Some(json!({ "scene": scene, "at": [x, y], "n": n }))
+}
+
+/// The most tokens one person targets at once (ADR 0124's T, built
+/// 2026-11-21): more is no target list (fails closed).
+pub const TARGETS_MOST: usize = 32;
+
+/// A person's targets (ADR 0124: T marks a token as her target, Foundry's
+/// *Select Targets*) as they are told: the ids of the tokens, nothing else
+/// of what the window sent. `None` when it is not of that form: fails
+/// closed. Who targets is the state's own `user`, stamped by the server.
+fn targets_of(v: &Value) -> Option<Vec<Value>> {
+    let list = v.as_array().filter(|a| a.len() <= TARGETS_MOST)?;
+    let mut kept: Vec<Value> = Vec::with_capacity(list.len());
+    for x in list {
+        let id = x.as_str().filter(|s| !s.is_empty() && s.len() <= 128)?;
+        if !kept.iter().any(|k| k.as_str() == Some(id)) {
+            kept.push(json!(id));
+        }
+    }
+    Some(kept)
+}
+
+/// A presence already stamped, with its `bring` kept only from the game
+/// master (`master`) and only in the form `bring_of` tells: from anyone else
+/// it is dropped, so a player cannot move the others' cameras, and whatever
+/// else it carried (an element's id) goes with it. A `ping`, anyone's, is
+/// kept only in the form `ping_of` tells, and `targets` in `targets_of`'s.
+pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
+    let entries = decode(bytes)?
+        .into_iter()
+        .map(|mut e| {
+            if let Ok(mut v) = serde_json::from_str::<Value>(&e.state)
+                && let Some(fields) = v.as_object_mut()
+            {
+                let mut changed = false;
+                if let Some(b) = fields.remove("bring") {
+                    if master && let Some(ok) = bring_of(&b) {
+                        fields.insert("bring".to_owned(), ok);
+                    }
+                    changed = true;
+                }
+                if let Some(p) = fields.remove("ping") {
+                    if let Some(ok) = ping_of(&p) {
+                        fields.insert("ping".to_owned(), ok);
+                    }
+                    changed = true;
+                }
+                if let Some(t) = fields.remove("targets") {
+                    if let Some(ok) = targets_of(&t) {
+                        fields.insert("targets".to_owned(), Value::Array(ok));
+                    }
+                    changed = true;
+                }
+                if changed {
+                    e.state = v.to_string();
+                }
+            }
+            e
+        })
+        .collect::<Vec<_>>();
+    Ok(encode(&entries))
+}
+
+/// A cursor as it is told: its point in board units and its tool (the
+/// pointer or the laser). `None` when it is not of that form: fails closed.
+fn pointer_of(v: &Value) -> Option<(f64, f64, &'static str)> {
+    let (x, y) = (v.get("x")?.as_f64()?, v.get("y")?.as_f64()?);
+    if !x.is_finite() || !y.is_finite() || x.abs() > 1.0e9 || y.abs() > 1.0e9 {
+        return None;
+    }
+    let tool = if v.get("tool").and_then(Value::as_str) == Some("laser") {
+        "laser"
+    } else {
+        "pointer"
+    };
+    Some((x, y, tool))
+}
+
 /// A presence already stamped, as a player in a board's shadow is told it: only
-/// the fields a board draws — who (`user`), where the pointer is, which button,
-/// and the `selected` ids `keep` names. An allowlist, so that a field a window
+/// the fields a board draws — who (`user`), where the pointer is and which
+/// button only where `seen_at` says she sees that point,
+/// the `selected` ids and the `targets` `keep` names, a `ping` only when `keep`
+/// names the scene it is on, and a `ruler` only when `keep` names its scene
+/// and `ruler_at` passes every one of its points (Q14: a ruler is told to an
+/// account only while what it shows is something that account sees). The
+/// two tests differ for the game master: his cursor obeys the scene's *Show
+/// my cursor to players*, his ruler, a deliberate act, does not (the
+/// maintainer's decision of 2026-12-06). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
 /// section H). A window gone (`null`) stays gone.
-pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, String> {
+pub fn for_player(
+    bytes: &[u8],
+    keep: &dyn Fn(&str) -> bool,
+    seen_at: &dyn Fn([f64; 2]) -> bool,
+    ruler_at: &dyn Fn([f64; 2]) -> bool,
+) -> Result<Vec<u8>, String> {
     let entries = decode(bytes)?
         .into_iter()
         .map(|mut e| {
@@ -222,9 +394,22 @@ pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, 
                 && let Some(fields) = v.as_object()
             {
                 let mut out = serde_json::Map::new();
-                for k in ["user", "pointer", "button"] {
-                    if let Some(x) = fields.get(k) {
-                        out.insert(k.to_owned(), x.clone());
+                if let Some(x) = fields.get("user") {
+                    out.insert("user".to_owned(), x.clone());
+                }
+                // The pointer only where she sees (`seen_at`, the
+                // maintainer's decision of 2026-11-20, F2): the game
+                // master's cursor in a covered room is never told, nor its
+                // button. Its point and its tool alone.
+                if let Some(p) = fields.get("pointer").and_then(pointer_of)
+                    && seen_at([p.0, p.1])
+                {
+                    out.insert(
+                        "pointer".to_owned(),
+                        json!({ "x": p.0, "y": p.1, "tool": p.2 }),
+                    );
+                    if let Some(b) = fields.get("button") {
+                        out.insert("button".to_owned(), b.clone());
                     }
                 }
                 if let Some(list) = fields.get("selected").and_then(Value::as_array) {
@@ -235,11 +420,59 @@ pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, 
                         .collect();
                     out.insert("selected".to_owned(), Value::Array(kept));
                 }
+                // A ruler only on a scene she sees and only when every one of
+                // its points is where she sees (`ruler_at`): one start under
+                // the fog or outside her sight, and none of it is told —
+                // never a cut line, whose end would say where. The game
+                // master's *Show my cursor to players* is not asked: a ruler
+                // is a deliberate act, not a cursor (decided 2026-12-06).
+                if let Some(r) = fields.get("ruler").and_then(ruler_of)
+                    && r.get("scene").and_then(Value::as_str).is_some_and(keep)
+                    && ruler_seen(&r, ruler_at)
+                {
+                    out.insert("ruler".to_owned(), r);
+                }
+                if let Some(b) = fields.get("bring").and_then(bring_of) {
+                    out.insert("bring".to_owned(), b);
+                }
+                // Targets only on the tokens this account is served (as a
+                // selection): the id of a token she does not see — hidden,
+                // under the fog, outside her sight — is never told her, and
+                // no list at all when none is left (an empty one would say
+                // that something is targeted).
+                if let Some(list) = fields.get("targets").and_then(targets_of) {
+                    let kept: Vec<Value> = list
+                        .into_iter()
+                        .filter(|x| x.as_str().is_some_and(keep))
+                        .collect();
+                    if !kept.is_empty() {
+                        out.insert("targets".to_owned(), Value::Array(kept));
+                    }
+                }
+                // A ping only where it marks a scene this account sees: a
+                // point in it and nothing more, however the spot is covered
+                // (the game master's choice to ping there).
+                if let Some(p) = fields.get("ping").and_then(ping_of)
+                    && p.get("scene").and_then(Value::as_str).is_some_and(keep)
+                {
+                    out.insert("ping".to_owned(), p);
+                }
                 e.state = Value::Object(out).to_string();
             }
             e
         })
         .collect::<Vec<_>>();
+    Ok(encode(&entries))
+}
+
+/// A presence with every clock set to nothing: what it tells of each
+/// client, and only that. Two frames alike in it tell a window the same
+/// thing, however their clocks moved (`collab_players_quiet.rs`).
+pub fn unclocked(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut entries = decode(bytes)?;
+    for e in &mut entries {
+        e.clock = 0;
+    }
     Ok(encode(&entries))
 }
 
@@ -396,6 +629,112 @@ mod tests {
         assert_eq!(back[1].state, "null");
     }
 
+    fn told(state: &str, seen: &[&str]) -> Value {
+        let cut = for_player(
+            &update(&[(7, state)]),
+            &|id| seen.contains(&id),
+            &|_| true,
+            &|_| true,
+        )
+        .unwrap();
+        states(&cut).remove(0).1
+    }
+
+    /// What a player is told of a cursor where she sees only x < 400.
+    fn cursor_told(state: &str) -> Value {
+        let cut = for_player(&update(&[(7, state)]), &|_| true, &|p| p[0] < 400.0, &|p| {
+            p[0] < 400.0
+        })
+        .unwrap();
+        states(&cut).remove(0).1
+    }
+
+    #[test]
+    fn a_cursor_where_a_player_does_not_see_is_never_told() {
+        let got = cursor_told(
+            r#"{"user":{"name":"Mestre"},"pointer":{"x":612.25,"y":300,"tool":"pointer"},"button":"down"}"#,
+        );
+        assert!(
+            got.get("pointer").is_none() && got.get("button").is_none(),
+            "{got}"
+        );
+        assert!(!got.to_string().contains("612.25"));
+        // Who is there is still told.
+        assert_eq!(got["user"]["name"], "Mestre");
+    }
+
+    #[test]
+    fn a_cursor_where_she_sees_is_told_as_its_point_and_tool_only() {
+        let got = cursor_told(
+            r#"{"user":{"name":"Mestre"},"pointer":{"x":112.75,"y":100.5,"tool":"laser","id":"zqcanary"},"button":"up"}"#,
+        );
+        assert_eq!(
+            got["pointer"],
+            json!({ "x": 112.75, "y": 100.5, "tool": "laser" })
+        );
+        assert_eq!(got["button"], "up");
+        assert!(!got.to_string().contains("zqcanary"));
+    }
+
+    #[test]
+    fn a_cursor_that_is_not_one_is_dropped() {
+        for bad in [
+            r#"{"pointer":{"x":"1","y":2}}"#,
+            r#"{"pointer":{"x":1}}"#,
+            r#"{"pointer":{"x":1e300,"y":2}}"#,
+            r#"{"pointer":[1,2]}"#,
+        ] {
+            assert!(cursor_told(bad).get("pointer").is_none(), "{bad}");
+        }
+    }
+
+    const RULER: &str = r#"{"user":{"name":"Ana"},"ruler":{"scene":"cena","points":[[10,20],[60.5,20]],"secret":"zqcanary"}}"#;
+
+    #[test]
+    fn a_ruler_on_a_scene_a_player_sees_is_told_with_its_scene_and_points_only() {
+        let got = told(RULER, &["cena"]);
+        assert_eq!(
+            got["ruler"],
+            json!({ "scene": "cena", "points": [[10.0, 20.0], [60.5, 20.0]] })
+        );
+        assert!(!got.to_string().contains("zqcanary"));
+    }
+
+    #[test]
+    fn a_ruler_on_a_scene_a_player_does_not_see_is_never_told() {
+        let got = told(RULER, &["outra"]);
+        assert!(got.get("ruler").is_none());
+        // Who is there is still told.
+        assert_eq!(got["user"]["name"], "Ana");
+        let all = got.to_string();
+        assert!(!all.contains("cena") && !all.contains("zqcanary"));
+    }
+
+    #[test]
+    fn a_ruler_that_is_not_one_is_dropped_whatever_is_seen() {
+        let seen = ["cena", ""];
+        for bad in [
+            r#"{"ruler":"cena"}"#,
+            r#"{"ruler":{"points":[[1,2]]}}"#,
+            r#"{"ruler":{"scene":"","points":[[1,2]]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[[1]]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[["a",2]]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[[1e300,2]]}}"#,
+            r#"{"ruler":{"scene":["cena"],"points":[[1,2]]}}"#,
+        ] {
+            assert!(told(bad, &seen).get("ruler").is_none(), "{bad}");
+        }
+        let many: Vec<String> = (0..=RULER_POINTS_MOST)
+            .map(|i| format!("[{i},0]"))
+            .collect();
+        let long = format!(
+            r#"{{"ruler":{{"scene":"cena","points":[{}]}}}}"#,
+            many.join(",")
+        );
+        assert!(told(&long, &seen).get("ruler").is_none());
+    }
+
     #[test]
     fn bytes_that_are_not_a_presence_are_refused() {
         let mut claims = Claims::new();
@@ -411,5 +750,142 @@ mod tests {
             states(&stamped(&big, &BIA, &mut claims, &room).unwrap())[0].0,
             u64::MAX
         );
+    }
+
+    const BRING: &str = r#"{"user":{"name":"Ana"},"bring":{"rect":[10,20,300.5,200],"n":7,"id":"zqcanary","scene":"zqscene"}}"#;
+
+    #[test]
+    fn a_bring_is_a_rectangle_and_a_number_and_nothing_else() {
+        let got = told(BRING, &[]);
+        assert_eq!(
+            got["bring"],
+            json!({ "rect": [10.0, 20.0, 300.5, 200.0], "n": 7 })
+        );
+        assert!(!got.to_string().contains("zqcanary") && !got.to_string().contains("zqscene"));
+    }
+
+    #[test]
+    fn a_bring_that_is_not_one_is_dropped() {
+        for bad in [
+            r#"{"bring":"here"}"#,
+            r#"{"bring":{"rect":[1,2,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1,2,0,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1,2,-5,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1e300,2,3,3],"n":1}}"#,
+            r#"{"bring":{"rect":["a",2,3,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1,2,3,3]}}"#,
+            r#"{"bring":{"rect":[1,2,3,3],"n":-1}}"#,
+            r#"{"bring":{"rect":[1,2,3,3],"n":1.5}}"#,
+        ] {
+            assert!(told(bad, &[]).get("bring").is_none(), "{bad}");
+            let cut = bring_checked(&update(&[(7, bad)]), true).unwrap();
+            assert!(states(&cut)[0].1.get("bring").is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_the_game_masters_bring_is_relayed() {
+        let from_master = bring_checked(&update(&[(7, BRING)]), true).unwrap();
+        let got = &states(&from_master)[0].1;
+        assert_eq!(
+            got["bring"],
+            json!({ "rect": [10.0, 20.0, 300.5, 200.0], "n": 7 })
+        );
+        assert_eq!(got["user"]["name"], "Ana");
+        let from_player = bring_checked(&update(&[(7, BRING)]), false).unwrap();
+        let got = &states(&from_player)[0].1;
+        assert!(got.get("bring").is_none(), "{got}");
+        assert!(!got.to_string().contains("zqcanary"));
+        assert_eq!(got["user"]["name"], "Ana");
+    }
+
+    const TARGETS: &str =
+        r#"{"user":{"name":"Mestre"},"targets":["t-open","zqhidden","t-open"],"zqextra":1}"#;
+
+    #[test]
+    fn targets_are_told_only_on_the_tokens_she_is_served() {
+        let got = told(TARGETS, &["t-open"]);
+        assert_eq!(got["targets"], json!(["t-open"]));
+        assert!(!got.to_string().contains("zqhidden"), "{got}");
+        // None of them served: no list at all.
+        let got = told(TARGETS, &["outra"]);
+        assert!(got.get("targets").is_none(), "{got}");
+        assert_eq!(got["user"]["name"], "Mestre");
+    }
+
+    #[test]
+    fn targets_that_are_not_a_list_of_ids_are_dropped() {
+        for bad in [
+            r#"{"targets":"t-open"}"#,
+            r#"{"targets":[1]}"#,
+            r#"{"targets":[""]}"#,
+            r#"{"targets":[["t-open"]]}"#,
+            r#"{"targets":{"t-open":true}}"#,
+        ] {
+            assert!(told(bad, &["t-open"]).get("targets").is_none(), "{bad}");
+            let cut = bring_checked(&update(&[(7, bad)]), true).unwrap();
+            assert!(states(&cut)[0].1.get("targets").is_none(), "{bad}");
+        }
+        let many: Vec<String> = (0..=TARGETS_MOST).map(|i| format!("\"t{i}\"")).collect();
+        let long = format!(r#"{{"targets":[{}]}}"#, many.join(","));
+        let cut = bring_checked(&update(&[(7, &long)]), true).unwrap();
+        assert!(states(&cut)[0].1.get("targets").is_none());
+        // Anyone's targets reach the whole board, each id once.
+        let cut = bring_checked(&update(&[(7, TARGETS)]), false).unwrap();
+        assert_eq!(states(&cut)[0].1["targets"], json!(["t-open", "zqhidden"]));
+    }
+
+    const PING: &str = r#"{"user":{"name":"Ana"},"ping":{"scene":"cena","at":[120.5,-40],"n":3,"id":"zqcanary","name":"zqnote"}}"#;
+
+    #[test]
+    fn a_ping_in_a_scene_a_player_sees_is_told_as_its_scene_a_point_and_a_number() {
+        let got = told(PING, &["cena"]);
+        assert_eq!(
+            got["ping"],
+            json!({ "scene": "cena", "at": [120.5, -40.0], "n": 3 })
+        );
+        assert!(!got.to_string().contains("zqcanary") && !got.to_string().contains("zqnote"));
+    }
+
+    #[test]
+    fn a_ping_in_a_scene_a_player_does_not_see_is_never_told() {
+        let got = told(PING, &["outra"]);
+        assert!(got.get("ping").is_none(), "{got}");
+        assert!(!got.to_string().contains("cena"));
+    }
+
+    #[test]
+    fn a_ping_that_is_not_one_is_dropped_whatever_is_seen() {
+        for bad in [
+            r#"{"ping":"cena"}"#,
+            r#"{"ping":{"at":[1,2],"n":1}}"#,
+            r#"{"ping":{"scene":"","at":[1,2],"n":1}}"#,
+            r#"{"ping":{"scene":["cena"],"at":[1,2],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":["a",2],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1e300,2],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1,2]}}"#,
+            r#"{"ping":{"scene":"cena","at":[1,2],"n":-1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1,2],"n":1.5}}"#,
+        ] {
+            assert!(told(bad, &["cena"]).get("ping").is_none(), "{bad}");
+            let cut = bring_checked(&update(&[(7, bad)]), false).unwrap();
+            assert!(states(&cut)[0].1.get("ping").is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn anyones_ping_is_relayed_to_the_whole_board_as_a_point_only() {
+        // A player pings as well as the game master (ADR 0124: a plain ping
+        // for everyone), and what she sent past the point is not told.
+        for master in [false, true] {
+            let cut = bring_checked(&update(&[(7, PING)]), master).unwrap();
+            let got = &states(&cut)[0].1;
+            assert_eq!(
+                got["ping"],
+                json!({ "scene": "cena", "at": [120.5, -40.0], "n": 3 })
+            );
+            assert!(!got.to_string().contains("zqcanary"), "{got}");
+        }
     }
 }

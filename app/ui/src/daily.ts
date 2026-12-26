@@ -9,7 +9,7 @@ import { fail, nameTaken } from "./errors";
 import { allNotes } from "./folder";
 import { layout } from "./layout/spaces";
 import { NoteLeaf } from "./leaves/note";
-import { showMenu } from "./menu";
+import { type MenuItem, showMenu } from "./menu";
 import { opening } from "./opening";
 import { name } from "./paths";
 import { openPeriodNote, periodPath, whenOf } from "./periodic/notes";
@@ -40,10 +40,12 @@ export async function dailyNote(day = today()): Promise<void> {
 }
 /** A copy of the current note in the templates folder: that is all a
  *  template is — any note there. `{{date}}` and `{{title}}` are filled
- *  when it is inserted. */
+ *  when it is inserted. Of the note as saved: at a table the copy of a
+ *  hidden note is hidden by its words being the note's (ADR 0113 K.2). */
 export async function saveAsTemplate(): Promise<void> {
   const leaf = layout().activeLeaf;
   if (!(leaf instanceof NoteLeaf) || !leaf.note) return;
+  if (!(await leaf.flush())) return;
   const folder = settings.templates.trim().replace(/^\/+|\/+$/g, "") || t.templatesName;
   const r = await commands.createNote(`${folder}/${name(leaf.path)}`, leaf.editorText());
   if (r.status !== "ok") return r.error.kind === "exists" ? nameTaken(t.exists) : fail(r.error);
@@ -57,12 +59,12 @@ export function insertTemplate(): void {
   const tpls = allNotes.filter((p) => p.toLowerCase().startsWith(`${folder}/`));
   if (tpls.length === 0) { ui.status.textContent = t.noTemplates; return; }
   const r = leaf.el.getBoundingClientRect();
-  showMenu(r.left + 40, r.top + 60, tpls.map((p) => [name(p), () => void (async () => {
+  showMenu(r.left + 40, r.top + 60, tpls.map((p): MenuItem => [name(p), () => void (async () => {
     const rr = await opening.readNote(p);
     if (rr.status !== "ok") return fail(rr.error);
     const text = fillTemplate(rr.data.text, name(leaf.path), new Date(), LOCALE);
     const pos = leaf.editor.state.selection.main.to;
     leaf.setMode("live");
     leaf.editor.dispatch({ changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } });
-  })()] as [string, () => void]));
+  })(), "template"]));
 }

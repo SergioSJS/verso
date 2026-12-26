@@ -72,6 +72,14 @@
   without losing work, and fails unless the log says `started <version>
   (<commit>)` with no ERROR. README lists it; `AGENTS.md` points every
   agent to `CLAUDE.md`.
+  2026-12-24 — Decision 6, the page's *what's new* (the author's, for the
+  maintainer to read with the release). Beta.4's was empty, and so was its
+  update panel: its entries stood under no section. `release.mjs prepare`
+  now refuses a version whose entries would leave it so. And 0.9.0-beta.5
+  gathers 589 entries, of which twelve taken in turn said nothing: a version
+  may open with a section **Highlights** (**Destaques**), which is then the
+  news alone and whole, the rest standing under **Every change** (**Todas as
+  mudanças**).
 
 ## Context
 
@@ -248,6 +256,34 @@ nothing is stored in the repository). `scripts/install-beta.sh` signs with
 that identity when the keychain has it, and otherwise signs ad hoc and says so
 in one line. The designated requirement is then the certificate's hash,
 the same on every build. `release.yml` is unchanged.
+
+*As built (2026-11-20):* the maintainer confirmed the goal again (D1 of
+2026-11-19, *"sim"*: stable signing so macOS stops asking for
+Documents/Downloads/Keychain after every install). The self-signed identity
+above is not in the Mac's keychain (it needs the keychain password and a
+trust dialog), so every install was still ad hoc. `[PROPOSED]` (chosen in
+the code, his to confirm: his D1 was the goal, stable signing, not this
+identity; the decided identity stays "Verso Local Signing")
+`scripts/install-beta.sh` now falls back, when "Verso Local Signing" is
+absent, to the Apple
+Development identity already in the login keychain for the iOS build
+([0119](0119-an-ios-and-ipados-app-through-altstore.md)), chosen by its
+SHA-1 hash; codesign uses its key with no prompt and no password. Its designated requirement is
+`identifier "com.versomd.app.beta" and anchor apple generic and certificate
+leaf[subject.CN] = "Apple Development: …" and certificate 1[…] exists`, the
+same on every build and across a renewal of that certificate (same common
+name). Ad hoc remains the last resort. No hardened runtime or entitlements
+were added; the script now verifies the signed bundle
+(`codesign --verify --deep --strict`).
+The second half of D1: a folder whose first read waits on macOS's
+Files and Folders prompt says so. The host (`app/src-tauri/src/folder_access.rs`)
+lists one entry of a folder under Desktop, Documents, Downloads, iCloud
+Drive, `~/Library/CloudStorage` or `/Volumes` beside the opening
+(`verso_fs::may_list`); no answer after 1.5 s, and the window is told
+(event `folder-permission`, `waiting`) and says *Esperando a permissão do
+macOS para abrir esta pasta…* where the folder would be; refused
+(permission denied), it says so and names System Settings › Privacy &
+Security › Files and Folders (`refused`). No path crosses.
 
 **Amendment (2026-11-14): channels — beta and final, and 0.9.**
 `[DECIDED 2026-11-14]` The release cut as 0.8.5-beta.1 is released as

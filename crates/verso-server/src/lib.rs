@@ -11,20 +11,31 @@
 pub mod access;
 pub mod access_cmds;
 pub mod admin;
+mod alike;
 pub mod api;
 pub mod audio_relay;
 pub mod audit;
 pub mod auth;
+pub mod board_annotate;
+pub mod board_ground;
+pub mod board_moves;
+pub mod board_scene;
 pub mod board_sight;
+pub mod board_undo;
 pub mod campaign;
+pub mod campaign_came;
 pub mod campaign_cmds;
+mod campaign_folders;
+mod campaign_left;
 pub mod campaign_move;
 pub mod campaign_outside;
 pub mod campaign_serve;
 pub mod campaign_sync;
 pub mod campaign_text;
+pub mod campaign_videos;
 pub mod collab;
 pub mod collab_board;
+mod collab_order;
 pub mod config;
 pub mod console;
 pub mod crypto;
@@ -33,8 +44,10 @@ pub mod db;
 pub mod device;
 pub mod dice;
 pub mod discovery;
+mod faces;
 pub mod fair;
 pub mod files;
+pub mod folder_bin;
 pub mod folders;
 pub mod framing;
 /// The server's inputs, opened to its fuzz harness only (ADR 0083 item 14).
@@ -47,6 +60,7 @@ pub mod http;
 pub mod inflight;
 pub mod invite_join;
 pub mod large;
+pub mod lens;
 pub mod limit;
 pub mod listen;
 pub mod local;
@@ -57,6 +71,7 @@ pub mod passkeys;
 pub mod passwords;
 pub mod presence;
 pub mod proof;
+pub mod proof_device;
 pub mod proxy;
 pub mod quota;
 pub mod readers;
@@ -64,6 +79,7 @@ pub mod readlinks;
 pub mod rpc;
 mod rpc_collab;
 mod rpc_open;
+pub mod scene_video;
 pub mod scope;
 pub mod security_txt;
 pub mod share_board;
@@ -77,10 +93,27 @@ mod static_cache;
 pub mod storage;
 pub mod sync;
 pub mod table;
+pub mod table_doors;
+pub mod table_doors_seen;
+pub mod table_fog;
+pub(crate) mod table_fog_tell;
+pub mod table_fog_tiles;
+mod table_hear;
 pub mod table_image;
+pub mod table_initiative;
 pub mod table_look;
+pub mod table_news;
+pub mod table_pause;
+pub mod table_pins;
+pub mod table_play;
+pub(crate) mod table_scene_seen;
 pub mod table_share;
+pub mod table_sight;
+pub mod table_sight_cmds;
 pub mod table_sound;
+mod table_sound_builtin;
+mod table_source;
+pub mod table_where;
 pub mod texts;
 pub mod tls;
 pub mod transfers;
@@ -90,6 +123,7 @@ pub mod twins;
 pub mod ui_files;
 pub mod update;
 pub mod visit;
+mod window_moves;
 pub mod writers;
 pub mod wrong_host;
 mod yjs_bounds;
@@ -389,8 +423,17 @@ pub async fn run_on<L: listen::Incoming>(
             "plain HTTP works; offline, notifications and the like need HTTPS (VERSO_TLS_CERT_FILE, or a proxy in front with VERSO_PUBLIC_URL)",
         );
     }
-    let app = http::router(server);
+    let app = http::router(Arc::clone(&server));
+    // Told to stop: what the rooms hold goes to its files before the
+    // connections are waited for (Docker waits ten seconds and kills), and
+    // what came in meanwhile after.
+    let at_stop = Arc::clone(&server);
+    let stop = async move {
+        stop.await;
+        let _ = tokio::task::spawn_blocking(move || collab::write_every_room(&at_stop)).await;
+    };
     listen::serve(listener, app, stop).await;
+    let _ = tokio::task::spawn_blocking(move || collab::write_every_room(&server)).await;
     log::info("stopped");
     Ok(())
 }
@@ -450,9 +493,15 @@ mod pause;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_access_came;
+#[cfg(test)]
+mod tests_access_came_from;
+#[cfg(test)]
 mod tests_access_cmds;
 #[cfg(test)]
 mod tests_access_doors;
+#[cfg(test)]
+mod tests_access_doubt;
 #[cfg(test)]
 mod tests_access_gaps;
 #[cfg(test)]
@@ -461,6 +510,8 @@ mod tests_access_outside;
 mod tests_access_review;
 #[cfg(test)]
 mod tests_access_sync;
+#[cfg(test)]
+mod tests_access_taken;
 #[cfg(test)]
 mod tests_attach;
 #[cfg(test)]
@@ -472,17 +523,105 @@ mod tests_audience_review;
 #[cfg(test)]
 mod tests_audience_second;
 #[cfg(test)]
+mod tests_board_alone;
+#[cfg(test)]
+mod tests_board_annotations;
+#[cfg(test)]
+mod tests_board_annotations_free;
+#[cfg(test)]
+mod tests_board_areas;
+#[cfg(test)]
+mod tests_board_auras;
+#[cfg(test)]
+mod tests_board_bring;
+#[cfg(test)]
+mod tests_board_crop;
+#[cfg(test)]
+mod tests_board_cursor;
+#[cfg(test)]
+mod tests_board_drawn_scene;
+#[cfg(test)]
+mod tests_board_fog;
+#[cfg(test)]
+mod tests_board_fog_tiles;
+#[cfg(test)]
+mod tests_board_gone;
+#[cfg(test)]
+mod tests_board_hidden;
+#[cfg(test)]
+mod tests_board_joins;
+#[cfg(test)]
+mod tests_board_keys;
+#[cfg(test)]
+mod tests_board_landing;
+#[cfg(test)]
 mod tests_board_leaks;
+#[cfg(test)]
+mod tests_board_light;
+#[cfg(test)]
+mod tests_board_memory;
+#[cfg(test)]
+mod tests_board_moves;
+#[cfg(test)]
+mod tests_board_over;
 #[cfg(test)]
 mod tests_board_players;
 #[cfg(test)]
+mod tests_board_readers;
+#[cfg(test)]
+mod tests_board_readers_scene;
+#[cfg(test)]
+mod tests_board_rejoin;
+#[cfg(test)]
+mod tests_board_rename_far;
+#[cfg(test)]
 mod tests_board_rooms;
 #[cfg(test)]
+mod tests_board_ruler;
+#[cfg(test)]
+mod tests_board_scene;
+#[cfg(test)]
+mod tests_board_scene_served;
+#[cfg(test)]
+mod tests_board_scene_walls;
+#[cfg(test)]
 mod tests_board_shares;
+#[cfg(test)]
+mod tests_board_shown;
+#[cfg(test)]
+mod tests_board_small_tokens;
 #[cfg(test)]
 mod tests_board_solo;
 #[cfg(test)]
 mod tests_board_stress;
+#[cfg(test)]
+mod tests_board_targets;
+#[cfg(test)]
+mod tests_board_teleport;
+#[cfg(test)]
+mod tests_board_tokens;
+#[cfg(test)]
+mod tests_board_torch;
+#[cfg(test)]
+mod tests_board_two_players;
+#[cfg(test)]
+mod tests_board_undo;
+#[cfg(test)]
+mod tests_board_video;
+#[cfg(test)]
+mod tests_board_video_open;
+#[cfg(test)]
+mod tests_board_video_paths;
+#[cfg(test)]
+mod tests_board_video_secret;
+#[cfg(test)]
+mod tests_board_vision;
+#[cfg(test)]
+mod tests_board_vision_turned;
+#[cfg(test)]
+mod tests_board_vision_who;
+#[cfg(test)]
+mod tests_board_walks;
 #[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]
@@ -490,11 +629,29 @@ mod tests_bounds;
 #[cfg(test)]
 mod tests_campaign;
 #[cfg(test)]
+mod tests_campaign_bases;
+#[cfg(test)]
+mod tests_campaign_blocks;
+#[cfg(test)]
 mod tests_campaign_grants;
+#[cfg(test)]
+mod tests_campaign_pins;
+#[cfg(test)]
+mod tests_campaign_search;
+#[cfg(test)]
+mod tests_co_master;
 #[cfg(test)]
 mod tests_console;
 #[cfg(test)]
 mod tests_dice;
+#[cfg(test)]
+mod tests_display_names;
+#[cfg(test)]
+mod tests_faces;
+#[cfg(test)]
+mod tests_folder_bin;
+#[cfg(test)]
+mod tests_folder_bin_leaks;
 #[cfg(test)]
 mod tests_folder_data;
 #[cfg(test)]
@@ -506,11 +663,15 @@ mod tests_history;
 #[cfg(test)]
 mod tests_http;
 #[cfg(test)]
+mod tests_import_hidden;
+#[cfg(test)]
 mod tests_invite_join;
 #[cfg(test)]
 mod tests_join_big;
 #[cfg(test)]
 mod tests_join_speed;
+#[cfg(test)]
+mod tests_lens_play;
 #[cfg(test)]
 mod tests_map_tiles;
 #[cfg(test)]
@@ -522,6 +683,10 @@ mod tests_night_ops;
 #[cfg(test)]
 mod tests_night_sync;
 #[cfg(test)]
+mod tests_note_rename_device;
+#[cfg(test)]
+mod tests_note_written;
+#[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
 mod tests_owner_deletes;
@@ -529,6 +694,8 @@ mod tests_owner_deletes;
 mod tests_pieces;
 #[cfg(test)]
 mod tests_prove;
+#[cfg(test)]
+mod tests_prove_device;
 #[cfg(test)]
 mod tests_readlinks;
 #[cfg(test)]
@@ -544,6 +711,10 @@ mod tests_secret_pins;
 #[cfg(test)]
 mod tests_secret_review;
 #[cfg(test)]
+mod tests_settings_sync;
+#[cfg(test)]
+mod tests_share_bases;
+#[cfg(test)]
 mod tests_share_board_room;
 #[cfg(test)]
 mod tests_share_board_sync;
@@ -556,21 +727,53 @@ mod tests_shares;
 #[cfg(test)]
 mod tests_signin;
 #[cfg(test)]
+mod tests_stop;
+#[cfg(test)]
 mod tests_sync;
 #[cfg(test)]
 mod tests_table;
 #[cfg(test)]
+mod tests_table_ambience;
+#[cfg(test)]
+mod tests_table_doors;
+#[cfg(test)]
+mod tests_table_doors_seen;
+#[cfg(test)]
+mod tests_table_fog_tell;
+#[cfg(test)]
 mod tests_table_images;
+#[cfg(test)]
+mod tests_table_initiative;
 #[cfg(test)]
 mod tests_table_move;
 #[cfg(test)]
+mod tests_table_oracle;
+#[cfg(test)]
+mod tests_table_play;
+#[cfg(test)]
+mod tests_table_play_leaks;
+#[cfg(test)]
+mod tests_table_roll_source;
+#[cfg(test)]
+mod tests_table_scene_seen;
+#[cfg(test)]
 mod tests_table_share;
+#[cfg(test)]
+mod tests_table_share_roll;
 #[cfg(test)]
 mod tests_table_sound;
 #[cfg(test)]
+mod tests_table_token_picture;
+#[cfg(test)]
+mod tests_table_where;
+#[cfg(test)]
 mod tests_threats;
 #[cfg(test)]
+mod tests_token_numbers;
+#[cfg(test)]
 mod tests_trash;
+#[cfg(test)]
+mod tests_window_moves;
 // A stand-in `cloudflared` is a shell script: Unix only (`#![cfg(unix)]`).
 #[cfg(test)]
 mod tests_tunnel;

@@ -25,7 +25,7 @@ Look at the properties table at the top of this note:
 
 1. **Collapse and expand**: click **Properties**, at the top of the panel, to collapse or expand the list. Verso remembers your choice.
 2. **Editing in place**: click a value to change a text or a number, tick and untick a checkbox, and add or remove items from a list (like the tags). A date is written as text, in the `YYYY-MM-DD` format (in a typed note whose schema declares the date, the field is a date picker — see [[13 - Typed Notes]]).
-3. **New property**: the **Add property** button creates a new row in the panel.
+3. **New property**: the **Add property** button creates a new row in the panel. In a note with no properties yet, the panel takes no room at all: **Add property** is the tag icon beside the title, which shows while the pointer is over the note; on any screen, **Add property** in the Command palette (`⌘⇧P`) or, on a phone, in the **This note** section of **⋯** does the same.
 4. **Clean persistence**: what you change in the panel is written to the note's YAML block, without touching the rest of the text. To edit the YAML directly, use **Source** mode.
 
 ---

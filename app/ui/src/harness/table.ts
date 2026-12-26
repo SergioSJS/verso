@@ -269,6 +269,23 @@ export class Table {
       const path = typeof a["path"] === "string" ? a["path"] : null;
       return this.add(root, { kind: "roll", by: this.name, by_id: this.account, roll, path, secret: a["secret"] === true });
     };
+    // An oracle draw from no note's room (decided 2026-12-06): the server
+    // draws and keeps it as a room's draw; an oracle table's name rides on it.
+    h["table_oracle"] = (a) => {
+      const root = need(a["table"]);
+      paced();
+      const name = typeof a["name"] === "string" ? a["name"].trim() : null;
+      if (name !== null && (name === "" || [...name].length > 200 || /[\u0000-\u001f\u007f]/.test(name))) refuse("an oracle table's name is one line of at most 200 characters");
+      // The note the oracle table lives in: the server refuses a path that is
+      // not a note's, and keeps the name for whoever sees that note; the one
+      // window of the harness sees every note, so the name is kept.
+      const source = a["source"] === null || a["source"] === undefined ? null : String(a["source"]);
+      if (source !== null && (source === "" || source.startsWith("/") || source.split("/").includes(".."))) refuse("not a note of this folder");
+      const draw = oracleDrawHere(a["ask"] as OracleAsk, this.name, new Date().toISOString());
+      if (draw.kind === "table") draw.table_name = name;
+      const path = typeof a["path"] === "string" ? a["path"] : null;
+      return this.add(root, { kind: "oracle", by: this.name, by_id: this.account, draw, path, secret: a["secret"] === true });
+    };
     h["table_pin"] = (a) => {
       const root = need(a["table"]);
       const row = this.find(root, String(a["id"]));
@@ -402,6 +419,11 @@ export class Table {
   /** `name` sends an image already in the folder at `image`. */
   image(name: string, image: string, table = this.defaultRoot()): TableEntry {
     return this.add(table, { kind: "image", by: name, by_id: `acc-${name.toLowerCase()}`, image });
+  }
+
+  /** A session opened or ended (ADR 0110 item 10): the log's mark, in the game master's name. */
+  mark(name: string, kind: "session" | "session-end", n: number, table = this.defaultRoot()): TableEntry {
+    return this.add(table, { kind, by: name, by_id: `acc-${name.toLowerCase()}`, text: String(n) });
   }
 
   /** What the table holds, as the window would be told. */

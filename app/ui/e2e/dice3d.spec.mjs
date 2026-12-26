@@ -232,10 +232,29 @@ test("the palette's roller: said at once, shown after the fall, never twice", as
   await expect(page.locator(".dice-said")).toHaveText(/^3d6: \d+ — \d+, \d+, \d+$/);
   if (hasGl) {
     await expect(canvas(page)).toHaveCount(1);
-    await expect(dialog.locator(".dice-roller-out")).toHaveText("");
+    // The fall's state and the roller's line read as the key comes, before
+    // any listener of the page: a busy machine let the fall end before the
+    // press (chromium, 2026-11-18), and at rest Esc is also the page's.
+    await page.evaluate(() => {
+      window.__ESC_AT__ = null;
+      const at = (e) => {
+        if (e.key !== "Escape") return;
+        removeEventListener("keydown", at, true);
+        window.__ESC_AT__ = { resting: document.querySelector("canvas.dice3d-canvas")?.dataset.state === "resting", out: document.querySelector(".dice-roller-out")?.textContent ?? "" };
+      };
+      addEventListener("keydown", at, true);
+    });
     await page.keyboard.press("Escape");
-    // Esc only skipped the fall: the roller stays open.
     await expect(canvas(page)).toHaveCount(0);
+    const at = await page.evaluate(() => window.__ESC_AT__);
+    if (at.resting) {
+      // At rest Esc closed the roller too, as it should: nothing left to read.
+      info.annotations.push({ type: "fall", description: "at rest before Esc: the falling case not seen this run" });
+      return;
+    }
+    // Falling, the result was held back, and Esc only skipped the fall: the
+    // roller stays open.
+    expect(at.out).toBe("");
     await expect(dialog).toBeVisible();
   }
   await expect(dialog.locator(".dice-roller-out")).toHaveText(/^\d+3d6: \d+ — \d+, \d+, \d+$/);
@@ -273,7 +292,15 @@ test("in a room: another member's roll falls only for a person whose switch is o
   await expect(page.locator(".dice-said")).toHaveText("Bia rolou 1d20+3: 17 — 14 mais 3");
   if (hasGl) {
     await expect(canvas(page)).toHaveCount(1);
-    await expect(card.locator(".dice-who")).toHaveCount(0);
+    // Her result is held back while her dice fall, read in one go with the
+    // fall's state: a busy machine let the fall end before a separate look
+    // at the card (chromium, 2026-11-18 battery).
+    const seen = await page.evaluate((d) => {
+      const c = document.querySelector("canvas.dice3d-canvas");
+      const card = [...document.querySelectorAll(`.preview .dice[data-dice="${d}"] .dice-card`)].find((x) => x.closest(".preview")?.checkVisibility());
+      return { resting: c?.dataset.state === "resting", who: !!card?.querySelector(".dice-who") };
+    }, "1d20+3");
+    expect(seen.who).toBe(seen.resting);
     await page.keyboard.press("Escape");
     await expect(canvas(page)).toHaveCount(0);
   }
@@ -633,6 +660,16 @@ test("the dice stay on the table like Rolai's: no timer, a control does not clea
   await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 6000 });
   await preview.locator("h1").first().click();
   await expect(canvas(page)).toHaveCount(0);
+  // A finger lifted with no click after it (an iPad's browser makes none on
+  // plain words, nor after a drag); on a control, or a mouse's, it does not.
+  await rollBtn.click();
+  await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 6000 });
+  const lift = (sel, pointerType) => page.evaluate(([s, t]) => document.querySelector(s).dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: t })), [sel, pointerType]);
+  await lift("#probe-control", "touch");
+  await lift(".preview h1", "mouse");
+  await expect(canvas(page)).toHaveCount(1);
+  await lift(".preview h1", "touch");
+  await expect(canvas(page)).toHaveCount(0);
   // A new roll clears the dice of the one before.
   await rollBtn.click();
   await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 6000 });
@@ -642,6 +679,13 @@ test("the dice stay on the table like Rolai's: no timer, a control does not clea
 
 test("the roll duration setting: Slow takes longer to rest than Fast", async ({ app, page }, info) => {
   await withSwitch(page);
+  // The sound off from the first page on: with it on, the window fetches
+  // the recordings at idle, and the reload of the first roll cut those
+  // fetches short ("Load request cancelled", WebKit under load).
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem("verso.settings") ?? "{}");
+    if (!s.dice3dLook) localStorage.setItem("verso.settings", JSON.stringify({ ...s, dice3dLook: { sound: false, soundChosen: true } }));
+  });
   await app.open();
   await openNote(app);
   await needGl(page, info);
@@ -650,10 +694,34 @@ test("the roll duration setting: Slow takes longer to rest than Fast", async ({ 
     await reloadWith(app, page, { time, sound: false, soundChosen: true });
     const btn = page.locator(".preview:visible").getByRole("button", { name: "Rolar 1d20+3" });
     await btn.scrollIntoViewIfNeeded();
-    const t0 = Date.now();
+    // The same throw every time: the random numbers of the click and of
+    // the fall that follows it come from one seed, so Fast and Slow replay
+    // one recorded fall (a fall of its own each could be a short one for
+    // Slow and a long one for Fast).
+    await page.evaluate(() => {
+      const own = crypto.getRandomValues.bind(crypto);
+      let s = 0x2545f491;
+      crypto.getRandomValues = (a) => {
+        // A typed array takes each number as its own width keeps it.
+        for (let i = 0; i < a.length; i++) {
+          s ^= s << 13;
+          s ^= s >>> 17;
+          s ^= s << 5;
+          a[i] = s >>> 0;
+        }
+        return a;
+      };
+      window.__ownRandom = own;
+    });
     await btn.click();
     await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 9000 });
-    const ms = Date.now() - t0;
+    await page.evaluate(() => (crypto.getRandomValues = window.__ownRandom));
+    // How long the roll took to rest on its own clock (stage.ts, restMs):
+    // the wall clock under the full battery counted the frames a busy
+    // machine held back, which the replay deliberately waits for
+    // (FRAME_MAX_MS), and Playwright's polling, a second apart by then —
+    // Fast and Slow measured 3766 and 3704 ms (chromium, software WebGL).
+    const ms = Number(await canvas(page).getAttribute("data-rest-ms"));
     await page.keyboard.press("Escape");
     await expect(canvas(page)).toHaveCount(0);
     return ms;
@@ -667,6 +735,7 @@ test("the roll duration setting: Slow takes longer to rest than Fast", async ({ 
   const fast = await timeTo("fast");
   const slow = await timeTo("slow");
   info.annotations.push({ type: "fast / slow to rest (ms)", description: `${fast} / ${slow}` });
+  expect(fast).toBeGreaterThan(0);
   expect(slow).toBeGreaterThan(fast + 150);
 });
 

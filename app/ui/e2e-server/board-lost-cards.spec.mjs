@@ -168,9 +168,17 @@ test("a player's board of cards to paths that are not there stays still: view ke
         },
         [card, patch],
       );
+    // Every line her status bar says from here, kept: the game master's
+    // arrival ("admin entrou no quadro.") can come just after the refusal and
+    // take the bar's one line (seen 2026-11-18), and both are said.
+    await ana.page.evaluate(() => {
+      const bar = document.querySelector("#status");
+      window.__STATUS_SAID__ = [];
+      new MutationObserver(() => window.__STATUS_SAID__.push(bar?.textContent ?? "")).observe(bar, { childList: true, characterData: true, subtree: true });
+    });
     await sendAs({ file: "Ruínas de Valdor/Segredo.md" });
     // Said once, the card back as the table has it, the view kept, one rejoin.
-    await expect(ana.page.locator("#status")).toContainText(/recusou|refused/, { timeout: 15_000 });
+    await expect.poll(() => ana.page.evaluate(() => window.__STATUS_SAID__.filter((t) => /recusou|refused/.test(t)).length), { timeout: 15_000 }).toBeGreaterThan(0);
     await expect
       .poll(() => ana.page.evaluate((cid) => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === cid)?.customData?.canvas?.type, card))
       .toBe("text");

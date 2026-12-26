@@ -693,6 +693,12 @@ impl S3 {
         let body = |text: &str| Meta {
             size: text.len() as u64,
             hash: hex(&Sha256::digest(text.as_bytes())),
+            of: Vec::new(),
+            like: Vec::new(),
+            still: Vec::new(),
+            waited: Vec::new(),
+            strange: false,
+            since: None,
         };
         let write = |condition: Condition, text: &str, checksum: bool| -> Result<Response> {
             let meta = body(text);
@@ -852,6 +858,12 @@ impl S3 {
         let meta = Meta {
             size: 4,
             hash: hex(&Sha256::digest(b"verso")),
+            of: Vec::new(),
+            like: Vec::new(),
+            still: Vec::new(),
+            waited: Vec::new(),
+            strange: false,
+            since: None,
         };
         let one = |expect_taken: bool| -> Result<bool> {
             let Ok(upload) = self.create_upload(key, &meta) else {

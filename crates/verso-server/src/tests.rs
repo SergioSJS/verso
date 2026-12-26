@@ -1281,7 +1281,7 @@ fn the_persons_settings_follow_the_account() {
             .header("origin", r.origin())
             .header("cookie", &b.cookie)
             .header("x-verso-csrf", &b.csrf)
-            .json(&json!({ "settings": "{\"remoteContent\":false,\"theme\":\"dark\"}" }))
+            .json(&json!({ "settings": "{\"remoteContent\":false,\"theme\":\"dark\"}", "base": "none" }))
             .send()
             .await
             .unwrap();

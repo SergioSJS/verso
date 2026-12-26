@@ -14,6 +14,8 @@ await esbuild.build({
   format: "esm",
   platform: "node",
   outfile: "test/.bundles/offline-sync.test-bundle.mjs",
+  // yaml (the merge by block, ADR 0122) is CommonJS in node: a require of its own.
+  banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
   logLevel: "error",
 });
 const lib = await import("./.bundles/offline-sync.test-bundle.mjs");
@@ -146,7 +148,7 @@ describe("working offline and coming back", () => {
     assert.deepEqual(d.syncer.status.conflicts, []);
   });
 
-  test("a note both sides changed otherwise keeps both: a conflict's copy", async () => {
+  test("a note whose one block both sides changed keeps both in a conflict box, no copy (ADR 0122 Q4 b)", async () => {
     const s = new FakeServer();
     const d = device(s);
     await d.write("n.md", "linha\n");
@@ -155,7 +157,26 @@ describe("working offline and coming back", () => {
     await d.write("n.md", "outra\n");
     d.syncer.reconnected();
     await d.sync();
-    assert.equal(await d.text("n.md"), "LINHA\n");
+    const merged = await d.text("n.md");
+    assert.ok(merged.startsWith("> [!conflict] "), merged);
+    assert.ok(merged.includes("\n> LINHA\n"), merged);
+    assert.ok(merged.includes("\n> outra\n"), merged);
+    assert.ok(merged.indexOf("> LINHA") < merged.indexOf("> outra"), "the server's version first");
+    assert.equal(serverText(s, "n.md"), merged);
+    assert.deepEqual(d.syncer.status.conflicts, []);
+    assert.ok(d.syncer.status.log.some((l) => l.what === "merged" && l.merge?.conflicts === 1));
+  });
+
+  test("a file that does not merge by block, both sides changed, keeps both: a conflict's copy", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("n.txt", "linha\n");
+    await d.sync();
+    s.write("n.txt", "LINHA\n");
+    await d.write("n.txt", "outra\n");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(await d.text("n.txt"), "LINHA\n");
     assert.equal(d.syncer.status.conflicts.length, 1);
     assert.equal(await d.text(d.syncer.status.conflicts[0]), "outra\n");
   });
@@ -183,6 +204,160 @@ describe("working offline and coming back", () => {
     assert.equal(serverText(s, "novo.md"), "texto");
     assert.equal(serverText(s, "velho.md"), null);
     assert.ok(s.calls.includes("rename"));
+    assert.deepEqual(s.came, [], "a rename carries its access itself");
+  });
+
+  // A hidden note came out in the open to a table's players (the rehearsal
+  // of 2026-12-25): renamed and edited, it is a deletion and a new file.
+  test("renamed and edited offline, the new file says which it may be", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.write("foto.png", "x");
+    await d.sync();
+    s.like.length = 0;
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    await d.write("nova.png", "y");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Conde.md"), "ele é o vampiro da torre");
+    assert.equal(serverText(s, "Barão.md"), null);
+    // A picture made there meanwhile, too: nothing says that it is not.
+    assert.deepEqual(s.like, [
+      ["Conde.md", ["Barão.md"]],
+      ["nova.png", ["Barão.md"]],
+    ]);
+  });
+
+  // A folder with no room refused the new file, and held every deletion that
+  // could have made room (the review of 2026-12-25).
+  test("a new file refused holds back no deletion, and still says it on a later pass", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.write("Outra.md", "uma nota");
+    await d.sync();
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    await d.write("Já nova.md", "antes da outra ir");
+    s.refuse = (cmd, path) => cmd === "put" && (path === "Conde.md" || path === "Já nova.md");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Barão.md"), null, "the deletion crossed");
+    // What goes later is none of theirs, and the name may change meanwhile.
+    await d.remove("Outra.md");
+    await d.move("Conde.md", "Duque.md");
+    await d.write("Duque.md", "ele é o vampiro do castelo");
+    s.refuse = null;
+    s.like.length = 0;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Outra.md"), null);
+    assert.deepEqual(s.like, [
+      ["Duque.md", ["Outra.md", "Barão.md"]],
+      ["Já nova.md", ["Barão.md"]],
+    ]);
+    // Crossed, nothing is kept of where they came from; only of the name one
+    // had while it waited, which may come back.
+    assert.deepEqual([...(await d.store.state("f1")).from.keys()], ["Conde.md"]);
+  });
+
+  test("deleted here and there, the file it became still says which it was", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.sync();
+    s.remove("Barão.md");
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    s.like.length = 0;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.like, [["Conde.md", ["Barão.md"]]]);
+  });
+
+  test("a file deleted there that an edit here brings back says it is itself", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("x.md", "1");
+    await d.sync();
+    s.remove("x.md");
+    await d.write("x.md", "2");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, [["x.md", ["x.md"]]]);
+  });
+
+  // An edit to the plan, and the hidden note's text under an open name (the
+  // second review of 2026-12-25).
+  test("a note renamed over another one's name says which it is, until it has crossed", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Aberta.md", "todos leem");
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.sync();
+    s.came.length = 0;
+    await d.remove("Aberta.md");
+    await d.move("Barão.md", "Aberta.md");
+    s.refuse = (cmd, path) => cmd === "put" && path === "Aberta.md";
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Barão.md"), null, "the deletion crossed");
+    s.refuse = null;
+    s.came.length = 0;
+    // Written on since: still the one it was.
+    await d.write("Aberta.md", "ele é o vampiro da torre");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Aberta.md"), "ele é o vampiro da torre");
+    assert.deepEqual(s.came, [["Aberta.md", ["Barão.md"]]]);
+    // An edit of it afterwards is an edit.
+    s.came.length = 0;
+    await d.write("Aberta.md", "ele é o vampiro do castelo");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, []);
+  });
+
+  // The two were merged: the hidden note's words, in the open one (the third
+  // review of 2026-12-25).
+  test("a note put over one the server changed is not merged into it", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    const open = "# Aberta\n\ninício\n\nfim\n";
+    const hidden = "# Barão\n\nele é o vampiro\n";
+    await d.write("Aberta.md", open);
+    await d.write("Barão.md", hidden);
+    await d.sync();
+    s.came.length = 0;
+    s.write("Aberta.md", open.replace("fim", "fim, da mesa"));
+    await d.remove("Aberta.md");
+    await d.move("Barão.md", "Aberta.md");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(serverText(s, "Aberta.md"), open.replace("fim", "fim, da mesa"));
+    const [copy] = [...s.files.keys()].filter((p) => p.includes("conflict"));
+    assert.equal(serverText(s, copy), hidden);
+    assert.deepEqual(s.came, [[copy, ["Aberta.md", "Barão.md"]]]);
+  });
+
+  test("a new file names every file touched on its pass", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("Barão.md", "ele é o vampiro");
+    await d.write("mapa.png", "m");
+    await d.sync();
+    await d.move("Barão.md", "Conde.md");
+    await d.write("Conde.md", "ele é o vampiro da torre");
+    await d.write("Barão.md", "um nobre simpático");
+    await d.write("mapa.png", "m2");
+    s.came.length = 0;
+    s.like.length = 0;
+    d.syncer.reconnected();
+    await d.sync();
+    assert.deepEqual(s.came, []);
+    assert.deepEqual(s.like, [["Conde.md", ["Barão.md", "mapa.png"]]]);
   });
 });
 
@@ -197,6 +372,7 @@ describe("mass deletions pause, as the desktop's do", () => {
     assert.equal(r.paused, 3);
     assert.equal(d.syncer.status.state, "paused");
     assert.equal(d.syncer.status.deletions, 3);
+    assert.equal(d.syncer.status.deletions_here, 0, "files of the server, not of this device");
     assert.equal(serverText(s, "a.md"), "a", "nothing deleted while it waits");
     await d.sync(true);
     assert.equal(serverText(s, "a.md"), null);
@@ -426,8 +602,15 @@ async function run(seed) {
     }
     assert.deepEqual([...byName(synced)].sort(), [...byName(there)].sort(), `${said}: ${d.name} differs from the server`);
   }
-  const present = new Set([...serverMap.values(), ...(await Promise.all(devices.map((d) => d.disk()))).flatMap((m) => [...m.values()])]);
-  for (const c of written) assert.ok(present.has(c) || seen.has(c), `${said}: the edit ${c} was lost unseen`);
+  const present = [...serverMap.values(), ...(await Promise.all(devices.map((d) => d.disk()))).flatMap((m) => [...m.values()])];
+  // An edit is in a text as the whole of it, a line of a note merged by
+  // block, or a line quoted in its conflict box (ADR 0122 Q4 b) — a box
+  // merged again is quoted inside another; kept when a file holds it, or
+  // seen when a text someone overwrote or deleted did.
+  const holds = (texts) => (c) => texts.some((f) => f === c || f.split(/\r?\n/).some((l) => l.replace(/^(?:> )+/, "") === c));
+  const kept = holds(present);
+  const wasSeen = holds([...seen].filter((t) => typeof t === "string"));
+  for (const c of written) assert.ok(kept(c) || wasSeen(c), `${said}: the edit ${c} was lost unseen`);
 }
 
 describe("a session the server ended with changes not sent (ADR 0092 item 6, revised 2026-11-15)", () => {

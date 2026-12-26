@@ -21,6 +21,7 @@ import { onSound, ownSound, sayShare, setShareDeaf, setShareWaiting, soundChange
 import { type Gate, type Hearer, TableShare } from "./shareLife";
 import { ss } from "./shareWords";
 import { gain } from "./sync";
+import { soundsHere } from "./here";
 
 let active: TableShare | null = null;
 /** This window is starting a share: the one that appears is its own, and not asked for. */
@@ -66,9 +67,10 @@ async function open(share: number, g: number): Promise<Hearer> {
   return ShareListener.open(ctx, share, g);
 }
 
+/** The person's gain; none while another window of this device sounds the table (here.ts). */
 const ownGain = (): number => {
   const o = ownSound();
-  return gain(100, o.volume, o.muted, o.follow);
+  return soundsHere() ? gain(100, o.volume, o.muted, o.follow) : 0;
 };
 
 /** The table joined (`table`, as its join named it) and its share, if one is live. */

@@ -94,8 +94,8 @@ fn a_rename_outside_verso_carries_the_files_access() {
 
 /// Two files of the same bytes renamed at once: which new is which old
 /// the walk cannot tell, and the old ones were hidden by access of their
-/// own — the new ones are born hidden. A file new outside with no such
-/// file gone keeps its folder's access, as every new file does.
+/// own — the new ones are born hidden. A file new outside before any hidden
+/// one was touched keeps its folder's access, as every new file does.
 #[test]
 fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
     crate::tests::block_on(async {
@@ -112,6 +112,8 @@ fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
             f.persist(m.r.campanha().join("Praça").join("Aviso.md"))
                 .unwrap();
         }
+        let aviso = ["Praça/Aviso.md".to_owned()];
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &aviso).unwrap();
         outside(
             &m,
             &[
@@ -120,18 +122,59 @@ fn a_rename_outside_verso_the_walk_cannot_be_sure_of_leaves_the_file_hidden() {
             ],
             &[],
         );
-        crate::sync::reconcile(
-            &m.r.server,
-            &m.id,
-            &key_of(&m),
-            None,
-            &["Praça/Aviso.md".to_owned()],
-        )
-        .unwrap();
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &aviso).unwrap();
         for path in ["Praça/Três Zq.md", "Praça/Quatro Zq.md"] {
             assert!(!ana_sees(&mut m, path).await, "{path}");
         }
         assert!(ana_sees(&mut m, "Praça/Aviso.md").await);
+    });
+}
+
+/// A hidden note renamed *and* edited on the server's disk, between two
+/// looks of the server: a deletion and a new file of other bytes. Hidden, in
+/// the step that finds both and in a later one.
+#[test]
+fn a_note_renamed_and_edited_outside_verso_stays_hidden() {
+    crate::tests::block_on(async {
+        for later in [false, true] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
+            access(&mut m, "Praça/Carta Zq.md", "none").await;
+            let to = "Praça/Carta velha Zq.md";
+            let mut root = verso_fs::Root::open(m.r.campanha(), Vec::new()).unwrap();
+            let (_, report) = root.trash(Path::new("Praça/Carta Zq.md")).unwrap();
+            assert!(report.warnings().is_empty());
+            let gone = "Praça/Carta Zq.md".to_owned();
+            let steps = if later {
+                let first = [gone];
+                crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &first).unwrap();
+                vec![to.to_owned()]
+            } else {
+                vec![gone, to.to_owned()]
+            };
+            by_hand(&m, to, "zq carta mudada\n");
+            crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &steps).unwrap();
+            assert!(!ana_sees(&mut m, to).await, "{later}");
+        }
+    });
+}
+
+/// The same of a note everyone sees: seen under its new name.
+#[test]
+fn an_open_note_renamed_and_edited_outside_verso_stays_open() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        note(&mut m, "Praça/Aviso", "aviso\n").await;
+        let to = "Praça/Aviso velho.md";
+        let mut root = verso_fs::Root::open(m.r.campanha(), Vec::new()).unwrap();
+        let (_, report) = root.trash(Path::new("Praça/Aviso.md")).unwrap();
+        assert!(report.warnings().is_empty());
+        by_hand(&m, to, "aviso mudado\n");
+        let both = ["Praça/Aviso.md".to_owned(), to.to_owned()];
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &both).unwrap();
+        assert!(ana_sees(&mut m, to).await);
     });
 }
 
@@ -215,7 +258,8 @@ fn by_hand(m: &Mesa, path: &str, text: &str) {
 /// on Windows a file is renamed by `link` then `unlink`, and the old name
 /// was read gone after the listing was taken, before the new name was in
 /// it (2026-11-06): the new file of those bytes, found later, is born
-/// hidden. A note of the same bytes written through Verso is not.
+/// hidden. A note of the same bytes written through Verso meanwhile is not:
+/// none of the folder has them by then.
 #[test]
 fn a_rename_outside_verso_whose_new_name_comes_a_step_later_leaves_the_file_hidden() {
     crate::tests::block_on(async {
@@ -224,12 +268,37 @@ fn a_rename_outside_verso_whose_new_name_comes_a_step_later_leaves_the_file_hidd
         note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
         access(&mut m, "Praça/Carta Zq.md", "none").await;
         outside(&m, &[], &["Praça/Carta Zq.md"]);
+        note(&mut m, "Praça/Carta nova", "zq carta\n").await;
+        assert!(ana_sees(&mut m, "Praça/Carta nova.md").await);
         by_hand(&m, "Praça/Carta velha Zq.md", "zq carta\n");
         let found = ["Praça/Carta velha Zq.md".to_owned()];
         crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &found).unwrap();
         assert!(!ana_sees(&mut m, "Praça/Carta velha Zq.md").await);
-        note(&mut m, "Praça/Carta nova", "zq carta\n").await;
-        assert!(ana_sees(&mut m, "Praça/Carta nova.md").await);
+    });
+}
+
+/// The words a hidden note had before a window wrote over them, put back by
+/// hand from a backup, at a new name or over an open note: hidden, however
+/// long ago it was (order 3031's by hand, 2026-12-25).
+#[test]
+fn the_words_a_hidden_note_had_once_put_back_by_hand_are_hidden() {
+    crate::tests::block_on(async {
+        for to in ["Praça/Carta velha Zq.md", "Praça/Fonte.md"] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
+            access(&mut m, "Praça/Carta Zq.md", "none").await;
+            let carta = json!({ "path": "Praça/Carta Zq.md" });
+            let read = m.owner.call("read_note", carta).await;
+            let args = json!({ "path": "Praça/Carta Zq.md", "text": "zq outra\n",
+                "revision": read["ok"]["revision"] });
+            let saved = m.owner.call("write_note", args).await;
+            assert!(saved.get("ok").is_some(), "{saved}");
+            by_hand(&m, to, "zq carta\n");
+            let found = [to.to_owned()];
+            crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &found).unwrap();
+            assert!(!ana_sees(&mut m, to).await, "{to}");
+        }
     });
 }
 
@@ -276,8 +345,45 @@ fn a_note_written_through_verso_found_first_by_the_watcher_follows_its_folder() 
                 .unwrap()
                 .unwrap();
         let (server, key) = (&m.r.server, key_of(&m));
+        // As its write leaves it said (`campaign_came::write`).
+        let hash = crate::sync::sha256("zq carta\n".as_bytes());
+        server.campaigns.gone_outside.made(&m.id, path, &hash);
         crate::sync::reconcile(server, &m.id, &key, Some(&admin.id), &named).unwrap();
         assert!(ana_sees(&mut m, path).await);
+    });
+}
+
+/// A hidden note moved by hand and, before the half minute a writer's step
+/// is waited for is over, written in at the table: moved, not made there.
+/// Nor is one made through Verso that another took the name of.
+#[test]
+fn a_note_moved_outside_and_then_written_in_a_window_stays_hidden() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        note(&mut m, "Praça/Carta Zq", "zq carta\n").await;
+        access(&mut m, "Praça/Carta Zq.md", "none").await;
+        outside(&m, &[], &["Praça/Carta Zq.md"]);
+        let path = "Praça/Carta velha.md";
+        by_hand(&m, path, "zq carta\n");
+        let named = [path.to_owned()];
+        crate::sync::reconcile(&m.r.server, &m.id, &key_of(&m), None, &named).unwrap();
+        assert!(!ana_sees(&mut m, path).await);
+        for (text, made) in [
+            ("zq carta\n", None),
+            ("zq carta, e mais\n", None),
+            ("zq carta, e muito mais\n", Some("outra\n")),
+        ] {
+            if let Some(made) = made {
+                let hash = crate::sync::sha256(made.as_bytes());
+                m.r.server.campaigns.gone_outside.made(&m.id, path, &hash);
+            }
+            let read = m.owner.call("read_note", json!({ "path": path })).await;
+            let args = json!({ "path": path, "text": text, "revision": read["ok"]["revision"] });
+            let done = m.owner.call("write_note", args).await;
+            assert!(done.get("ok").is_some(), "{done}");
+            assert!(!ana_sees(&mut m, path).await, "{text}");
+        }
     });
 }
 
@@ -508,6 +614,8 @@ fn a_note_written_through_verso_found_first_as_a_copy_follows_its_folder() {
                 .unwrap()
                 .unwrap();
         let (server, key) = (&m.r.server, key_of(&m));
+        let hash = crate::sync::sha256("zq diário\n".as_bytes());
+        server.campaigns.gone_outside.made(&m.id, path, &hash);
         crate::sync::reconcile(server, &m.id, &key, Some(&admin.id), &[path.to_owned()]).unwrap();
         assert_eq!(level(&mut m.ana, path).await.as_deref(), Some("see"));
     });

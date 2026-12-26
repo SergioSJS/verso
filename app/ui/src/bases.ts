@@ -10,16 +10,18 @@ import { afterFileChange, flushed, stopped } from "./changes";
 import { ask } from "./dialog";
 import { ui } from "./dom";
 import { guardCreate } from "./readerNotice";
-import { fail, nameTaken } from "./errors";
+import { errorSentence, fail, nameTaken } from "./errors";
 import { freeName, newNoteWith, saveMarkdownNote, textBase64 } from "./files";
 import { imageUrl } from "./images";
 import { layout, leavesOf, openNote } from "./layout/spaces";
+import { noteNews } from "./board/noteNews";
 import { liveBoards } from "./leaves/board";
 import { NoteLeaf } from "./leaves/note";
 import { panel } from "./main";
 import { showMenu } from "./menu";
 import { opening } from "./opening";
-import { setNoteProperty } from "./organize/frontmatter";
+import { showMoveToast } from "./moveToast";
+import { changeNoteProperties, setNoteProperty } from "./organize/frontmatter";
 import { saveSettings, settings } from "./settings";
 import { refreshBestiary } from "./statblock/bestiary";
 import { baseStrings, LOCALE, t } from "./strings";
@@ -36,10 +38,18 @@ addEventListener("verso:room-saved", (e) => {
 });
 /* ---------- Bases (ADR 0053) ---------- */
 export let basesTimer: number | undefined;
-/** Every base on screen asks the core again, once the changes settle. */
-export function refreshBases(): void {
+/** The notes the changes still to be told name; `null`: anything. */
+let basesNews: Set<string> | null = new Set();
+/** Every base on screen asks the core again, once the changes settle.
+ *  `paths`: the notes that changed, when all of them are known — a board's
+ *  tokens and cards of others have nothing to ask (`noteNews.ts`). */
+export function refreshBases(paths: Iterable<string> | null = null): void {
+  if (paths === null) basesNews = null;
+  else if (basesNews) for (const p of paths) basesNews.add(p);
   window.clearTimeout(basesTimer);
   basesTimer = window.setTimeout(() => {
+    noteNews(basesNews);
+    basesNews = new Set();
     // The notes a statblock inherits from, read again (ADR 0099 item 1).
     refreshBestiary();
     // The table's saved rolls read their note again.
@@ -59,8 +69,16 @@ export function baseHost(): BaseHost {
     remote: () => settings.remoteContent,
     // A reader on a server changes no note from a base (ADR 0076 item 11).
     setProperty: (path, key, value) => (may(path, "edit") ? setNoteProperty(path, key, value) : Promise.resolve(false)),
-    newNote: (folder, props) => (may(folder, "createNote") ? newNoteWith(folder, props) : Promise.resolve(null)),
+    change: async (path, edits, said) => {
+      const back = may(path, "edit") ? await changeNoteProperties(path, edits) : null;
+      if (back) showMoveToast(said(), () => void back());
+      return back !== null;
+    },
+    edits: (path) => may(path, "edit"),
+    // Pressed by who may not, the button says so: it did nothing at all (2026-12-23).
+    newNote: (folder, props) => (guardCreate(folder, undefined, "note") ? Promise.resolve(null) : newNoteWith(folder, props)),
     menu: showMenu,
+    failure: errorSentence,
     status: (m) => void (ui.status.textContent = m),
     ask: (m, yes, no) => ask(m, { yes, no }),
     copy: (text) => navigator.clipboard.writeText(text),

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-show"
+description = "Enables the table_show command without any pre-configured scope."
+commands.allow = ["table_show"]
+
+[[permission]]
+identifier = "deny-table-show"
+description = "Denies the table_show command without any pre-configured scope."
+commands.deny = ["table_show"]

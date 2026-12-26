@@ -47,6 +47,16 @@ export const CREDITS: Credit[] = [
     licence: "The Unlicense",
   },
   {
+    id: "dice-box-threejs",
+    name: "dice-box-threejs (3D Dice)",
+    line: {
+      pt: "De Frank Ali (© 2022 3D Dice), licença MIT: a luz e os materiais dos dados 3D, copiados da cena desse pacote, que o Rolai usa.",
+      en: "By Frank Ali (© 2022 3D Dice), MIT: the 3D dice's light and materials, copied from the scene of this package, which Rolai uses.",
+    },
+    link: "https://github.com/3d-dice/dice-box-threejs",
+    licence: "MIT",
+  },
+  {
     id: "randommind",
     name: "RandomMind",
     line: {
@@ -54,6 +64,16 @@ export const CREDITS: Credit[] = [
       en: "The tutorial's two sample tracks (note 27, assets/sons): “The Old Tower Inn” and “The Bard's Tale”, in the public domain (CC0 1.0), from OpenGameArt.",
     },
     link: "https://opengameart.org/users/randommind",
+    licence: "CC0 1.0",
+  },
+  {
+    id: "built-in-sounds",
+    name: "OpenGameArt · Kenney · Freesound",
+    line: {
+      pt: "Os 58 sons do Verso (Som › Som da cena: ambientes e efeitos), em domínio público (CC0 1.0), de PagDev, Ylmir, TinyWorlds, Wolfgang_, JaggedStone, Independent.nu, rubberduck, WuxiaScrub, IgnasD, Kresiek, Paul, jasinski, Kenney, artisticdude, Cough-E, Ogrebane, StarNinjas, Julien Matthey, Oiboo e Spring, do OpenGameArt (dois deles vindos do Freesound), e de dazzamoo, blaukreuz, Nox_Sound e daytripper, direto do Freesound (também CC0). Cada som diz o seu autor na lista do Verso: Som › Som da cena › Escolher som….",
+      en: "Verso's 58 sounds (Sound › Scene sound: ambiences and effects), in the public domain (CC0 1.0), by PagDev, Ylmir, TinyWorlds, Wolfgang_, JaggedStone, Independent.nu, rubberduck, WuxiaScrub, IgnasD, Kresiek, Paul, jasinski, Kenney, artisticdude, Cough-E, Ogrebane, StarNinjas, Julien Matthey, Oiboo and Spring, from OpenGameArt (two of them from Freesound), and by dazzamoo, blaukreuz, Nox_Sound and daytripper, straight from Freesound (also CC0). Each sound names its author in Verso's own list: Sound › Scene sound › Choose a sound….",
+    },
+    link: "https://opengameart.org",
     licence: "CC0 1.0",
   },
   {

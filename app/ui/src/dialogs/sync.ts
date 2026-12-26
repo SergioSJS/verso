@@ -14,10 +14,10 @@ import { onPhone } from "../screen/phoneWords";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ServerAccount, type SyncStatus, type SyncVersions } from "../bindings";
 import { h, ui } from "../dom";
-import { syncHeard } from "../notify/sources";
+import { syncHeard, syncLeft } from "../notify/sources";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, isPairedUrl, reachStrings } from "../reach";
-import { host as appHost } from "../can";
+import { can, host as appHost } from "../can";
 import { backgroundRow } from "./syncBackground";
 import { currentFolder, folderName } from "../folder";
 import { liveTogether } from "../settings";
@@ -46,6 +46,8 @@ const pt = {
   onlyHerePhone: (name: string) => `${name} está só neste celular, guardada dentro do app: se o Verso for desinstalado, ela é apagada junto.`,
   onlyHerePhoneShared: (name: string) => `${name} está só neste celular, no armazenamento que outros apps veem: fica mesmo se o Verso for desinstalado.`,
   ledePhone: "Com um UniVerso ou uma nuvem, uma cópia fica a salvo e os mesmos arquivos aparecem nos seus outros aparelhos e no navegador. Enquanto o app está aberto (ou fechado, com a sincronização em segundo plano abaixo), as mudanças cruzam; ao abrir de novo, ele continua de onde parou.",
+  // An iPad or iPhone runs nothing of it off the screen (ADR 0119 A2c).
+  ledeOnScreen: "Com um UniVerso ou uma nuvem, uma cópia fica a salvo e os mesmos arquivos aparecem nos seus outros aparelhos e no navegador. Enquanto o Verso está na tela, as mudanças cruzam; quando você volta a ele, continua de onde parou.",
   lede: "Com um UniVerso, os mesmos arquivos ficam nos seus outros aparelhos, no navegador e com quem divide a pasta com você. Ela continua aqui também: abre sem rede, o Obsidian lê, o backup copia.",
   account: (host: string, name: string) => `${host} · ${name}`,
   space: (files: number, size: string) => `Esta pasta tem ${files} arquivos, ${size}.`,
@@ -76,9 +78,6 @@ const pt = {
   stopAsk: "Desligar a sincronização desta pasta? Os arquivos ficam como estão, aqui e no servidor.",
   stopYes: "Desligar",
   no: "Cancelar",
-  deletions: (n: number) => `A sincronização apagaria ${n} arquivos e parou para perguntar: uma pasta movida, um disco que não montou ou uma nuvem que tirou os arquivos do computador parecem exclusões.`,
-  deleteYes: (n: number) => `Apagar ${n} arquivos`,
-  deleteAsk: (n: number) => `Apagar ${n} arquivos dos dois lados? Neste computador eles vão para a lixeira da pasta.`,
   conflicts: "Conflitos",
   conflictsDesc: "Os dois lados mudaram o mesmo arquivo. A versão do servidor ficou com o nome; a deste computador, ao lado, numa cópia. Junte à mão e apague a cópia.",
   compare: "Diferença (servidor → cópia)",
@@ -96,6 +95,10 @@ const pt = {
     name_taken: "outro arquivo aqui tem esse nome, só com maiúsculas ou acentos diferentes",
     case_twin_there: "dois nomes que só diferem em maiúsculas e minúsculas no servidor; este computador guarda um",
     name_invalid: "nome que nem todo sistema aceita (ponto ou espaço no fim, um de < > : \" | ? * \\, ou um nome como CON)",
+    scene_old_server: "o servidor é de uma versão anterior, que mostraria aos jogadores o que a cena esconde: atualize-o",
+    table_left: "a pasta da mesa tem outro nome no servidor, ou foi apagada: mova o arquivo para a pasta de agora",
+    kept_at_table: "escondido de algum jogador (ou talvez), que o leria fora da mesa: ponha-o na mesa, ou mostre-o antes",
+    table_name_taken: "o servidor já tem outra pasta com o nome que a mesa ganhou aqui: dê outro nome a uma das duas",
     changed: "mudou durante a sincronização",
     failed: "erro",
   } as Record<string, string>,
@@ -103,6 +106,11 @@ const pt = {
   homeAway: "Longe do computador de casa: a cópia funciona sem ele",
   problems: {
     not_signed_in: "este computador não está conectado ao servidor: conecte em Ajustes › Servidores",
+    // Another account signed in here since (never its copy: ADR 0092's rule
+    // in a browser, the app's too).
+    other_account: "esta cópia é de outra conta deste servidor, e nada dela cruza com a sua. Entre com aquela conta para ela voltar a sincronizar, ou use Abrir aqui, em Ajustes › Servidores, para trazer a sua",
+    // Made before the account was kept, nobody signed in since.
+    unknown_account: "não dá para saber qual conta fez esta cópia, e nada dela cruza. Se ela é sua, desligue e ligue a sincronização aqui; se não, use Abrir aqui, em Ajustes › Servidores, para trazer a sua",
     signed_out: "o servidor encerrou a sessão deste computador: conecte de novo em Ajustes › Servidores",
     // A computer at home that showed another key (ADR 0117, "The Verso
     // app paired"): replaced there, or another device at its address.
@@ -136,6 +144,11 @@ const pt = {
   // A share revoked by its owner (ADR 0081 item 8): sync turned off.
   revokedShort: (when: string) => `Desligada: quem compartilhou revogou o acesso em ${when}`,
   revokedTitle: "Compartilhamento revogado",
+  // The server's folder itself deleted from the server (ADR 0123).
+  deletedShort: (when: string) => `Desligada: a pasta foi apagada do servidor em ${when}`,
+  deletedTitle: "Pasta apagada do servidor",
+  deletedWhy: (folder: string, server: string, when: string) =>
+    `${folder} foi apagada de ${server} em ${when}. A sincronização desta pasta foi desligada; os arquivos continuam neste aparelho, como estavam, e nada foi apagado aqui. Se a pasta for restaurada no servidor, ligue a sincronização de novo.`,
   // A saved state that did not read (review I5): kept aside, never deleted.
   unreadableTitle: "Estado da sincronização ilegível",
   unreadableWhy: (aside: string) =>
@@ -160,6 +173,7 @@ const en: typeof pt = {
   onlyHerePhone: (name: string) => `${name} is only on this phone, kept inside the app: if Verso is uninstalled, it is deleted with it.`,
   onlyHerePhoneShared: (name: string) => `${name} is only on this phone, in the storage other apps see: it stays even if Verso is uninstalled.`,
   ledePhone: "With a UniVerso or a cloud, a copy stays safe and the same files show on your other devices and in the browser. While the app is open (or closed, with background sync below), changes cross; when it opens again, it carries on where it stopped.",
+  ledeOnScreen: "With a UniVerso or a cloud, a copy stays safe and the same files show on your other devices and in the browser. While Verso is on the screen, changes cross; when you come back to it, it carries on where it stopped.",
   lede: "With a UniVerso, the same files are on your other devices, in the browser and with whoever shares the folder with you. It stays here too: it opens offline, Obsidian reads it, the backup copies it.",
   account: (host: string, name: string) => `${host} · ${name}`,
   space: (files: number, size: string) => `This folder has ${files} files, ${size}.`,
@@ -189,9 +203,6 @@ const en: typeof pt = {
   stopAsk: "Turn this folder's sync off? The files stay as they are, here and on the server.",
   stopYes: "Turn off",
   no: "Cancel",
-  deletions: (n: number) => `Sync would delete ${n} files and stopped to ask: a folder moved, a drive not mounted or a cloud that took the files off the computer all look like deletions.`,
-  deleteYes: (n: number) => `Delete ${n} files`,
-  deleteAsk: (n: number) => `Delete ${n} files on both sides? On this computer they go to the folder's bin.`,
   conflicts: "Conflicts",
   conflictsDesc: "Both sides changed the same file. The server's version kept the name; this computer's is beside it, in a copy. Merge by hand and delete the copy.",
   compare: "Difference (server → copy)",
@@ -209,12 +220,18 @@ const en: typeof pt = {
     name_taken: "another file here has this name, differing only in case or accents",
     case_twin_there: "two names that differ only in case on the server; this computer keeps one",
     name_invalid: "a name not every system can keep (a trailing dot or space, one of < > : \" | ? * \\, or a name such as CON)",
+    scene_old_server: "the server runs an earlier version, which would show its players what the scene hides: update it",
+    table_left: "the table's folder has another name on the server, or was deleted: move the file to the folder it has now",
+    kept_at_table: "hidden from a player (or it may be), who would read it outside the table: put it in the table, or show it first",
+    table_name_taken: "the server has another folder of the name the table was given here: give one of the two another name",
     changed: "changed while syncing",
     failed: "error",
   },
   homeAway: "Away from the computer at home: the copy works without it",
   problems: {
     not_signed_in: "this computer is not signed in to the server: connect in Settings › Servers",
+    other_account: "this copy is another account's of this server, and nothing of it crosses with yours. Sign in as that account for it to sync again, or use Open here, in Settings › Servers, to bring your own",
+    unknown_account: "which account made this copy is not known, and nothing of it crosses. If it is yours, turn sync off and on here; if not, use Open here, in Settings › Servers, to bring your own",
     signed_out: "the server ended this computer's session: connect again in Settings › Servers",
     identity_changed: "the computer at home's identity changed (it was replaced there, or another device answers at its address): nothing was sent. Pair again in Settings › Servers",
     table_closed: "the table is closed by the game master: sync resumes by itself when it opens",
@@ -244,6 +261,10 @@ const en: typeof pt = {
   bar: "Sync",
   revokedShort: (when: string) => `Off: the share's owner revoked it on ${when}`,
   revokedTitle: "Share revoked",
+  deletedShort: (when: string) => `Off: the folder was deleted from the server on ${when}`,
+  deletedTitle: "Folder deleted from the server",
+  deletedWhy: (folder: string, server: string, when: string) =>
+    `${folder} was deleted from ${server} on ${when}. This folder's sync was turned off; the files stay on this device as they were, and nothing was deleted here. If the folder is restored on the server, turn sync on again.`,
   unreadableTitle: "Sync state unreadable",
   unreadableWhy: (aside: string) =>
     `The file in which this app keeps what was already synced in this folder could not be read. It was kept aside, as ${aside}, in the app's settings folder, and sync was turned off. Turned on again, both sides are compared from the start, as on a first sync: nothing is deleted.`,
@@ -320,7 +341,7 @@ function problemText(st: SyncStatus): string | null {
 /** The state in a few words, as the status bar and the section say it. */
 export function stateText(st: SyncStatus, short = false): string {
   const s = syncStrings();
-  if (st.state === "off" && st.revoked) return s.revokedShort(when(st.revoked));
+  if (st.state === "off" && st.revoked) return st.problem === "folder_deleted" ? s.deletedShort(when(st.revoked)) : s.revokedShort(when(st.revoked));
   if (st.state === "off" && st.problem === "state_unreadable") {
     const words = s.problems["state_unreadable"] ?? "";
     return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
@@ -332,7 +353,8 @@ export function stateText(st: SyncStatus, short = false): string {
     // The status bar has room for a few words: the problem's short name;
     // the versions each side runs are said in the section and the notice.
     const said = short && st.problem && s.problems[st.problem] ? s.problems[st.problem] : problemText(st);
-    if (said) text = `${s.states["error"]}: ${said}`;
+    // Signed out of here: a state the person chose, not an error.
+    if (said) text = st.problem === "not_signed_in" || st.problem === "other_account" || st.problem === "unknown_account" ? `${said.charAt(0).toUpperCase()}${said.slice(1)}` : `${s.states["error"]}: ${said}`;
   }
   // Offline because the server, not the network, did not answer.
   if (st.state === "offline" && st.problem === "unreachable") text = isPairedUrl(st.server) ? s.homeAway : reachStrings().unreachableShort(addressOf(st.server));
@@ -400,7 +422,11 @@ async function refresh(): Promise<void> {
  *  once per change by whichever of the two brings it first: a question
  *  answered before the event would otherwise take the change in silence. */
 function took(next: SyncStatus): void {
-  const prev = status;
+  // Another folder's: what the window said of the one before goes with it
+  // (on a phone, 2026-12-23, its "no connection" stood over the new
+  // folder's board), and nothing of the two is compared.
+  const prev = status?.key === next.key ? status : null;
+  if (status && !prev) syncLeft(status.key);
   status = next;
   paint();
   syncHeard(prev, next);
@@ -469,16 +495,17 @@ async function drawOff(box: HTMLElement, item: Item): Promise<void> {
   const inApp = phone && (await commands.folderInApp().then((r) => r.status !== "ok" || r.data));
   const sentence = h("p", "sync-sentence", !phone ? s.onlyHere(folderName) : inApp ? s.onlyHerePhone(folderName) : s.onlyHerePhoneShared(folderName));
   sentence.dataset["tone"] = "quiet";
-  top.append(sentence, h("p", "sync-lede", phone ? s.ledePhone : s.lede));
+  top.append(sentence, h("p", "sync-lede", !phone ? s.lede : can("serve_away") ? s.ledePhone : s.ledeOnScreen));
   box.replaceChildren(top);
   // Turned off because the share was revoked: said first, in words.
   const st = status;
   if (st && !st.on && st.revoked) {
     const notice = h("article", "sync-item danger sync-revoked");
     notice.setAttribute("role", "status");
+    const deleted = st.problem === "folder_deleted";
     notice.append(
-      h("h3", "sync-item-title", s.revokedTitle),
-      h("p", "sync-item-why", s.revokedWhy(st.folder_name || st.folder, hostOf(st.server), when(st.revoked))),
+      h("h3", "sync-item-title", deleted ? s.deletedTitle : s.revokedTitle),
+      h("p", "sync-item-why", (deleted ? s.deletedWhy : s.revokedWhy)(st.folder_name || st.folder, hostOf(st.server), when(st.revoked))),
     );
     box.prepend(notice);
   }

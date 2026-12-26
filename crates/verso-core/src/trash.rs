@@ -427,6 +427,42 @@ impl Workspace {
         self.root.trash_walk().map_err(CoreError::Folder)
     }
 
+    /// The SHA-256 of the file at `path` of `.trash/`; `None`, no file is
+    /// there.
+    pub fn trash_hash(&self, path: &str) -> Result<Option<String>, CoreError> {
+        use sha2::Digest as _;
+        let mut sha = sha2::Sha256::new();
+        let read = self.root.trash_read(Path::new(path), |b| sha.update(b));
+        let there = read.map_err(CoreError::Folder)?;
+        Ok(there.then(|| crate::sync_io::hex(&sha.finalize())))
+    }
+
+    /// The bytes of the bin's file at `path`, where they are those `hash`
+    /// names and no more than `most`.
+    ///
+    /// # Errors
+    /// When it is there and cannot be read.
+    pub fn trash_bytes(
+        &self,
+        path: &str,
+        hash: &str,
+        most: u64,
+    ) -> Result<Option<Vec<u8>>, CoreError> {
+        use sha2::Digest as _;
+        let (mut bytes, mut sha, mut large) = (Vec::new(), sha2::Sha256::new(), false);
+        let keep = |piece: &[u8]| {
+            sha.update(piece);
+            large |= (bytes.len() + piece.len()) as u64 > most;
+            if !large {
+                bytes.extend_from_slice(piece);
+            }
+        };
+        let read = self.root.trash_read(Path::new(path), keep);
+        let there = read.map_err(CoreError::Folder)?;
+        let it = there && !large && crate::sync_io::hex(&sha.finalize()) == hash;
+        Ok(it.then_some(bytes))
+    }
+
     /// The records of this folder's bin, in its index (the computer's
     /// side of item 2).
     pub fn trash_book(&mut self) -> &mut dyn TrashBook {

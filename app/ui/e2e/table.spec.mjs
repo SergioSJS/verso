@@ -101,6 +101,10 @@ test("a roll on a board card is a line of the table", async ({ app, page }) => {
   const slot = page.locator('.board-card-slot[data-card="t"]');
   const die = slot.getByRole("button", { name: "Rolar 1d20+5" });
   await expect(die).toBeVisible();
+  // The panel just opened narrows the board: its view settles before the
+  // die is measured (seen once in the full battery of 2026-11-19, under
+  // load: the press landed beside the moved die and selected the card).
+  await app.settledView();
   const box = await die.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const line = view.locator(".table-entry").first();
@@ -252,6 +256,24 @@ test("add to note (the entry's menu) shows the roll block that will be written, 
   expect(await app.calls("write_note")).toHaveLength(1);
 });
 
+test("a tablet's dice are a finger's, and all of them in the panel @layout", async ({ app, page }) => {
+  // On the maintainer's iPad (2026-12-23) they were 24 by 30 px.
+  test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse) and (min-width: 761px) and (min-height: 501px)").matches)), "a tablet's");
+  for (const [width, height] of [[820, 1180], [1180, 820]]) {
+    await page.setViewportSize({ width, height });
+    await app.open();
+    if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
+    await mesaTab(page).click();
+    const panel = await page.locator("aside.right").boundingBox();
+    const dice = page.locator("aside.right .tray-die:visible");
+    await expect(dice).toHaveCount(6);
+    for (const box of await dice.evaluateAll((all) => all.map((e) => (({ width, height, right }) => ({ width, height, right }))(e.getBoundingClientRect())))) {
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.right).toBeLessThanOrEqual(panel.x + panel.width);
+    }
+  }
+});
+
 test("the phone: the table is a sheet over the page, reached from the bottom bar @layout", async ({ app, page }) => {
   await app.open();
   await openNote(app);
@@ -272,10 +294,11 @@ test("the phone: the table is a sheet over the page, reached from the bottom bar
   const size = page.viewportSize();
   expect(Math.round(box.x)).toBe(0);
   expect(Math.round(box.width)).toBe(size.width);
-  // It rests on the bottom bar, which stays in reach (Painel closes it).
+  // It reaches the foot: the floating bar steps aside while it is out
+  // (2026-12-07); its close and Back shut it.
   expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-  expect(box.y + box.height).toBeGreaterThan(size.height - 100);
-  await expect(page.locator(".bar-right")).toBeVisible();
+  expect(box.y + box.height).toBeGreaterThan(size.height - 40);
+  await expect(page.locator(".bottom-bar")).toBeHidden();
   expect(box.height).toBeLessThan(size.height);
   // Nothing wider than the screen, the entry menu within reach.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -310,7 +333,8 @@ for (const [name, others, falls] of [
   ["a room roll falls in 3D by default when the 3D dice are on", undefined, true],
   ["and not when 'show others' rolls in 3D' is off", false, false],
 ]) {
-  test(`${name}`, async ({ app, page }) => {
+  // A fall is drawn in WebGL: the 3D phase (playwright.config.mjs).
+  test(`${name}`, { tag: falls ? ["@gl"] : [] }, async ({ app, page }) => {
     const chunks = [];
     page.on("request", (r) => /\/(harness-)?chunks\/stage-[^/]*\.js/.test(r.url()) && chunks.push(r.url()));
     await page.addInitScript((o) => {

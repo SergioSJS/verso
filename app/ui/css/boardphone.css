@@ -25,10 +25,12 @@
      face keeps its row, the way back to the board. */
   .leaf.board-face .leaf-head { display: none; }
 
-  /* While a board that draws is in front, its tools take the bottom bar's
-     place; the bar's verbs are in ⋯ (the switch there says so). A board
-     that only reads keeps the bar. */
-  html:has(.leaf.board-face:not([hidden]) .excalidraw--mobile-toolbar) .bottom-bar { display: none; }
+  /* While a board that draws is in front, its tools take the foot, and the
+     floating bar of verbs goes; its verbs are in ⋯ (the switch there says
+     so). So does a scene's rail of modes, at the foot too (css/rail.css): the
+     pill over it would hide it. A board that only reads, with no rail,
+     keeps the pill over it (css/pill.css). */
+  html:has(.leaf.board-face:not([hidden]) :is(.excalidraw--mobile-toolbar, .board-rail.is-phone)) .bottom-bar { display: none; }
 
   /* Excalidraw's menu is ⋯ › Board › "Export, background and help": its
      button goes, its place stays, so the menu opens there. */
@@ -42,6 +44,11 @@
   .phone-head .phone-hist[hidden] { display: none; }
   .phone-head .phone-hist:active:not(:disabled) { background: var(--paper-3); }
   .phone-head .phone-hist:disabled { opacity: .35; }
+  /* A board with a scene has Desfazer on its own docked bar: the top bar's
+     undo goes, one undo on the screen, not two (M13 of the real-app test
+     of 2026-11-21); its redo stays, the only one a phone has (I2 of
+     2026-11-22). */
+  html:has(.leaf.board-face:not([hidden]) .board-table-bar) .phone-head .phone-undo { display: none; }
   /* The bar's switch, while a board's tools are in its place: a line saying so. */
   .phone-sheet-board { display: flex; flex-direction: column; gap: .35rem; }
   .phone-sheet-switch-note { display: block; margin-top: 2px; font: 12px/1.3 var(--ui); color: var(--ink-3); }

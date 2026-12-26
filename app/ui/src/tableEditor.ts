@@ -18,6 +18,8 @@ import { Prec, type EditorState, type Extension } from "@codemirror/state";
 import { redo, undo } from "@codemirror/commands";
 import { deleteCol, deleteRow, gridText, insertCol, insertRow, parseGrid, setAlign, setCell, type Align, type Grid } from "./table";
 import { wireColumnGrips, type WidthStore } from "./tableWidths";
+import type { IconName } from "./icons";
+import type { MenuItem } from "./menu";
 import { danger } from "./menuDanger";
 
 export type TableEditorOptions = {
@@ -36,7 +38,7 @@ export type TableEditorOptions = {
     cell: (row: number, col: number) => string;
   };
   /** A menu at a point of the screen: the window's own. */
-  menu?: (x: number, y: number, items: [string, () => void, string?][]) => void;
+  menu?: (x: number, y: number, items: MenuItem[]) => void;
   /** The table as the reading view renders it (the core's renderer), for
    *  the cells' look while they are not typed in. */
   render?: (markdown: string) => Promise<string>;
@@ -427,19 +429,19 @@ export class TableEditor extends WidgetType {
     if (!now || !this.opts.menu) return;
     const g = now.grid;
     const L = this.opts.labels;
-    const items: [string, () => void, string?][] = [];
+    const items: MenuItem[] = [];
     if (r >= 0) {
-      items.push([L.rowAbove, () => write(view, dom, insertRow(g, r), { r, c }, "input.table"), "chevronUp"]);
-      items.push([L.rowBelow, () => write(view, dom, insertRow(g, r + 1), { r: r + 1, c }, "input.table"), "chevronDown"]);
-    } else items.push([L.rowBelow, () => write(view, dom, insertRow(g, 0), { r: 0, c }, "input.table"), "chevronDown"]);
-    items.push([L.colLeft, () => write(view, dom, insertCol(g, c), { r, c }, "input.table"), "chevronLeft"]);
-    items.push([L.colRight, () => write(view, dom, insertCol(g, c + 1), { r, c: c + 1 }, "input.table"), "chevron"]);
+      items.push([L.rowAbove, () => write(view, dom, insertRow(g, r), { r, c }, "input.table"), "rowAbove"]);
+      items.push([L.rowBelow, () => write(view, dom, insertRow(g, r + 1), { r: r + 1, c }, "input.table"), "rowBelow"]);
+    } else items.push([L.rowBelow, () => write(view, dom, insertRow(g, 0), { r: 0, c }, "input.table"), "rowBelow"]);
+    items.push([L.colLeft, () => write(view, dom, insertCol(g, c), { r, c }, "input.table"), "colLeft"]);
+    items.push([L.colRight, () => write(view, dom, insertCol(g, c + 1), { r, c: c + 1 }, "input.table"), "colRight"]);
     items.push(["—", () => {}]);
-    const align = (a: Align, label: string) => [label + (g.align[c] === a ? " ✓" : ""), () => write(view, dom, setAlign(g, c, g.align[c] === a ? null : a), { r, c }, "input.table"), "text"] as [string, () => void, string];
-    items.push(align("left", L.alignLeft), align("center", L.alignCenter), align("right", L.alignRight));
+    const align = (a: Align, label: string, look: IconName): MenuItem => [label + (g.align[c] === a ? " ✓" : ""), () => write(view, dom, setAlign(g, c, g.align[c] === a ? null : a), { r, c }, "input.table"), look];
+    items.push(align("left", L.alignLeft, "alignLeft"), align("center", L.alignCenter, "alignCenter"), align("right", L.alignRight, "alignRight"));
     items.push(["—", () => {}]);
-    if (r >= 0) items.push(danger<[string, () => void, string?]>([L.deleteRow, () => write(view, dom, deleteRow(g, r), { r: Math.min(r, g.body.length - 2), c }, "delete.table"), "close"]));
-    if (g.head.length > 1) items.push(danger<[string, () => void, string?]>([L.deleteCol, () => write(view, dom, deleteCol(g, c), { r, c: Math.max(0, c - 1) }, "delete.table"), "close"]));
+    if (r >= 0) items.push(danger<MenuItem>([L.deleteRow, () => write(view, dom, deleteRow(g, r), { r: Math.min(r, g.body.length - 2), c }, "delete.table"), "rowDelete"]));
+    if (g.head.length > 1) items.push(danger<MenuItem>([L.deleteCol, () => write(view, dom, deleteCol(g, c), { r, c: Math.max(0, c - 1) }, "delete.table"), "colDelete"]));
     this.opts.menu(x, y, items);
   }
 

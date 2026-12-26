@@ -292,6 +292,13 @@ export const commands = {
 	 */
 	openUrl: (url: string) => typedError<null, ContractError>(__TAURI_INVOKE("open_url", { url })),
 	/**
+	 *  The page where a person may support Verso, in the browser of the system
+	 *  and not in a window of the app: it takes a payment, with the person's own
+	 *  sign-ins and its pop-ups. One fixed address, nothing from the window
+	 *  (`app/ui/src/support.ts` has it for a browser's window).
+	 */
+	openSupportPage: () => typedError<null, ContractError>(__TAURI_INVOKE("open_support_page")),
+	/**
 	 *  Bring down a file of the folder whose content is only in the cloud,
 	 *  because the user opened it (ADR 0043, amended on 2026-09-30): true when
 	 *  it was fetched, false when there was nothing to fetch; the window then
@@ -316,6 +323,13 @@ export const commands = {
 	 *  there with "current webview is not a WebviewWindow".
 	 */
 	openDevtools: () => __TAURI_INVOKE<void>("open_devtools"),
+	/**
+	 *  Whether the last wheel came with precise deltas: `true` for a trackpad
+	 *  or a Magic Mouse (two fingers pan), `false` for a mouse's notched wheel
+	 *  (it zooms), `null` when the system cannot tell (the last event was not
+	 *  a scroll, or this is not a Mac).
+	 */
+	wheelPrecise: () => __TAURI_INVOKE<boolean | null>("wheel_precise"),
 	/**
 	 *  A web page inside the window, as a child web view over the area the
 	 *  UI names: the browser behind a tab whose note holds the address, or an
@@ -524,7 +538,7 @@ export const commands = {
 	 *  moment there, and what the browser would otherwise swallow — a
 	 *  script error, a rejected promise. The source is the window's, the
 	 *  text is the window's; nothing else is added and nothing is sent
-	 *  anywhere (`log.rs`).
+	 *  anywhere.
 	 */
 	logWrite: (level: string, message: string) => typedError<null, ContractError>(__TAURI_INVOKE("log_write", { level, message })),
 	/**
@@ -532,6 +546,23 @@ export const commands = {
 	 *  the user can read it before it goes anywhere.
 	 */
 	logRead: () => typedError<string, ContractError>(__TAURI_INVOKE("log_read")),
+	/**
+	 *  The calendars of other services this device reads, in the order they
+	 *  were added.
+	 */
+	calendarLinks: () => typedError<CalendarLink[], ContractError>(__TAURI_INVOKE("calendar_links")),
+	/**
+	 *  Read the calendar at an address and go on reading it. The address goes
+	 *  to the system's keychain and is never answered back.
+	 */
+	calendarLinkAdd: (address: string, name: string) => typedError<CalendarAnswer, ContractError>(__TAURI_INVOKE("calendar_link_add", { address, name })),
+	/**  What a calendar has now, asked of its service. */
+	calendarLinkRead: (id: string) => typedError<CalendarAnswer, ContractError>(__TAURI_INVOKE("calendar_link_read", { id })),
+	/**
+	 *  Give a calendar another name, or stop reading it (`name` null): its
+	 *  address leaves the keychain. Nothing changes at its service.
+	 */
+	calendarLinkChange: (id: string, name: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("calendar_link_change", { id, name })),
 	/**
 	 *  The window's language, for the native menu ("pt" or "en"); pushed at
 	 *  start-up and when the setting changes.
@@ -688,6 +719,13 @@ export const commands = {
 	"2": DiceStyle,
 	"3": DiceStyle,
 } | null, occurrence: number | null, table: string | null) => typedError<TableEntry, ContractError>(__TAURI_INVOKE("table_roll", { notation, source, path, secret, styles, occurrence, table })),
+	/**
+	 *  An oracle draw made by the server at the table, from no note's room (the
+	 *  palette, a board; decided 2026-12-06): `ask` as a room's, `source` the
+	 *  note an oracle table lives in and `name` its name (a built-in table has
+	 *  no note), `path` the note it was asked from, `secret` to the owners.
+	 */
+	tableOracle: (ask: OracleAsk, source: string | null, name: string | null, path: string | null, secret: boolean | null, table: string | null) => typedError<TableEntry, ContractError>(__TAURI_INVOKE("table_oracle", { ask, source, name, path, secret, table })),
 	/**  Pin or unpin an entry, for everyone at the table. */
 	tablePin: (id: string, pinned: boolean, table: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_pin", { id, pinned, table })),
 	/**  Delete a message or an image: its author, or an owner. */
@@ -710,16 +748,26 @@ export const commands = {
 	 *  `resume`, `seek` (`value`: the position, ms), `stop`, `master` (`value`:
 	 *  the volume, 0 to 100), `loop` (`looping`) or `duration` (`value`: the
 	 *  track's length, ms), made on the state at `revision` (an older one is
-	 *  refused).
+	 *  refused). A scene's ambience is named by `at` (channel `ambience`).
 	 */
-	tableSound: (wish: string, revision: number | null, channel: string | null, value: number | null, looping: boolean | null, table: string | null) => typedError<{
+	tableSound: (wish: string, revision: number | null, channel: string | null, value: number | null, looping: boolean | null, table: string | null, at: {
+	board: string,
+	scene: string,
+} | null) => typedError<{
 	/**
 	 *  The table: its folder inside the server's folder, `""` for the
 	 *  folder itself (as `TableEntry.table`).
 	 */
 	table: string,
-	/**  `music` (V1's one channel). */
+	/**
+	 *  `music` (the table's, everyone hears it) or `ambience` (a scene's,
+	 *  ADR 0124 item 11: heard by the windows in that scene).
+	 */
 	channel: string,
+	/**  The ambience's board, as this window names it (none for `music`). */
+	board?: string | null,
+	/**  The ambience's scene, its group node id (none for `music`). */
+	scene?: string | null,
 	/**  Grows at every change; a control naming an older one is refused. */
 	revision: number | null,
 	/**
@@ -759,7 +807,7 @@ export const commands = {
 	 */
 	unheard: string[],
 	cannot: string[],
-} | null, ContractError>(__TAURI_INVOKE("table_sound", { wish, revision, channel, value, looping, table })),
+} | null, ContractError>(__TAURI_INVOKE("table_sound", { wish, revision, channel, value, looping, table, at })),
 	/**
 	 *  The server's clock, for the window to keep its offset from it (ADR 0116
 	 *  item 10).
@@ -769,7 +817,22 @@ export const commands = {
 	 *  This window cannot play the track at `revision`: the game master is told
 	 *  who (ADR 0116 item 13).
 	 */
-	tableCannotPlay: (revision: number | null, channel: string | null, table: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_cannot_play", { revision, channel, table })),
+	tableCannotPlay: (revision: number | null, channel: string | null, table: string | null, at: {
+	board: string,
+	scene: string,
+} | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_cannot_play", { revision, channel, table, at })),
+	/**
+	 *  What this window's person hears now of the sound sources of `scene` on
+	 *  `board` (ADR 0124 item 11): the files she sees and how loud, worked out
+	 *  by the server from her own tokens; nothing of a source's place.
+	 */
+	tableHear: (board: string, scene: string, table: string | null) => typedError<TableHeard, ContractError>(__TAURI_INVOKE("table_hear", { board, scene, table })),
+	/**
+	 *  Play a sound file as a scene's ambience (ADR 0124 item 11), as the game
+	 *  master: heard by the windows in that scene of the board (`at`) who see
+	 *  the file; `ask` as `table_play`'s.
+	 */
+	tablePlayScene: (path: string, at: SceneAt, looping: boolean | null, ask: boolean | null, table: string | null) => typedError<TablePlayed, ContractError>(__TAURI_INVOKE("table_play_scene", { path, at, looping, ask, table })),
 	/**
 	 *  Start sharing live audio to the table, as the game master (ADR 0116
 	 *  section B): `share` names the source, its kind and the bitrate; with
@@ -876,10 +939,159 @@ export const commands = {
 	 */
 	accessSet: (paths: string[], change: AccessChange) => typedError<AccessSetResult, ContractError>(__TAURI_INVOKE("access_set", { paths, change })),
 	/**
-	 *  Give players, or take from them, a right at a table: today `files`,
-	 *  *Send files* (ADR 0113 K.4).
+	 *  Give players, or take from them, a right at a table (`images`, `files`,
+	 *  `create_notes`, `create_boards`, ADR 0113 K.6), or the seat `co_master`:
+	 *  the game master marks a player a co-game-master of the table (ADR 0121
+	 *  item 22, T9c).
 	 */
 	tableRightsSet: (root: string, accounts: string[], right: string, on: boolean) => typedError<CampaignStatus, ContractError>(__TAURI_INVOKE("table_rights_set", { root, accounts, right, on })),
+	/**
+	 *  The table folder's home page (ADR 0110 item 8): its sessions, the notes
+	 *  released to the asker, the players' sheets and the group's notes.
+	 */
+	tableDashboard: (table: string | null) => typedError<TableDashboard, ContractError>(__TAURI_INVOKE("table_dashboard", { table })),
+	/**  The game master's free line about the next session (S2): empty clears it. */
+	tableNextSet: (table: string | null, text: string) => typedError<TableDashboard, ContractError>(__TAURI_INVOKE("table_next_set", { table, text })),
+	/**
+	 *  Open a session (item 10): `path` is its note, made by the window just
+	 *  before; the table's log is marked from now on.
+	 */
+	tableSessionOpen: (table: string | null, path: string) => typedError<TableSession, ContractError>(__TAURI_INVOKE("table_session_open", { table, path })),
+	/**  Close the open session: its entries come back for the recap. */
+	tableSessionClose: (table: string | null) => typedError<TableRecap, ContractError>(__TAURI_INVOKE("table_session_close", { table })),
+	/**  Show a file of the table to every player who sees it (item 9). */
+	tableShow: (table: string | null, path: string) => typedError<TableShowResult, ContractError>(__TAURI_INVOKE("table_show", { table, path })),
+	/**  A view-only page of the table as the player `account` sees it (item 13). */
+	tableLens: (table: string | null, account: string) => typedError<TableLens, ContractError>(__TAURI_INVOKE("table_lens", { table, account })),
+	/**
+	 *  The secret pins of the board at `path` revealed to the asker; to the
+	 *  game master, who each is revealed to (item 14).
+	 */
+	tablePins: (path: string) => typedError<TablePins, ContractError>(__TAURI_INVOKE("table_pins", { path })),
+	/**
+	 *  Reveal the secret pin `pin` of the board at `path` to `accounts`, players
+	 *  of its table (none hides it again): kept on the server, never in the file.
+	 */
+	tablePinReveal: (path: string, pin: string, accounts: string[]) => typedError<TablePins, ContractError>(__TAURI_INVOKE("table_pin_reveal", { path, pin, accounts })),
+	/**
+	 *  The table's initiative list as the asker is told it (ADR 0121 item 12):
+	 *  the game master's whole, a player's only the entries shown.
+	 */
+	tableInitiative: (table: string | null) => typedError<TableInitiative, ContractError>(__TAURI_INVOKE("table_initiative", { table })),
+	/**
+	 *  Change the table's initiative list: add, show, tick, move, remove, clear
+	 *  (the game master's).
+	 */
+	tableInitiativeEdit: (table: string | null, change: InitiativeChange) => typedError<TableInitiative, ContractError>(__TAURI_INVOKE("table_initiative_edit", { table, change })),
+	/**
+	 *  The doors of a board of a table as the table keeps them (ADR 0121 item 7,
+	 *  T8): the game master's alone, kept on the server.
+	 */
+	tableDoors: (table: string | null, board: string) => typedError<TableDoors, ContractError>(__TAURI_INVOKE("table_doors", { table, board })),
+	/**  Change a door's play state: set, forget, reset (the game master's). */
+	tableDoorsEdit: (table: string | null, board: string, change: DoorsChange) => typedError<TableDoors, ContractError>(__TAURI_INVOKE("table_doors_edit", { table, board, change })),
+	/**
+	 *  The doors of a board a player sees now, where their icons go, open or
+	 *  shut, locked or not (decided 2026-11-22): kept on the server.
+	 */
+	tableDoorsSeen: (table: string | null, board: string) => typedError<TableDoorsSeen, ContractError>(__TAURI_INVOKE("table_doors_seen", { table, board })),
+	/**
+	 *  Open a shut door or shut an open one that the asker sees and that is
+	 *  not locked (decided 2026-11-22).
+	 */
+	tableDoorTurn: (table: string | null, board: string, scene: string, wall: string) => typedError<TableDoorsSeen, ContractError>(__TAURI_INVOKE("table_door_turn", { table, board, scene, wall })),
+	/**
+	 *  The paused scenes of a board of a table (ADR 0121 item 20, T10): every
+	 *  viewer's to read, kept on the server.
+	 */
+	tablePauses: (table: string | null, board: string) => typedError<TablePauses, ContractError>(__TAURI_INVOKE("table_pauses", { table, board })),
+	/**  Pause a scene of a board, or go on (the game master's alone). */
+	tablePauseSet: (table: string | null, board: string, scene: string, paused: boolean) => typedError<TablePauses, ContractError>(__TAURI_INVOKE("table_pause_set", { table, board, scene, paused })),
+	/**
+	 *  Where this window plays at a table (ADR 0121 item 13): a board and the
+	 *  scene its play view shows, said by the window when it changes.
+	 */
+	tableHere: (table: string | null, board: string | null, scene: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_here", { table, board, scene })),
+	/**  Where each player of the table plays (who runs the table's play). */
+	tableWhere: (table: string | null) => typedError<TableWhere, ContractError>(__TAURI_INVOKE("table_where", { table })),
+	/**
+	 *  Call a player (`who`, an account; none: every player) to a board's scene
+	 *  (who runs the table's play).
+	 */
+	tableSummon: (table: string | null, board: string, scene: string, who: string | null, rect: (number | null)[] | null) => typedError<TableSummoned, ContractError>(__TAURI_INVOKE("table_summon", { table, board, scene, who, rect })),
+	/**
+	 *  A scene's map as a player is served it under fog (ADR 0121 item 9,
+	 *  T11b): its size and place, and whether its tiles are there.
+	 */
+	tableFogMap: (table: string | null, board: string, scene: string) => typedError<FogMap, ContractError>(__TAURI_INVOKE("table_fog_map", { table, board, scene })),
+	/**  Tiles of a scene's map, each masked by the fog on the server. */
+	tableFogTilesGet: (table: string | null, board: string, scene: string, tiles: FogTileAt[]) => typedError<FogTile[], ContractError>(__TAURI_INVOKE("table_fog_tiles_get", { table, board, scene, tiles })),
+	/**  What the server keeps of a scene's tiles (the game master's alone). */
+	tableFogTiles: (table: string | null, board: string, scene: string) => typedError<FogTilesState, ContractError>(__TAURI_INVOKE("table_fog_tiles", { table, board, scene })),
+	/**
+	 *  Upload tiles of a scene's picture his device cut (the game master's
+	 *  alone, never a co-game-master's or a phone's).
+	 */
+	tableFogTilesPut: (table: string | null, board: string, scene: string, upload: FogUpload) => typedError<FogTilesState, ContractError>(__TAURI_INVOKE("table_fog_tiles_put", { table, board, scene, upload })),
+	/**
+	 *  "Reset fog" (ADR 0121 item 8, T12): a scene back to how the game master
+	 *  prepared it — the explored memory and the ghosts cleared (his alone).
+	 */
+	tableFogReset: (table: string | null, board: string, scene: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_fog_reset", { table, board, scene })),
+	/**
+	 *  "Forget explored": a scene's explored memory cleared, its ghosts kept
+	 *  (the game master's alone).
+	 */
+	tableFogForget: (table: string | null, board: string, scene: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_fog_forget", { table, board, scene })),
+	/**
+	 *  The fog's scope of a scene about to change: the memories merged as the
+	 *  dialog says (the game master's alone; `to` is `player`, `party` or
+	 *  `token`).
+	 */
+	tableSightScope: (table: string | null, board: string, scene: string, to: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_sight_scope", { table, board, scene, to })),
+	/**
+	 *  One ghost of a token removed from every unit of a scene (the game
+	 *  master's alone).
+	 */
+	tableGhostRemove: (table: string | null, board: string, scene: string, token: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_ghost_remove", { table, board, scene, token })),
+	/**
+	 *  One token's sight as its player is served it, or every player's sight
+	 *  put together (the game master's and a co-game-master's).
+	 */
+	tableSightView: (table: string | null, board: string, scene: string, token: string | null) => typedError<TableSight_Serialize, ContractError>(__TAURI_INVOKE("table_sight_view", { table, board, scene, token })),
+	/**
+	 *  A live drag's place fed to sight (a scene whose sight follows the drag),
+	 *  judged on the server; `end` when the drag ends.
+	 */
+	tableSightDrag: (table: string | null, board: string, token: string, x: number | null, y: number | null, end: boolean | null) => typedError<SightDrag, ContractError>(__TAURI_INVOKE("table_sight_drag", { table, board, token, x, y, end })),
+	/**
+	 *  The way of a token to a place tapped (ADR 0121 item 5a), worked out on
+	 *  the server: a wall never reaches a player's window. Nothing moves.
+	 */
+	tableSightRoute: (table: string | null, board: string, token: string, x: number | null, y: number | null) => typedError<SightRoute, ContractError>(__TAURI_INVOKE("table_sight_route", { table, board, token, x, y })),
+	/**
+	 *  A scene's view in solo play (ADR 0121 item 10, no server): `elements`
+	 *  is the scene's elements as the window holds them (a JSON array: its
+	 *  frame, its tokens' cards, its fog items; 4 MB and 20,000 at most).
+	 *  `explore` is the party's view with what it explored written; without it
+	 *  and with no `token`, the party's outline, nothing written; a `token`,
+	 *  that token's view, nothing written. `path` is a board of the open
+	 *  folder. Refused on a window on a server's folder.
+	 */
+	boardSoloSight: (path: string, scene: string, elements: string, token: string | null, explore: boolean) => typedError<SoloSight_Serialize, ContractError>(__TAURI_INVOKE("board_solo_sight", { path, scene, elements, token, explore })),
+	/**
+	 *  A scene's solo memory cleared (ADR 0121 item 10, no server): `reset`
+	 *  lets go of what was explored and the ghosts, `forget` of what was
+	 *  explored only, `ghost` of one token's ghost. How many kept things went.
+	 *  Refused on a window on a server's folder.
+	 */
+	boardSoloClear: (path: string, scene: string, clear: SoloClear) => typedError<number, ContractError>(__TAURI_INVOKE("board_solo_clear", { path, scene, clear })),
+	/**
+	 *  The way of a token to a place tapped (ADR 0121 item 5a) with no server:
+	 *  `elements` as [`board_solo_sight`]'s, the frames of the board's scenes and
+	 *  the token's card. Nothing moves. Refused on a window on a server's folder.
+	 */
+	boardSoloRoute: (elements: string, token: string, x: number | null, y: number | null) => typedError<SightRoute, ContractError>(__TAURI_INVOKE("board_solo_route", { elements, token, x, y })),
 	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
@@ -900,12 +1112,44 @@ export const commands = {
 	/**  The servers this app is signed in to. */
 	serverAccounts: () => typedError<ServerAccount[], ContractError>(__TAURI_INVOKE("server_accounts")),
 	/**
-	 *  Sign out of a server: the device's session ends there when the server
-	 *  can be reached, and the token is forgotten here either way.
+	 *  Sign out of a server: the token is forgotten here, and the device's
+	 *  session ends there when the server can be reached. In that order: the
+	 *  server ends the connection of a folder that syncs with it at once, and
+	 *  with the sign-in still here the sync took that for a session the server
+	 *  ended, and said so as an error to who had just pressed Sign out (on a
+	 *  real phone, 2026-12-23).
 	 */
 	serverSignOut: (url: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_sign_out", { url })),
-	/**  The folders of a server the account may open. */
+	/**
+	 *  The folders of a server the account may open, and those of its folder
+	 *  trash it had a place in.
+	 */
 	serverFolders: (url: string) => typedError<ServerFolders, ContractError>(__TAURI_INVOKE("server_folders", { url })),
+	/**
+	 *  What deleting the server's folder `folder` takes, for the dialog that
+	 *  asks: who loses access, the tables and read links that stop, the days
+	 *  it can be restored. Its owner's only.
+	 */
+	serverFolderDeletion: (url: string, folder: string) => typedError<FolderDeletion, ContractError>(__TAURI_INVOKE("server_folder_deletion", { url, folder })),
+	/**
+	 *  Delete the server's folder `folder` from the server, into its folder
+	 *  trash, `name` typed by its owner to confirm. A server that wants a fresh
+	 *  proof answers `prove_first`.
+	 */
+	serverFolderDelete: (url: string, folder: string, name: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_folder_delete", { url, folder, name })),
+	/**  Take the server's folder `folder` out of its folder trash, as it was. */
+	serverFolderRestore: (url: string, folder: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_folder_restore", { url, folder })),
+	/**
+	 *  Delete the server's folder `folder` for good now, from its folder trash,
+	 *  `name` typed to confirm.
+	 */
+	serverFolderPurge: (url: string, folder: string, name: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_folder_purge", { url, folder, name })),
+	/**
+	 *  A fresh proof on the server at `url`, with the account's password: for
+	 *  an action of Settings › Servers, whose window may be on no folder of
+	 *  that server (`server_prove` proves on the window's own).
+	 */
+	serverProveAt: (url: string, password: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_prove_at", { url, password })),
 	/**
 	 *  Make a new, empty folder on a server, owned by the account signed in
 	 *  there (the maintainer, 2026-10-16): the server decides whether the
@@ -1070,6 +1314,18 @@ export const commands = {
 	 */
 	serverProve: (password: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_prove", { password })),
 	/**
+	 *  How the window's server can be proved to from here (ADR 0112): the
+	 *  dialog names the system's check, or asks for the password alone. This
+	 *  computer's own server, at the owner's seat, has no device key.
+	 */
+	serverProofWay: () => typedError<ServerProofWay, ContractError>(__TAURI_INVOKE("server_proof_way")),
+	/**
+	 *  Prove to the window's server with the system's check and this device's
+	 *  key (ADR 0112): `reason` is what the system's dialog says the app is
+	 *  trying to do, in the window's language.
+	 */
+	serverProveDevice: (reason: string) => typedError<DeviceProof, ContractError>(__TAURI_INVOKE("server_prove_device", { reason })),
+	/**
 	 *  The folders of this computer opened before, freshest first, for the
 	 *  folder switcher's "On this computer" (ADR 0081 item 5): names, keys and
 	 *  a short label of where each sits, no path.
@@ -1078,6 +1334,56 @@ export const commands = {
 	localServerStatus: () => typedError<LocalServerStatus, ContractError>(__TAURI_INVOKE("local_server_status")),
 	/**  The folders this computer has opened, to tick the ones to serve. */
 	localServerFolders: () => typedError<LocalFolder[], ContractError>(__TAURI_INVOKE("local_server_folders")),
+	/**
+	 *  The row of one folder of this computer (by its key), the window's own:
+	 *  what its folder page says about serving it, with no other folder read
+	 *  (`local_server_folders` reads the attachments setting of each folder
+	 *  served in part).
+	 */
+	localServerFolder: (key: string) => typedError<{
+	/**  The folder's opaque key (`FolderInfo.key`). */
+	key: string,
+	name: string,
+	/**
+	 *  The NAME of the directory the folder lives in (`obsidian` for
+	 *  `~/Documents/obsidian/Caderno`), empty when it has none: a label
+	 *  to tell two folders of the same name apart and to group the list.
+	 *  A name, not a path (ADR 0026 rule 4): nothing above that one
+	 *  directory crosses.
+	 */
+	place: string,
+	ticked: boolean,
+	/**
+	 *  The folders inside it chosen to be served, relative to it and
+	 *  `/`-joined (ADR 0096 item 2, amended 2026-10-16); none when all of it
+	 *  is served. Each reaches the phone as a folder of its own.
+	 */
+	parts: string[],
+	/**
+	 *  Chosen folders the last start left out for not being on the disk any
+	 *  more (they are in `parts` until the person changes them).
+	 */
+	missing: string[],
+	/**
+	 *  The vault's attachments folder that goes with the chosen folders,
+	 *  read-only and files only (Obsidian's own setting, read at each
+	 *  start); none when it names none, or overlaps a chosen folder.
+	 */
+	attachments: string | null,
+	/**
+	 *  The UniVerso this folder was shared with this person from, when it
+	 *  syncs a folder another account owns there: such a folder is not
+	 *  served from here (ADR 0081 item 4; ADR 0117 D4). A folder of one's
+	 *  own that syncs has none and is served like any other.
+	 */
+	received_from: string | null,
+	/**
+	 *  How many tables this computer's server holds in this folder while it
+	 *  serves it; 0 while serving is off. A window on a served folder with
+	 *  one sits at its table by itself (ADR 0117 D4 Q3, revised 2026-11-05).
+	 */
+	tables: number,
+} | null, ContractError>(__TAURI_INVOKE("local_server_folder", { key })),
 	/**
 	 *  Tick or untick a folder (by its key). A folder that also syncs with a
 	 *  UniVerso is ticked like any other; one shared with this person by
@@ -1262,6 +1568,22 @@ export const commands = {
 	folderSyncConfirm: () => typedError<null, ContractError>(__TAURI_INVOKE("folder_sync_confirm")),
 	/**  Compare now, without waiting for a change or the scan. */
 	folderSyncNow: () => typedError<null, ContractError>(__TAURI_INVOKE("folder_sync_now")),
+	/**
+	 *  The merges by block the window's folder made on this device, newest
+	 *  first, kept 30 days (ADR 0122 item 9).
+	 */
+	folderSyncMerges: () => typedError<SyncMerge[], ContractError>(__TAURI_INVOKE("folder_sync_merges")),
+	/**
+	 *  "See what was merged": the base, and the result marked by where each
+	 *  changed piece came from (ADR 0122 item 9).
+	 */
+	folderSyncMergeView: (id: number) => typedError<SyncMergeView, ContractError>(__TAURI_INVOKE("folder_sync_merge_view", { id })),
+	/**
+	 *  "Undo the merge": the server's version back under the note's name and
+	 *  this device's as the conflict's copy, sent by the pass asked for now;
+	 *  refused when the note changed since (ADR 0122 item 9). The copy's name.
+	 */
+	folderSyncMergeUndo: (id: number) => typedError<string, ContractError>(__TAURI_INVOKE("folder_sync_merge_undo", { id })),
 	/**
 	 *  What the person may do with each of `paths` of the window's synced
 	 *  folder, as the server last said (ADR 0113 S8): the answer the window
@@ -1580,6 +1902,11 @@ export type AccessSetView = {
 export type AccessWhy = 
 /**  The game master: always. */
 { kind: "master" } | 
+/**
+ *  A co-game-master the game master marked at this table: the whole
+ *  table, while it is open (ADR 0121 item 22, T9c).
+ */
+{ kind: "comaster" } | 
 /**  No table: the folder's role decides. */
 { kind: "role" } | 
 /**  The path's own set. */
@@ -1953,6 +2280,49 @@ export type Block = {
 export type BlockKind = "paragraph" | "list" | "table" | "heading" | "quote" | "code";
 
 /**
+ *  What came of adding or reading one: the calendar and its text, or why
+ *  not.
+ */
+export type CalendarAnswer = {
+	link: CalendarLink | null,
+	/**  The iCalendar file as it came; the window reads it. */
+	text: string | null,
+	problem: CalendarProblem | null,
+};
+
+/**
+ *  A calendar this device reads. Its address is a password to it: it stays
+ *  in the system's keychain and never comes back to the window.
+ */
+export type CalendarLink = {
+	id: string,
+	/**  The person's name for it, or the one the calendar gives itself. */
+	name: string,
+	/**  Where it is read from (`calendar.google.com`), never the address. */
+	host: string,
+};
+
+/**  Why a calendar was not added or not read. */
+export type CalendarProblem = 
+/**  Not an `https` or `webcal` address. */
+"not_an_address" | 
+/**
+ *  Something answered, and it is no calendar: the page of one, most
+ *  often.
+ */
+"not_a_calendar" | 
+/**  More than the app reads. */
+"too_big" | 
+/**  The address no longer opens it: it was reset, or typed wrong. */
+"gone" | 
+/**  No answer, or the service out of order. */
+"unreachable" | 
+/**  The system's keychain could not keep the address, or give it back. */
+"no_keyring" | 
+/**  This device no longer has its address. */
+"forgotten";
+
+/**
  *  Who has access to a note of a table (`campaign_access`, ADR 0110
  *  item 4 as amended 2026-10-23): the note's audience and, per player, what
  *  they can do. To the game master every player is listed, those without
@@ -2108,6 +2478,18 @@ export type CampaignTable = {
 	/**  To the game master: the players given *Creates boards* (K.6). */
 	board_players?: string[],
 	/**
+	 *  To the game master: the players the game master marked
+	 *  co-game-masters of this table (ADR 0121 item 22, T9c): a seat beside
+	 *  player, not one of the four rights. Empty to a player.
+	 */
+	co_master_players?: string[],
+	/**
+	 *  Whether this account is a co-game-master of this table (a player's
+	 *  own answer: it sees its role). Always false to the game master, who
+	 *  is more.
+	 */
+	co_master?: boolean,
+	/**
 	 *  Whether this account may send an image at the table: always the
 	 *  game master, a player only when it was given the right.
 	 */
@@ -2227,7 +2609,14 @@ export type Can =
  *  *Open another folder…* out there; the desktop's is the system's
  *  folder picker.
  */
-"shared_storage";
+"shared_storage" | 
+/**
+ *  Read a calendar of another service by its secret `.ics` address
+ *  (ADR 0127 item 8): this app's alone, on every system — a page may
+ *  not ask another site for it, and a server never fetches an address
+ *  it is given. Where it is absent the calendar offers no subscription.
+ */
+"calendar_links";
 
 export type Capabilities = Capabilities_Serialize | Capabilities_Deserialize;
 
@@ -2503,6 +2892,22 @@ export type CopyPlace =
  */
 "choose";
 
+/**  A folder of a server's folder trash the account had a place in. */
+export type DeletedServerFolder = {
+	id: string,
+	name: string,
+	deleted: number | null,
+	/**  Who deleted it, by name; none when that account is gone. */
+	by?: string | null,
+	/**
+	 *  When it is deleted for good; none when the server keeps its trash
+	 *  for ever.
+	 */
+	purge?: number | null,
+	/**  Whether this account owns it: restores it, deletes it now. */
+	owner?: boolean,
+};
+
 /**
  *  This computer's name (ADR 0079 item 8, ADR 0074 item 8; decided
  *  2026-10-11): the one the person set in Settings › Servers, or the
@@ -2516,6 +2921,18 @@ export type DeviceName = {
 	system: string,
 	/**  Whether the person set the name. */
 	custom: boolean,
+};
+
+/**  How a proof by this device's key ended. */
+export type DeviceProof = {
+	/**
+	 *  `proved`: the server took it. `cancelled`: the person cancelled the
+	 *  system's check. `unconfirmed`: the system's check did not confirm
+	 *  the person, or could not be shown. `refused`: the server refused
+	 *  the key's answer. `no_key`: the server has no key for this device
+	 *  (it is forgotten here). Every end but `proved` leaves the password.
+	 */
+	outcome: string,
 };
 
 /**
@@ -2604,6 +3021,45 @@ export type DiceTermRoll = {
 	kept: number[],
 	dropped: number[],
 };
+
+/**
+ *  One door's play state: the scene (the group's node id) and the wall (its
+ *  id inside the scene's `walls`) it belongs to.
+ */
+export type DoorPlay = {
+	scene: string,
+	wall: string,
+	open: boolean,
+	locked: boolean,
+};
+
+/**
+ *  A door as a player is told of it (decided by the maintainer 2026-11-22:
+ *  players see the door icons and open or shut an unlocked door with a
+ *  click): where its icon goes on the board (its wall's middle), whether it
+ *  is open and whether it is locked. Only the doors she sees now, never a
+ *  secret one, never a wall.
+ */
+export type DoorSeen = {
+	scene: string,
+	wall: string,
+	x: number | null,
+	y: number | null,
+	open: boolean,
+	locked: boolean,
+};
+
+/**  A change of the doors' play state, the game master's. */
+export type DoorsChange = 
+/**  Keep this door open or shut, locked or not. */
+{ kind: "set"; scene: string; wall: string; open: boolean; locked: boolean } | 
+/**
+ *  Forget this door's state (it goes back to its file's, or the wall was
+ *  deleted).
+ */
+{ kind: "forget"; scene: string; wall: string } | 
+/**  Forget every door of the board: all start again as the file has them. */
+{ kind: "reset" };
 
 /**  One resolved link of the vault, for the graph. */
 export type Edge = {
@@ -2878,6 +3334,178 @@ export type FocusesSummary_Serialize = {
 };
 
 /**
+ *  What the game master's fog acts answer (`table_fog_reset`,
+ *  `table_fog_forget`, `table_sight_scope`, `table_ghost_remove`): how many
+ *  kept areas or ghosts they changed.
+ */
+export type FogCleared = {
+	table: string,
+	board: string,
+	scene: string,
+	cleared: number,
+};
+
+/**
+ *  The part of a map's picture its card shows (`verso.crop` on the map
+ *  card's node, ADR 0057 point 10): fractions of the picture's width and
+ *  height. A cropped map's tiles are cut from this part alone, on the game
+ *  master's device: what he cropped away never reaches a player (the
+ *  maintainer's decision of 2026-12-06).
+ */
+export type FogCrop = {
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+};
+
+/**
+ *  A scene's map as tiles (`table_fog_map`): the picture's size, its
+ *  pyramid, and where it lies on the board (fitted in its map node).
+ */
+export type FogMap = {
+	state: FogMapState,
+	width: number,
+	height: number,
+	levels: number,
+	tile: number,
+	/**  The fitted picture's box on the board. */
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+	/**  What tells these tiles from another picture's: the window's cache key. */
+	picture: string,
+	/**
+	 *  The tiles are a drawn scene's drawing (no map picture: the frame's
+	 *  strokes, shapes and text, cut by the game master's window), drawn in
+	 *  the board's theme as the drawing itself is. Absent from an older
+	 *  server: a picture.
+	 */
+	drawn?: boolean,
+	/**
+	 *  With [`FogMapState::Video`]: the path the window reads the video at,
+	 *  as it reads any file of the folder (`/f/` on a server, `verso://`
+	 *  on the desktop, which asks the server), naming the scene by a token
+	 *  the server gave this account and never the video's path; checked
+	 *  on every request (`verso_server::scene_video`). Empty otherwise.
+	 */
+	video?: string,
+	/**
+	 *  With [`FogMapState::Video`]: the map card's turn, in radians, about
+	 *  its box's middle, as the game master's board draws it (2026-12-06:
+	 *  a turned video map was shown the players upright). 0 otherwise, and
+	 *  from an older server.
+	 */
+	angle?: number | null,
+};
+
+/**  How a scene's map stands for the asker (`table_fog_map`). */
+export type FogMapState = 
+/**  The scene has no picture map. */
+"none" | 
+/**
+ *  Its map node is served as it is (no fog, no players' picture, or the
+ *  asker sees the board whole).
+ */
+"whole" | 
+/**  Served as tiles, every one kept. */
+"ready" | 
+/**
+ *  To be served as tiles, but they are not all there (not cut yet, or
+ *  cut from another picture): the scene is drawn covered whole until
+ *  the game master's window cuts them.
+ */
+"missing" | 
+/**
+ *  The scene's map is a video and the scene hides nothing from the
+ *  asker: drawn from `video`, the scene's own address on the server,
+ *  never the video's path (ADR 0121 item 9; the real-app test of
+ *  2026-11-21, B1). An older window reads it as no map it knows.
+ */
+"video";
+
+/**  A tile as served (`table_fog_tiles_get`). */
+export type FogTile = {
+	level: number,
+	x: number,
+	y: number,
+	/**
+	 *  The tile as WebP, base64; `None` when it is not served (wholly under
+	 *  fog, missing, or asked again later).
+	 */
+	data: string | null,
+	/**  Not masked now (the asker's maskings a second are spent): ask again. */
+	later: boolean,
+};
+
+/**  A tile asked for: its level and place in the pyramid. */
+export type FogTileAt = {
+	level: number,
+	x: number,
+	y: number,
+};
+
+/**  One tile uploaded: its place and its bytes (WebP or PNG), base64. */
+export type FogTilePut = {
+	level: number,
+	x: number,
+	y: number,
+	data: string,
+};
+
+/**
+ *  What the server keeps of a scene's tiles (`table_fog_tiles`, the game
+ *  master's): which picture is to be cut, and how far the tiles are.
+ */
+export type FogTilesState = {
+	/**
+	 *  The picture to cut, a path of the folder as the window names it;
+	 *  empty when the scene has no picture map.
+	 */
+	picture: string,
+	/**  The picture's SHA-256: the upload names it. */
+	hash: string,
+	/**
+	 *  The players are served the scene as tiles (fog, or a players'
+	 *  picture): the tiles are needed.
+	 */
+	needed: boolean,
+	/**  Every tile of that picture is kept. */
+	ready: boolean,
+	have: number,
+	total: number,
+	/**
+	 *  The part of the picture to cut: the map card's crop, as the server
+	 *  reads it now (null: the whole picture). Absent from an older server,
+	 *  which serves a cropped card's picture whole: the window then cuts
+	 *  nothing of a cropped card.
+	 */
+	crop?: FogCrop | null,
+};
+
+/**
+ *  Tiles uploaded together (`table_fog_tiles_put`): the picture they were
+ *  cut from (its hash, as `table_fog_tiles` named it, and its size — the
+ *  crop's part's, for a cropped card), the tiles, and whether these are the
+ *  last.
+ */
+export type FogUpload = {
+	hash: string,
+	width: number,
+	height: number,
+	tiles: FogTilePut[],
+	last: boolean,
+	/**
+	 *  The part of the picture the tiles were cut from, as
+	 *  `table_fog_tiles` named it (null: the whole picture). Refused unless
+	 *  it is the map card's crop now: an older window, which names none,
+	 *  cuts the whole picture, and is refused for a cropped card.
+	 */
+	crop?: FogCrop | null,
+};
+
+/**
  *  The one source of "who am I here" (ADR 0113 section C), in the
  *  capabilities.
  */
@@ -2945,6 +3573,15 @@ export type FolderChanged = {
 	 */
 	moved?: Moved[],
 	/**
+	 *  Notes and boards of the batch the index already held as they are:
+	 *  what the side wrote itself (a window's save, a room's file), so that
+	 *  a window knows which note to read again and leaves the others alone.
+	 *  With `changed` and `removed`, the whole batch; `None` when the run
+	 *  cannot tell (a walk of the folder, an older side): anything may have
+	 *  changed, and a window reads again all it shows.
+	 */
+	written?: string[] | null,
+	/**
 	 *  Whether which entries there are, or of which kind, changed: a tree
 	 *  or a folder view is drawn again only then.
 	 */
@@ -2999,6 +3636,24 @@ export type FolderDataWritten = {
 	revision: string,
 };
 
+/**
+ *  What deleting a server's folder takes, for the dialog that asks (ADR
+ *  0123): who loses access — the members of the whole folder and the
+ *  people of its shares, its owners left out — the tables whose players
+ *  are among them, the read links that stop, and the days it can be
+ *  restored (0: until it is deleted for good by hand).
+ */
+export type FolderDeletion = {
+	id: string,
+	name: string,
+	people: number,
+	members: number,
+	share_people: number,
+	tables: number,
+	read_links: number,
+	days: number,
+};
+
 /**  The folder that is open, and what indexing it did. */
 export type FolderInfo = {
 	/**  The folder's own name (its last path component), for display. */
@@ -3050,6 +3705,31 @@ export type FolderLayer = {
 	 */
 	warnings: string[],
 };
+
+/**
+ *  What the host says of a folder being opened whose first read waits on,
+ *  or was refused by, the system's privacy settings (event
+ *  `folder-permission`; on a Mac, Desktop, Documents, Downloads, iCloud Drive
+ *  and other volumes ask the person first). `window` is the label of the
+ *  window opening it: every window hears the event. No path crosses (ADR
+ *  0026 rule 4).
+ */
+export type FolderPermission = {
+	window: string,
+	state: FolderPermissionState,
+};
+
+export type FolderPermissionState = 
+/**
+ *  No answer yet after a moment: the system is likely asking the
+ *  person whether Verso may read the folder.
+ */
+"waiting" | 
+/**
+ *  The system would not let Verso read the folder: the person allows
+ *  it in the system's settings and opens the folder again.
+ */
+"refused";
 
 /**
  *  A folder at 90 % of its quota or more (event `folder-quota`, ADR 0077
@@ -3106,6 +3786,14 @@ export type FolderShare = {
 	attachments: string | null,
 	/**  The share points at a folder that is gone (item 13). */
 	missing: boolean,
+	/**
+	 *  The answer to a grant only: the display name of the person just
+	 *  given access when someone else of the folder already goes by it,
+	 *  case and accents aside — the grant went through, and the owner's
+	 *  window warns him there so he can ask one of them to rename (ADR
+	 *  0074 item 2, decided 2026-12-06). None everywhere else.
+	 */
+	name_clash?: string | null,
 };
 
 /**
@@ -3161,6 +3849,18 @@ export type Heading = {
 	text: string,
 	line: number,
 	col: number,
+};
+
+/**
+ *  One sound a player hears of a scene's positional sources (ADR 0124 item
+ *  11, the maintainer's answer 6 of 2026-11-19), worked out on the server
+ *  from her own tokens: the file (one she sees, relative to the folder the
+ *  window opened) and how loud, 0 to 1 — never the source's place, radius,
+ *  id or name. Two sources of the same file are one sound, the louder.
+ */
+export type HeardSound = {
+	path: string,
+	gain: number | null,
 };
 
 /**  A file's history (items 5 to 8). */
@@ -3244,6 +3944,46 @@ export type IndexSummary = {
 	 *  to date: the core's reason. The UI says it in the user's language.
 	 */
 	unindexed: string | null,
+};
+
+/**  A change of the list, the game master's. */
+export type InitiativeChange = 
+/**
+ *  Add a character: a token of a board (`board` and `token`, the token
+ *  node's id) or a note of the table (`note`), at the end of the list.
+ */
+{ kind: "add"; note: string | null; board: string | null; token: string | null } | 
+/**  Show the entry to the players, or hide it. */
+{ kind: "show"; id: number; shown: boolean } | 
+/**  Tick the entry: it already acted, or not. */
+{ kind: "check"; id: number; acted: boolean } | 
+/**  Put the entry at place `to` (0 is the first). */
+{ kind: "move"; id: number; to: number } | 
+/**  Take the entry off the list. */
+{ kind: "remove"; id: number } | 
+/**  Clear every check: the list starts again. */
+{ kind: "clear" };
+
+/**
+ *  One entry of the list.
+ * 
+ *  To the game master: `id` is the entry's own, `name` its note's name,
+ *  `note` its note as the window names it, `shown` whether players are told
+ *  of it and `seen_as` the name a player would see (the token's public face,
+ *  else the note's name when the player sees the note; `None` when a player
+ *  would see nothing, whatever `shown` says).
+ * 
+ *  To a player: `id` is the entry's place in the player's own list (1, 2,
+ *  3…, never the game master's id), `name` the name the player may see,
+ *  `shown` always true, and `note` and `seen_as` empty.
+ */
+export type InitiativeEntry = {
+	id: number,
+	name: string,
+	acted: boolean,
+	shown: boolean,
+	note: string | null,
+	seen_as: string | null,
 };
 
 /**  Result of an in-app update installation. */
@@ -4170,6 +4910,14 @@ export type OracleDraw = {
 	by: string,
 	/**  When, RFC 3339 in UTC. */
 	at: string,
+	/**
+	 *  A table's draw made at the table from no note's room
+	 *  (`table_oracle`, decided 2026-12-06): the name of the oracle table,
+	 *  as the window that drew named it. None for a question or a spark, a
+	 *  room's draw, and for a player who does not see the note the table
+	 *  lives in.
+	 */
+	table_name?: string | null,
 };
 
 /**
@@ -4455,6 +5203,15 @@ export type Restored = {
 	warnings: string[],
 };
 
+/**
+ *  A board's scene, as a window names it: the board's path and the scene's
+ *  group node id (ADR 0124 item 11: what a scene's ambience is kept by).
+ */
+export type SceneAt = {
+	board: string,
+	scene: string,
+};
+
 /**  A `verso-schema` block of a note. */
 export type SchemaNotice = {
 	/**  The line of the opening fence (1-based). */
@@ -4534,6 +5291,11 @@ export type ServerFolder = {
 export type ServerFolders = {
 	folders: ServerFolder[],
 	may_create?: boolean,
+	/**
+	 *  The folders of the server's folder trash the account had a place in
+	 *  (ADR 0123): its own to restore, others' said as deleted.
+	 */
+	deleted?: DeletedServerFolder[],
 };
 
 /**
@@ -4570,6 +5332,22 @@ export type ServerGone = {
 	 *  message).
 	 */
 	address: string | null,
+};
+
+/**  How the window's server can be proved to from here. */
+export type ServerProofWay = {
+	/**
+	 *  `device`: the system's check, then this device's key; `password`:
+	 *  the account's password only (no key for that server, no system
+	 *  check here). The password is offered either way.
+	 */
+	way: string,
+	/**
+	 *  Which system check, for the dialog to name it: `mac` (Touch ID or
+	 *  the Mac's password) or `windows` (Windows Hello); empty with the
+	 *  password.
+	 */
+	system: string,
 };
 
 /**
@@ -4686,6 +5464,68 @@ export type SharedStorage = {
 	folders: string[],
 };
 
+/**
+ *  What `table_sight_drag` answers: whether the place fed sight (a place
+ *  the judge refused, or past the pace, feeds nothing — never why, nor
+ *  where a wall is).
+ */
+export type SightDrag = {
+	taken: boolean,
+};
+
+/**
+ *  A ghost as a view shows it: where a token was last seen (relative to the
+ *  scene's corner) and its public face then.
+ */
+export type SightGhost = {
+	id: string,
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+	/**  The face's name, empty when it has none. */
+	name: string,
+	/**  The face's picture, empty when it has none. */
+	image: string,
+};
+
+/**
+ *  The part of a viewer's served glow (`verso.scene.glow`) her masks are
+ *  drawn round from, in its own encoding: never a light's name, colour or
+ *  id — the reach of the lights that light a square in sight, and those
+ *  squares.
+ */
+export type SightGlow = {
+	/**  The squares in sight that are lit, as a served fog's bits. */
+	lit: string,
+	/**
+	 *  Each light that lights one of them: `[x, y, bright, dim, angle,
+	 *  facing]`, its centre and radii in the raster's squares from the
+	 *  scene's corner, its cone and the cone's middle in degrees.
+	 */
+	rings: ([(number | null), (number | null), (number | null), (number | null), (number | null), (number | null)])[],
+};
+
+/**
+ *  What `table_sight_route` answers: the way of a token to a place tapped
+ *  (ADR 0121 item 5a). Nothing has moved: the window asks first, then walks
+ *  it a step at a time, each judged as any move is.
+ */
+export type SightRoute = {
+	/**
+	 *  Whether there is a way she may be told of: none through what the
+	 *  token sees now is `false`, never why.
+	 */
+	found: boolean,
+	/**  Whether it is refused because the game master paused the scene. */
+	paused: boolean,
+	/**
+	 *  The middle of the token at each step, on the board, its own place
+	 *  left out; empty when it already stands there.
+	 */
+	way: ([(number | null), (number | null)])[],
+};
+
 /**  Why a note that links to what moved got no rewrite. */
 export type SkipReason = 
 /**  A placeholder: present, content not downloaded (ADR 0043). */
@@ -4711,6 +5551,82 @@ export type SkippedPick = {
 	reason: PickSkip,
 };
 
+/**  What `board_solo_clear` lets go of a scene's memory. */
+export type SoloClear = 
+/**  What was explored and the ghosts. */
+{ kind: "reset" } | 
+/**  What was explored only. */
+{ kind: "forget" } | 
+/**  The ghost of one token. */
+{ kind: "ghost"; token: string };
+
+/**
+ *  What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner, `cols` × `rows`), as
+ *  the bits of a served fog — packed eight to a byte, the first square in
+ *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
+ *  to draw.
+ */
+export type SoloSight = SoloSight_Serialize | SoloSight_Deserialize;
+
+/**
+ *  What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner, `cols` × `rows`), as
+ *  the bits of a served fog — packed eight to a byte, the first square in
+ *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
+ *  to draw.
+ */
+export type SoloSight_Deserialize = {
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**  The squares covered: painted, or neither in sight nor explored. */
+	covered: string,
+	/**  The squares in sight now. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The ids of the tokens to draw: the party's always (in a token's
+	 *  view of one not of the party, that token), others while in sight.
+	 */
+	seen: string[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as
+	 *  `TableSight::glow` (added 2026-11-24, optional: N/N-1).
+	 */
+	glow?: SightGlow | null,
+};
+
+/**
+ *  What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner, `cols` × `rows`), as
+ *  the bits of a served fog — packed eight to a byte, the first square in
+ *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
+ *  to draw.
+ */
+export type SoloSight_Serialize = {
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**  The squares covered: painted, or neither in sight nor explored. */
+	covered: string,
+	/**  The squares in sight now. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The ids of the tokens to draw: the party's always (in a token's
+	 *  view of one not of the party, that token), others while in sight.
+	 */
+	seen: string[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as
+	 *  `TableSight::glow` (added 2026-11-24, optional: N/N-1).
+	 */
+	glow?: SightGlow | null,
+};
+
 /**  One thing that crossed. */
 export type SyncLogEntry = {
 	/**  `YYYY-MM-DDTHH:MM:SSZ`. */
@@ -4734,6 +5650,76 @@ export type SyncLogEntry = {
 	 */
 	by: string | null,
 	device: string | null,
+	/**
+	 *  A note, a base or a board merged (`merged`, ADR 0122): the counts,
+	 *  and the merge kept for "See what was merged" and "Undo the merge".
+	 *  None for two appends joined.
+	 */
+	merge?: SyncMerged | null,
+	/**
+	 *  A conflict's copy of a file that merges by block, made all the same:
+	 *  why it was not merged (ADR 0122 item 9) — `no_base`, `too_large`,
+	 *  `too_many_blocks`, `too_many_edits`, `not_text`, `line_ends`,
+	 *  `frontmatter`, `same_key`, `unsplit`, `same_element` (a board's
+	 *  element changed on both sides) or `board` (a board not read element
+	 *  by element).
+	 */
+	why?: string | null,
+};
+
+/**  A merge by block this device made, kept 30 days (ADR 0122 item 9). */
+export type SyncMerge = {
+	id: number,
+	path: string,
+	/**  `YYYY-MM-DDTHH:MM:SSZ`. */
+	at: string,
+	here: number,
+	there: number,
+	conflicts: number,
+	/**  Who made the server's version, as its log said. */
+	by: string | null,
+	/**  When it was undone, if it was. */
+	undone: string | null,
+};
+
+/**  A stretch of a merge's result. */
+export type SyncMergePiece = {
+	text: string,
+	/**  `here`, `there`, `both` or `conflict`; none for the base's own text. */
+	origin: string | null,
+};
+
+/**
+ *  "See what was merged": the base both sides last agreed on, and the
+ *  result in pieces, each changed piece marked with where it came from.
+ */
+export type SyncMergeView = {
+	merge: SyncMerge,
+	base: string,
+	pieces: SyncMergePiece[],
+	/**
+	 *  Whether the note is still as the merge left it: undo is offered only
+	 *  then.
+	 */
+	current: boolean,
+};
+
+/**  The counts of one merge by block, as the log says them. */
+export type SyncMerged = {
+	/**
+	 *  The merge as this device keeps it (30 days); none when it could not
+	 *  be kept.
+	 */
+	id: number | null,
+	/**  Blocks changed on this device alone. */
+	here: number,
+	/**  Blocks changed on the server alone. */
+	there: number,
+	/**
+	 *  Blocks changed differently on both: each a `> [!conflict]` callout
+	 *  in the note.
+	 */
+	conflicts: number,
 };
 
 /**  A file sync left out, and why. */
@@ -4742,8 +5728,12 @@ export type SyncRefused = {
 	/**
 	 *  `reader`, `quota`, `placeholder`, `too_large`, `name_taken`,
 	 *  `case_twin_there` (two names on the server that differ only in
-	 *  case: this computer keeps one, spec Q8), `name_invalid`, `changed`
-	 *  or `failed`.
+	 *  case: this computer keeps one, spec Q8), `name_invalid`,
+	 *  `scene_old_server` (a board with a scene, and a server of a release
+	 *  that would show it whole to its players), `table_left` (a new file at
+	 *  the old name of a table's folder), `kept_at_table` (hidden there, and
+	 *  taken out of it, or copied), `table_name_taken` (in a table's folder
+	 *  renamed here to the name of another one there), `changed` or `failed`.
 	 */
 	reason: string,
 	message: string,
@@ -4803,6 +5793,12 @@ export type SyncStatus = {
 	receiving: number,
 	/**  When paused for deletions, how many it would delete (item 9). */
 	deletions: number | null,
+	/**
+	 *  Of those, how many are files of this computer: the server has them
+	 *  no more, or this account is not given them any more (another account
+	 *  signed in here, a table's access changed). `None` when not said.
+	 */
+	deletions_here?: number | null,
 	/**  The conflict copies in the folder (item 8), by path. */
 	conflicts: string[],
 	/**  Files not synced, each with its reason (item 13). */
@@ -4822,7 +5818,7 @@ export type SyncStatus = {
 	message: string | null,
 	/**
 	 *  What the last error was, for the window to say in its language:
-	 *  `not_signed_in`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
+	 *  `not_signed_in`, `other_account`, `unknown_account`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
 	 *  with the state `off`, `revoked`.
 	 */
 	problem: string | null,
@@ -4867,6 +5863,78 @@ export type TableCleared = {
 };
 
 /**
+ *  What `table_dashboard` answers: the table folder's home page (item 8,
+ *  P1 = a, P2 = a). Cut for the asker: a player is told only notes it sees.
+ */
+export type TableDashboard = {
+	/**  The table, as the window names it (`""` on a share at the table). */
+	table: string,
+	/**  `owner` (the game master) or `player`. */
+	viewer: string,
+	/**  Open to sign-in. */
+	open: boolean,
+	/**  The last session, open or closed; none before the first. */
+	last: TableSession | null,
+	/**  Whether a session is open now. */
+	in_session: boolean,
+	/**
+	 *  The game master's free line about the next session (S2,
+	 *  `[PROPOSED]`): empty when none was written.
+	 */
+	next: string,
+	/**
+	 *  The notes released to the asker, newest first (at most 30); to the
+	 *  game master, the latest releases to anyone.
+	 */
+	news: TableNews[],
+	/**  The players' sheets the asker sees. */
+	sheets: TableSheet[],
+	/**
+	 *  The notes and boards the whole table edits (the group's), as the
+	 *  asker sees them.
+	 */
+	group: string[],
+	/**
+	 *  Where the table is playing: the board the game master is on, or last
+	 *  called the players to, as far as the asker sees it — a window with no
+	 *  tab lands there. `None` when the server knows of none the asker sees.
+	 *  Absent from a server before 2026-12-22.
+	 */
+	now?: TableNow | null,
+};
+
+/**
+ *  What `table_doors` answers: the doors of the board whose state the table
+ *  keeps. A door not listed is as its file starts it.
+ */
+export type TableDoors = {
+	table: string,
+	board: string,
+	doors: DoorPlay[],
+};
+
+/**
+ *  The event `table-doors`: a door of this board changed; the game master's
+ *  other windows apply it as it comes (no asking again). Sent to the game
+ *  master's windows only, never to a player.
+ */
+export type TableDoorsChanged = {
+	table: string,
+	board: string,
+	change: DoorsChange,
+};
+
+/**
+ *  What `table_doors_seen` and `table_door_turn` answer: the doors of the
+ *  board the asker sees now.
+ */
+export type TableDoorsSeen = {
+	table: string,
+	board: string,
+	doors: DoorSeen[],
+};
+
+/**
  *  One entry of the table, as a window may see it. `kind` is `roll`
  *  (`roll` set, also a random table's: `roll.source`), `oracle` (`draw`
  *  set), `say` (`text` set), `image` (`image` set: the file's path in the
@@ -4906,6 +5974,17 @@ export type TableEntry = {
 };
 
 /**
+ *  What `table_hear` answers: the positional sounds this window's person
+ *  hears now in a board's scene (none: none, or none she may hear).
+ */
+export type TableHeard = {
+	table: string,
+	board: string,
+	scene: string,
+	sounds: HeardSound[],
+};
+
+/**
  *  The other host of the window's table (ADR 0117 D8, R9): a folder of this
  *  computer served from here that also syncs with a UniVerso has two, and a
  *  table lives on one. Where the table may move to, and where it went.
@@ -4940,6 +6019,25 @@ export type TableImages = {
 	table: string,
 	images: boolean,
 	files?: boolean,
+};
+
+/**  What `table_initiative` and `table_initiative_edit` answer. */
+export type TableInitiative = {
+	/**  The table, as the window names it (`""` on a share at the table). */
+	table: string,
+	/**  `owner` (the game master) or `player`. */
+	viewer: string,
+	/**  In their order. */
+	entries: InitiativeEntry[],
+};
+
+/**
+ *  The event `table-initiative`: the list this window's person is told of
+ *  changed; the window asks `table_initiative` again. It is sent to a
+ *  player only when what that player is told changed.
+ */
+export type TableInitiativeChanged = {
+	table: string,
 };
 
 /**
@@ -4988,6 +6086,20 @@ export type TableJoin = {
 	share?: AudioShare | null,
 };
 
+/**
+ *  What `table_lens` answers (item 13, V1 = a): a page that shows the table
+ *  as one chosen player sees it, view-only, served by the server through
+ *  that player's eyes. The link is the server's path (`/v/<token>`): the
+ *  window puts its server's address before it, as for an invitation.
+ */
+export type TableLens = {
+	link: string,
+	/**  Unix seconds. */
+	expires: number,
+	/**  The player's name, for the page's banner. */
+	name: string,
+};
+
 /**  Who is at the table: one per account, however many windows. */
 export type TableMember = {
 	name: string,
@@ -4997,10 +6109,76 @@ export type TableMember = {
 	styles: DiceStyles | null,
 };
 
+/**  A note released to the asker (item 11's *Novidades*): newest first. */
+export type TableNews = {
+	path: string,
+	/**  When it was released to the asker, RFC 3339 in UTC. */
+	at: string,
+};
+
+/**
+ *  The event `table-news` (item 11, A1 = b): notes released to this
+ *  window's person in one action. One event however many: the window says
+ *  "Novo: …" for one and "N notas reveladas" for more. Only the notes this
+ *  person gained are named, never anyone else's.
+ */
+export type TableNewsTold = {
+	/**  The table, as the window names it. */
+	table: string,
+	/**  The notes, as the window names them. */
+	paths: string[],
+};
+
+/**  The board a table is playing on, as the asker sees it. */
+export type TableNow = {
+	/**  The board, as the window names it. */
+	board: string,
+	/**  The scene's group node id, when the asker is served that scene. */
+	scene: string | null,
+};
+
 /**  A page of older entries (`table_history`), oldest first. */
 export type TablePage = {
 	entries: TableEntry[],
 	more: boolean,
+};
+
+/**
+ *  What `table_pauses` and `table_pause_set` answer: the board's paused
+ *  scenes (the scenes' group node ids).
+ */
+export type TablePauses = {
+	table: string,
+	board: string,
+	scenes: string[],
+};
+
+/**
+ *  A secret pin of a board revealed to the asker alone (item 14, R2's
+ *  chosen players): the pin's place and look, never the rest of the board's
+ *  secret. The window draws it over the board it was served.
+ */
+export type TablePin = {
+	id: string,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+	/**
+	 *  The note the pin opens, as the window names it; `None` when the
+	 *  asker does not see that note.
+	 */
+	file: string | null,
+	/**  A room's key of an imported map (`verso.key`), at most 8 characters. */
+	key: string | null,
+	/**  The card's colour (Obsidian's `color`), when it has one. */
+	color: string | null,
+};
+
+/**  To the game master: who a secret pin of a board is revealed to. */
+export type TablePinAudience = {
+	pin: string,
+	accounts: string[],
 };
 
 /**  An entry pinned or unpinned (event `table-pinned`). */
@@ -5008,6 +6186,38 @@ export type TablePinned = {
 	table: string,
 	id: string,
 	pinned: boolean,
+};
+
+/**
+ *  What `table_pins` answers: to a player, the secret pins of the board
+ *  revealed to it; to the game master, every pin's chosen players.
+ */
+export type TablePins = {
+	pins: TablePin[],
+	audiences: TablePinAudience[],
+};
+
+/**
+ *  The event `table-pins`: the pins revealed to this window's person on the
+ *  board at `path` changed; the window asks `table_pins` again.
+ */
+export type TablePinsChanged = {
+	path: string,
+};
+
+/**
+ *  One person at the table and where their window is playing: a board and
+ *  the scene open in its play view. No board: "out of any scene" (at the
+ *  table, on no board of it).
+ */
+export type TablePlace = {
+	/**  The person's account. */
+	by_id: string,
+	name: string,
+	/**  The board, as the asking window names it. */
+	board: string | null,
+	/**  The scene's group node id, when the play view is open on one. */
+	scene: string | null,
 };
 
 /**
@@ -5023,8 +6233,15 @@ export type TablePlayback = {
 	 *  folder itself (as `TableEntry.table`).
 	 */
 	table: string,
-	/**  `music` (V1's one channel). */
+	/**
+	 *  `music` (the table's, everyone hears it) or `ambience` (a scene's,
+	 *  ADR 0124 item 11: heard by the windows in that scene).
+	 */
 	channel: string,
+	/**  The ambience's board, as this window names it (none for `music`). */
+	board?: string | null,
+	/**  The ambience's scene, its group node id (none for `music`). */
+	scene?: string | null,
 	/**  Grows at every change; a control naming an older one is refused. */
 	revision: number | null,
 	/**
@@ -5076,6 +6293,19 @@ export type TablePlayed = {
 	unheard: string[],
 };
 
+/**
+ *  What `table_session_close` answers: the session closed, and its entries
+ *  (rolls, messages, draws) for the recap the game master edits before it
+ *  is written into the session's note.
+ */
+export type TableRecap = {
+	session: TableSession,
+	/**  Oldest first, at most 500. */
+	entries: TableEntry[],
+	/**  Whether there were more than were sent. */
+	more: boolean,
+};
+
 /**  An entry deleted (event `table-removed`). */
 export type TableRemoved = {
 	table: string,
@@ -5088,12 +6318,174 @@ export type TableRoster = {
 	members: TableMember[],
 };
 
+/**  A session of a table (item 10): opened and closed by the game master. */
+export type TableSession = {
+	/**  Its number at that table: 1, 2, 3… */
+	n: number,
+	/**
+	 *  Its note, as the window names it; `None` to a player who does not
+	 *  see that note (a session note starts hidden, as every note does).
+	 */
+	path: string | null,
+	/**  When it was opened, RFC 3339 in UTC. */
+	opened: string,
+	/**  When it was closed; `None` while it is open. */
+	closed: string | null,
+};
+
+/**
+ *  A note one player edits alone: that player's sheet (item 8), as the
+ *  asker may see it.
+ */
+export type TableSheet = {
+	path: string,
+	/**  The player's account, opaque. */
+	account: string,
+	/**  The player's name. */
+	name: string,
+};
+
+/**  What `table_show` answers: how many people were shown the file. */
+export type TableShowResult = {
+	people: number,
+};
+
+/**
+ *  The event `table-shown` (item 9, M1 = a): the game master shows a file
+ *  of the table to the players; each window is told only when its person
+ *  sees the file, and the window draws a card the player closes.
+ */
+export type TableShown = {
+	/**  The table, as the window names it. */
+	table: string,
+	/**  The file shown, as the window names it. */
+	path: string,
+	/**  The game master's name. */
+	by: string,
+};
+
+/**
+ *  What `table_sight_view` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner), as the bits of a
+ *  served fog — packed eight to a byte, the first square in the lowest bit,
+ *  deflated (zlib) in base64 — and the ghosts.
+ */
+export type TableSight = TableSight_Serialize | TableSight_Deserialize;
+
+/**
+ *  What `table_sight_view` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner), as the bits of a
+ *  served fog — packed eight to a byte, the first square in the lowest bit,
+ *  deflated (zlib) in base64 — and the ghosts.
+ */
+export type TableSight_Deserialize = {
+	table: string,
+	board: string,
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**
+	 *  The squares covered to the token's player (painted, or neither in
+	 *  sight nor explored); empty for every player's sight put together.
+	 */
+	covered: string,
+	/**  The squares in sight. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as the core
+	 *  serves a player hers (`verso.scene.glow`): for one token, what its
+	 *  player is served; for every player's sight put together, the same
+	 *  rule over that union. Absent where nothing in sight is lit (no
+	 *  light, or not dark), and from a server older than the field (the
+	 *  window then draws its masks square-edged).
+	 */
+	glow?: SightGlow | null,
+};
+
+/**
+ *  What `table_sight_view` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner), as the bits of a
+ *  served fog — packed eight to a byte, the first square in the lowest bit,
+ *  deflated (zlib) in base64 — and the ghosts.
+ */
+export type TableSight_Serialize = {
+	table: string,
+	board: string,
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**
+	 *  The squares covered to the token's player (painted, or neither in
+	 *  sight nor explored); empty for every player's sight put together.
+	 */
+	covered: string,
+	/**  The squares in sight. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as the core
+	 *  serves a player hers (`verso.scene.glow`): for one token, what its
+	 *  player is served; for every player's sight put together, the same
+	 *  rule over that union. Absent where nothing in sight is lit (no
+	 *  light, or not dark), and from a server older than the field (the
+	 *  window then draws its masks square-edged).
+	 */
+	glow?: SightGlow | null,
+};
+
+/**
+ *  The event `table-summon`: the game master calls this window to a board's
+ *  scene. Sent only to a player's window that sees the board; it carries no
+ *  name and nothing of the board — the window reads the scene's name from
+ *  what it is served.
+ */
+export type TableSummon = {
+	table: string,
+	/**  The board, as this window names it. */
+	board: string,
+	/**  The scene's group node id. */
+	scene: string,
+	/**
+	 *  A rectangle of the board `[x, y, width, height]` the camera shows when
+	 *  the window has no token of its own in the scene.
+	 */
+	rect: (number | null)[] | null,
+	/**  A number per call, so a window applies each call once. */
+	n: number,
+};
+
+/**
+ *  What `table_summon` answers: how many windows were told, the names of
+ *  the players called who do not see the board, and of those who see it but
+ *  are not served the scene (a secret scene: released to them first;
+ *  decided 2026-12-06). Neither is told anything.
+ */
+export type TableSummoned = {
+	reached: number,
+	unseen: string[],
+	/**  Absent from a server before 2026-12-06. */
+	scene_hidden?: string[],
+};
+
 /**
  *  The server's clock (`table_time`), Unix milliseconds: the window keeps
  *  its offset from it, as NTP does (ADR 0116 item 10).
  */
 export type TableTime = {
 	now_ms: number | null,
+};
+
+/**
+ *  What `table_where` answers: the players of the table and where each
+ *  plays (their most recent window's place). The game master's and a
+ *  co-game-master's own windows are never listed.
+ */
+export type TableWhere = {
+	table: string,
+	people: TablePlace[],
 };
 
 /**  A tag and the notes that carry it. */

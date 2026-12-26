@@ -35,7 +35,9 @@ async function setup(app, page) {
   await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
   const view = page.locator(".table-view");
   await expect(view).toBeVisible();
-  if (phone(page)) await page.locator(".bar-right").click();
+  // The sheet closes from its own ×: the floating bar, and Painel with it,
+  // steps aside while a drawer is out (css/pill.css).
+  if (phone(page)) await page.locator("#right-close").click();
   await page.locator(".preview:visible").getByRole("button", { name: "Rolar 1d20+3" }).click();
   if (phone(page)) await page.locator(".bar-right").click();
   await expect(view.locator(".table-entry")).toHaveCount(1);

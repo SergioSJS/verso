@@ -878,6 +878,17 @@ fn sync(d: &mut Device, server: &mut Disk, go: &mut Go<'_>) {
                 }
             }
             Action::Conflict { path, copy, hash } => {
+                // A note merges by block over its base (ADR 0122), as the
+                // host does after the append-merge: one file, no copy.
+                let there = at(server, &path);
+                if server.get(&there) == Some(&hash)
+                    && let Some(m) = by_block(&d.state, &path, d.disk.get(&path), &hash)
+                {
+                    d.disk.insert(path.clone(), m.clone());
+                    server.insert(there, m.clone());
+                    d.state.base.insert(path, m);
+                    continue;
+                }
                 if server.get(&at(server, &path)) == Some(&hash)
                     && !server.contains_key(&at(server, &copy))
                     && let Some(mine) = d.disk.remove(&path)
@@ -899,6 +910,29 @@ fn sync(d: &mut Device, server: &mut Disk, go: &mut Go<'_>) {
             },
         }
     }
+}
+
+/// This device's note and the server's merged by block over the base
+/// (ADR 0122): the model's content is its own hash, so the base is kept.
+fn by_block(state: &State, path: &str, mine: Option<&String>, theirs: &str) -> Option<String> {
+    let kind = super::blocks::merges_by_block(path)?;
+    let base = state.base.get(path)?;
+    let m = super::blocks::merge(
+        kind,
+        base.as_bytes(),
+        mine?.as_bytes(),
+        theirs.as_bytes(),
+        &super::tests_blocks::labels(),
+    )
+    .ok()?;
+    String::from_utf8(m.bytes).ok()
+}
+
+/// Whether `c`, an edit, is in one of `texts`: the whole of it, a
+/// paragraph of a note, or quoted in a conflict box — a box merged again
+/// is quoted in another (ADR 0122 Q4 b).
+fn holds<'a>(mut texts: impl Iterator<Item = &'a String>, c: &str) -> bool {
+    texts.any(|t| t == c || t.lines().any(|l| l.trim_start_matches("> ") == c))
 }
 
 /// A path with its accents in the other Unicode form, if it has any.
@@ -986,10 +1020,26 @@ fn run(seed: u64, on: Systems) {
                 let named =
                     names[usize::try_from(rng.below(names.len() as u64)).unwrap_or(0)].to_owned();
                 let path = twin(&d.disk, &named, folds).unwrap_or(named);
+                written.insert(content.clone());
+                let content = match d.disk.get(&path) {
+                    // A note's paragraph changed, or one added (ADR 0122):
+                    // the rest of the note stays as it was.
+                    Some(old) if path.ends_with(".md") && rng.below(2) == 0 => {
+                        let mut paragraphs: Vec<&str> = old.split("\n\n").collect();
+                        let i =
+                            usize::try_from(rng.below(paragraphs.len() as u64 + 1)).unwrap_or(0);
+                        if i < paragraphs.len() && rng.below(2) == 0 {
+                            paragraphs[i] = &content;
+                        } else {
+                            paragraphs.insert(i.min(paragraphs.len()), &content);
+                        }
+                        paragraphs.join("\n\n")
+                    }
+                    _ => content,
+                };
                 if let Some(old) = d.disk.get(&path) {
                     seen.insert(old.clone());
                 }
-                written.insert(content.clone());
                 d.disk.insert(path, content);
             }
             // Delete.
@@ -1141,13 +1191,12 @@ fn run(seed: u64, on: Systems) {
             d.name
         );
     }
-    let present: BTreeSet<&String> = server
-        .values()
-        .chain(devices.iter().flat_map(|d| d.disk.values()))
-        .collect();
     for c in &written {
+        let present = server
+            .values()
+            .chain(devices.iter().flat_map(|d| d.disk.values()));
         assert!(
-            present.contains(c) || seen.contains(c),
+            holds(present, c) || holds(seen.iter(), c),
             "{said}: the edit {c} was lost unseen"
         );
     }

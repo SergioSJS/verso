@@ -11,6 +11,10 @@
 .table-mini-pop { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); display: flex; align-items: center; gap: .3rem; padding: .35rem .5rem; background: var(--paper); border: 1px solid var(--hair); border-radius: 8px; box-shadow: 0 8px 24px -10px oklch(0% 0 0 / .35); }
 .table-mini-pop[hidden] { display: none; }
 .table-mini-own { width: 9rem; accent-color: var(--seal); }
+/* Another window of this device sounds the table: Sound here, its words shown (table/sound/here.ts). */
+.table-mini-here { flex: none; display: inline-flex; align-items: center; gap: .25rem; height: 28px; padding: 0 .45rem; border-radius: 6px; font: inherit; font-size: .78rem; white-space: nowrap; color: var(--ink-2); }
+.table-mini-here[hidden] { display: none; }
+.music-here { align-self: flex-start; display: inline-flex; align-items: center; gap: .35rem; }
 
 /* The Music tab: looks like the panel's other tabs (panel-sub headings, panel-list rows). */
 .music-view { display: flex; flex-direction: column; gap: .35rem; min-width: 0; font-family: var(--ui); }
@@ -18,6 +22,8 @@
 .music-now:focus { outline: none; }
 .music-head { margin: .4rem 0 .1rem; }
 .music-title { font-size: 1rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.music-scene { margin: 0; font-size: .88rem; color: var(--ink); overflow-wrap: anywhere; }
+.music-scene[hidden] { display: none; }
 .music-from { font-size: .78rem; color: var(--ink-3); overflow-wrap: anywhere; }
 .music-why, .music-empty, .music-hint { margin: 0; font-size: .82rem; color: var(--ink-3); font-family: var(--book); font-style: italic; }
 .music-empty, .music-hint { padding: .2rem .5rem; }
@@ -41,7 +47,10 @@
 .music-notes[hidden] { display: none; }
 .music-note { margin: .1rem 0 0; font-size: .78rem; color: var(--ink-3); }
 .music-note.quiet { font-style: italic; }
-.music-hear { align-self: flex-start; }
+/* What she has to press to hear anything: the tab's one call, as wide as it. */
+.music-hear { align-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; margin: .35rem 0; padding: .45rem .8rem; border: 1px solid var(--seal); border-radius: 8px; color: var(--seal); font-weight: 600; }
+.music-hear:hover { background: color-mix(in oklch, var(--seal) 8%, transparent); }
+@media (pointer: coarse) { .music-hear { min-height: 44px; } }
 .music-pick { align-self: flex-start; margin: 0 .5rem; display: inline-flex; align-items: center; gap: .35rem; }
 .music-pick[hidden], .music-hint[hidden], .music-why[hidden], .music-empty[hidden], .music-filter[hidden] { display: none; }
 .music-filter { margin: .2rem .5rem 0; padding: .3rem .5rem; font: inherit; font-size: .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 6px; }
@@ -64,8 +73,20 @@
 /* "Play a file…": the folder's sound files. */
 .table-sound-pick { max-height: min(70vh, 32rem); display: flex; flex-direction: column; }
 .table-sound-pick h2 { margin: 0 0 .5rem; font-size: 1rem; }
-.table-sound-pick-list { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
-.table-sound-pick-item { display: block; width: 100%; text-align: left; padding: .45rem .6rem; }
+.table-sound-pick-list { flex: 1; list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
+.table-sound-pick-row { display: flex; align-items: stretch; gap: .15rem; }
+.table-sound-pick-row[hidden], .table-sound-pick-group[hidden] { display: none; }
+.table-sound-pick-item { flex: 1; min-width: 0; text-align: left; padding: .45rem .6rem; }
+.table-sound-pick-hear { flex: none; display: grid; place-items: center; width: 2.1rem; padding: 0; color: var(--ink-2); }
+.table-sound-pick .table-sound-pick-hear.is-on { color: var(--seal); background: var(--seal-wash); }
+.table-sound-pick-find { flex: none; min-height: 32px; margin: 0 0 .5rem; padding: .2rem .6rem; font: inherit; font-size: .88rem; color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 7px; }
+.table-sound-pick .table-sound-pick-said { flex: none; margin: .6rem 0 0; font-size: .8rem; color: var(--ink-2); }
+@media (pointer: coarse) {
+  .table-sound-pick-hear { width: 44px; }
+  .table-sound-pick-item, .table-sound-pick-find { min-height: 44px; }
+}
+.table-sound-pick-group { margin: .6rem 0 .2rem; padding: 0 .6rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.table-sound-pick-group:first-child { margin-top: 0; }
 /* The status bar's item while the Table and Music tabs are closed. */
 .status-sound { flex: 0 1 auto; display: inline-flex; align-items: center; gap: .3rem; min-width: 0; max-width: 14rem; padding: .1rem .4rem; font: inherit; color: var(--ink-2); }
 .status-sound[hidden] { display: none; }
@@ -108,7 +129,7 @@
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* The Music tab is a sheet over the page, coming in from the right, as the Table's is (css/table.css). */
-  body[data-right-tab="music"] aside.right { top: calc(env(safe-area-inset-top) + .4rem); padding-top: 0; bottom: calc(3.4rem + env(safe-area-inset-bottom)); left: 0; right: 0; width: 100%; height: auto; transform: translateX(100%); border: 0; border-top: 1px solid var(--hair); border-radius: 14px 14px 0 0; }
+  body[data-right-tab="music"] aside.right { top: calc(env(safe-area-inset-top) + .4rem); padding-top: 0; bottom: env(safe-area-inset-bottom); left: 0; right: 0; width: 100%; height: auto; transform: translateX(100%); border: 0; border-top: 1px solid var(--hair); border-radius: 14px 14px 0 0; }
   /* The sheet starts below the status bar, its close at its own top. */
   body[data-right-tab="music"] .right-close { top: 0; }
   body.right-open[data-right-tab="music"] aside.right { transform: none; }
@@ -116,6 +137,7 @@
   .table-mini { height: 40px; }
   .table-mini .iconic { width: 36px; height: 36px; min-width: 36px; }
   .table-mini-name { height: 36px; }
+  .table-mini-here { height: 36px; }
   /* The Music tab: 44 px targets. */
   .music-view button, .music-list-box > summary, .music-track .music-track-name { min-height: 44px; }
   .music-buttons .iconic, .music-volume-row .iconic { width: 44px; height: 44px; }

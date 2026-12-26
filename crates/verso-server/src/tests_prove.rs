@@ -320,6 +320,11 @@ fn a_wrong_password_to_prove_is_a_refused_sign_in() {
                 .collect::<Vec<_>>()
         );
         // The same account's sign-in waits as well: one count, two doors.
+        // (The delay made a minute: the second it is after three failures
+        // may be over before a slow machine asks.)
+        for _ in 0..6 {
+            r.server.limiter.failed("in:prova@prove-wrong.example");
+        }
         let (status, _) = post(
             &r,
             "/api/signin",

@@ -50,6 +50,12 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant: unmaintained, via zbus (Tauri notification and single-instance plugins, Linux); https://rustsec.org/advisories/RUSTSEC-2026-0370; expires 2026-12-31" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names: unmaintained, via zbus (Tauri notification and single-instance plugins, Linux); https://rustsec.org/advisories/RUSTSEC-2026-0371; expires 2026-12-31" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: unmaintained, via zbus (Tauri notification and single-instance plugins, Linux); https://rustsec.org/advisories/RUSTSEC-2026-0372; expires 2026-12-31" },
+  # An "unmaintained" notice (not a vulnerability) for chrono, pulled by rmcp
+  # (the MCP server of verso-cli, ADR 0066) and its schemars, with no
+  # replacement there, and used by verso-app. Ratified by the maintainer on
+  # 2026-11-18 (option: an exception until 2026-12-31); revisit when rmcp
+  # moves off chrono.
+  { id = "RUSTSEC-2026-0543", reason = "chrono: unmaintained, via rmcp/schemars (verso-cli MCP) and verso-app; https://rustsec.org/advisories/RUSTSEC-2026-0543; expires 2026-12-31" },
 
 ]
 

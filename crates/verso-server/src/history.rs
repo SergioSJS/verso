@@ -27,7 +27,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use verso_contract::{ContractError, ErrorKind, VersionRestored};
-use verso_core::history::{self as core_history, Author, Kind, Recorded, Store, StoreError};
+use verso_core::history::{
+    self as core_history, Author, Kind, Listing, Recorded, Store, StoreError,
+};
 use verso_service::history::{self, Policy};
 use verso_service::{OpError, lock};
 
@@ -185,10 +187,25 @@ pub fn recorded(
                     // change would name the wrong one (and the later
                     // change, equal to them, would make none).
                     Ok(bytes) if crate::sync::sha256(&bytes) != *hash => Ok(()),
-                    Ok(bytes) => server
-                        .history
-                        .with(|s| s.record(folder, path, &bytes, at, &names, kind))
-                        .map(|_| wrote = true),
+                    Ok(bytes) => {
+                        let begins = |who| {
+                            let anew = |ws: &mut verso_core::Workspace| {
+                                let at = (path.as_str(), who);
+                                Ok(crate::campaign_came::begins_anew(server, folder, ws, at))
+                            };
+                            server.service.with_key(key, anew).unwrap_or(true)
+                        };
+                        let apart = by.account.is_some_and(begins);
+                        server
+                            .history
+                            .with(|s| {
+                                if apart {
+                                    s.begins(folder, path)?;
+                                }
+                                s.record(folder, path, &bytes, at, &names, kind)
+                            })
+                            .map(|_| wrote = true)
+                    }
                     // Gone again since, or not readable now: the next
                     // change of it is a version.
                     Err(_) => Ok(()),
@@ -464,14 +481,27 @@ pub async fn command(
         Some(sc) => sc.to_rel(p).unwrap_or_default(),
         None => p.to_owned(),
     };
+    let player = door.veiled().then(|| who.account.id.clone());
     blocking(move || {
-        let list = |s: &Server| -> Result<verso_contract::HistoryListing, ContractError> {
-            let l = s
-                .history
+        let past = || {
+            s.history
                 .with(|st| st.versions(&folder, &path))
-                .map_err(failed)?;
+                .map_err(failed)
+        };
+        let mut found = past()?;
+        // Nor the past of a file kept from them that is gone, whose name now
+        // follows a folder they write in, or is another file's.
+        if let Some(who) = player.as_deref() {
+            let told = s.service.with(&c, |ws| {
+                let asked = (path.as_str(), who);
+                let told = crate::campaign_came::past_told(&s, &folder, ws, asked, found);
+                Ok(told)
+            })?;
+            found = told.ok_or_else(|| not_found("no such version of this file"))?;
+        }
+        let list = |l: &Listing| -> Result<verso_contract::HistoryListing, ContractError> {
             let (_, size) = s.history.with(|st| st.size(&folder)).map_err(failed)?;
-            let mut listing = history::listing(&asked, &l, policy, size, "");
+            let mut listing = history::listing(&asked, l, policy, size, "");
             for v in &mut listing.versions {
                 v.path = out(&v.path);
             }
@@ -481,11 +511,7 @@ pub async fn command(
         let version = |s: &Server| -> Result<(String, Vec<u8>), ContractError> {
             let id: String = arg(&args, "id")?;
             let n = history::id_of(&id, "").map_err(OpError::into_contract)?;
-            let l = s
-                .history
-                .with(|st| st.versions(&folder, &path))
-                .map_err(failed)?;
-            if !l.versions.iter().any(|v| v.id == n) {
+            if !found.versions.iter().any(|v| v.id == n) {
                 return Err(not_found("no such version of this file"));
             }
             let (_, bytes) = s
@@ -505,7 +531,7 @@ pub async fn command(
             ..By::default()
         };
         match cmd.as_str() {
-            "history_list" => to_value(list(&s)?),
+            "history_list" => to_value(list(&found)?),
             "history_read" => {
                 let (id, bytes) = version(&s)?;
                 let mut read = history::text(&id, bytes);
@@ -537,13 +563,36 @@ pub async fn command(
                     .history
                     .with(|st| st.record(&folder, &path, &bytes, at, &[author], Kind::Restore))
                     .map_err(failed)?;
+                let before = crate::campaign::veil_of(&s, &folder);
                 let written =
                     crate::collab::restore_through(&s, &key, &path, &bytes, revision.as_deref())
                         .and_then(|through| match through {
                             Some(rev) => Ok(rev),
+                            // A file that is gone comes back with the access
+                            // it had, and one put over another file's name
+                            // too (ADR 0113 K.2). The file there going back
+                            // to its own past keeps what it has.
                             None => s.service.with(&c, |ws| {
-                                Ok(history::restore(ws, &path, &bytes, revision.as_deref())?
-                                    .revision)
+                                let hash = crate::sync::sha256(&bytes);
+                                let was = [(path.clone(), hash.clone())];
+                                let gone = found.gone.is_some();
+                                let new = crate::campaign_came::New {
+                                    path: &path,
+                                    of: if gone { &was } else { &[] },
+                                    like: &[],
+                                    still: &[],
+                                    waited: &[],
+                                    strange: false,
+                                    hash: gone.then_some(hash.as_str()),
+                                    bytes: &|| Some(bytes.clone()),
+                                    player: player.as_deref(),
+                                    away: false,
+                                    aside: false,
+                                };
+                                crate::campaign_came::write(&s, &folder, ws, &new, |ws| {
+                                    Ok(history::restore(ws, &path, &bytes, revision.as_deref())?
+                                        .revision)
+                                })
                             }),
                         });
                 let revision = match written {
@@ -560,6 +609,7 @@ pub async fn command(
                 };
                 crate::sync::reconcile_key_by(&s, &key, by, std::slice::from_ref(&path));
                 crate::sync::told(&s, &key, std::slice::from_ref(&path), &[], &[]);
+                crate::access_cmds::narrowed(&s, (&folder, &key), before, &path);
                 audit(
                     &s,
                     &actor,
@@ -587,7 +637,9 @@ pub async fn command(
                 let done = s.service.with(&c, |ws| {
                     let done =
                         history::copy_beside(ws, &path, &bytes, &stamp, lang.starts_with("pt"))?;
-                    crate::campaign_cmds::copy_kept(&s, &folder, &path, &done.path);
+                    let names = (path.as_str(), done.path.as_str(), found.gone.is_some());
+                    let by = (bytes.as_slice(), player.as_deref());
+                    crate::campaign_came::copied(&s, &folder, ws, names, by);
                     Ok(done)
                 })?;
                 crate::sync::reconcile_key_by(&s, &key, by, std::slice::from_ref(&done.path));
@@ -620,7 +672,7 @@ pub async fn command(
                     &format!("{path} ({id})"),
                     &folder,
                 );
-                to_value(list(&s)?)
+                to_value(list(&past()?)?)
             }
             _ => Err(refused("no such command")),
         }

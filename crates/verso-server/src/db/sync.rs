@@ -14,6 +14,19 @@ use serde::Serialize;
 
 use super::{Db, R, e, now};
 
+/// Schema 35: the log asked by a name, for which file a new one may be (ADR
+/// 0113 K.2, `campaign_came`), without reading it whole.
+pub(super) const CHANGES_BY_NAME: &str = r"
+CREATE INDEX changes_path ON changes(folder, path, seq);
+CREATE INDEX changes_renamed ON changes(folder, renamed_from, seq) WHERE renamed_from IS NOT NULL;
+";
+
+/// Schema 36: the log and the folder's files asked by their bytes (same).
+pub(super) const CHANGES_BY_BYTES: &str = r"
+CREATE INDEX changes_hash ON changes(folder, hash, seq) WHERE hash IS NOT NULL;
+CREATE INDEX manifest_hash ON manifest(folder, hash);
+";
+
 /// A file as sync last saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Known {
@@ -728,6 +741,204 @@ impl Db {
             )
             .optional()
             .map_err(e)
+    }
+
+    /// The files of the bytes `hash` names.
+    pub fn paths_of(&self, folder: &str, hash: &str) -> R<Vec<String>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare("SELECT path FROM manifest WHERE folder = ?1 AND hash = ?2")
+            .map_err(e)?;
+        st.query_map([folder, hash], |r| r.get::<_, String>(0))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
+    /// The last change of the log that left the bytes `hash` names at `path`.
+    pub fn last_with(&self, folder: &str, path: &str, hash: &str) -> R<Option<i64>> {
+        self.reader()
+            .query_row(
+                "SELECT MAX(seq) FROM changes WHERE folder = ?1 AND path = ?2 AND hash = ?3",
+                params![folder, path, hash],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// Every change of the log that left the bytes `hash` names, the last
+    /// `most`, and where: a file has them still, or had them once.
+    pub fn once_with(&self, folder: &str, hash: &str, most: usize) -> R<Vec<(i64, String)>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT seq, path FROM changes
+                 WHERE folder = ?1 AND hash = ?2 AND deleted = 0 ORDER BY seq DESC LIMIT ?3",
+            )
+            .map_err(e)?;
+        let most = i64::try_from(most).unwrap_or(i64::MAX);
+        st.query_map(params![folder, hash, most], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
+    /// The names of the files deleted, the last `most`, whose bytes were
+    /// last those `hash` names.
+    pub fn deleted_with(&self, folder: &str, hash: &str, most: usize) -> R<Vec<String>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT c.path FROM changes c WHERE c.folder = ?1 AND c.hash = ?2 AND c.deleted = 0
+                   AND (SELECT n.deleted FROM changes n WHERE n.folder = c.folder
+                          AND n.path = c.path AND n.seq > c.seq ORDER BY n.seq LIMIT 1) = 1
+                 GROUP BY c.path ORDER BY MAX(c.seq) DESC LIMIT ?3",
+            )
+            .map_err(e)?;
+        let most = i64::try_from(most).unwrap_or(i64::MAX);
+        st.query_map(params![folder, hash, most], |r| r.get::<_, String>(0))
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)
+    }
+
+    /// The bytes the file at `path` last had before change `seq`, by the log.
+    pub fn bytes_before(&self, folder: &str, path: &str, seq: i64) -> R<Option<String>> {
+        self.reader()
+            .query_row(
+                "SELECT hash FROM changes
+                 WHERE folder = ?1 AND path = ?2 AND seq < ?3 AND deleted = 0
+                 ORDER BY seq DESC LIMIT 1",
+                params![folder, path, seq],
+                |r| r.get(0),
+            )
+            .optional()
+            .map(Option::flatten)
+            .map_err(e)
+    }
+
+    /// How the file at `path` in change `after` first left that name: the
+    /// change, and the name it took (none: deleted). A rename is recorded as
+    /// the old name gone and then the new one, in one step: the deletion of a
+    /// name nothing had again before it was renamed is that rename's.
+    pub fn left_at(
+        &self,
+        folder: &str,
+        path: &str,
+        after: i64,
+    ) -> R<Option<(i64, Option<String>)>> {
+        let conn = self.reader();
+        let renamed: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT seq, path FROM changes
+                 WHERE folder = ?1 AND renamed_from = ?2 AND seq > ?3 ORDER BY seq LIMIT 1",
+                params![folder, path, after],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(e)?;
+        let deleted: Option<i64> = conn
+            .query_row(
+                "SELECT MIN(seq) FROM changes
+                 WHERE folder = ?1 AND path = ?2 AND seq > ?3 AND deleted = 1",
+                params![folder, path, after],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        let (Some(gone), Some((seq, to))) = (deleted, &renamed) else {
+            return Ok(match renamed {
+                Some((seq, to)) => Some((seq, Some(to))),
+                None => deleted.map(|seq| (seq, None)),
+            });
+        };
+        let again: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM changes WHERE folder = ?1 AND path = ?2
+                   AND seq > ?3 AND seq < ?4 AND deleted = 0)",
+                params![folder, path, gone, seq],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        Ok(Some(if again && gone < *seq {
+            (gone, None)
+        } else {
+            (*seq, Some(to.clone()))
+        }))
+    }
+
+    /// The names files at `path` were renamed to, the last `most`, each with
+    /// the change that did it.
+    pub fn renames_from(&self, folder: &str, path: &str, most: usize) -> R<Vec<(i64, String)>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare(
+                "SELECT seq, path FROM changes WHERE folder = ?1 AND renamed_from = ?2
+                 ORDER BY seq DESC LIMIT ?3",
+            )
+            .map_err(e)?;
+        st.query_map(
+            params![folder, path, i64::try_from(most).unwrap_or(i64::MAX)],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(e)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(e)
+    }
+
+    /// Whether any file was in the folder `dir` at the time `at`, by the log.
+    pub fn had_files(&self, folder: &str, dir: &str, at: i64) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM changes c WHERE folder = ?1 AND path > ?2 || '/'
+                   AND path < ?2 || '0' AND at < ?3 AND deleted = 0
+                   AND NOT EXISTS (SELECT 1 FROM changes l WHERE l.folder = ?1
+                     AND l.path = c.path AND l.seq > c.seq AND l.at < ?3))",
+                params![folder, dir, at],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// Whether the files of the folder `from`, which has none any more, are
+    /// those of the folder `to` now: it had none of its own at the time `at`,
+    /// and half of its files at least came from there.
+    pub fn came_whole(&self, folder: &str, (from, to): (&str, &str), at: i64) -> R<bool> {
+        let came = "EXISTS (SELECT 1 FROM changes r WHERE r.folder = ?1 AND r.path = f.path
+                      AND r.renamed_from > ?3 || '/' AND r.renamed_from < ?3 || '0')";
+        let conn = self.reader();
+        let older: bool = conn
+            .query_row(
+                &format!(
+                    "SELECT EXISTS (SELECT 1 FROM changes f WHERE folder = ?1 AND path > ?2 || '/'
+                       AND path < ?2 || '0' AND at < ?4 AND deleted = 0
+                       AND NOT EXISTS (SELECT 1 FROM changes l WHERE l.folder = ?1
+                         AND l.path = f.path AND l.seq > f.seq AND l.at < ?4)
+                       AND NOT {came})"
+                ),
+                params![folder, to, from, at],
+                |r| r.get(0),
+            )
+            .map_err(e)?;
+        if older {
+            return Ok(false);
+        }
+        conn.query_row(
+            &format!(
+                "SELECT COALESCE(SUM({came}), 0) * 2 >= COUNT(*) AND COUNT(*) > 0
+                 FROM manifest f WHERE folder = ?1 AND path > ?2 || '/' AND path < ?2 || '0'"
+            ),
+            params![folder, to, from],
+            |r| r.get(0),
+        )
+        .map_err(e)
+    }
+
+    /// As if everything a folder's log holds had been done an hour before.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn an_hour_later_for_tests(&self, folder: &str) -> R<()> {
+        let sql = "UPDATE changes SET at = at - 3600 WHERE folder = ?1";
+        self.conn().execute(sql, [folder]).map_err(e)?;
+        Ok(())
     }
 
     /// The bytes a folder's files take as sync last saw them — kept by

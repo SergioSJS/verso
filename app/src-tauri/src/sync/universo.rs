@@ -206,6 +206,11 @@ impl Remote for Universo {
             Condition::Absent => None,
             Condition::Version(v) => Some(v.as_str()),
         };
+        // A scene is not sent to a server that would show it whole to its
+        // players: looked for in each piece, with the end of the one before.
+        let refused = self.socket.no_scenes();
+        let refused = refused.filter(|_| crate::compat::is_board(path));
+        let mut seen: Vec<u8> = Vec::new();
         let mut offset = 0_u64;
         let mut first = true;
         loop {
@@ -216,18 +221,42 @@ impl Remote for Universo {
                 None => return Err(changed()),
             };
             first = false;
+            if let Some(why) = &refused {
+                seen.extend_from_slice(&piece);
+                if verso_core::canvas_keys::holds_a_cut(&seen) {
+                    return Err(RemoteError::new(RemoteErrorKind::Failed, why.clone()));
+                }
+                seen.drain(..seen.len().saturating_sub(64));
+            }
             let end = offset + piece.len() as u64;
-            let (answer, _) = self.ask(
-                "sync_put",
-                json!({
-                    "path": path,
-                    "offset": offset,
-                    "size": meta.size,
-                    "hash": meta.hash,
-                    "base": base,
-                }),
-                Some(piece),
-            )?;
+            let mut args = json!({
+                "path": path,
+                "offset": offset,
+                "size": meta.size,
+                "hash": meta.hash,
+                "base": base,
+            });
+            if offset == 0 {
+                // Said empty too: one that says nothing is an app that knows
+                // of no such thing, and what it sends may be any hidden file.
+                args["like"] = json!(meta.like);
+                if !meta.of.is_empty() {
+                    args["of"] = json!(meta.of);
+                }
+                if !meta.still.is_empty() {
+                    args["still"] = json!(meta.still);
+                }
+                if !meta.waited.is_empty() {
+                    args["waited"] = json!(meta.waited);
+                }
+                if meta.strange {
+                    args["strange"] = json!(true);
+                }
+                if let Some(since) = meta.since {
+                    args["since"] = json!(since);
+                }
+            }
+            let (answer, _) = self.ask("sync_put", args, Some(piece))?;
             if answer["done"] == true {
                 return Ok(Written {
                     path: answer["path"].as_str().unwrap_or(path).to_owned(),
@@ -259,6 +288,14 @@ impl Remote for Universo {
                 "a rename names the version it moves",
             ));
         };
+        // Another kind of file made a board by its name: its bytes, already
+        // there, were never looked at for a scene (`write`).
+        if let Some(why) = self.socket.no_scenes()
+            && crate::compat::is_board(to)
+            && !crate::compat::is_board(from)
+        {
+            return Err(RemoteError::new(RemoteErrorKind::Failed, why));
+        }
         let (answer, _) = self.ask(
             "sync_rename",
             json!({ "from": from, "to": to, "base": base }),
@@ -268,6 +305,27 @@ impl Remote for Universo {
             path: answer["path"].as_str().unwrap_or(to).to_owned(),
             version: base.clone(),
         })
+    }
+
+    /// The folder's tables, as the window asks for them.
+    fn tables(&self) -> Result<Vec<String>> {
+        let (answer, _) = self.ask("campaign_status", json!({}), None)?;
+        let all = answer["tables"].as_array().into_iter().flatten();
+        let roots = all.filter_map(|t| t["root"].as_str());
+        Ok(roots.map(str::to_owned).collect())
+    }
+
+    /// The window's own command: the table, its shares and the links to it go
+    /// along.
+    fn rename_table(&self, from: &str, to: &str) -> Result<(String, Vec<verso_core::sync::Was>)> {
+        let (answer, _) = self.ask("rename_entry", json!({ "from": from, "to": to }), None)?;
+        let also = answer["also"].as_array().into_iter().flatten();
+        let also = also.filter_map(|m| {
+            let at = |side: &str| m[side].as_str().map(str::to_owned);
+            Some((at("from")?, at("to")?))
+        });
+        let landed = answer["path"].as_str().unwrap_or(to).to_owned();
+        Ok((landed, also.collect()))
     }
 
     /// `access_get` with `brief`: what the server's one judgement says this

@@ -289,6 +289,7 @@ impl Service {
                     changed,
                     removed,
                     moved: Vec::new(),
+                    written: None,
                     listing: false,
                     index: no_index(),
                 },

@@ -16,6 +16,7 @@ import { fail } from "../errors";
 import { allNotes } from "../folder";
 import { folderLayerNow } from "../folderLayer";
 import { layout, openNote } from "../layout/spaces";
+import type { MenuItem } from "../menu";
 import { NoteLeaf } from "../leaves/note";
 import { opening } from "../opening";
 import { settings } from "../settings";
@@ -217,7 +218,7 @@ export function whenOf(iso: string): When {
 
 /** Previous and Next in a periodic note's own menu (item 8); nothing for
  *  another note. */
-export function periodicMenu(path: string): [string, () => void, string][] {
+export function periodicMenu(path: string): MenuItem[] {
   if (!periodOfPath(path)) return [];
   return [
     [ps.previous, () => stepPeriodNote(-1, path), "chevronLeft"],

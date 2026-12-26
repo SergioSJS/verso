@@ -44,6 +44,19 @@ test("Ctrl+C interrupts; with a selection Mod+C copies; Mod+V pastes", () => {
   assert.equal(routeKey("Mod-v", true, false), "paste");
 });
 
+test("Ctrl+Shift+C copies a selection on Windows and Linux, as Windows Terminal and GNOME Terminal do", () => {
+  // Mod is Ctrl there: Ctrl+Shift+C with a selection copies, without one it
+  // is the shell's, as before.
+  assert.equal(routeKey("Mod-Shift-c", false, true), "copy");
+  assert.equal(routeKey("Mod-Shift-c", false, false), "shell");
+  // Ctrl+C keeps both of its meanings.
+  assert.equal(routeKey("Mod-c", false, true), "copy");
+  assert.equal(routeKey("Mod-c", false, false), "shell");
+  // macOS: ⌘⇧C stays the app's; ⌃⇧C the shell's.
+  assert.equal(routeKey("Mod-Shift-c", true, true), "app");
+  assert.equal(routeKey("Ctrl-Shift-c", true, true), "shell");
+});
+
 test("the shell's own keys reach it; ⌘ never does on macOS", () => {
   // The shell's Ctrl keys on Windows and Linux (Mod is Ctrl there).
   for (const combo of ["Mod-r", "Mod-d", "Mod-l", "Mod-a", "Mod-e", "Mod-u", "Mod-z"]) assert.equal(routeKey(combo, false, false), "shell", combo);

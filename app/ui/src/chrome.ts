@@ -13,22 +13,24 @@ import { openFolderDialog } from "./open";
 import { page } from "./settings";
 import { t } from "./strings";
 import { mayOfferExample } from "./web/landing";
-import { PHONE_MEDIA } from "./screen/phone";
+import { DRAWER_MEDIA, PHONE_MEDIA } from "./screen/phone";
 
 /* ---------- Toggles ---------- */
+/** The side bars' toggles, in the window's top row (the maintainer,
+ *  2026-12-06): the file list's at the top-left, beside the arrows, the
+ *  right panel's at the top-right (index.html, css/toprow.css). A phone
+ *  has its bottom bar's instead. */
 export const toggleSideButton = el<HTMLButtonElement>("toggle-side");
 export const toggleRightButton = el<HTMLButtonElement>("toggle-right");
 export function paintToggles(): void {
   refreshFrame();
   ribbon?.paint();
-  toggleSideButton.classList.toggle("off", document.body.classList.contains("no-side"));
-  toggleRightButton.classList.toggle("off", document.body.classList.contains("no-right"));
   paintExpanded();
 }
 /** The sidebar, and the right panel, on screen: a drawer open in a
  *  narrow window, else not hidden. */
 export function sideShown(): boolean {
-  return narrow.matches ? document.body.classList.contains("side-open") : !document.body.classList.contains("no-side");
+  return drawer.matches ? document.body.classList.contains("side-open") : !document.body.classList.contains("no-side");
 }
 export function rightShown(): boolean {
   return narrow.matches ? document.body.classList.contains("right-open") : !document.body.classList.contains("no-right");
@@ -40,13 +42,19 @@ export function paintExpanded(): void {
   refreshFrame();
   // The table's unread count follows whether the right panel is on screen (ADR 0107 item 13).
   dispatchEvent(new Event("verso:table-visibility"));
-  toggleSideButton.setAttribute("aria-expanded", String(sideShown()));
+  const side = sideShown();
+  // Named for what a press does now, with its keys: "Ocultar arquivos
+  // (⌘⌥←)", "Mostrar painel da direita (⌘⌥→)".
+  const sideLabel = side ? t.hideSide : t.showSide;
+  toggleSideButton.setAttribute("aria-expanded", String(side));
+  toggleSideButton.dataset["label"] = sideLabel;
+  toggleSideButton.title = withKeys(sideLabel, keyOf("toggle-side"));
+  toggleSideButton.setAttribute("aria-label", sideLabel);
   // The phone's bottom bar (and the edge tab) open the same drawer: they say
   // whether it is out, as the panel's buttons do below.
-  for (const b of document.querySelectorAll<HTMLElement>(".bar-files")) b.setAttribute("aria-expanded", String(sideShown()));
+  for (const b of document.querySelectorAll<HTMLElement>(".bar-files")) b.setAttribute("aria-expanded", String(side));
   const shown = rightShown();
-  // Named for what a press does now, with its keys: "Mostrar painel da
-  // direita (⌘⌥→)". The same name on every control that toggles it.
+  // The same name on every control that toggles the right panel.
   const verbLabel = shown ? t.hideRight : t.showRight;
   for (const b of [toggleRightButton, ...document.querySelectorAll<HTMLElement>(".bar-right")]) {
     b.setAttribute("aria-expanded", String(shown));
@@ -54,13 +62,29 @@ export function paintExpanded(): void {
     b.title = withKeys(verbLabel, keyOf("toggle-right"));
     b.setAttribute("aria-label", verbLabel);
   }
-  ui.ribbon.querySelector('[data-id="files"]')?.setAttribute("aria-expanded", String(sideShown()));
-  ui.ribbon.querySelector('[data-id="right"]')?.setAttribute("aria-expanded", String(rightShown()));
 }
 /** A phone's window (screen/phone.ts). */
 export const narrow = window.matchMedia(PHONE_MEDIA);
+/** A window whose file list is a drawer: a phone's, or one up to 1100 px
+ *  wide (screen/phone.ts). */
+export const drawer = window.matchMedia(DRAWER_MEDIA);
+/** Up to 1100 px, off a phone, the ribbon is a row of the drawer
+ *  (2026-11-20), under its top row, where the file list's toggle sits
+ *  (2026-12-06): inside the side bar, so its icons wrap with the drawer's
+ *  width; back before it, its own column, on a wider window. A phone has
+ *  no ribbon (its bottom bar and the drawer's foot). */
+export function placeRibbon(): void {
+  const side = document.querySelector("aside.side");
+  if (!side) return;
+  if (drawer.matches && !narrow.matches) {
+    if (ui.ribbon.parentElement === side) return;
+    const top = side.querySelector(".side-top");
+    if (top) top.after(ui.ribbon);
+    else side.prepend(ui.ribbon);
+  } else if (ui.ribbon.parentElement === side) side.before(ui.ribbon);
+}
 export function toggleSide(): void {
-  if (narrow.matches) {
+  if (drawer.matches) {
     document.body.classList.toggle("side-open");
     document.body.classList.remove("right-open");
     paintExpanded();
@@ -83,7 +107,11 @@ export function toggleRight(): void {
 export const rightDivider = el<HTMLDivElement>("right-divider");
 
 /* ---------- Folder ---------- */
-export function lesson(): void {
+/** `opening`: a server's window that is only finding out which folder it
+ *  opens (its address's, a player's only one): it says so, and offers no
+ *  choice of a folder it is about to answer itself (the VTT review of
+ *  2026-12-22: who joined a table read "Escolha uma pasta" first). */
+export function lesson(opening = false): void {
   page?.classList.add("empty");
   const box = h("div", "lesson");
   // A read link's window has one folder, its link's (ADR 0105): until it
@@ -91,10 +119,10 @@ export function lesson(): void {
   // WebKit (the re-test of 2026-11-04) — it says the folder is opening,
   // as the status bar does for any folder, never the start page's choice
   // of a folder.
-  if (document.documentElement.dataset["visitor"] === "link") {
-    const opening = h("p", "lesson-opening", t.openingFolder);
-    opening.setAttribute("role", "status");
-    box.append(opening);
+  if (opening || document.documentElement.dataset["visitor"] === "link") {
+    const said = h("p", "lesson-opening", t.openingFolder);
+    said.setAttribute("role", "status");
+    box.append(said);
     ui.panes.replaceChildren(box);
     return;
   }
@@ -116,9 +144,16 @@ export function lesson(): void {
     importBtn.classList.add("lesson-secondary");
     const actions = h("div", "lesson-actions");
     actions.append(choose);
-    void commands.serverFolders(location.origin).then((r) => {
-      if (r.status === "ok" && mayOfferExample(r.data) && box.isConnected) actions.append(importBtn);
-    });
+    // A list that does not come (the page left mid-load, the network fell)
+    // offers no example: the folder button above still opens the dialog,
+    // which says what went wrong. The rejection is ended here, not left
+    // unhandled in the console.
+    void commands.serverFolders(location.origin).then(
+      (r) => {
+        if (r.status === "ok" && mayOfferExample(r.data) && box.isConnected) actions.append(importBtn);
+      },
+      () => undefined,
+    );
     box.append(h("h1", "", t.lessonServerTitle), h("p", "", t.lessonServerBody), actions);
     ui.panes.replaceChildren(box);
     return;
@@ -130,6 +165,13 @@ export function lesson(): void {
     importBtn,
   );
   ui.panes.replaceChildren(box);
+}
+
+/** The window's first question was answered with no folder: the start page
+ *  in place of "opening", unless something else took its place (a closed
+ *  table's page). */
+export function lessonAnswered(): void {
+  if (ui.panes.querySelector(".lesson-opening") && document.documentElement.dataset["visitor"] !== "link") lesson();
 }
 
 export const sideDivider = el<HTMLDivElement>("side-divider");

@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { FoldLatch, toolsBelow } from "./toolsFold";
 
 /** Puts the insert menu into Excalidraw's toolbar, before the divider of
  *  its "More tools": Excalidraw has no slot there, so a node of Verso's is
@@ -120,29 +121,56 @@ export function useTidyContextMenu(canvas: RefObject<HTMLDivElement | null>): vo
   }, [canvas]);
 }
 
+/** Whether Verso's corner island goes to Excalidraw's footer, the top row
+ *  being too short for it. The island is icons only, each with the quick
+ *  tip (the triage of 2026-11-19: the names folded and unfolded at every
+ *  frame); the decision is toolsFold.ts's, with a margin to come back and
+ *  at most one change for one size of the board, so that the island moving
+ *  can never move it back. */
 export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean {
   const [below, setBelow] = useState(false);
   const toolsWidth = useRef(180);
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;
+    let island: HTMLElement | null = null;
+    let now = false;
+    const latch = new FoldLatch();
+    const put = (v: boolean): void => {
+      now = v;
+      setBelow(v);
+    };
     const measure = (): void => {
       // The board's width, for the toolbar of the phone layout (style.css):
       // a percentage there would be of the toolbar's own box.
       c.style.setProperty("--board-width", `${c.clientWidth}px`);
       const ex = c.querySelector(".excalidraw");
+      const tools = c.querySelector<HTMLElement>(".board-ex-tools");
+      if (tools && tools !== island) {
+        island = tools;
+        // Another set of tools (a selection) is another width.
+        ro.observe(tools);
+      }
       if (ex?.classList.contains("excalidraw--mobile")) {
-        setBelow(false);
+        put(false);
         return;
       }
       const top = c.querySelector(".App-menu_top");
       const bar = c.querySelector(".App-toolbar");
       if (!ex || !top || !bar) return;
-      const tools = c.querySelector<HTMLElement>(".layer-ui__wrapper__top-right .board-ex-tools");
-      if (tools && !tools.contains(document.activeElement)) toolsWidth.current = tools.getBoundingClientRect().width;
+      // Measured on the top row only: in the footer the island may be
+      // folded out of the map's way (a pixel wide), which says nothing of
+      // the room it takes.
+      const topTools = c.querySelector<HTMLElement>(".layer-ui__wrapper__top-right .board-ex-tools");
+      if (topTools && !topTools.contains(document.activeElement)) toolsWidth.current = topTools.getBoundingClientRect().width;
       const left = c.querySelector(".App-menu_top__left")?.getBoundingClientRect().width ?? 0;
-      const room = top.getBoundingClientRect().width - bar.getBoundingClientRect().width - left - 48;
-      setBelow(room < toolsWidth.current);
+      const barWidth = bar.getBoundingClientRect().width;
+      const room = top.getBoundingClientRect().width - barWidth - left - 48;
+      // What a real resize or another set of tools changes, and the island
+      // going up or down does not.
+      const buttons = tools ? Array.from(tools.querySelectorAll("[data-testid]"), (b) => b.getAttribute("data-testid")).join(",") : "";
+      const key = `${c.clientWidth}|${Math.round(barWidth)}|${Math.round(left)}|${buttons}`;
+      put(latch.settle(key, now, toolsBelow(now, room, toolsWidth.current)));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(c);
@@ -157,7 +185,7 @@ export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean
         watched = bar;
         ro.observe(bar);
         measure();
-      } else if (layout) measure();
+      } else if (layout || c.querySelector(".board-ex-tools") !== island) measure();
     });
     mo.observe(c, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     measure();
@@ -180,6 +208,8 @@ export type BoardPreview = {
 
 const PRESS_MS = 450;
 const STILL_PX = 8;
+/** The board's own controls, over the cards. */
+const CONTROLS = ".board-rail, .board-sub, .board-edit, .board-edit-foot, .board-picked, .board-token-hud, [role='menu']";
 
 export function useCardPreview(canvas: RefObject<HTMLDivElement | null>, preview: BoardPreview | undefined): void {
   useEffect(() => {
@@ -203,12 +233,16 @@ export function useCardPreview(canvas: RefObject<HTMLDivElement | null>, preview
     };
     const move = (e: PointerEvent): void => {
       if (e.pointerType === "touch") return;
-      preview.at(e.buttons ? null : nameAt(e.clientX, e.clientY), e.clientX, e.clientY, e.metaKey || e.ctrlKey);
+      // Over the board's own controls (the mode rail, a tool's sub-rail, its
+      // bar or pop-out) no card under them is named: a card's preview would
+      // stand over the button and take its click.
+      const over = e.target instanceof Element && e.target.closest(CONTROLS) !== null;
+      preview.at(e.buttons || over ? null : nameAt(e.clientX, e.clientY), e.clientX, e.clientY, e.metaKey || e.ctrlKey);
     };
     const leave = (e: PointerEvent): void => preview.at(null, e.clientX, e.clientY, false);
     let held: { id: number; x: number; y: number; timer: number } | null = null;
     const down = (e: PointerEvent): void => {
-      if (e.pointerType !== "touch" || !e.isPrimary) return;
+      if (e.pointerType !== "touch" || !e.isPrimary || (e.target instanceof Element && e.target.closest(CONTROLS) !== null)) return;
       const el = nameAt(e.clientX, e.clientY);
       if (!el) return;
       const x = e.clientX;
@@ -263,8 +297,10 @@ export function useCardButtons(canvas: RefObject<HTMLDivElement | null>): void {
       }
       return null;
     };
+    /** On the board's own controls (the rail, a sub-rail): theirs, never a card's under them. */
+    const ours = (e: PointerEvent): boolean => e.target instanceof Element && e.target.closest(CONTROLS) !== null;
     const down = (e: PointerEvent): void => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || ours(e)) return;
       const b = buttonAt(e.clientX, e.clientY);
       if (!b) return;
       pressed = b;
@@ -286,7 +322,7 @@ export function useCardButtons(canvas: RefObject<HTMLDivElement | null>): void {
         slide(pressed, e.clientX, "input");
         return;
       }
-      const b = e.buttons ? null : buttonAt(e.clientX, e.clientY);
+      const b = e.buttons || ours(e) ? null : buttonAt(e.clientX, e.clientY);
       if (b === hover) return;
       hover?.classList.remove("is-hover");
       b?.classList.add("is-hover");

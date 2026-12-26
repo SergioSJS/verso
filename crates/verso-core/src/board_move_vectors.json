@@ -1,0 +1,50 @@
+{
+  "about": "ADR 0121 item 5 (T10) and the maintainer's report of 2026-11-18: the move judge's vectors, read by crates/verso-core/src/board_move.rs (its tests) and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/moveJudge.ts) judges the game master's Jogar moves as the server judges a player's. A token is 70 x 70; `from` and `to` are its box's corner.",
+  "nodes": [
+    { "id": "s", "type": "group", "x": 100, "y": 100, "width": 700, "height": 700,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
+        "walls": { "version": 1, "segments": [
+          { "id": "w1", "line": [350, 0, 350, 280] },
+          { "id": "d1", "line": [350, 280, 350, 350], "door": {} },
+          { "id": "w2", "line": [350, 350, 350, 420], "blocks": "move" },
+          { "id": "zq", "line": [350, 420, 350, 490], "blocks": "zqfuture" },
+          { "line": [600, 600, 650, 650] },
+          { "id": "odd", "line": [1, 2, 3] },
+          { "id": "odd2", "line": ["a", 0, 0, 0] },
+          { "id": "d-open", "line": [500, 0, 500, 70], "door": { "open": true } }
+        ] } } } },
+    { "id": "u", "type": "group", "x": 150, "y": 150, "width": 200, "height": 200,
+      "verso": { "scene": { "version": 1 } } },
+    { "id": "t", "type": "group", "x": 900, "y": 100, "width": 300, "height": 300,
+      "verso": { "scene": { "version": 1 } } }
+  ],
+  "walls": { "s": 6, "u": 0, "t": 0 },
+  "cases": [
+    { "name": "in the open (the inner scene is home)", "from": [170, 170], "to": [240, 170], "answer": "ok" },
+    { "name": "out of the inner scene, its bounds", "from": [170, 170], "to": [310, 170], "answer": "blocked" },
+    { "name": "through a wall", "from": [380, 170], "to": [450, 170], "answer": "blocked" },
+    { "name": "through a shut door", "from": [380, 380], "to": [450, 380], "answer": "blocked" },
+    { "name": "through the door the table opened", "from": [380, 380], "to": [450, 380], "doors": [["s", "d1", true]], "answer": "ok" },
+    { "name": "through a move-only wall", "from": [380, 450], "to": [450, 450], "answer": "blocked" },
+    { "name": "through a wall of a kind not known", "from": [380, 520], "to": [450, 520], "answer": "blocked" },
+    { "name": "through the gap below", "from": [380, 600], "to": [450, 600], "answer": "ok" },
+    { "name": "a joint leaves no gap, the door open", "from": [380, 310], "to": [450, 380], "doors": [["s", "d1", true]], "answer": "blocked" },
+    { "name": "stepping off a wall's line", "from": [415, 170], "to": [345, 170], "answer": "ok" },
+    { "name": "a wall with no id still blocks", "from": [655, 670], "to": [725, 670], "answer": "blocked" },
+    { "name": "a door the file starts open", "from": [530, 100], "to": [600, 100], "answer": "ok" },
+    { "name": "a door the file starts open, shut by the table", "from": [530, 100], "to": [600, 100], "doors": [["s", "d-open", false]], "answer": "blocked" },
+    { "name": "out of the scene", "from": [500, 700], "to": [500, 770], "answer": "blocked" },
+    { "name": "in no scene", "from": [2000, 2000], "to": [2070, 2000], "answer": "blocked" },
+    { "name": "into another scene", "from": [1060, 170], "to": [1130, 170], "answer": "ok" },
+    { "name": "the size changed", "from": [500, 170], "to": [570, 170], "size": [140, 70], "answer": "blocked" },
+    { "name": "paused", "from": [500, 170], "to": [570, 170], "paused": ["s"], "answer": "paused" },
+    { "name": "another scene paused", "from": [500, 170], "to": [570, 170], "paused": ["t"], "answer": "ok" },
+    { "name": "no move, paused", "from": [500, 170], "to": [500, 170], "paused": ["s"], "answer": "ok" },
+    { "name": "a long drop stopped by the first wall", "from": [170, 600], "to": [660, 170], "answer": "blocked" },
+    { "name": "a resize the caller sized, in the open", "from": [500, 170], "to": [570, 170], "size": [140, 140], "resize": true, "answer": "ok" },
+    { "name": "a resize the caller sized, out of its scene", "from": [500, 170], "to": [640, 170], "size": [210, 70], "resize": true, "answer": "blocked" },
+    { "name": "a resize the caller sized, through a wall", "from": [380, 170], "to": [450, 170], "size": [140, 140], "resize": true, "answer": "blocked" },
+    { "name": "a resize the caller sized, its scene paused", "from": [500, 170], "to": [570, 170], "size": [140, 140], "resize": true, "paused": ["s"], "answer": "paused" },
+    { "name": "a resize to no box", "from": [500, 170], "to": [570, 170], "size": [0, 70], "resize": true, "answer": "blocked" }
+  ]
+}

@@ -31,14 +31,15 @@
 //! [`PAGE_MOST`]; a table's log keeps [`crate::db::ROWS_MOST`] entries.
 //! Text is never written to the server's log.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use verso_contract::{
-    ContractError, DiceRoll, DiceStyles, ErrorKind, OracleDraw, TableCleared, TableEntry,
-    TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved, TableRoster,
+    ContractError, DiceRoll, DiceStyles, ErrorKind, OracleAsk, OracleDraw, TableCleared,
+    TableEntry, TableImages, TableJoin, TableMember, TablePage, TablePinned, TableRemoved,
+    TableRoster,
 };
 use verso_service::lock;
 
@@ -69,7 +70,7 @@ pub const BURST: f64 = 20.0;
 const COLOUR: &str = "#b5651d";
 
 /// What the commands of the table are.
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 11] = [
     "table_join",
     "table_leave",
     "table_look",
@@ -77,6 +78,7 @@ pub const COMMANDS: [&str; 10] = [
     "table_send_image",
     "table_attach",
     "table_roll",
+    "table_oracle",
     "table_pin",
     "table_delete",
     "table_clear",
@@ -107,6 +109,46 @@ type Key = (String, String);
 #[derive(Default)]
 pub struct Tables {
     map: Mutex<HashMap<Key, HashMap<String, Member>>>,
+    /// The windows whose connection answers nothing just now ([`silent`]).
+    silent: Mutex<HashSet<String>>,
+}
+
+/// The connection of the window `client` answers nothing (`on`), or is heard
+/// again. It keeps its place at the tables — closing it is `rpc.rs`'s, and
+/// only later, as a large file on its way up says nothing either — but it is
+/// not said to be there: the others learn in the time of a ping that its
+/// person is gone, not in minutes (the review of 2026-12-22). A loss shorter
+/// than a ping is told to nobody.
+pub fn silent(server: &Arc<Server>, client: &str, on: bool) {
+    {
+        let mut silent = lock(&server.tables.silent);
+        if !(if on {
+            silent.insert(client.to_owned())
+        } else {
+            silent.remove(client)
+        }) {
+            return;
+        }
+    }
+    let at: Vec<Key> = lock(&server.tables.map)
+        .iter()
+        .filter(|(_, members)| members.contains_key(client))
+        .map(|(key, _)| key.clone())
+        .collect();
+    if at.is_empty() {
+        return;
+    }
+    let server = server.clone();
+    tokio::task::spawn_blocking(move || {
+        for (folder, table) in at {
+            tell_roster(&server, &folder, &table);
+        }
+    });
+}
+
+/// The windows that answer nothing now ([`silent`]).
+pub fn silent_now(server: &Server) -> HashSet<String> {
+    lock(&server.tables.silent).clone()
 }
 
 /// What an entry holds besides its columns, as kept.
@@ -120,6 +162,10 @@ struct Body {
     text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     image: Option<String>,
+    /// What a roll's source reached when rolled (`table_source.rs`): `""`
+    /// none; absent, not known (a row from before, or not asked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_at: Option<String>,
 }
 
 fn refused(message: &str) -> ContractError {
@@ -149,15 +195,42 @@ fn view_in(
     veil: Option<&crate::campaign::Veil>,
 ) -> Option<TableEntry> {
     let mut entry = view_masked(row, viewer, role)?;
-    if let (Some(veil), Role::Reader) = (veil, role)
-        && entry
+    if let (Some(veil), Role::Reader) = (veil, role) {
+        if entry
             .path
             .as_deref()
             .is_some_and(|p| veil.hides_note_from(p, viewer))
-    {
-        entry.path = None;
-        if let Some(roll) = entry.roll.as_mut() {
-            roll.source = None;
+        {
+            entry.path = None;
+            if let Some(roll) = entry.roll.as_mut() {
+                roll.source = None;
+            }
+            if let Some(draw) = entry.draw.as_mut() {
+                draw.table_name = None;
+            }
+        }
+        // A random table in a note she does not see is not named to her.
+        if let Some(roll) = entry.roll.as_mut()
+            && roll.source.is_some()
+        {
+            let at = serde_json::from_str::<Body>(&row.body)
+                .ok()
+                .and_then(|b| b.source_at);
+            if crate::table_source::kept_from(veil, viewer, at.as_deref()) {
+                roll.source = None;
+            }
+        }
+        // Nor an oracle table's name (`table_oracle`): its note, when it
+        // lives in one, judged as a roll's source (a built-in has none).
+        if let Some(draw) = entry.draw.as_mut()
+            && draw.table_name.is_some()
+        {
+            let at = serde_json::from_str::<Body>(&row.body)
+                .ok()
+                .and_then(|b| b.source_at);
+            if at.is_some() && crate::table_source::kept_from(veil, viewer, at.as_deref()) {
+                draw.table_name = None;
+            }
         }
     }
     Some(entry)
@@ -302,6 +375,21 @@ fn member_clients(server: &Server, folder: &str, table: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The windows at `table` of `folder`, each with its account and name; not
+/// the [`silent`] ones.
+pub(crate) fn seated(server: &Server, folder: &str, table: &str) -> Vec<(String, String, String)> {
+    let silent = silent_now(server);
+    lock(&server.tables.map)
+        .get(&key_of(folder, table))
+        .map(|m| {
+            m.iter()
+                .filter(|(c, _)| !silent.contains(*c))
+                .map(|(c, x)| (c.clone(), x.account.clone(), x.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub(crate) fn is_member(server: &Server, folder: &str, table: &str, client: &str) -> bool {
     lock(&server.tables.map)
         .get(&key_of(folder, table))
@@ -344,13 +432,17 @@ fn tell_all(server: &Server, (folder, table): (&str, &str), event: &str, payload
 
 /// Who is at the table: one per account, in the order they came.
 fn roster(server: &Server, folder: &str, table: &str) -> Vec<TableMember> {
+    let silent = silent_now(server);
     let map = lock(&server.tables.map);
     let Some(members) = map.get(&key_of(folder, table)) else {
         return Vec::new();
     };
-    let mut all: Vec<(&String, &Member)> = members.iter().collect();
+    let mut all: Vec<(&String, &Member)> = members
+        .iter()
+        .filter(|(c, _)| !silent.contains(*c))
+        .collect();
     all.sort_by(|a, b| a.0.cmp(b.0));
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     all.into_iter()
         .filter(|(_, m)| seen.insert(m.account.clone()))
         .map(|(_, m)| TableMember {
@@ -369,6 +461,8 @@ fn tell_roster(server: &Server, folder: &str, table: &str) {
         members,
     };
     tell_all(server, (folder, table), "table-roster", &payload);
+    // Who runs the play hears where everyone is again (ADR 0121 item 13).
+    crate::table_where::roster_changed(server, folder, table);
 }
 
 /// The window `client` left: out of every table it was at, or of the
@@ -377,7 +471,10 @@ pub fn gone(server: &Server, client: &str) {
     // Its live shares first: they end because it went (ADR 0116 item 16),
     // whatever its leaving does to the tables.
     crate::table_share::gone(server, client);
+    // Where it played goes with it (ADR 0121 item 13).
+    crate::table_where::gone(server, client);
     leave(server, client, None);
+    lock(&server.tables.silent).remove(client);
 }
 
 /// The window `client` left `table` of `folder`, or every table it was at
@@ -468,6 +565,39 @@ fn append(
     row.id = server.db.table_add(folder, &row).map_err(failed)?;
     tell_row(server, folder, &row);
     Ok(row)
+}
+
+/// A session opened or closed (ADR 0110 item 10): an entry of `kind`
+/// `session` or `session-end`, its `text` the session's number, in the game
+/// master's name. Every window at the table hears it, players included: a
+/// session is the table's, never a note's.
+pub(crate) fn mark(
+    server: &Server,
+    (folder, table): (&str, &str),
+    (account, name): (&str, &str),
+    (kind, n): (&str, i64),
+) -> Result<TableRow, ContractError> {
+    append(
+        server,
+        (folder, table),
+        New {
+            kind,
+            account,
+            name,
+            path: None,
+            secret: false,
+            readers_hidden: false,
+            body: Body {
+                text: Some(n.to_string()),
+                ..Body::default()
+            },
+        },
+    )
+}
+
+/// The entry `row` as the game master sees it, at the folder itself.
+pub(crate) fn as_master(row: &TableRow, account: &str) -> Option<TableEntry> {
+    view(row, account, Role::Owner)
 }
 
 /// The root of the table a folder's calls with no table named (an old
@@ -567,6 +697,10 @@ pub fn note_roll(
             readers_hidden,
             body: Body {
                 roll: Some(roll.clone()),
+                source_at: roll
+                    .source
+                    .as_deref()
+                    .and_then(|s| crate::table_source::reached(server, key, Some(path), s)),
                 ..Body::default()
             },
         },
@@ -635,6 +769,36 @@ fn note_path(path: &str) -> Result<String, ContractError> {
         Ok(path.to_owned())
     } else {
         Err(refused("a note's path within the folder"))
+    }
+}
+
+/// The most characters of an oracle table's name a draw carries.
+const ORACLE_NAME_CHARS: usize = 200;
+
+/// An oracle table's name as a draw keeps it: some text of at most
+/// [`ORACLE_NAME_CHARS`] characters on one line.
+fn oracle_name(name: &str) -> Result<String, ContractError> {
+    let name = name.trim();
+    if name.is_empty()
+        || name.chars().count() > ORACLE_NAME_CHARS
+        || name.chars().any(char::is_control)
+    {
+        return Err(refused(&format!(
+            "an oracle table's name is one line of at most {ORACLE_NAME_CHARS} characters"
+        )));
+    }
+    Ok(name.to_owned())
+}
+
+/// The folder's path of the note a window names (`note_path`): a window on
+/// a share names it from the share's root, and the table keeps it, and
+/// reads what a roll's source reaches from it, as the folder's (review of
+/// 2026-12-06); a path out of the share is refused.
+fn window_path(server: &Server, client: &str, path: &str) -> Result<String, ContractError> {
+    let path = note_path(path)?;
+    match crate::shares::scope_here(server, client) {
+        Some(scope) => scope.to_full(&path),
+        None => Ok(path),
     }
 }
 
@@ -935,7 +1099,7 @@ pub async fn command(
             let styles: Option<DiceStyles> = arg(&args, "styles")?;
             let occurrence: Option<u32> = arg(&args, "occurrence")?;
             let occurrence = crate::dice::occurrence(occurrence);
-            let path = path.map(|p| note_path(&p)).transpose()?;
+            let path = path.map(|p| window_path(&s, client, &p)).transpose()?;
             let styles = styles
                 .map(|v| crate::table_look::check(&v).map_err(|e| refused(&e)))
                 .transpose()?;
@@ -943,7 +1107,15 @@ pub async fn command(
             let source = crate::dice::source(source).map_err(|e| refused(&e))?;
             pace_roll(&s, client)?;
             let secret = secret.unwrap_or(false);
+            let client = client.to_owned();
             let row = blocking(move || {
+                // What the source reaches, read from the folder now.
+                let source_at = match (&source, s.service.folder_of(&client)) {
+                    (Some(src), Some(k)) => {
+                        crate::table_source::reached(&s, &k, path.as_deref(), src)
+                    }
+                    _ => None,
+                };
                 let mut rolled = crate::dice::roll(
                     &read,
                     source,
@@ -966,6 +1138,58 @@ pub async fn command(
                         readers_hidden: false,
                         body: Body {
                             roll: Some(rolled),
+                            source_at,
+                            ..Body::default()
+                        },
+                    },
+                )
+            })
+            .await?;
+            let who_id = who.account.id.clone();
+            to_value(scoped(view(&row, &who_id, role), scope.as_deref()))
+        }
+        "table_oracle" => {
+            let ask: OracleAsk = arg(&args, "ask")?;
+            let source: Option<String> = arg(&args, "source")?;
+            let label: Option<String> = arg(&args, "name")?;
+            let path: Option<String> = arg(&args, "path")?;
+            let secret: Option<bool> = arg(&args, "secret")?;
+            let path = path.map(|p| window_path(&s, client, &p)).transpose()?;
+            let source = source.map(|p| window_path(&s, client, &p)).transpose()?;
+            let label = label.map(|l| oracle_name(&l)).transpose()?;
+            pace_roll(&s, client)?;
+            let secret = secret.unwrap_or(false);
+            let client = client.to_owned();
+            let row = blocking(move || {
+                let mut drawn = crate::collab::draw_oracle(
+                    &ask,
+                    &name,
+                    &crate::log::stamp(),
+                    &mut crate::dice::system,
+                )
+                .map_err(|e| refused(&e))?;
+                if drawn.kind == "table" {
+                    drawn.table_name = label;
+                }
+                // The note the oracle table lives in, as the folder has it
+                // now: a player who does not see it is not told its name.
+                let source_at = source.map(|src| match s.service.folder_of(&client) {
+                    Some(k) => crate::table_source::reached_exact(&s, &k, &src),
+                    None => src,
+                });
+                append(
+                    &s,
+                    (&folder, &table),
+                    New {
+                        kind: "oracle",
+                        account: &account,
+                        name: &name,
+                        path,
+                        secret,
+                        readers_hidden: false,
+                        body: Body {
+                            draw: Some(drawn),
+                            source_at,
                             ..Body::default()
                         },
                     },

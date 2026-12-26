@@ -8,7 +8,7 @@ import * as esbuild from "esbuild";
 import { existsSync } from "node:fs";
 
 await esbuild.build({
-  stdin: { contents: `export * from "./src/dice3d/look"; export * from "./src/dice3d/textures"; export * from "./src/theme/color"; export * from "./src/dice3d/sound";`, resolveDir: ".", loader: "ts" },
+  stdin: { contents: `export * from "./src/dice3d/look"; export * from "./src/dice3d/textures"; export * from "./src/theme/color"; export * from "./src/dice3d/sound"; export * as light from "./src/dice3d/light"; export { Scene, CanvasTexture } from "three";`, resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -92,10 +92,49 @@ test("the contrast warning: same colour warns, black on white does not", () => {
 test("'Automático' follows the texture's material; a choice overrides it", () => {
   assert.equal(m.materialOf({ material: "auto", texture: "ice" }), "glass");
   assert.equal(m.materialOf({ material: "auto", texture: "paper" }), "wood");
-  assert.equal(m.materialOf({ material: "auto", texture: "none" }), "plastic");
+  // Rolai: a texture with no material falls to "none" (texture.material || "none"), the matte Phong.
+  assert.equal(m.materialOf({ material: "auto", texture: "none" }), "none");
   assert.equal(m.materialOf({ material: "metal", texture: "ice" }), "metal");
-  const f = m.FINISHES;
-  assert.ok(f.none.roughness > f.plastic.roughness && f.metal.metalness > 0.5 && f.glass.opacity < 1 && f.none.metalness === 0);
+});
+
+test("the materials are Rolai's (its dice package, 0.0.12): Phong for Fosco, standard with no reflections for the rest", () => {
+  assert.deepEqual(m.FINISHES, {
+    plastic: { kind: "standard", color: 0xffffff, roughness: 1, metalness: 0 },
+    metal: { kind: "standard", color: 0xdddddd, roughness: 0.5, metalness: 0.6 },
+    wood: { kind: "standard", color: 0xdddddd, roughness: 0.9, metalness: 0 },
+    glass: { kind: "standard", color: 0xdddddd, roughness: 0.1, metalness: 0 },
+    none: { kind: "phong", color: 0xb5b5b5, specular: 0xffffff, shininess: 5 },
+  });
+  const map = new m.CanvasTexture({ width: 1, height: 1 });
+  const fosco = m.light.rolaiMaterial("none", map);
+  assert.equal(fosco.type, "MeshPhongMaterial");
+  assert.ok(fosco.flatShading && fosco.shininess === 5 && fosco.map === map);
+  const metal = m.light.rolaiMaterial("metal", map);
+  assert.equal(metal.type, "MeshStandardMaterial");
+  assert.deepEqual([metal.roughness, metal.metalness, metal.envMapIntensity, metal.transparent, metal.opacity], [0.5, 0.6, 0, false, 1]);
+  // The colour as it is (three.js 0.143 did not convert it): 0xDD is 0xDD.
+  assert.equal(Math.round(metal.color.r * 255), 0xdd);
+  // The legacy fade went into the shader: a three.js that renamed its lines would leave today's.
+  assert.equal(m.light.fadeReplaced, true);
+  const shader = { fragmentShader: "#include <lights_pars_begin>\nvoid main() {}", vertexShader: "" };
+  metal.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /return pow\( saturate\( - lightDistance \/ cutoffDistance \+ 1\.0 \), decayExponent \);/);
+});
+
+test("the light is Rolai's: its spot and hemisphere at 0.9, times π for three.js 0.143's legacy lights, placed as its package places them", () => {
+  const scene = new m.Scene();
+  const { spot, sky } = m.light.rolaiLights(scene, 12, 5);
+  const t = 12;
+  assert.equal(m.light.LIGHT_INTENSITY, 0.9);
+  assert.ok(Math.abs(spot.intensity - 0.9 * Math.PI) < 1e-9 && Math.abs(sky.intensity - 0.9 * Math.PI) < 1e-9);
+  assert.deepEqual(spot.position.toArray(), [-t / 2, t * 3, -t / 2]);
+  assert.deepEqual([spot.distance, spot.angle, spot.penumbra, spot.decay], [t * 5, Math.PI / 4, 0, 1]);
+  assert.deepEqual([spot.castShadow, spot.shadow.bias, spot.shadow.mapSize.x, spot.shadow.camera.near, spot.shadow.camera.far], [true, 0.001, 1024, t / 10, t * 5]);
+  const hex = (c) => [c.r, c.g, c.b].map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+  assert.deepEqual([hex(spot.color), hex(sky.color), hex(sky.groundColor)], ["efdfd5", "ffffbb", "676571"]);
+  // The sky is toward the screen's up (the package's y), not overhead.
+  assert.deepEqual(sky.position.toArray(), [0, 0, -1]);
+  assert.equal(m.light.SHADOW_OPACITY, 0.5);
 });
 
 test("the size in pixels: about 70 on a laptop at 100%, in order, scaled for phones and big screens", () => {
@@ -107,6 +146,13 @@ test("the size in pixels: about 70 on a laptop at 100%, in order, scaled for pho
   assert.ok(phone < laptop && laptop < big);
   assert.ok(phone >= 55, `phone ${phone}`);
   assert.ok(m.diePixels(160, 1440, 900) <= 120);
+});
+
+test("on a tablet a die is half as big again: a real d20's 21 mm on an iPad's finer pixels, either way it is held", () => {
+  const up = m.diePixels(100, 970, 1389, true);
+  assert.ok(up >= 105 && up <= 115, `100% on the iPad is ${up}px`);
+  assert.equal(m.diePixels(100, 1389, 970, true), up);
+  assert.ok(m.diePixels(70, 970, 1389, true) > m.diePixels(100, 390, 844), "its smallest is no smaller than a phone's");
 });
 
 test("the throw region is the lower part of the area, never past it, taller for many dice", () => {

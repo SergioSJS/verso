@@ -258,7 +258,9 @@ impl Terminals {
     /// them, on this thread, because the process ends right after — the
     /// grace passes and what survived is killed with its session (item 13).
     /// `end_all` alone leaves that to a thread the exit would not wait for.
+    /// A detection still asking its shell (item 14) ends here too.
     pub(crate) fn end_all_before_exit(&self) {
+        crate::pty::end_detections();
         let ended: Vec<Entry> = lock(&self.open).drain().map(|(_, e)| e).collect();
         if ended.is_empty() {
             return;
@@ -446,7 +448,7 @@ pub(crate) async fn terminal_open<R: tauri::Runtime>(
         size: start.size,
         shell: start.shell.unwrap_or(TerminalShell::PowerShell),
         lang: lang_of(start.locale.as_deref()),
-        typed: start.cli.map(|c| crate::pty::cli_word(c).to_owned()),
+        typed: start.cli.map(crate::pty::typed_word),
     };
     let terminals = Arc::clone(&app.state::<App>().terminals);
     let owner = window.label().to_owned();

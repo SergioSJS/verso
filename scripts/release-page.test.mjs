@@ -188,6 +188,16 @@ test("what's new: at most twelve leads, taken in turn from each section, and how
   assert.equal(h.more, 10);
 });
 
+test("a version's Highlights are its news, alone and whole, in either language", () => {
+  const items = Array.from({ length: 14 }, (_, i) => `- **Lead ${i}.** Words.`);
+  for (const [name, rest] of [["Highlights", "Every change"], ["Destaques", "Todas as mudanças"]]) {
+    const h = highlights([`### ${name}`, "", ...items, "", `### ${rest}`, "", "- **A detail:** x.", "- **Another:** y."].join("\n"));
+    assert.deepEqual(h.groups.map((g) => [g.name, g.items.length]), [[name, 14]]);
+    assert.equal(h.groups[0].items[13], "Lead 13");
+    assert.equal(h.more, 2);
+  }
+});
+
 test("what's new of a production version merges the test releases' sections", () => {
   const body = ["### Added", "", "- **One**: x.", "", "### 1.0.0-beta.2", "", "#### Added", "", "- **Two**: y.", "", "#### Fixed", "", "- **Three**: z."].join("\n");
   assert.deepEqual(highlights(body).groups, [{ name: "Added", items: ["One", "Two"] }, { name: "Fixed", items: ["Three"] }]);

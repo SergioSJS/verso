@@ -25,7 +25,6 @@ const pt = {
   close: "Fechar",
   trying: "Tentando…",
   still: "Ainda offline. O Verso tenta de novo sozinho a cada 30 segundos.",
-  back: "A mesa voltou. Abrindo…",
 };
 const en: typeof pt = {
   invited: "Got an invitation to a table? Open the invitation's link first: there you make your account, with any e-mail of yours (nothing is sent). Then sign in here with the e-mail and the password.",
@@ -38,7 +37,6 @@ const en: typeof pt = {
   close: "Close",
   trying: "Trying…",
   still: "Still offline. Verso tries again by itself every 30 seconds.",
-  back: "The table is back. Opening…",
 };
 
 /** The words in the browser's language (no account yet to say one). */
@@ -78,12 +76,22 @@ const RETRY_MS = 30_000;
 /** Told on the window when the table is offline. */
 export const TABLE_OFFLINE = "verso:table-offline";
 
+/** Told on the window when the table answers again: the bridge connects now,
+ *  not after its wait (`web/bridge.ts`). */
+export const TABLE_BACK = "verso:table-back";
+
 let shown: HTMLElement | null = null;
+/** Takes the box away, if it is up. */
+let shownEnds: () => void = () => undefined;
 
 /** The offline page over the window: Try again (and every 30 s by
  *  itself), and Close for a person who goes on with what the browser
- *  kept. When the server answers again, the page loads anew. */
-export function showOffline(get: typeof fetch = fetch, reload: () => void = () => location.reload(), at = "/api/state"): HTMLElement {
+ *  kept. When the server answers again the box goes and the window goes on
+ *  in its place, connected again at once: what was typed since the server
+ *  went away is in the page alone, and loading the page anew lost it with
+ *  no word (the rehearsal of 2026-12-25). A server on another build says
+ *  so itself, with a button to reload (`staleBuild.ts`). */
+export function showOffline(get: typeof fetch = fetch, back: () => void = () => void window.dispatchEvent(new window.Event(TABLE_BACK)), at = "/api/state"): HTMLElement {
   if (shown) return shown;
   const s = tableWords();
   const before = document.activeElement as HTMLElement | null;
@@ -107,6 +115,7 @@ export function showOffline(get: typeof fetch = fetch, reload: () => void = () =
     window.clearInterval(timer);
     box.remove();
     shown = null;
+    shownEnds = () => undefined;
     before?.focus?.();
   };
   const tryNow = async () => {
@@ -114,10 +123,11 @@ export function showOffline(get: typeof fetch = fetch, reload: () => void = () =
     live.textContent = s.trying;
     const up = await answers(get, at);
     retry.disabled = false;
+    // Closed meanwhile: the window is with the person already.
+    if (shown !== box) return;
     if (up) {
-      live.textContent = s.back;
-      window.clearInterval(timer);
-      reload();
+      end();
+      back();
       return;
     }
     live.textContent = s.still;
@@ -130,6 +140,7 @@ export function showOffline(get: typeof fetch = fetch, reload: () => void = () =
   timer = window.setInterval(() => void tryNow(), RETRY_MS);
   document.body.append(box);
   shown = box;
+  shownEnds = end;
   // What the table played is no longer the table's: the music panel lets
   // go of it (table/join.ts) instead of showing a paused track.
   window.dispatchEvent(new window.Event(TABLE_OFFLINE));
@@ -174,7 +185,10 @@ export function watchTableOffline(get: typeof fetch = fetch, at = "/api/state"):
       void answers(get, at).then((up) => {
         if (!up) showOffline(get, undefined, at);
       });
-    });
+    }).then(() =>
+      // The bridge came back by itself before the box asked again.
+      listen("server-back", () => shownEnds()),
+    );
   void hear().catch(() => {
     window.addEventListener(
       BRIDGE_READY,

@@ -28,6 +28,10 @@ pub(super) struct Started {
     pub(super) poll: String,
     pub(super) interval: u64,
     pub(super) life: u64,
+    /// Whether the server took this device's key with the start (ADR
+    /// 0112), and the key, to keep once the sign-in is done.
+    pub(super) keyed: bool,
+    pub(super) key: Option<crate::device_key::Made>,
 }
 
 impl Started {
@@ -38,6 +42,8 @@ impl Started {
             poll: started["poll"].as_str().unwrap_or_default().to_owned(),
             interval: started["interval"].as_u64().unwrap_or(2).max(1),
             life: started["expires"].as_u64().unwrap_or(LIFE).max(1),
+            keyed: started["key"] == true,
+            key: None,
         }
     }
 }
@@ -113,6 +119,25 @@ async fn approved(s: &Started) -> Result<ServerLogin, &'static str> {
     Err("expired")
 }
 
+/// This device's key for the server at `url`, kept in the keychain once
+/// the sign-in is (ADR 0112): a keychain that refuses leaves the password,
+/// said in the log.
+fn keep_key<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    url: &str,
+    key: Option<&crate::device_key::Made>,
+) {
+    let Some(key) = key else { return };
+    match crate::device_key::keep(&*app.state::<App>().secrets, url, key) {
+        Ok(()) => log::write("INFO", "host", &format!("this device's key for {url} kept")),
+        Err(e) => log::write(
+            "WARN",
+            "host",
+            &format!("this device's key for {url} not kept: {}", e.message()),
+        ),
+    }
+}
+
 /// Wait for the approval, keep the sign-in, and tell the windows how it
 /// ended; the folders that sync with the server try again at once.
 pub(super) async fn follow<R: tauri::Runtime>(
@@ -131,7 +156,8 @@ pub(super) async fn follow<R: tauri::Runtime>(
             match servers::keep(config.as_deref(), login) {
                 Ok(()) => {
                     log::write("INFO", "host", &format!("signed in to {}", shown.url));
-                    crate::sync::signed_in(&app, &shown.url);
+                    keep_key(&app, &shown.url, started.key.as_ref());
+                    crate::sync::accounts_changed(&app, &shown.url);
                     let _ = app.emit("server-signed-in", shown);
                     return;
                 }

@@ -12,9 +12,18 @@ import { expect, test } from "@playwright/test";
 
 import { invoke, mesa, openFolder, setup } from "./access-helpers.mjs";
 
-/** A WAV of a second of silence. */
+/** How long the test may run, and so how long its tracks last: the game
+ *  master's window stops a track at its end (src/table/sound/run.ts
+ *  `watchEnd`), and with tracks of a second a player who joined late in
+ *  WebKit (its reload took 1.8 s) found the hidden track already stopped and
+ *  was told nothing plays (stopped first in 2 of 4 WebKit runs, one
+ *  failing, 2026-12-08). A track that outlasts the test still plays
+ *  whenever a step reads it. */
+const SECONDS = 240;
+
+/** A WAV of `SECONDS` of silence (8 kHz, 8 bits, one channel). */
 const WAV = (() => {
-  const n = 8000;
+  const n = 8000 * SECONDS;
   const b = Buffer.alloc(44 + n);
   b.write("RIFF", 0);
   b.writeUInt32LE(36 + n, 4);
@@ -23,8 +32,8 @@ const WAV = (() => {
   b.writeUInt32LE(16, 16);
   b.writeUInt16LE(1, 20);
   b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(n, 24);
-  b.writeUInt32LE(n, 28);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(8000, 28);
   b.writeUInt16LE(1, 32);
   b.writeUInt16LE(8, 34);
   b.write("data", 36);
@@ -69,7 +78,7 @@ test.use({ actionTimeout: 15_000 });
 
 test("the game master's music reaches the players who see the file, and nothing of a hidden one reaches anyone else", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name === "phone", "three windows side by side");
-  test.setTimeout(240_000);
+  test.setTimeout(SECONDS * 1000);
   await stub(gm.context());
   const s = await setup(browser, gm, info, "sound", { "Trilha.md": "# Trilha\n" });
   try {

@@ -61,3 +61,31 @@ test("a TLS server that announced no public address is listed with what to do, n
   await expect(row).toContainText("VERSO_PUBLIC_URL");
   await expect(row.getByRole("button")).toHaveCount(0);
 });
+
+test("a server already connected is not offered again; one that ended the session is", async ({ app, page }) => {
+  await app.open();
+  await page.evaluate((found) => {
+    const h = window.__harness.core.handlers;
+    h.discover_servers_list = () => [found];
+    h.server_accounts = () => [{ url: found.url, email: "ana@casa.lan", name: "Ana" }];
+    h.server_folders = () => ({ folders: [{ id: "f1", name: "Campanha", role: "owner", owner: null, share: false, missing: false }], may_create: true });
+  }, ZIMA);
+  await openServers(app);
+  const row = page.locator(".srv-found-row");
+  await expect(row).toContainText("conectado");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  // What erases a folder is a word in red beside "open", not the loudest
+  // thing of the row (on a real phone, 2026-12-23, it was a full red block).
+  const erase = page.getByRole("button", { name: /^Apagar .*do servidor/ });
+  await expect(erase).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // The server ended the session: its block offers to connect, and so does this.
+  await page.evaluate(() => {
+    window.__harness.core.handlers.server_folders = () => {
+      throw { kind: "refused", message: "sign in first" };
+    };
+  });
+  await page.locator(".settings-nav-item", { hasText: "Sincronizar" }).click();
+  await page.locator(".settings-nav-item", { hasText: "Servidores" }).click();
+  await expect(page.getByRole("button", { name: "Conectar de novo" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Conectar a UniVerso-ab12cd/ })).toBeVisible();
+});

@@ -32,3 +32,13 @@ export function noteLink(path: string, folder: string, win: ServerWindow | null,
   const id = win?.folder ?? folder;
   return `${serverBase(win, origin)}/?folder=${encodeURIComponent(id)}&note=${encodeURIComponent(path)}`;
 }
+
+/** Where a page of the server opens (the table seen as a player, the player
+ *  window of ADR 0121): a tab beside this one in a browser, the system's
+ *  browser from the desktop app. The app's window on a server's folder is
+ *  answered by the server (its side says "server"), but its web view opens
+ *  no tab: `window.open` gave nothing and the game master read "The browser
+ *  did not open the window" (the real-app round of 2026-11-19). */
+export function pageOpensIn(inApp: boolean): "tab" | "system" {
+  return inApp ? "system" : "tab";
+}

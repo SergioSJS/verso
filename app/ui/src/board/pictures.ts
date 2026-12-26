@@ -3,11 +3,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { gridSkeletons } from "./sceneExport";
 import { type ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { isBarePicture } from "./cards";
 import { plainOf, wrapLines } from "./export";
+import { facePicture, stillOf } from "./exportFace";
 import { cardCrop, cardText, type Crop, type El, isNode, isPage, nodeData, nodeName, pageOrigin } from "./model";
 import { BoardHost } from "./types";
+import { labelsOf, tokenOf } from "./token";
+import { allHidden } from "./tracing";
+import { isVideoFile } from "./videoMap";
 import { ext, IMAGE, kindOf } from "../paths";
 import { Api } from "./view";
 
@@ -60,7 +65,8 @@ export function cropped(url: string, size: { w: number; h: number }, crop: Crop)
  *  file cannot be read. */
 export async function pictureOf(host: BoardHost, file: string, id: string, files: Record<string, unknown>, x: number, y: number, w: number, h: number, crop: Crop | null = null): Promise<unknown> {
   try {
-    const blob = await (await fetch(host.fileSrc(file))).blob();
+    const blob = isVideoFile(file) ? await stillOf(host, file) : await (await fetch(host.fileSrc(file))).blob();
+    if (!blob) return null;
     let dataURL = await dataUrlOf(blob);
     let size = await sizeOf(dataURL);
     if (!size) return null;
@@ -88,7 +94,8 @@ export async function pictureOf(host: BoardHost, file: string, id: string, files
  *  the order; `only`: the selection and what belongs to it. */
 export async function pictureScene(api: Api, host: BoardHost, only: readonly string[] | null, omit: ReadonlySet<string> | null = null): Promise<{ elements: ExcalidrawElement[]; files: Record<string, unknown> }> {
   const s = host.strings;
-  let all = api.getSceneElements() as readonly ExcalidrawElement[];
+  // The tracing as the file holds it, hidden, whatever this window shows.
+  let all = allHidden(api.getSceneElements() as readonly ExcalidrawElement[]);
   // The secret cards a writer asked to leave out (ADR 0090 item 6), and
   // what is bound to them.
   if (omit) all = all.filter((e) => !omit.has(e.id) && !("containerId" in e && e.containerId && omit.has(e.containerId as string)));
@@ -109,21 +116,39 @@ export async function pictureScene(api: Api, host: BoardHost, only: readonly str
   };
   const files: Record<string, unknown> = { ...api.getFiles() };
   const out: ExcalidrawElement[] = [];
+  // A scene's grid goes just above its map (ADR 0121 T1).
+  const grids = gridSkeletons(all);
+  const gridAbove = (id: string): ExcalidrawElement[] => {
+    const g = grids.get(id);
+    return g ? (convertToExcalidrawElements(g as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]) : [];
+  };
+  const names = labelsOf(all as unknown as El[], undefined, !!host.tokens && !host.tokens.master()).own;
   for (const e of all) {
     const node = e.type === "embeddable" && isNode(e as unknown as El) ? nodeData(e as unknown as El) : null;
     if (!node) {
-      out.push(e);
+      out.push(e, ...gridAbove(e.id));
       continue;
     }
     const { x, y, width: w, height: h } = e;
     const pad = 12;
     const file = typeof node.file === "string" ? node.file : "";
     const missing = node.type === "file" && !host.exists(file);
-    // A picture card is the picture alone, as the board shows it.
-    if (isBarePicture(node, host)) {
+    // A token is its round face, as on the map, never a card.
+    if (tokenOf(node)) {
+      const side = Math.min(w, h);
+      const dataURL = await facePicture(host, node, names.get(e.id) ?? "", side);
+      if (dataURL) {
+        const fileId = `face-${e.id}`;
+        files[fileId] = { id: fileId, dataURL, mimeType: "image/png", created: Date.now() };
+        out.push(...(convertToExcalidrawElements([{ type: "image", fileId, x: x + (w - side) / 2, y: y + (h - side) / 2, width: side, height: side }] as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]));
+        continue;
+      }
+    }
+    // A picture card is the picture alone, as the board shows it; a video, its still.
+    if (isBarePicture(node, host) || (!missing && isVideoFile(file))) {
       const picture = await pictureOf(host, file, e.id, files, x, y, w, h, cardCrop(node));
       if (picture) {
-        out.push(...(convertToExcalidrawElements([picture] as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]));
+        out.push(...(convertToExcalidrawElements([picture] as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]), ...gridAbove(e.id));
         continue;
       }
     }

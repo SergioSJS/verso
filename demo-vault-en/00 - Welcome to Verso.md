@@ -33,12 +33,12 @@ In this vault you will find hands-on demos of all of Verso's main capabilities:
   - [x] Get to know Verso
   - [ ] Explore the demo notes
   - [ ] Try the Bases and Graph views
-  - [ ] Try the two-page PDF reader
+  - [ ] Mark a passage in the PDF reader
 - **Quick Navigation with Wikilinks**: Internal links, links to specific sections and note transclusion.
 - **Collapsible Properties Panel**: YAML metadata, organized and collapsible, at the top of the note.
 - **Databases (`.base`)**: View and manage data in tables, Kanban boards and lists.
 - **Interactive Graph Viewer**: Smooth zoom with the mouse wheel, trackpad pinch and fluid navigation.
-- **Media and Document Support**: PDFs with side-by-side viewing (Spread Mode), images with scale control and safe iframes.
+- **Media and Document Support**: PDFs that open where you left them, with contents, search and marks in colours, images with scale control and safe iframes.
 
 > [!TIP]
 > Switch between **Edit** mode and **Reading** mode with the shortcut `Cmd+E` (on macOS) or `Ctrl+E` (on Linux/Windows). You can also switch using the buttons in the top bar of each note.
@@ -69,7 +69,7 @@ Where notes live and how to find them: files, search, tabs, stickers, daily note
 - [[09 - Search and Navigation]] — Searching, opening by name, replacing text across all notes, backlinks and bookmarks.
 - [[10 - Tabs, Panes, Workspaces and Windows]] — Pinned and preview tabs, side-by-side panes, workspaces and windows.
 - [[11 - Organizing with Stickers, Covers and Pages]] — Stickers, colors, covers with repositioning, folder pages, manual ordering, hidden items and editing embedded notes.
-- [[12 - Daily Notes, Calendar and Templates]] — Daily chronological log, monthly calendar navigation and note automation with templates.
+- [[12 - Daily Notes, Calendar and Templates]] — Daily chronological log, a calendar with events and sums of dates, and note automation with templates.
 - [[13 - Typed Notes]] — `type:` and a schema: a type's form, what doesn't fit marked, nothing written without you, and `type:` in search.
 
 ### III. Other ways to see
@@ -80,7 +80,7 @@ The same notes seen another way: bases, graph, diagrams, documents and web pages
 - [[15 - Graph View and Connections]] — How to explore the web of relations between your notes with intuitive zoom and pan.
 - [[16 - Structured Data as a Diagram]] — A JSON, YAML, TOML, XML or CSV file, or a code block in one of those formats, seen as boxes and lines to move, collapse and search; read-only.
 - [[17 - Mermaid Diagrams]] — Flowcharts, sequences and other diagrams written as text and drawn in the note.
-- [[18 - Documents and Media]] — Viewing PDFs in 2-page mode, resizing images and embedding safe web pages through iframes.
+- [[18 - Documents and Media]] — Reading PDFs with contents, search, marks and notes, resizing images and embedding safe web pages through iframes.
 - [[19 - Web Pages and HTML]] — Web pages kept as notes, and HTML files.
 
 ### IV. Board

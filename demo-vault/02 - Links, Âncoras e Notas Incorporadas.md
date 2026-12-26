@@ -75,7 +75,7 @@ Se o mesmo `^id` aparecer duas vezes numa nota, vale o último, como no Obsidian
 
 ## 4. Quem Aponta para Esta Nota
 
-Todo link cria o caminho de volta. Abra o painel da direita (`⌘⌥→`, ou o botão no canto direito da barra de status) e veja as abas:
+Todo link cria o caminho de volta. Abra o painel da direita (`⌘⌥→`, ou o botão no canto de cima, à direita, da janela) e veja as abas:
 
 - **Links**: em cima, os **Backlinks** — as notas que apontam para a nota aberta — e, em **Menções sem link**, as que citam o nome dela sem ser link; embaixo, depois de um traço, os **Links de saída**: para onde esta nota aponta.
 - **Estrutura**: os títulos da nota, para pular entre eles.

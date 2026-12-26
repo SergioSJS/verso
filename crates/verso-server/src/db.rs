@@ -20,7 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::crypto;
 
 /// The schema's version, in `PRAGMA user_version`.
-const SCHEMA: i64 = 23;
+const SCHEMA: i64 = 37;
 
 /// Schema 8: sharing a folder inside a folder (ADR 0081 items 1, 2, 9, 11
 /// and 15): a share is a path of one folder with an id of its own, its
@@ -487,7 +487,7 @@ impl Db {
     /// Open the database in `dir`, creating it at the first start.
     pub fn open(dir: &Path) -> R<Self> {
         let path = dir.join("server.sqlite");
-        let mut db = Self::from(Connection::open(&path).map_err(e)?)?;
+        let mut db = Self::made(Connection::open(&path).map_err(e)?, Some(dir))?;
         // The accounts' hashes are for this server's user alone
         // (threat-model.md, gap 13), whatever the umask made them.
         for name in ["server.sqlite", "server.sqlite-wal", "server.sqlite-shm"] {
@@ -514,7 +514,13 @@ impl Db {
         Self::from(Connection::open_in_memory().map_err(e)?)
     }
 
-    fn from(mut conn: Connection) -> R<Self> {
+    fn from(conn: Connection) -> R<Self> {
+        Self::made(conn, None)
+    }
+
+    /// The database of `conn` at this release's schema; one of a release
+    /// before is copied in `dir` first (`before.rs`).
+    fn made(mut conn: Connection, dir: Option<&Path>) -> R<Self> {
         // NORMAL in WAL: a crash or a power cut never corrupts the
         // database, and may lose the last commits before it — what a
         // reconciliation finds again on the disk for sync's log, and a
@@ -558,12 +564,29 @@ impl Db {
             (21, access::RIGHTS),
             (22, campaign::BIN_TABLES),
             (23, campaign::MOVED),
+            (24, proof::DEVICE_KEY),
+            (25, folder_bin::FOLDER_BIN),
+            (26, table_play::TABLE_PLAY),
+            (27, table_initiative::TABLE_INITIATIVE),
+            (28, table_doors::TABLE_DOORS),
+            (29, access::CO_MASTER),
+            (30, table_pause::TABLE_PAUSES),
+            (31, table_explored::TABLE_EXPLORED),
+            (32, table_ghosts::TABLE_GHOSTS),
+            (33, table_shapes::TABLE_SHAPES),
+            (34, board_far::BOARD_FAR),
+            (35, sync::CHANGES_BY_NAME),
+            (36, sync::CHANGES_BY_BYTES),
+            (37, left::TABLES_LEFT),
         ]
         .iter()
         .filter(|(at, _)| *at > version)
         .map(|(_, sql)| *sql)
         .collect();
         if !steps.is_empty() {
+            if let Some(dir) = dir.filter(|_| version > 0) {
+                before::keep(&conn, dir, version, SCHEMA);
+            }
             let tx = conn.transaction().map_err(e)?;
             tx.execute_batch(&steps).map_err(e)?;
             let ended = if version < 10 {
@@ -580,6 +603,8 @@ impl Db {
                 ));
             }
         }
+        // A database made at schema 26 before slot 25 was filled.
+        folder_bin::repair(&conn)?;
         let db = Self {
             conn: Mutex::new(conn),
             readers: Vec::new(),
@@ -879,10 +904,11 @@ impl Db {
 
     /* ---------- folders and grants ---------- */
 
+    /// The live folders: one in the folder trash is no one's (ADR 0123).
     pub fn folders(&self) -> R<Vec<Folder>> {
         let conn = self.conn();
         let mut st = conn
-            .prepare("SELECT id, dir, created FROM folders ORDER BY dir")
+            .prepare("SELECT id, dir, created FROM folders WHERE deleted IS NULL ORDER BY dir")
             .map_err(e)?;
         st.query_map([], |r| {
             Ok(Folder {
@@ -896,10 +922,12 @@ impl Db {
         .map_err(e)
     }
 
+    /// Folder `id`, when it is live: one in the folder trash is not found
+    /// by any door (ADR 0123; `Db::deleted_folder` finds it).
     pub fn folder(&self, id: &str) -> R<Option<Folder>> {
         self.conn()
             .query_row(
-                "SELECT id, dir, created FROM folders WHERE id = ?1",
+                "SELECT id, dir, created FROM folders WHERE id = ?1 AND deleted IS NULL",
                 [id],
                 |r| {
                     Ok(Folder {
@@ -913,6 +941,8 @@ impl Db {
             .map_err(e)
     }
 
+    /// The folder of directory `dir`, live or in the folder trash: its name
+    /// stays taken until it is purged (ADR 0123).
     pub fn folder_by_dir(&self, dir: &str) -> R<Option<Folder>> {
         self.conn()
             .query_row(
@@ -981,7 +1011,8 @@ impl Db {
         let role: Option<String> = self
             .conn()
             .query_row(
-                "SELECT role FROM grants WHERE folder = ?1 AND account = ?2",
+                "SELECT g.role FROM grants g JOIN folders f ON f.id = g.folder
+                 WHERE g.folder = ?1 AND g.account = ?2 AND f.deleted IS NULL",
                 params![folder, account],
                 |r| r.get(0),
             )
@@ -1026,7 +1057,8 @@ impl Db {
         let mut st = conn
             .prepare(
                 "SELECT f.id, f.dir, f.created, g.role FROM folders f
-                 JOIN grants g ON g.folder = f.id WHERE g.account = ?1 ORDER BY f.dir",
+                 JOIN grants g ON g.folder = f.id WHERE g.account = ?1 AND f.deleted IS NULL
+                 ORDER BY f.dir",
             )
             .map_err(e)?;
         st.query_map([account], |r| {
@@ -1256,15 +1288,33 @@ impl Db {
             .map_err(e)
     }
 
-    pub fn set_person_settings(&self, account: &str, json: &str) -> R<()> {
-        self.conn()
-            .execute(
-                "INSERT INTO account_settings (account, json, updated) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (account) DO UPDATE SET json = excluded.json, updated = excluded.updated",
-                params![account, json, now()],
+    /// Write the settings `swap` makes of the account's, read under the
+    /// same lock (a compare and set: no write lands between); `None` from
+    /// it writes nothing, and answers false.
+    pub fn set_person_settings(
+        &self,
+        account: &str,
+        swap: impl FnOnce(Option<&str>) -> Option<String>,
+    ) -> R<bool> {
+        let conn = self.conn();
+        let kept: Option<String> = conn
+            .query_row(
+                "SELECT json FROM account_settings WHERE account = ?1",
+                [account],
+                |r| r.get(0),
             )
+            .optional()
             .map_err(e)?;
-        Ok(())
+        let Some(json) = swap(kept.as_deref()) else {
+            return Ok(false);
+        };
+        conn.execute(
+            "INSERT INTO account_settings (account, json, updated) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account) DO UPDATE SET json = excluded.json, updated = excluded.updated",
+            params![account, json, now()],
+        )
+        .map_err(e)?;
+        Ok(true)
     }
 
     /* ---------- passkeys (ADR 0074 item 3) ---------- */
@@ -1385,6 +1435,7 @@ impl Db {
 }
 
 mod access;
+mod before;
 pub use access::words_of;
 mod audit;
 mod campaign;
@@ -1393,7 +1444,25 @@ pub use campaign::{
     LOG_MOST, NoteState,
 };
 mod console;
+mod folder_bin;
+pub use folder_bin::{DeletedFolder, Reach};
+mod board_far;
 mod invitations;
+mod left;
+mod table_doors;
+mod table_explored;
+mod table_ghosts;
+mod table_pause;
+mod table_shapes;
+pub use board_far::{FAR_MOST, FarMove};
+pub use table_doors::{DOOR_ID_MOST, DOORS_MOST, DoorRow};
+pub use table_explored::EXPLORED_MOST;
+pub use table_ghosts::GHOSTS_MOST;
+pub use table_pause::PAUSES_MOST;
+mod table_initiative;
+pub use table_initiative::{INITIATIVE_MOST, Initiative};
+mod table_play;
+pub use table_play::{NEWS_KEPT, Session as PlaySession};
 mod local;
 mod proof;
 mod readlinks;

@@ -6,6 +6,7 @@
 // and English: the button, the picker, the first-share notice, the sharer's
 // card, the listener's line.
 
+import { phoneAware } from "../../screen/phoneWords";
 import type { AudioSourceKind } from "../../bindings";
 import { LANG } from "../../strings";
 
@@ -169,7 +170,7 @@ export function onLinux(): boolean {
   }
 }
 
-export const ss: Words = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const ss: Words = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);
 
 /** The host's own refusals about capture, which the window says in its language (`audio_share/source.rs`). */
 export const HOST_NEEDS_MAC = "audio capture needs macOS 14.4 or later";

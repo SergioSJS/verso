@@ -178,6 +178,13 @@ export class TerminalView {
     this.term.selectAll();
   }
 
+  /** The selection to the clipboard: Ctrl+Shift+C, which fires no copy of
+   *  the web view's own as Ctrl+C does. */
+  copy(): void {
+    const text = this.term.getSelection();
+    if (text) void navigator.clipboard.writeText(text).catch(() => undefined);
+  }
+
   /** The text on screen and in the scrollback, line by line (the tests read it). */
   text(): string {
     const buffer = this.term.buffer.active;

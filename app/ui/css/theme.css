@@ -17,7 +17,7 @@
 .look-set > legend { padding: 0 .35rem; font: 600 .78rem var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
 .look-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
 .look-name { flex: 1 1 9rem; font-size: .88rem; color: var(--ink); }
-.look-row select, .look-row input[type="text"] { font: inherit; font-size: .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 6px; padding: .28rem .5rem; min-width: 0; }
+.look-row select, .look-row input[type="text"] { font: inherit; font-size: .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 6px; padding: .28rem .5rem; min-width: 0; }
 .look-row input[type="text"]:focus { outline: none; border-color: var(--brass-ink); }
 .look-picker { width: 2.2rem; height: 1.9rem; padding: 0; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); cursor: pointer; }
 .look-hex { width: 6.4rem; font-family: var(--mono); }
@@ -87,7 +87,7 @@
 .builder-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(18rem, 27rem) minmax(0, 1fr); gap: 1.6rem; align-items: start; padding: .8rem clamp(.7rem, 1.5vw, 1.4rem) 1.2rem; }
 .builder-left { display: grid; gap: 1rem; min-width: 0; }
 .builder-name { display: grid; gap: .3rem; }
-.builder-name input { font: inherit; font-size: .95rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 6px; padding: .4rem .6rem; }
+.builder-name input { font: inherit; font-size: .95rem; color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 6px; padding: .4rem .6rem; }
 .builder-name input:focus { outline: none; border-color: var(--brass-ink); }
 .builder .look-sample { padding: 1.6rem 2rem; border-radius: 10px; }
 .builder .look-sample .preview { font-size: calc(1.05rem * var(--note-scale, 1)); }
@@ -95,9 +95,12 @@
 .builder-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: .7rem clamp(.7rem, 1.5vw, 1.4rem); border-top: 1px solid var(--hair); background: var(--paper); }
 .builder-foot .look-status { flex: 1 1 14rem; }
 .builder-keep { display: flex; gap: .5rem; margin-left: auto; }
-.look-contrast > summary, .look-share > summary, .look-group > summary { cursor: pointer; font: 600 .78rem var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); display: flex; justify-content: space-between; gap: .8rem; }
+.look-contrast > summary, .look-share > summary, .look-group > summary { cursor: pointer; font: 600 .78rem var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); display: flex; align-items: center; gap: .4rem; }
+/* A flex summary has no triangle of its own: closed, it read as a heading. */
+:is(.look-contrast, .look-share, .look-group) > summary::before { content: "›"; flex: none; width: .7rem; text-align: center; font-size: 1rem; line-height: 1; transition: transform .15s; }
+:is(.look-contrast, .look-share, .look-group)[open] > summary::before { transform: rotate(90deg); }
 details.look-set { display: block; }
-.look-contrast-state { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .84rem; }
+.look-contrast-state { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .84rem; }
 .look-contrast-state[data-state="warn"] { color: var(--seal); font-weight: 600; }
 .look-contrast[open] > summary, .look-share[open] > summary, .look-group[open] > summary { margin-bottom: .5rem; }
 .look-group-body { display: grid; gap: .45rem; }
@@ -118,7 +121,7 @@ details.look-set { display: block; }
 .more-tools { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
 .more-field { display: grid; gap: .2rem; min-width: 0; }
 .more-field:first-child { flex: 1 1 14rem; }
-.more-field input, .more-field select { font: inherit; font-size: .88rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 6px; padding: .35rem .55rem; min-width: 0; }
+.more-field input, .more-field select { font: inherit; font-size: .88rem; color: var(--ink); background: var(--paper); border: 1px solid var(--control-line); border-radius: 6px; padding: .35rem .55rem; min-width: 0; }
 .more-field input:focus, .more-field select:focus { outline: none; border-color: var(--brass-ink); }
 .more-count { min-height: 1.3em; color: var(--ink-2); }
 .more-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; gap: 1.4rem; align-content: start; padding: .2rem .3rem .6rem 0; }

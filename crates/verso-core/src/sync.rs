@@ -41,7 +41,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 mod append;
+pub mod blocks;
+mod boards;
+mod came_of;
+mod keys;
+mod moved_folder;
 pub use append::{append_merge, merges_by_append, template_merge};
+pub use came_of::{
+    Came, Here, MOST, MOST_LIKE, Sources, TOO_MANY, Was, came_of, holds, is_another,
+    is_conflict_copy, made_of, may_be_another, now_at, put_back_from, waits,
+};
+/// The bases kept on a device to merge by block (ADR 0122 item 3).
+pub use moved_folder::{base_at, folder_now, folders_gone};
+pub use verso_index::bases;
 pub mod remote;
 
 /// A file as one side holds it: its bytes' SHA-256 and size.
@@ -60,6 +72,15 @@ pub type Files = BTreeMap<String, FileState>;
 pub struct State {
     pub server: String,
     pub folder: String,
+    /// The account of the server this folder syncs as (its e-mail, in
+    /// lower case): another account signed in here later does not take the
+    /// copy, with what only the first may see, for its own ([`State::of_another`]).
+    /// `None` until it first connects, and for a server that names none (a
+    /// computer at home). Empty: a copy made before this was kept, with
+    /// nobody signed in when the next account did — whose it is, is not
+    /// known, and it is taken for nobody's ([`name_accounts`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     pub cursor: i64,
     /// Path → the hash both sides last agreed on.
     pub base: BTreeMap<String, String>,
@@ -88,6 +109,14 @@ pub struct State {
     /// same name another device made apart.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub made: BTreeMap<String, String>,
+    /// Path → the files a new file of this computer that has not crossed
+    /// yet, or one renamed here, may come from ([`came_of`], ADR 0113 K.2), kept until it does.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub from: Sources,
+    /// How far this computer had heard of the server's changes, and had them
+    /// here, when.
+    #[serde(default)]
+    pub heard: Heard,
     /// The cloud this folder syncs with, when it is not a UniVerso (ADR
     /// 0104): which service and where, never a secret — those are in the
     /// system's keychain. `server` then holds a name for it, not an
@@ -115,6 +144,55 @@ pub struct State {
     /// Turning sync on again writes a state without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable: Option<Unreadable>,
+}
+
+impl State {
+    /// The account an e-mail names, as [`State::account`] keeps it.
+    #[must_use]
+    pub fn account_of(email: &str) -> Option<String> {
+        let email = email.trim().to_lowercase();
+        (!email.is_empty()).then_some(email)
+    }
+
+    /// Whether this folder syncs as another account than the one `email`
+    /// names: what a browser's offline copy already told apart (ADR 0092).
+    #[must_use]
+    pub fn of_another(&self, email: &str) -> bool {
+        match (&self.account, Self::account_of(email)) {
+            (Some(mine), Some(theirs)) => *mine != theirs,
+            _ => false,
+        }
+    }
+
+    /// Whether nobody knows any more which account made this copy.
+    #[must_use]
+    pub fn of_nobody_known(&self) -> bool {
+        self.account.as_deref() == Some("")
+    }
+}
+
+/// Another account is about to sign in to the server at `url`, or the one
+/// signed in, `before`, leaves it: every copy of that server with no account
+/// kept (one bound before it was) is `before`'s from now on, or nobody
+/// known's with none. Without this the next account's first connection took
+/// it: a player's, the game master's copy with its hidden notes.
+pub(crate) fn name_accounts(
+    dir: &std::path::Path,
+    url: &str,
+    before: Option<&str>,
+) -> std::io::Result<()> {
+    let at = |url: &str| url.trim_end_matches('/').to_owned();
+    for key in crate::sidecar::synced_keys(dir) {
+        let Some(mut state) = crate::sidecar::read_sync(dir, &key)? else {
+            continue;
+        };
+        if state.account.is_some() || state.cloud.is_some() || at(&state.server) != at(url) {
+            continue;
+        }
+        state.account = Some(before.and_then(State::account_of).unwrap_or_default());
+        crate::sidecar::write_sync(dir, &key, &state)?;
+    }
+    Ok(())
 }
 
 /// A saved state found unreadable, and where it was kept.
@@ -235,13 +313,54 @@ pub struct Cloud {
     pub notes: Vec<String>,
 }
 
-/// A share revoked by its owner, as the device heard it.
+/// A share revoked by its owner, as the device heard it — or the server's
+/// folder itself deleted from the server (ADR 0123).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Revoked {
     /// `YYYY-MM-DDTHH:MM:SSZ`.
     pub at: String,
     /// The server's folder's name, as the sync last knew it.
     pub name: String,
+    /// The folder was deleted from the server, not a share revoked: the
+    /// files here are kept all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+}
+
+/// The server's changes this computer has here, as of its last whole pass: a
+/// file made here before them did not know of them ([`Came::since`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Heard {
+    /// The last of them, and the last there was before the pass that brought
+    /// them.
+    pub cursor: i64,
+    pub before: i64,
+    /// When that pass ended (seconds since 1970).
+    pub at: i64,
+}
+
+impl Heard {
+    /// A whole pass ended at `at` with the server's changes up to `cursor`.
+    pub fn whole(&mut self, cursor: i64, at: i64) {
+        if cursor != self.cursor {
+            *self = Self {
+                cursor,
+                before: self.cursor,
+                at,
+            };
+        }
+    }
+
+    /// What was heard of when a file last written at `modified` was: one of
+    /// the second the pass ended in may be older than it.
+    #[must_use]
+    pub fn by(&self, modified: i64) -> i64 {
+        if modified > self.at + 1 {
+            self.cursor
+        } else {
+            self.before
+        }
+    }
 }
 
 /// A file of this computer as last hashed.
@@ -1157,6 +1276,10 @@ pub fn save(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_blocks;
+#[cfg(test)]
+mod tests_boards;
 #[cfg(test)]
 mod tests_moved;
 #[cfg(test)]

@@ -386,6 +386,10 @@ docker compose pull
 docker compose up -d
 ```
 
+**A ordem: primeiro o servidor, depois os apps.** Um servidor novo atende os apps da versão anterior; um app novo num servidor antigo funciona, mas espera por ele no que o servidor ainda não sabe fazer: um board com cena, por exemplo, fica no seu computador até o servidor ser atualizado. No navegador, quem está com a janela aberta vê **O servidor foi atualizado** e recarrega quando quiser; o que digitou nesse meio-tempo vai para o servidor antes.
+
+**Voltar à versão anterior** só com o backup: a versão nova muda o banco das contas, e a anterior não o abre. O servidor guarda ao lado dele uma cópia de como era (`server.sqlite.schema-` e um número) e diz no log onde está; ela traz de volta as contas, não as pastas, e por isso numa mesa só o backup serve: sem ele, os jogadores podem ver o que foi escondido depois da atualização.
+
 ---
 
 ## Se algo der errado
@@ -401,7 +405,7 @@ docker logs universo                     # Docker
 **Os erros mais comuns:**
 
 - **O serviço não sobe.** O log nomeia a linha: um `VERSO_PUBLIC_URL` que não é `http(s)://…`, `VERSO_ADMIN_EMAIL is set without VERSO_ADMIN_PASSWORD`. Corrija no `/etc/universo/universo.env` (ou no compose) e reinicie. Com Docker, um diretório que é de outra pessoa (um usuário do NAS) o contêiner não toca: o console de administração e o log dizem `O UniVerso não pode escrever em … sudo chown -R 1000:1000 <pasta do host>`; rode esse comando.
-- **A página mostra "Conexão sem HTTPS"**: não é erro. Você abriu por `http://`, e o UniVerso funciona, só deixa desligados o modo offline, as notificações e as passkeys. Clique em "Como ligar o HTTPS" (seção 5).
+- **A página mostra "Conexão sem HTTPS"** (um aviso que some sozinho em alguns segundos, na primeira visita, e depois a marca **sem HTTPS** na barra de status): não é erro. Você abriu por `http://`, e o UniVerso funciona, só deixa desligados o modo offline, as notificações e as passkeys. Clique na marca **sem HTTPS** e em "Como ligar o HTTPS" (seção 5).
 - **A página diz "Este endereço mudou"** (erro 421, ou a linha "does not answer to that name" num app ou script): o `VERSO_PUBLIC_URL` está definido e você abriu por um endereço que não é o dele (muitas vezes o IP). A página diz o endereço certo e leva a ele: abra esse e guarde-o nos favoritos. Use o nome dele; ou, sem `VERSO_PUBLIC_URL`, você digitou um nome público, que só é aceito com ele: use o IP, ou defina o `VERSO_PUBLIC_URL`. Os links por e-mail (entrar por link, "esqueci a senha") também só existem com ele definido.
 - **O link de convite (ou de redefinição de senha) abre "localhost recusou a conexão".** Sem o `VERSO_PUBLIC_URL` o servidor não sabe por qual endereço as pessoas chegam a ele: o link de convite da mesa abre no endereço pelo qual você mesmo o usa, mas o que sai por e-mail (redefinir senha) e o link do log de início trazem `localhost`. Se as pessoas chegam ao servidor por outro endereço (o IP da rede, um nome, um túnel), defina o `VERSO_PUBLIC_URL` com esse endereço e reinicie; o log avisa disso ao iniciar.
 - **O proxy responde 502**: o UniVerso não está rodando, ou escuta noutra porta que não a do bloco do Caddy (`sh universo.sh status`, linha "Escuta em").

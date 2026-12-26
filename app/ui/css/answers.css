@@ -1,0 +1,26 @@
+/* ---------- The answers of a question: one shape for every dialog (2026-12-23) ----------
+   "Cancelar" was one size, "Apagar a cena" another: each dialog dressed its
+   own buttons, the quiet one had no line, and the ring of the focus — on
+   Cancelar as a question opens — stood outside it and read as a taller
+   button. The row is what is named here, never the dialog: a new dialog
+   puts its buttons in `.confirm-actions` and has the shape. Two weights,
+   `.save` (or `.primary`) for what is done and any other class for the
+   rest; the focus is drawn inside the button, so it never changes its
+   size. Imported last. `e2e/dialog-answers.spec.mjs` measures the rows. */
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:not(.board-maker-swatch) {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem; box-sizing: border-box; min-height: 2.25rem; padding: .35rem .85rem;
+  font: 500 .84rem/1.25 var(--ui); letter-spacing: normal; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; transition: background .12s, border-color .12s, color .12s;
+}
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:not(.board-maker-swatch):hover:not(:disabled) { color: var(--ink); background: var(--paper-3); border-color: var(--ink-3); }
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:not(.board-maker-swatch):disabled { opacity: .5; cursor: default; }
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:not(.board-maker-swatch):focus-visible { outline: 2px solid var(--brass-ink); outline-offset: -2px; }
+/* What the question does. */
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:is(.save, .primary, .is-primary) { color: var(--seal-ink); background: var(--seal); border-color: var(--seal); }
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:is(.save, .primary, .is-primary):hover:not(:disabled, .board-maker-swatch) { color: var(--seal-ink); background: color-mix(in oklch, var(--seal) 88%, var(--ink)); border-color: transparent; filter: none; }
+:is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:is(.save, .primary, .is-primary):focus-visible:not(.board-maker-swatch) { outline-color: var(--seal-ink); outline-offset: -4px; }
+/* One that loses something, beside the safe one. */
+:is(.confirm-actions, .conflict-actions) > button.ghost.danger:hover:not(:disabled) { color: var(--seal); background: var(--seal-wash); border-color: var(--seal); }
+[data-radius] :is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:not(.board-maker-swatch) { border-radius: var(--radius-m); }
+@media (pointer: coarse) {
+  :is(.confirm-actions, .conflict-actions, .web-actions, .look-offer, .embed-gate-actions, .board-card-gate-actions, .board-export-actions, .board-token-dialog-actions) > button:not(.board-maker-swatch) { min-height: 44px; }
+}

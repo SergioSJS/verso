@@ -277,6 +277,26 @@ pub async fn setup(ctx: Ctx, Json(body): Json<Setup>) -> ApiResult<Response> {
     signed_in(&ctx, &account, json!(null))
 }
 
+/// Whether an invitation is to a table: its folder holds one, or the part
+/// shared is one. The page then says "join the table", not a server's words.
+fn at_table(server: &crate::state::Server, link: &crate::db::Invitation) -> ApiResult<bool> {
+    let (folder, path) = match (&link.share, &link.folder) {
+        (Some(id), _) => match server.db.share(id)? {
+            Some(s) => (s.folder, Some(s.path)),
+            None => return Ok(false),
+        },
+        (None, Some(id)) => (id.clone(), None),
+        (None, None) => return Ok(false),
+    };
+    let tables = server.db.campaigns_of(&folder)?;
+    Ok(match path {
+        Some(p) => tables
+            .iter()
+            .any(|t| crate::campaign::key(&t.root) == crate::campaign::key(&p)),
+        None => !tables.is_empty(),
+    })
+}
+
 /// What an invitation link offers, before it is accepted: the address it
 /// was made for, the folder and the role it carries.
 pub async fn invitation(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Response> {
@@ -308,6 +328,7 @@ pub async fn invitation(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Respon
     Ok(ok(json!({
         "email": link.email,
         "folder": folder,
+        "table": at_table(&ctx.server, &link)?,
         "role": link.role,
         "expires": link.expires,
     })))
@@ -354,6 +375,14 @@ pub async fn accept(
     }
     check_password(&body.password, &email)?;
     check_name(&body.name)?;
+    // A name someone at the table joined already goes by: the page asks
+    // another, nothing is made and the link waits (decided 2026-12-06). An
+    // address with an account is told so below, whatever the name.
+    if let Some(folder) = &link.folder
+        && ctx.server.db.account_by_email(&email)?.is_none()
+    {
+        name_free_at(&ctx, None, &body.name, std::slice::from_ref(folder))?;
+    }
     let hashed = hashed(&ctx, &body.password).await?;
     let account = match ctx.server.db.create_account_hashed(
         &email,
@@ -521,10 +550,117 @@ pub async fn profile(ctx: Ctx, Json(body): Json<Profile>) -> ApiResult<Response>
         return Err(ApiError::bad("bad_request", "a name"));
     }
     check_name(&body.name)?;
+    name_free(&ctx, &who.account.id, &body.name)?;
     ctx.server
         .db
         .set_profile(&who.account.id, &body.name, check_lang(&body.lang))?;
     Ok(ok(json!(null)))
+}
+
+/// A name folded as two people would read it alike: its letters without
+/// their accents, in lower case, its spaces one.
+fn folded_name(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    let bare: String = name
+        .nfd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+        .collect::<String>()
+        .to_lowercase();
+    bare.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Refused when another person at a table `account` sits at already goes
+/// by `name`, case and accents aside (Atlas bug hunt 2026-12-03): a player
+/// who took the game master's name wrote in the table's log as him, and
+/// two "Ana" could not be told apart. The same name at another table is
+/// no one's business.
+fn name_free(ctx: &Ctx, account: &str, name: &str) -> ApiResult<()> {
+    name_free_at(ctx, Some(account), name, &tables_of(ctx, account)?)
+}
+
+/// The folders whose tables `account` sits at: those it is a member of,
+/// and those of the shares it is given.
+pub(crate) fn tables_of(ctx: &Ctx, account: &str) -> ApiResult<Vec<String>> {
+    let mut out: Vec<String> = ctx
+        .server
+        .db
+        .folders_of(account)?
+        .into_iter()
+        .map(|(f, _)| f.id)
+        .collect();
+    for (_, folder, _) in ctx.server.db.shares_with(account)? {
+        if !out.contains(&folder.id) {
+            out.push(folder.id);
+        }
+    }
+    Ok(out)
+}
+
+/// Refused (`name_taken`) when someone other than `account` among the
+/// people of one of `folders` goes by `name`, case and accents aside. A
+/// folder's people are everyone who may sit at a table in it: its members,
+/// its game master included, and the members of each of its shares. Asked
+/// on every way in — a rename, an invited sign-up, an account joining by a
+/// link (the maintainer's decision of 2026-12-06): the page then asks
+/// another name; nobody is turned away for good.
+pub(crate) fn name_free_at(
+    ctx: &Ctx,
+    account: Option<&str>,
+    name: &str,
+    folders: &[String],
+) -> ApiResult<()> {
+    if name_taken_at(ctx, account, name, folders)? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "name_taken",
+            "another person at that table already goes by that name",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether someone other than `account` among the people of one of
+/// `folders` goes by `name`, case and accents aside ([`name_free_at`]'s
+/// reading). A grant the owner gives by e-mail asks it after the grant,
+/// which goes through all the same (decided 2026-12-06): its answer says
+/// the clash so his window warns him.
+pub(crate) fn name_taken_at(
+    ctx: &Ctx,
+    account: Option<&str>,
+    name: &str,
+    folders: &[String],
+) -> ApiResult<bool> {
+    let wanted = folded_name(name);
+    let other = |a: &db::Account| Some(a.id.as_str()) != account && folded_name(&a.name) == wanted;
+    for folder in folders {
+        if ctx.server.db.members(folder)?.iter().any(|(a, _)| other(a)) {
+            return Ok(true);
+        }
+        for share in ctx.server.db.shares_of(folder)? {
+            if ctx
+                .server
+                .db
+                .share_people(&share.id)?
+                .iter()
+                .any(|(a, _)| other(a))
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The name of `account` (as the folder's people see it) when someone else
+/// of `folder` already goes by it, for the answer of a grant by e-mail
+/// (decided 2026-12-06: the grant goes through, the owner is warned).
+pub(crate) fn name_clash(
+    ctx: &Ctx,
+    account: &db::Account,
+    folder: &str,
+) -> ApiResult<Option<String>> {
+    let taken = name_taken_at(ctx, Some(&account.id), &account.name, &[folder.to_owned()])?;
+    Ok(taken.then(|| account.name.clone()))
 }
 
 /// Every personal access token of `account` revoked, a line of the audit
@@ -720,17 +856,45 @@ pub async fn revoke_token(ctx: Ctx, Path(id): Path<String>) -> ApiResult<Respons
 }
 
 /// The person's settings as the window keeps them, with the account
-/// (ADR 0073 item 5): read before the window starts in another browser.
+/// (ADR 0073 item 5): read before the window starts in another browser,
+/// with their `revision`, which a write names as its `base`.
 pub async fn settings(ctx: Ctx) -> ApiResult<Response> {
     let who = ctx.person()?;
+    let settings = ctx.server.db.person_settings(&who.account.id)?;
     Ok(ok(
-        json!({ "settings": ctx.server.db.person_settings(&who.account.id)? }),
+        json!({ "revision": settings_revision(settings.as_deref()), "settings": settings }),
     ))
+}
+
+/// The revision of the settings kept (none: the revision of nothing): a
+/// digest of their text, so it needs no column and two equal texts are one
+/// revision.
+fn settings_revision(settings: Option<&str>) -> String {
+    use sha2::Digest;
+    settings.map_or_else(
+        || "none".to_owned(),
+        |text| {
+            sha2::Sha256::digest(text.as_bytes())
+                .iter()
+                .take(16)
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        },
+    )
 }
 
 #[derive(Deserialize)]
 pub struct Settings {
     settings: String,
+    /// The revision this write was made over (Atlas bug hunt 2026-12-03:
+    /// a browser holding its start-up copy undid what another changed
+    /// since). Another one is refused with 409, and the window reads the
+    /// account's again and makes its change over them. None named is
+    /// refused the same way (review 2026-12-06): a page from before
+    /// revisions, kept in a browser's cache, wrote its whole start-up copy
+    /// back, an embed origin revoked elsewhere since with it.
+    #[serde(default)]
+    base: Option<String>,
 }
 
 /// The largest settings a person keeps: the window's own fit in a few
@@ -749,10 +913,22 @@ pub async fn set_settings(ctx: Ctx, Json(body): Json<Settings>) -> ApiResult<Res
             "settings are a JSON object of 256 KB at most",
         ));
     }
-    ctx.server
-        .db
-        .set_person_settings(&who.account.id, &body.settings)?;
-    Ok(ok(json!(null)))
+    let wrote = ctx.server.db.set_person_settings(&who.account.id, |kept| {
+        body.base
+            .as_deref()
+            .is_some_and(|base| base == settings_revision(kept))
+            .then(|| body.settings.clone())
+    })?;
+    if !wrote {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "stale",
+            "the settings changed in another window: read them again",
+        ));
+    }
+    Ok(ok(
+        json!({ "revision": settings_revision(Some(&body.settings)) }),
+    ))
 }
 
 /// How long a sign-in link sent by e-mail works.

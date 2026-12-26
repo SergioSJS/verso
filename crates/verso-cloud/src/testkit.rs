@@ -72,5 +72,11 @@ pub fn meta(bytes: &[u8]) -> verso_core::sync::remote::Meta {
     verso_core::sync::remote::Meta {
         size: bytes.len() as u64,
         hash: sha(bytes),
+        of: Vec::new(),
+        like: Vec::new(),
+        still: Vec::new(),
+        waited: Vec::new(),
+        strange: false,
+        since: None,
     }
 }

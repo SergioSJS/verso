@@ -5,6 +5,7 @@
 // What a table says (ADR 0110), in both languages (ADR 0035): the folder's
 // menu, the table dialog, the marks of the tree and the note's menu.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -71,6 +72,9 @@ const pt = {
   badgeOwner: (name: string) => `Mesa “${name}”: abrir as configurações`,
   badgePlayer: (name: string) => `Mesa · jogador “${name}”: o que você pode fazer`,
   chipPlayer: "Mesa · jogador",
+  chipCoMaster: "Mesa · co-mestre",
+  chipCoMasterNamed: (name: string) => `Mesa · co-mestre: o que você pode fazer em “${name}”`,
+  badgeCoMaster: (name: string) => `Mesa · co-mestre “${name}”: o que você pode fazer`,
   chipReads: "Você lê as notas que o mestre liberou para a mesa.",
   chipEdits: "Você edita as notas que ele entregou a você:",
   chipEditsNone: "Nenhuma nota foi entregue a você para editar.",
@@ -95,6 +99,7 @@ const pt = {
   cardPlayers: (n: number) => (n === 1 ? "1 jogador" : `${n} jogadores`),
   cardOnline: (n: number) => `${n} online`,
   cardPlayerLine: "Mesa · jogador",
+  cardCoMasterLine: "Mesa · co-mestre",
   cardPlayerOpen: "A mesa está aberta.",
   cardPlayerClosed: "A mesa está fechada pelo mestre. Você entra quando ela abrir.",
   cardNoGrants: "Nenhuma nota foi entregue a você para editar.",
@@ -158,6 +163,16 @@ const pt = {
       allOff: "Nenhum jogador cria boards.",
     },
   },
+  // The co-game-master seat (ADR 0121 item 22, T9c): a role the game master marks at a table, not a right.
+  coMaster: {
+    label: "Co-mestre",
+    hint: "Vê tudo o que você vê na mesa (notas ocultas, trechos secretos, paredes, portas, a iniciativa inteira) e conduz o jogo com você: edita dentro das cenas e move qualquer ficha. Não muda quem joga nem o acesso, não pausa a cena, não envia mapas da névoa e não apaga a mesa.",
+    one: (n: string) => `${n} é co-mestre da mesa`,
+    on: (n: string) => `${n} agora é co-mestre da mesa.`,
+    off: (n: string) => `${n} deixou de ser co-mestre.`,
+    you: "Você é co-mestre desta mesa: vê o que o mestre vê e conduz o jogo com ele, mas não muda quem joga, não pausa a cena nem apaga a mesa.",
+    badge: "Co-mestre",
+  },
   seesOf: (n: string) => `Notas que ${n} vê`,
   editsOf: (n: string) => `Notas que ${n} edita`,
   seesToggle: (n: string, count: number) => `${n} vê ${count === 1 ? "1 nota" : `${count} notas`}; mostrar a lista`,
@@ -180,11 +195,13 @@ const pt = {
   // Who sees a note (2026-10-23): the menu's "Release to…" and the note's access indicator.
   tableWord: "Mesa",
   theMaster: "o mestre",
-  accessWho: "Quem vê esta nota",
-  accessOwnerName: (seeing: number, total: number) => `Quem vê esta nota: ${seeing} de ${total} ${total === 1 ? "jogador" : "jogadores"}`,
-  accessPlayerTable: "Quem vê esta nota: toda a mesa",
-  accessPlayerOnlyYou: "Quem vê esta nota: só você e o mestre",
-  accessPlayerNames: (list: string) => `Quem vê esta nota: ${list}`,
+  /** What the file is called in these sentences: a board is no note. */
+  accessIt: { note: "esta nota", board: "este board" },
+  accessWho: (it: string) => `Quem vê ${it}`,
+  accessOwnerName: (it: string, seeing: number, total: number) => `Quem vê ${it}: ${seeing} de ${total} ${total === 1 ? "jogador" : "jogadores"}`,
+  accessPlayerTable: (it: string) => `Quem vê ${it}: toda a mesa`,
+  accessPlayerOnlyYou: (it: string) => `Quem vê ${it}: só você e o mestre`,
+  accessPlayerNames: (it: string, list: string) => `Quem vê ${it}: ${list}`,
   accessYou: "Você",
   accessSees: "vê",
   accessEdits: "edita",
@@ -192,9 +209,9 @@ const pt = {
   accessClose: "Fechar",
   accessPlayersList: "Jogadores",
   accessMasterLine: (name: string) => (name ? `Mestre: ${name}` : "O mestre vê sempre."),
-  accessTableLine: "Toda a mesa vê esta nota.",
-  accessPeopleLine: "Veem esta nota:",
-  accessHidden: "Só o mestre vê esta nota.",
+  accessTableLine: (it: string) => `Toda a mesa vê ${it}.`,
+  accessPeopleLine: (it: string) => `Veem ${it}:`,
+  accessHidden: (it: string) => `Só o mestre vê ${it}.`,
   locked: "ainda não revelado",
 };
 
@@ -258,6 +275,9 @@ const en: typeof pt = {
   badgeOwner: (name) => `Table “${name}”: open its settings`,
   badgePlayer: (name) => `Table · player “${name}”: what you can do`,
   chipPlayer: "Table · player",
+  chipCoMaster: "Table · co-game master",
+  chipCoMasterNamed: (name) => `Table · co-game master: what you can do in “${name}”`,
+  badgeCoMaster: (name) => `Table · co-game master “${name}”: what you can do`,
   chipReads: "You read the notes the game master released to the table.",
   chipEdits: "You edit the notes granted to you:",
   chipEditsNone: "No note has been granted to you to edit.",
@@ -281,6 +301,7 @@ const en: typeof pt = {
   cardPlayers: (n) => (n === 1 ? "1 player" : `${n} players`),
   cardOnline: (n) => `${n} online`,
   cardPlayerLine: "Table · player",
+  cardCoMasterLine: "Table · co-game master",
   cardPlayerOpen: "The table is open.",
   cardPlayerClosed: "The table is closed by the game master. You get in when it opens.",
   cardNoGrants: "No note has been granted to you to edit.",
@@ -344,6 +365,15 @@ const en: typeof pt = {
       allOff: "No player creates boards.",
     },
   },
+  coMaster: {
+    label: "Co-game master",
+    hint: "Sees everything you see at the table (hidden notes, secret blocks, walls, doors, the whole initiative) and runs the game with you: edits inside scenes and moves any token. Does not change who plays or the access, does not pause the scene, does not upload fog maps and does not delete the table.",
+    one: (n) => `${n} is a co-game master of the table`,
+    on: (n) => `${n} is now a co-game master of the table.`,
+    off: (n) => `${n} is no longer a co-game master.`,
+    you: "You are a co-game master of this table: you see what the game master sees and run the game with them, but you do not change who plays, pause the scene or delete the table.",
+    badge: "Co-game master",
+  },
   seesOf: (n) => `Notes ${n} sees`,
   editsOf: (n) => `Notes ${n} edits`,
   seesToggle: (n, count) => `${n} sees ${count === 1 ? "1 note" : `${count} notes`}; show the list`,
@@ -364,11 +394,12 @@ const en: typeof pt = {
   },
   tableWord: "Table",
   theMaster: "the game master",
-  accessWho: "Who sees this note",
-  accessOwnerName: (seeing, total) => `Who sees this note: ${seeing} of ${total} ${total === 1 ? "player" : "players"}`,
-  accessPlayerTable: "Who sees this note: the whole table",
-  accessPlayerOnlyYou: "Who sees this note: only you and the game master",
-  accessPlayerNames: (list) => `Who sees this note: ${list}`,
+  accessIt: { note: "this note", board: "this board" },
+  accessWho: (it) => `Who sees ${it}`,
+  accessOwnerName: (it, seeing, total) => `Who sees ${it}: ${seeing} of ${total} ${total === 1 ? "player" : "players"}`,
+  accessPlayerTable: (it) => `Who sees ${it}: the whole table`,
+  accessPlayerOnlyYou: (it) => `Who sees ${it}: only you and the game master`,
+  accessPlayerNames: (it, list) => `Who sees ${it}: ${list}`,
   accessYou: "You",
   accessSees: "sees",
   accessEdits: "edits",
@@ -376,10 +407,10 @@ const en: typeof pt = {
   accessClose: "Close",
   accessPlayersList: "Players",
   accessMasterLine: (name) => (name ? `Game master: ${name}` : "The game master always sees it."),
-  accessTableLine: "The whole table sees this note.",
-  accessPeopleLine: "These people see this note:",
-  accessHidden: "Only the game master sees this note.",
+  accessTableLine: (it) => `The whole table sees ${it}.`,
+  accessPeopleLine: (it) => `These people see ${it}:`,
+  accessHidden: (it) => `Only the game master sees ${it}.`,
   locked: "not revealed yet",
 };
 
-export const cp = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const cp = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

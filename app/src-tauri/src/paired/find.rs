@@ -23,8 +23,13 @@
 //! item 3.1); iOS sends no raw multicast without an entitlement (ADR 0119
 //! A4), so it asks the system's resolver — Apple's mDNS, under the
 //! *local network* permission — for the host the record names
-//! (`verso-<20 digits>.local`). At most once every 30 seconds per computer:
-//! away from home, every retry of the sync would otherwise look.
+//! (`verso-<20 digits>.local`), and keeps only the private addresses, as
+//! the browse does. Every announcement heard in the look is tried, not the
+//! first one only (an impostor may answer first). The first look comes at
+//! once; while the computer stays unfound the next waits 30 seconds, then
+//! twice as long each time, up to 10 minutes (away from home, every retry
+//! of the sync would otherwise look, and each look is 4 seconds of
+//! multicast); a computer found starts again at once (beta.4 review M1–M3).
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr, TcpStream};
@@ -39,14 +44,23 @@ use super::{Entry, Pinned, TABLE, config, remember};
 #[cfg(not(test))]
 const LOOK: Duration = Duration::from_secs(4);
 
-/// One look per computer at most this often.
+/// The wait after a look that found nothing; it doubles each time.
 const EVERY: Duration = Duration::from_secs(30);
+
+/// The longest wait between two looks for one computer.
+const EVERY_MOST: Duration = Duration::from_secs(10 * 60);
 
 /// One probe: the TCP connection and the TLS handshake.
 const PROBE: Duration = Duration::from_secs(3);
 
-/// When each computer was last looked for, by name.
-static LOOKED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+/// When each computer was last looked for, by name, and how long the next
+/// look waits.
+static LOOKED: Mutex<BTreeMap<String, (Instant, Duration)>> = Mutex::new(BTreeMap::new());
+
+/// The wait after `last`: doubled, at most [`EVERY_MOST`].
+fn longer(last: Duration) -> Duration {
+    (last * 2).min(EVERY_MOST)
+}
 
 /// What a look found, for the tests: no network is ever asked in them.
 #[cfg(test)]
@@ -75,7 +89,10 @@ fn look(pin: &str, port: u16) -> Vec<SocketAddr> {
         let host = host.trim_end_matches('.');
         return (host, port)
             .to_socket_addrs()
-            .map(|all| all.collect())
+            .map(|all| {
+                all.filter(|a| verso_server::local::net::private_ip(a.ip().to_canonical()))
+                    .collect()
+            })
             .unwrap_or_default();
     }
     #[cfg(target_os = "android")]
@@ -84,12 +101,18 @@ fn look(pin: &str, port: u16) -> Vec<SocketAddr> {
     #[cfg(target_os = "android")]
     crate::phone::multicast("paired", false);
     match seen {
-        Ok(Some(seen)) => seen
-            .addresses
-            .into_iter()
-            .map(|ip| SocketAddr::new(ip, seen.port))
-            .collect(),
-        Ok(None) => Vec::new(),
+        Ok(all) => {
+            let mut at: Vec<SocketAddr> = Vec::new();
+            for s in all {
+                for ip in s.addresses {
+                    let a = SocketAddr::new(ip, s.port);
+                    if !at.contains(&a) {
+                        at.push(a);
+                    }
+                }
+            }
+            at
+        }
         Err(e) => {
             crate::log::write(
                 "WARN",
@@ -132,8 +155,9 @@ pub(super) fn holds_key(host: &str, pin: &str, at: SocketAddr) -> bool {
 /// look for it on the network by its pin, and keep the first address found
 /// where it holds its key, first among its addresses (in memory and in the
 /// configuration). `true` when one was kept — the request may be sent
-/// again. `false` at once for any other name, or within [`EVERY`] of the
-/// last look.
+/// again. `false` at once for any other name, or before the wait after the
+/// last look that found nothing ([`EVERY`], doubling, at most
+/// [`EVERY_MOST`]).
 pub(crate) fn find_again(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
     let Some(entry) = lock(&TABLE).get(&host).cloned() else {
@@ -142,13 +166,12 @@ pub(crate) fn find_again(host: &str) -> bool {
     {
         let mut looked = lock(&LOOKED);
         let now = Instant::now();
-        if looked
-            .get(&host)
-            .is_some_and(|at| now.duration_since(*at) < EVERY)
-        {
-            return false;
-        }
-        looked.insert(host.clone(), now);
+        let wait = match looked.get(&host) {
+            Some((at, wait)) if now.duration_since(*at) < *wait => return false,
+            Some((_, wait)) => longer(*wait),
+            None => EVERY,
+        };
+        looked.insert(host.clone(), (now, wait));
     }
     let Some(port) = reqwest::Url::parse(&entry.url)
         .ok()
@@ -165,6 +188,7 @@ pub(crate) fn find_again(host: &str) -> bool {
     for at in fresh {
         if holds_key(&host, &entry.pin, at) {
             keep_found(&host, &entry, at.ip());
+            lock(&LOOKED).remove(&host);
             crate::log::write(
                 "INFO",
                 "host",
@@ -194,4 +218,22 @@ fn keep_found(host: &str, entry: &Entry, ip: IpAddr) {
         e.addresses.insert(0, ip);
     }
     remember(entry.config.as_deref(), &entry.url, &[ip.to_string()]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Away from home the looks thin out: 30 s, then twice as long each
+    /// time, never more than 10 minutes apart (beta.4 review M3).
+    #[test]
+    fn the_wait_between_looks_doubles_up_to_ten_minutes() {
+        let mut wait = EVERY;
+        let mut seen = Vec::new();
+        for _ in 0..7 {
+            seen.push(wait.as_secs());
+            wait = longer(wait);
+        }
+        assert_eq!(seen, [30, 60, 120, 240, 480, 600, 600]);
+    }
 }

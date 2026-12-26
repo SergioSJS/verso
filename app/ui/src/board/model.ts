@@ -18,6 +18,8 @@
 // frame. An arrow bound at both ends to nodes is an edge; everything else
 // on the board is the free drawing, kept in the file under `verso`.
 
+import { SHOWN_AT, homeScene, shownBox } from "./tokenRead";
+
 export type Side = "top" | "right" | "bottom" | "left";
 
 export type CanvasNode = {
@@ -280,6 +282,9 @@ export function pageOrigin(url: string): string | null {
 export const isMap = (node: CanvasNode): boolean => flag(node, "map");
 /** A file card that is a pin on a map: drawn at one size at any zoom. */
 export const isPin = (node: CanvasNode): boolean => flag(node, "pin");
+/** A pin of a note this window is not served: the server gives it as a pin
+ *  that names no file (`board_sight::locked_node`, `nodeOfPin`). */
+export const isLockedPin = (node: CanvasNode): boolean => isPin(node) && node.type !== "file";
 /** A pin's key on an imported map (ADR 0120): the room's number the pin
  *  stands on, drawn as its mark; null for any other pin. */
 export function pinKey(node: CanvasNode): string | null {
@@ -437,6 +442,10 @@ const LABEL_STYLE: StyleRule[] = [
     apply: (v, out) => void (finite(v) && (out["fontFamily"] = v)),
   },
 ];
+/** The `verso` keys the board's style rules write: a node's and an edge's
+ *  (with its label's), for the inventory of what a player is served (ADR
+ *  0121 T0/T1, `verso_core::canvas_keys`; test/scene.test.mjs). */
+export const STYLE_KEYS = { node: [...CARD_STYLE, ...COMMON_STYLE].map((r) => r.key), edge: [...EDGE_STYLE, ...LABEL_STYLE].map((r) => r.key) };
 
 /** The middle of each side as a point of the box in fractions of its size
  *  (0.5001 for the middle, as Excalidraw itself normalizes it). */
@@ -586,6 +595,13 @@ export function nodeElement(node: CanvasNode): Partial<El> {
     card.strokeColor = "transparent";
     card.backgroundColor = "transparent";
   }
+  // A token (ADR 0121 T4) is drawn round by Verso over its box; the box
+  // shows nothing round it (an embeddable takes the pointer inside it all
+  // the same).
+  if (isRecord(node["verso"]) && isRecord(node["verso"]["token"])) {
+    card.strokeColor = "transparent";
+    card.backgroundColor = "transparent";
+  }
   return card;
 }
 
@@ -654,6 +670,13 @@ export function toElements(doc: CanvasDoc): Partial<El>[] {
   }
   for (const n of nodes) {
     const el = nodeElement(n);
+    // A token under one cell is shown at its exact spot and size, the file
+    // untouched (`tokenRead.ts`, decided 2026-11-26).
+    if (n.type !== "group") {
+      const at = homeScene(groups, n);
+      const box = at ? shownBox(n, at.grid, at.box) : null;
+      if (box) Object.assign(el, box, { customData: { ...el.customData, [SHOWN_AT]: box } });
+    }
     const home = groups.filter((g) => inside(n, g)).sort((a, b) => a.width * a.height - b.width * b.height)[0];
     if (home && n.type !== "group") el.frameId = home.id;
     const arrows = bound.get(n.id);
@@ -762,6 +785,29 @@ export function backgroundOf(doc: CanvasDoc): string | null {
   return typeof b === "string" && /^(#[0-9a-f]{3,8}|[a-z]+)$/i.test(b) && b !== "transparent" ? b : null;
 }
 
+/** The scenes with a live fog item of their own (`customData.verso.fog.of`). */
+function paintedScenes(live: readonly El[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of live) {
+    const v = isRecord(e.customData) ? e.customData["verso"] : undefined;
+    const fog = isRecord(v) ? v["fog"] : undefined;
+    if (isRecord(fog) && typeof fog["of"] === "string") out.add(fog["of"]);
+  }
+  return out;
+}
+
+/** A scene's node with fog items, written with its record's mark
+ *  (`verso.scene.fogged`, fog.ts `FOGGED`) when it has none: a scene painted
+ *  before the mark existed gets it at the next write the window makes
+ *  anyway (never on opening, invariant 7), so that a copy of its node made
+ *  outside the window is covered whole (the gate of 2026-11-19, B2). */
+function markPainted(data: CanvasNode): CanvasNode {
+  const verso = isRecord(data["verso"]) ? data["verso"] : null;
+  const scene = verso && isRecord(verso["scene"]) ? verso["scene"] : null;
+  if (!verso || !scene || scene["fogged"] === true) return { ...data };
+  return { ...data, verso: { ...verso, scene: { ...scene, fogged: true } } };
+}
+
 /** The canvas the board shows, laid over `doc` (its other top-level keys
  *  and `verso`'s other keys kept): nodes in the board's stacking order,
  *  edges, the drawing, and the board's background (`null`: none). */
@@ -769,21 +815,27 @@ export function fromElements(elements: readonly El[], doc: CanvasDoc, background
   const live = elements.filter((e) => !e.isDeleted);
   const byId = new Map(live.map((e) => [e.id, e] as const));
   const nodeIds = new Set(live.filter(isNode).map((e) => e.id));
+  const painted = paintedScenes(live);
   const nodes: CanvasNode[] = [];
   for (const e of live) {
     if (!isNode(e)) continue;
     const data = nodeData(e);
     if (!data) continue;
-    const node: CanvasNode = { ...data };
+    const node: CanvasNode = painted.has(e.id) ? markPainted(data) : { ...data };
     node.id = e.id;
     // What the user moved or resized is written in whole numbers; what is
     // where the file put it keeps the file's value, a fraction included
     // (decided on 2026-10-01, review `board.md` §6 item 5).
-    const drawn = nodeElement(data);
+    // A token under one cell was shown at its exact box (`shownBox`): left
+    // there it is where the file put it, and the file keeps its numbers.
+    const shownAt = e.customData?.[SHOWN_AT];
+    const drawn = isRecord(shownAt) ? { ...nodeElement(data), ...shownAt } : nodeElement(data);
     for (const k of ["x", "y", "width", "height"] as const) if (e[k] !== drawn[k]) node[k] = Math.round(e[k]);
     const fallback = NODE_STROKE;
     const was = hexOf(data.color, fallback).toLowerCase();
-    if (!isPin(data) && (e.strokeColor ?? fallback).toLowerCase() !== was) put(node, "color", colorOf(e.strokeColor, fallback));
+    // A pin's box and a token's (ADR 0121 T4) show nothing: their colour is not the box's.
+    const shown = !isPin(data) && !(isRecord(data["verso"]) && isRecord(data["verso"]["token"]));
+    if (shown && (e.strokeColor ?? fallback).toLowerCase() !== was) put(node, "color", colorOf(e.strokeColor, fallback));
     if (e.type === "frame") put(node, "label", typeof e.name === "string" && e.name !== "" ? e.name : undefined);
     if (e.type === "embeddable") {
       const bg = typeof e.backgroundColor === "string" ? e.backgroundColor.toLowerCase() : "";
@@ -959,6 +1011,24 @@ export function nodeName(n: CanvasNode, strings: { textCard: string; linkCard: s
   return n.id;
 }
 
+/** The part of its file a card or a pin shows (JSON Canvas `subpath`): a
+ *  heading, a block's `^id` or a PDF's `page=3`, with no `#`; "" for all of
+ *  it. */
+export function nodePart(n: CanvasNode): string {
+  return n.type === "file" && typeof n.subpath === "string" ? (n.subpath.split("#").filter((p) => p.trim() !== "").pop() ?? "").trim() : "";
+}
+
+/** Its name with the heading it shows beside it. */
+export function partName(n: CanvasNode, name: string): string {
+  const part = nodePart(n);
+  return part === "" || part.startsWith("^") || part.includes("=") ? name : `${name} › ${part}`;
+}
+
+/** Whether this window names the part a card or a pin shows: a player's does
+ *  not, as the heading may stand in a block that is secret to her (her
+ *  version of the note has none of that name, and is shown whole). */
+export const namesPart = (host: { tokens?: { master: () => boolean } }): boolean => !host.tokens || host.tokens.master();
+
 export type OutlineItem = { id: string; label: string; node?: CanvasNode };
 export type Outline = {
   groups: { group: OutlineItem; items: OutlineItem[] }[];
@@ -983,7 +1053,9 @@ export function outlineOf(
   };
   const frames = live.filter((e) => e.type === "frame").sort(reading);
   // A pin is listed with its map (`MapsPanel`), not among the cards.
-  const cards = live.filter((e) => e.type === "embeddable" && isNode(e) && !isPin(nodeData(e) ?? ({} as CanvasNode))).sort(reading);
+  // A token is listed with the tokens (`TokenList`), not among the cards.
+  const plain = (n: CanvasNode | null): boolean => !!n && !isPin(n) && !(isRecord(n["verso"]) && isRecord(n["verso"]["token"]));
+  const cards = live.filter((e) => e.type === "embeddable" && isNode(e) && plain(nodeData(e))).sort(reading);
   const groups = frames.map((f) => ({ group: item(f), items: cards.filter((c) => c.frameId === f.id).map(item) }));
   const loose = cards.filter((c) => !c.frameId || !byId.has(c.frameId)).map(item);
   const nodeIds = new Set(live.filter(isNode).map((e) => e.id));

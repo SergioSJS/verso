@@ -6,19 +6,38 @@
 //! the 2026-10-23 addition): signed in, it takes the folder, the share or
 //! the table the link carries; no account is made.
 
+use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::Response;
+use serde::Deserialize;
 use serde_json::json;
 
-use crate::api::limited;
+use crate::api::{check_name, limited, name_free_at, tables_of};
 use crate::db::{self, Role};
 use crate::http::{ApiError, ApiResult, Ctx, ok};
+
+/// What the page sends: nothing, or the account's new name when its own
+/// was taken at the table (`name_taken`).
+#[derive(Deserialize, Default)]
+pub struct Join {
+    #[serde(default)]
+    name: Option<String>,
+}
 
 /// The signed-in account joins through the link: the same grant a new
 /// account would get, the link used by it. What it already has is never
 /// lowered; an invitation made for an e-mail is for that account only.
-pub async fn join(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Response> {
+/// A name is the account's, the same at every table: when someone at the
+/// table joined goes by it already, the join is refused `name_taken` and
+/// the page asks another, sent here as `name`, free at the table joined
+/// and at every table the account sits at; it becomes the account's
+/// (the maintainer's decision of 2026-12-06).
+pub async fn join(
+    ctx: Ctx,
+    Path(token): Path<String>,
+    Json(body): Json<Join>,
+) -> ApiResult<Response> {
     ctx.changes()?;
     let who = ctx.person()?;
     let key = format!("link:{}", ctx.peer.key());
@@ -48,12 +67,35 @@ pub async fn join(ctx: Ctx, Path(token): Path<String>) -> ApiResult<Response> {
         ));
     }
     let account = who.account.id.clone();
+    let lang = who.account.lang.clone();
+    let mut tables: Vec<String> = link.folder.iter().cloned().collect();
+    let name = match &body.name {
+        Some(new) => {
+            let new = new.trim();
+            if new.is_empty() {
+                return Err(ApiError::bad("bad_request", "a name"));
+            }
+            check_name(new)?;
+            tables.extend(tables_of(&ctx, &account)?);
+            Some(new.to_owned())
+        }
+        None => None,
+    };
+    name_free_at(
+        &ctx,
+        Some(&account),
+        name.as_deref().unwrap_or(&who.account.name),
+        &tables,
+    )?;
     if !ctx.server.db.use_invitation(&link.id, &account)? {
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "link_gone",
             "this link is used or expired",
         ));
+    }
+    if let Some(name) = &name {
+        ctx.server.db.set_profile(&account, name, &lang)?;
     }
     let mut opens: Option<String> = None;
     if let (Some(folder), Some(role)) = (&link.folder, link.role.as_deref().and_then(Role::parse)) {

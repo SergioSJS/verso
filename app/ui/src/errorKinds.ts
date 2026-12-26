@@ -21,10 +21,21 @@ export const STATE = new Set(["not_found", "not_on_phone", "phone_reads"]);
 export const PHONE = new Set(["not_on_phone", "phone_reads"]);
 
 /** The refusals the server words by the right a person lacks (ADR 0113
- *  K.6): its English text, never shown as it is, to the string that says
- *  it in the interface's language. A refusal not here keeps the generic
- *  sentence of its kind. */
-export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut"> = {
+ *  K.6), and the desktop host's refusals of a terminal (ADR 0115 items 6,
+ *  7 and 21): their English text, never shown as it is, to the string that
+ *  says it in the interface's language. A refusal not here keeps the
+ *  generic sentence of its kind. */
+/** The host's words when the person chose Cancelar on its dialog. */
+const TERMINAL_NOT_ALLOWED = "the terminal was not allowed";
+/** A server's words to a device whose session it ended. */
+const SIGN_IN_FIRST = "sign in first";
+
+/** Why a file is not moved out of its table, and why a new one is not taken
+ *  where a table was (the contract's words, ADR 0113 K.2). */
+export const KEPT_AT_TABLE = "hidden from someone of its table, and outside it they would read it: show it to them first, or open the table if it is closed";
+export const TABLE_LEFT = "the table this folder was of has another name now, or was deleted";
+
+export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errKeptAtTable" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed" | "errSignedOut"> = {
   "you may only read this folder": "errReadOnly",
   "you may not create files here": "errNoCreate",
   "you may not rename this": "errNoRename",
@@ -36,7 +47,35 @@ export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRena
   // A move out of a shared folder is a deletion for that share (the same
   // amendment).
   "only the folder's owner moves files out of a shared folder": "errOwnerMovesOut",
+  // What a table hides stays in it: outside, whoever reads the folder reads
+  // it (ADR 0113 K.2).
+  [KEPT_AT_TABLE]: "errKeptAtTable",
+  // The terminal (app/src-tauri/src/terminal.rs): the switch off, a window
+  // of loose files, and Cancelar on the host's own dialog (2026-11-19: the
+  // last one said "that path cannot name a file", with the English after).
+  "the terminal is off: Settings › Features turns it on": "errTerminalOff",
+  "a window of files opened without their folder has no terminal": "errTerminalLoose",
+  [TERMINAL_NOT_ALLOWED]: "errTerminalNotAllowed",
+  "the terminal was not confirmed in this run": "errTerminalNotAllowed",
+  // A server that ended this device's session (verso-server src/http.rs,
+  // 401): played on a phone, 2026-12-23, it read "that path cannot name a
+  // file of the folder (sign in first)".
+  [SIGN_IN_FIRST]: "errSignedOut",
 };
+
+/** Whether `e` is a server saying this device is not signed in to it any
+ *  more: trying again brings the same answer, connecting again does not. */
+export function signedOutOf(e: unknown): boolean {
+  const { kind, message } = errorParts(e);
+  return kind === "refused" && message === SIGN_IN_FIRST;
+}
+
+/** Whether `e` is the host's refusal after the person said no to a
+ *  terminal on its dialog: the tab offers to ask again. */
+export function terminalNotAllowed(e: unknown): boolean {
+  const { kind, message } = errorParts(e);
+  return kind === "refused" && message === TERMINAL_NOT_ALLOWED;
+}
 
 /** A failure of the connection itself — the web bridge's "no connection,
  *  trying again" (`transport: true`) — comes with the kind `unavailable`
@@ -66,9 +105,10 @@ export function caseTwin(e: ContractError | unknown): boolean {
  *  WARN in the log, once a minute per server (`dueToSay`). */
 export const REACH = "unreachable";
 
-/** The log's level for a failure of this kind. */
-export function levelOf(kind: string): "INFO" | "WARN" | "ERROR" {
-  if (kind === REACH) return "WARN";
+/** The log's level for a failure of this kind; a session a server ended is
+ *  the server's to end, no fault of the app's. */
+export function levelOf(kind: string, message = ""): "INFO" | "WARN" | "ERROR" {
+  if (kind === REACH || (kind === "refused" && message === SIGN_IN_FIRST)) return "WARN";
   return ANSWERS.has(kind) || STATE.has(kind) ? "INFO" : "ERROR";
 }
 
@@ -99,7 +139,7 @@ export function redact(text: string): string {
  *  for an answer. */
 export function consoleLine(e: ContractError | unknown): { level: "info" | "warn"; text: string } {
   const { kind, message } = errorParts(e);
-  const level = levelOf(kind) === "INFO" ? "info" : "warn";
+  const level = levelOf(kind, message) === "INFO" ? "info" : "warn";
   return { level, text: `Verso: ${kind ? `${kind}: ` : ""}${redact(message)}` };
 }
 

@@ -13,6 +13,7 @@ use verso_core::sync::remote::{
 };
 
 use super::*;
+use verso_core::sync::blocks;
 
 /// Why an action was not carried out.
 pub(super) enum Refusal {
@@ -46,6 +47,19 @@ fn of_remote(path: &str, e: RemoteError) -> Refusal {
         // with the service's reason, the file stays here as it is.
         RemoteErrorKind::NameInvalid => {
             Refusal::File(path.to_owned(), "name_invalid".to_owned(), e.message)
+        }
+        // A board with a scene, and a server that would show it whole to its
+        // players: it waits here for the server's update.
+        _ if e.message.contains(crate::compat::SCENE_SHOWN) => {
+            Refusal::File(path.to_owned(), "scene_old_server".to_owned(), e.message)
+        }
+        // What a table hides stays in it, and a table goes with its folder
+        // (ADR 0113 K.2): the file waits here.
+        _ if e.message.contains(verso_contract::TABLE_LEFT) => {
+            Refusal::File(path.to_owned(), "table_left".to_owned(), e.message)
+        }
+        _ if e.message.contains(verso_contract::KEPT_AT_TABLE) => {
+            Refusal::File(path.to_owned(), "kept_at_table".to_owned(), e.message)
         }
         // The remote answered: that file is not readable there now.
         _ => Refusal::File(path.to_owned(), "failed".to_owned(), e.message),
@@ -142,6 +156,7 @@ fn moved_here(ctx: &Ctx, s: &Syncer, from: &str, to: &str) {
             from: from.to_owned(),
             to: to.to_owned(),
         }],
+        written: None,
         listing: true,
         index,
     };
@@ -334,10 +349,29 @@ impl Source for DiskSource<'_> {
     }
 }
 
+/// What is said of the file at `path`, and which of those it was touched
+/// with, by their places among them, are here still as both sides have them.
+fn said(
+    of: &engine::Sources,
+    path: &str,
+    (local, state): (&Files, &engine::State),
+) -> (engine::Came, Vec<usize>) {
+    let came = of.get(path).cloned().unwrap_or_default();
+    let here = |p: &String| {
+        let mine = local.get(p).map(|f| &f.hash);
+        mine.is_some() && mine == state.base.get(p)
+    };
+    let all = came.like.iter().enumerate();
+    let all = all.filter(|(_, (p, _))| !came.beside && here(p));
+    let still = all.map(|(i, _)| i).collect();
+    (came, still)
+}
+
 /// Send this computer's file at `path`; the hash sent, its size, and what
 /// the remote says it left (the path it landed at — the spelling the
 /// remote keeps for the name, which may be this computer's in another
-/// Unicode form, spec Q7 — and its version).
+/// Unicode form, spec Q7 — and its version). `of`: the files it may come
+/// from.
 fn upload(
     ctx: &Ctx,
     s: &Syncer,
@@ -345,6 +379,7 @@ fn upload(
     known: &Known,
     path: &str,
     base: Option<&str>,
+    (came, still): (engine::Came, Vec<usize>),
 ) -> Result<(String, u64, Written), Refusal> {
     let p = path.to_owned();
     // Larger than sync carries — grown since the pass listed it — is
@@ -389,6 +424,12 @@ fn upload(
     let meta = Meta {
         size,
         hash: hashed.hash.clone(),
+        of: came.of,
+        like: came.like,
+        still,
+        waited: came.waited,
+        strange: came.strange,
+        since: came.since,
     };
     let sent = tokio::task::block_in_place(|| remote.write(path, &condition, &meta, &mut source));
     match sent {
@@ -577,6 +618,8 @@ pub(super) struct Side<'a> {
     pub(super) s: &'a Syncer,
     pub(super) remote: &'a dyn Remote,
     pub(super) gate: Gate<'a>,
+    /// The files each file the plan sends may come from.
+    pub(super) of: engine::Sources,
 }
 
 impl Side<'_> {
@@ -643,6 +686,7 @@ impl Side<'_> {
             s,
             remote,
             ref gate,
+            ref of,
         } = *self;
         let hash_here = |local: &Files, p: &str| local.get(p).map(|f| f.hash.clone());
         match action {
@@ -656,7 +700,9 @@ impl Side<'_> {
                 if !gate.put(path) {
                     return Err(unshared_or_reader(state, known, path));
                 }
-                let (hash, size, written) = upload(ctx, s, remote, known, path, base.as_deref())?;
+                let came = said(of, path, (local, state));
+                let (hash, size, written) =
+                    upload(ctx, s, remote, known, path, base.as_deref(), came)?;
                 // Under the spelling the server keeps for the name (spec
                 // Q7), which may be this computer's in another form.
                 known.remove(&engine::spelled_there(&known.files, path));
@@ -784,6 +830,10 @@ impl Side<'_> {
                                 e.message,
                             ));
                         }
+                        // It is here by its new name alone.
+                        Err(e) if e.message == verso_contract::KEPT_AT_TABLE => {
+                            return Err(of_remote(to, e));
+                        }
                         Err(e) => return Err(of_remote(from, e)),
                     };
                 if let Some((f, _)) = known.remove(&engine::spelled_there(&known.files, from)) {
@@ -791,6 +841,7 @@ impl Side<'_> {
                 }
                 state.base.remove(from);
                 state.base.insert(to.clone(), base.clone());
+                engine::now_at(&mut state.from, from, to);
                 s.crossed(ctx, "renamed_there", to, Some(from));
             }
             Action::RenameLocal { from, to } => {
@@ -825,19 +876,76 @@ impl Side<'_> {
                     Some(b) => Some(Base::Agreed(b.clone())),
                     None => state.made.get(path).cloned().map(Base::Template),
                 };
+                // Why a file that merges by block was a copy all the same.
+                let mut why = None;
+                // Nor is another file put at this name (ADR 0113 K.2).
                 if gate.put(path)
-                    && engine::merges_by_append(path)
+                    && (engine::merges_by_append(path) || blocks::merges_by_block(path).is_some())
                     && let Some(base) = base
+                    && !engine::is_another(of, path)
                     && let Some(planned) = hash_here(local, path)
                 {
-                    // A note: small, joined in memory.
+                    // A note or a base: small, merged in memory.
                     let theirs =
                         tokio::task::block_in_place(|| staged.contents()).map_err(|e| {
                             Refusal::File(path.clone(), "failed".to_owned(), e.to_string())
                         })?;
-                    if let Some(joined) = appended(ctx, s, path, &base, &planned, &theirs)? {
-                        let there = FileState { hash, size };
-                        return self.join(known, local, state, path, joined, (there, version));
+                    let mine = as_read(ctx, s, path, &planned)?;
+                    let there = FileState {
+                        hash: hash.clone(),
+                        size,
+                    };
+                    // One made here while other files were touched may be one
+                    // of those: joined where it holds its template still.
+                    let its_own = match &base {
+                        Base::Template(made) if engine::may_be_another(of, path) => {
+                            super::merge::kept(ctx, s, made)
+                                .is_some_and(|made| engine::holds(&mine, &made))
+                        }
+                        _ => true,
+                    };
+                    // Two appends first: they need no base kept.
+                    let joined = its_own.then(|| appended(path, &base, &mine, &theirs));
+                    if let Some(joined) = joined.flatten() {
+                        return self.join(
+                            known,
+                            local,
+                            state,
+                            path,
+                            (joined, None),
+                            (there, version),
+                        );
+                    }
+                    // Then by block (ADR 0122), over the base kept here.
+                    let (Base::Agreed(b) | Base::Template(b)) = &base;
+                    let merged = its_own.then(|| {
+                        tokio::task::block_in_place(|| {
+                            super::merge::by_block(ctx, s, path, b, &mine, &theirs)
+                        })
+                    });
+                    match merged {
+                        Some(Ok((m, base_bytes))) => {
+                            let note = tokio::task::block_in_place(|| {
+                                super::merge::record(
+                                    ctx,
+                                    s,
+                                    path,
+                                    (&base_bytes, &mine, &theirs),
+                                    &m,
+                                )
+                            });
+                            let joined = m.bytes;
+                            return self.join(
+                                known,
+                                local,
+                                state,
+                                path,
+                                (joined, Some(note)),
+                                (there, version),
+                            );
+                        }
+                        Some(Err(reason)) => why = Some(reason),
+                        None => {}
                     }
                 }
                 // A file this device may not send: its edit was set aside as
@@ -885,12 +993,13 @@ impl Side<'_> {
                     version,
                 );
                 state.base.insert(path.clone(), hash);
-                s.crossed(ctx, "conflict", path, Some(copy));
+                s.crossed_with(ctx, "conflict", path, Some(copy), None, why);
                 // …and the copy goes to the others (a reader keeps it here).
                 if !gate.put(copy) {
                     return Err(reader_refusal(copy));
                 }
-                let (hash, size, written) = upload(ctx, s, remote, known, copy, None)?;
+                let came = said(of, copy, (local, state));
+                let (hash, size, written) = upload(ctx, s, remote, known, copy, None, came)?;
                 known.put(
                     written.path,
                     FileState {
@@ -905,7 +1014,8 @@ impl Side<'_> {
         Ok(())
     }
 
-    /// Two appends joined (item 8): `joined` written here over the file
+    /// Two appends joined (item 8), or a merge by block (ADR 0122):
+    /// `joined` written here over the file
     /// the pass hashed (invariant 11), then sent over the server's
     /// version, `there`. Once written here, the server's version is this
     /// file's base — its tail is here, this computer's after it — so a
@@ -917,7 +1027,8 @@ impl Side<'_> {
         local: &mut Files,
         state: &mut engine::State,
         path: &str,
-        joined: Vec<u8>,
+        // The bytes joined, and a merge by block's counts when it was one.
+        (joined, merged): (Vec<u8>, Option<verso_contract::SyncMerged>),
         (there, version): (FileState, String),
     ) -> Result<(), Refusal> {
         let Self { ctx, s, remote, .. } = *self;
@@ -939,8 +1050,9 @@ impl Side<'_> {
         state.made.remove(path);
         state.seen.remove(path);
         local.insert(path.to_owned(), here);
-        s.crossed(ctx, "merged", path, None);
-        let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base))?;
+        s.crossed_with(ctx, "merged", path, None, merged, None);
+        let came = said(&self.of, path, (local, state));
+        let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base), came)?;
         known.remove(&engine::spelled_there(&known.files, path));
         known.put(
             written.path,
@@ -964,19 +1076,9 @@ enum Base {
     Template(String),
 }
 
-/// This computer's note and the server's `theirs` joined, when each only
-/// appended to the end of the `base` (item 8; or of the template both
-/// were made from, ADR 0093 item 12): read here as the pass hashed it,
-/// `planned` — refused when it changed since (invariant 11). `None`: any
-/// other change on both sides, a conflict's copy.
-fn appended(
-    ctx: &Ctx,
-    s: &Syncer,
-    path: &str,
-    base: &Base,
-    planned: &str,
-    theirs: &[u8],
-) -> Result<Option<Vec<u8>>, Refusal> {
+/// This computer's file as the pass hashed it, `planned`: refused when it
+/// changed since (invariant 11) — the next pass starts over.
+fn as_read(ctx: &Ctx, s: &Syncer, path: &str, planned: &str) -> Result<Vec<u8>, Refusal> {
     let p = path.to_owned();
     let mine = tokio::task::block_in_place(|| {
         ctx.service
@@ -989,10 +1091,21 @@ fn appended(
             "changed since it was read".to_owned(),
         ));
     }
-    Ok(match base {
-        Base::Agreed(base) => engine::append_merge(base, &mine, theirs),
-        Base::Template(made) => engine::template_merge(made, &mine, theirs),
-    })
+    Ok(mine)
+}
+
+/// This computer's note and the server's `theirs` joined, when each only
+/// appended to the end of the `base` (item 8; or of the template both
+/// were made from, ADR 0093 item 12). `None`: any other change on both
+/// sides — merged by block, or a conflict's copy.
+fn appended(path: &str, base: &Base, mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+    if !engine::merges_by_append(path) {
+        return None;
+    }
+    match base {
+        Base::Agreed(base) => engine::append_merge(base, mine, theirs),
+        Base::Template(made) => engine::template_merge(made, mine, theirs),
+    }
 }
 
 #[cfg(test)]

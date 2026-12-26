@@ -6,6 +6,9 @@
   /* The bar: the name over its folder, the mode, ⋯, and the tabs behind
      their count at the right end, under the thumb. */
   .pane .tab-list { display: none; }
+  /* No room kept above the tabs a phone does not show: the title and the
+     marks of the row stand on one middle line. */
+  .pane .tabs { padding-top: 0; }
   .phone-head { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 2px; align-self: stretch; }
   .pane .tabs > .phone-tabs, .phone-mode { flex: none; min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); border-radius: 8px; }
   /* One weight for the row's marks: each 20px, the line of a 20px icon,
@@ -25,7 +28,12 @@
   .pane .tabs .pane-fold { min-width: 44px; min-height: 44px; }
   .phone-tabs[aria-expanded="true"] { background: var(--paper-3); }
   .phone-tabs[aria-expanded="true"] .phone-tabs-n { border-color: var(--seal); color: var(--seal); }
-  .phone-mode[hidden] { display: none; }
+  .phone-mode[hidden], .phone-back[hidden] { display: none; }
+  /* Back to the map, in words: the row's one button with a frame, since it is
+     where she looks for the way out of a sheet. */
+  .phone-back { flex: none; height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .15rem; padding: 0 .1rem 0 0; color: var(--seal); font: 600 14px/1 var(--ui); border-radius: 8px; }
+  .phone-back .icon { width: 20px; height: 20px; }
+  .phone-back:active { background: var(--paper-3); }
   .phone-title { flex: 1 1 auto; min-width: 0; height: 44px; margin-left: .3rem; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 0 .35rem; text-align: left; border-radius: 8px; }
   .phone-title-name { max-width: 100%; font: 600 15px/1.2 var(--ui); color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .phone-title-path { max-width: 100%; font: 12px/1.2 var(--ui); color: var(--ink-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -34,6 +42,9 @@
   .phone-title-line { display: flex; gap: .4rem; max-width: 100%; min-width: 0; align-items: baseline; }
   .phone-title-line .phone-title-path { flex: 0 1 auto; min-width: 0; }
   .phone-head .phone-live { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 12px; line-height: 1.2; }
+  /* No connection, only this device: read whole, the path gives way to it
+     (it read "sem cone…", the review of 2026-12-22). */
+  .phone-head .phone-live:not([data-live="live"]) { flex-shrink: 0; max-width: 100%; }
   .phone-head .phone-live[hidden] { display: none; }
   .phone-tabs:active, .phone-title:active, .phone-mode:active { background: var(--paper-3); }
 
@@ -42,15 +53,20 @@
      is not drawn; a base's or a board's keeps its modes. */
   .leaf-head > .crumbs, .note-head > .modes { display: none; }
   .leaf-head:not(:has(> :not(.crumbs, [hidden]))) { display: none; }
-  .note-head { display: none; }
+  /* A note's title is the bar's alone (2026-11-20, item 6): its row, with
+     the title's tools (in the sheet's "Esta nota" now), shows only for the
+     Save button of a note the autosave has not written in its time (`late`,
+     src/leaves/note.ts), or the name being renamed. */
+  .note-head:not(:has(.save.late, .title-input)) { display: none; }
+  .note-head > :not(.title-row), .note-head .title-row > :not(.save.late, .title-input) { display: none; }
+  .note-sheet { padding-top: calc(.2rem + var(--head-gave, 0px)); }
+  .note-head .title-input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
 
   /* The bar of verbs at the bottom unless the person hid it; without it
      the top bar stays even with no tab open, the way to the verbs. */
   html:not(.phone-bar-on) .panes:not(.many) .pane:not(:has(.tab)) > .tabs { display: flex; }
   html:not(.phone-bar-on) .bottom-bar { display: none; }
   html:not(.phone-bar-on) main.work { padding-bottom: env(safe-area-inset-bottom); }
-  html:not(.phone-bar-on) body aside.side, html:not(.phone-bar-on) body aside.right { bottom: env(safe-area-inset-bottom); }
-  html:not(.phone-bar-on) .notify-toasts { bottom: max(calc(env(safe-area-inset-bottom) + 8px), calc(var(--keyboard, 0px) + 8px)); }
 
   /* The sheet: from under the bar, over a veil. */
   .phone-sheet-veil { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: oklch(20% .02 60 / .38); }
@@ -69,7 +85,7 @@
   .phone-sheet-mode { flex: 1 1 0; min-width: 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; border-radius: 8px; font: 500 14px var(--ui); color: var(--ink-2); }
   .phone-sheet-mode[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--hair); }
   .phone-sheet-mode .icon { width: 16px; height: 16px; }
-  .phone-sheet-verbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 4px; }
+  .phone-sheet-verbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 4px; }
   .phone-sheet-verb { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: .25rem; border-radius: 10px; background: var(--paper-2); color: var(--ink); font: 12px/1.2 var(--ui); text-align: center; }
   .phone-sheet-verb .icon { width: 20px; height: 20px; }
   .phone-sheet-verb:disabled { opacity: .4; }

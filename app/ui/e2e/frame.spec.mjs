@@ -17,8 +17,9 @@ async function inCorner(page, frame) {
     const width = document.documentElement.clientWidth;
     const corner = frame === "mac" ? { left: 0, right: 78 } : { left: width - 138, right: width };
     const hits = [];
-    for (const bar of document.querySelectorAll(".ribbon, .side-head, .spaces, .tabs, .right-tabs")) {
-      for (const child of bar.querySelectorAll("button, input, .tab")) {
+    // A pane with one tab may draw no tab bar (a setting since 2026-12-10): its header row is the top row then.
+    for (const bar of document.querySelectorAll(".ribbon, .side-head, .spaces, .tabs, .right-tabs, .leaf-head")) {
+      for (const child of bar.querySelectorAll("button, input, .tab, .note-title")) {
         const r = child.getBoundingClientRect();
         if (!r.width || !r.height || child.closest(".frame-controls")) continue;
         if (!child.checkVisibility({ visibilityProperty: true })) continue;
@@ -37,6 +38,8 @@ for (const frame of ["mac", "windows"]) {
     // Each layout is settled on the next frame (requestAnimationFrame).
     const clear = (step) => expect.poll(() => inCorner(page, frame), { message: step }).toEqual([]);
     await clear("one pane");
+    await app.quickOpen("01 - Guia");
+    await clear("one tab");
     await app.key("Mod+\\");
     await clear("two panes");
     await page.locator("#toggle-side").click();
@@ -55,11 +58,30 @@ for (const frame of ["mac", "windows"]) {
     expect(await page.locator(".tabs").first().evaluate((el) => el.className)).not.toMatch(/frame-push/);
     expect(tabsTop).toBeGreaterThan(30);
     // Vertical tabs: a column, pushed down below the corner.
-    await page.locator(".tabs").first().getByRole("button", { name: "Abas na vertical" }).click();
+    await page.locator(".tabs").first().locator(".pane-fold").click();
+    await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Abas na vertical" }).click();
     await clear("vertical tabs");
     // The bars drag the window; their buttons and tabs do not.
     await expect(page.locator(".tabs").first()).toHaveAttribute("data-tauri-drag-region", "deep");
     await expect(page.locator(".side-head")).toHaveAttribute("data-tauri-drag-region", "deep");
+  });
+}
+
+for (const frame of ["mac", "windows"]) {
+  test(`${frame}: nothing sits under the window's buttons with the bar of a single tab hidden`, async ({ app, page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("verso.settings")) localStorage.setItem("verso.settings", JSON.stringify({ hideOneTab: true }));
+    });
+    await app.open(`?frame=${frame}`);
+    const clear = (step) => expect.poll(() => inCorner(page, frame), { message: step }).toEqual([]);
+    await app.quickOpen("01 - Guia");
+    await expect(page.locator(".pane.one-tab")).toHaveCount(1);
+    await clear("one tab: its header row on top");
+    await app.key("Mod+\\");
+    await clear("two panes");
+    await page.locator("#toggle-side").click();
+    await clear("the side bar closed");
   });
 }
 
@@ -80,4 +102,20 @@ test("without a frame — Linux, a popout, the harness — nothing changes", asy
   await expect(page.locator("body")).not.toHaveClass(/framed/);
   await expect(page.locator(".frame-controls")).toHaveCount(0);
   await expect(page.locator(".tabs").first()).not.toHaveAttribute("data-tauri-drag-region", /.*/);
+});
+
+// The real-phone test of 2026-11-22: on Android, after a reload, the
+// window's minimise, maximise and close showed at the top right. Drawn only
+// where the host has windows, as its capabilities say (ADR 0027): a phone's
+// host (`?host=mobile`, Android's capabilities) draws none, even with a
+// frame asked, from the first paint and after a reload.
+test("a phone's host draws no window buttons, also after a reload", async ({ app, page }) => {
+  await app.open("?host=mobile&frame=windows&vault=empty");
+  await expect(page.locator(".frame-controls")).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveClass(/framed/);
+  await page.reload();
+  await page.waitForFunction(() => window.__harness?.ready === true);
+  await page.waitForTimeout(300);
+  await expect(page.locator(".frame-controls")).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveClass(/framed/);
 });

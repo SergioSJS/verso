@@ -876,9 +876,18 @@ impl Scope {
                         (None, None) => {}
                     }
                 }
-                if changed.is_empty() && removed.is_empty() && moved.is_empty() {
+                // What the server wrote itself: the share's alone.
+                let written: Option<Vec<Value>> = p["written"]
+                    .as_array()
+                    .map(|l| l.iter().filter_map(|c| self.rel_value(c)).collect());
+                if changed.is_empty()
+                    && removed.is_empty()
+                    && moved.is_empty()
+                    && written.as_ref().is_none_or(Vec::is_empty)
+                {
                     return None;
                 }
+                p["written"] = json!(written);
                 p["changed"] = json!(changed);
                 p["removed"] = json!(removed);
                 p["moved"] = json!(moved);
@@ -931,6 +940,21 @@ impl Scope {
             // pushed, so nothing of the owner's folder is in them.
             "table-entry" | "table-roster" | "table-pinned" | "table-removed" | "table-cleared"
             | "table-images" => {}
+            // Playing at a table (ADR 0110 phase 2): written for the share
+            // by `table_play.rs`, `table_news.rs` and `table_pins.rs` (the
+            // table `""`, the paths from the share's root, only to the
+            // windows that see them) before they pushed.
+            "table-play" | "table-shown" | "table-news" | "table-pins" | "table-initiative" => {}
+            // A scene paused (ADR 0121 T10): written for the share by
+            // `table_pause.rs` (table `""`, the board from the share's root,
+            // only to the windows that see it) before it pushed.
+            "table-pause" => {}
+            // Where everyone is and the game master's call (ADR 0121 item
+            // 13): written for the share by `table_where.rs` (table `""`,
+            // boards from the share's root, none outside it), `table-where`
+            // only to a window that runs the play, `table-summon` only to a
+            // player's window that sees the board, before they pushed.
+            "table-where" | "table-summon" | "table-doors-seen" | "table-fog-map" => {}
             // The table's music and live share (ADR 0116): written for the
             // share by `table_sound.rs` / `table_share.rs` (table `""`, the
             // track's path from the share's root, none when unseen) before
@@ -1205,9 +1229,11 @@ mod tests {
         let mixed = json!({ "event": "folder-changed", "payload": {
             "key": "owner", "changed": ["Mesa/Segredo.md", "Mesa/Campanha/a.md"], "removed": [],
             "moved": [{ "from": "Mesa/Campanha/b.md", "to": "Mesa/Segredo2.md" }],
+            "written": ["Mesa/Segredo3.md", "Mesa/Campanha/c.md"],
             "listing": false, "index": { "problems": ["Mesa/Segredo.md: bad"],
             "indexed": 2, "unchanged": 480, "removed": 1, "placeholders": 7 } } });
         let seen = s.push(&mixed).unwrap();
+        assert_eq!(seen["payload"]["written"], json!(["c.md"]));
         assert_eq!(seen["payload"]["key"], s.key);
         assert_eq!(seen["payload"]["changed"], json!(["a.md"]));
         assert_eq!(seen["payload"]["removed"], json!(["b.md"]));

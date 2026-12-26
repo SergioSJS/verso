@@ -51,6 +51,29 @@ export class App {
     await field.press("Enter");
   }
 
+  /** The right click on the tab named `name` (the focused pane's front
+   *  tab when none): on the tab, or — the bar of a single tab hidden
+   *  (a setting) — on its header row, which opens the same menu. */
+  async tabMenu(name = "") {
+    const tab = this.page.locator(".pane .tab", { hasText: name }).filter({ visible: true }).first();
+    if (await tab.count()) return tab.click({ button: "right" });
+    const head = this.page.locator(".pane.one-tab .leaf:not([hidden]) .leaf-head").filter({ hasText: name }).first();
+    // A bare point of the row, near its top-left: not a control, nor under
+    // the window's top row's buttons, which sit over a row of the top row
+    // (2026-12-06).
+    const at = await head.evaluate((h) => {
+      const r = h.getBoundingClientRect();
+      for (let y = r.top + 3; y < r.bottom; y += 4) {
+        for (let x = r.left + 4; x < r.right; x += 8) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && h.contains(hit) && !hit.closest("button, a, input, select, textarea, [contenteditable], .modes, .pane-tools, .note-title")) return { x, y };
+        }
+      }
+      return { x: r.left + 12, y: r.top + 3 };
+    });
+    await this.page.mouse.click(at.x, at.y, { button: "right" });
+  }
+
   /** The note in front put in a mode by its name (Leitura, Editar, Fonte). */
   async mode(name) {
     await modeOn(this.page, name);
@@ -130,6 +153,58 @@ export class App {
     await this.page.locator(`.phone-sheet-board [data-verb="${verb}"]`).click();
   }
 
+  /** A mode of the board's rail (ADR 0124: always on where the board has a
+   *  scene): `tokens`, `draw`, `measure`, `walls`, `fog`, `notes`,
+   *  `teleport`, `sound`. Its button, or on a phone the bottom bar's ⋯
+   *  where it went behind it; then the rail says it. */
+  async railMode(mode) {
+    const rail = this.page.getByTestId("board-rail");
+    await expect(rail).toBeVisible();
+    if ((await rail.getAttribute("data-mode")) === mode) return;
+    const btn = rail.locator(`:scope > [data-testid="board-rail-${mode}"]`);
+    if ((await btn.count()) > 0 && (await btn.isVisible())) await btn.click();
+    else {
+      await this.page.getByTestId("board-rail-more").click();
+      await this.page.getByTestId("board-rail-menu").getByTestId(`board-rail-${mode}`).click();
+    }
+    await expect(rail).toHaveAttribute("data-mode", mode);
+  }
+
+  /** (F2, ADR 0124 R7) The token `id`'s HUD as Tokens mode opens it: the
+   *  token selected, then Shift+F10 on the Tokens layer, a right click's
+   *  keyboard twin (a left click only selects there). The key waits for
+   *  the selection to be drawn (its square box) and the layer to hold the
+   *  focus: `select` changes the board from outside any event, and React
+   *  draws that later, after a key already queued — under load Shift+F10
+   *  went in while the token selected before was still the board's, and
+   *  opened nothing (the e2e run of 2026-11-22). A click or a key of a
+   *  person's is drawn before the next key. */
+  async hud(id) {
+    await this.select(id);
+    await expect(this.page.locator(`[data-testid="board-token"][data-token="${id}"]`)).toHaveClass(/(^|\s)is-selected(\s|$)/);
+    const layer = this.page.locator(".board-tokens-mode");
+    await layer.focus();
+    await expect(layer).toBeFocused();
+    await this.page.keyboard.press("Shift+F10");
+    await expect(this.page.getByTestId("board-token-panel")).toBeVisible();
+  }
+
+  /** (F3, ADR 0124 R2, R7) The token `id` selected as a person selects it
+   *  in Tokens mode, by a click on it (unless it is selected already: a
+   *  second click soon after opens its note), then the focus on the mode's
+   *  layer, where the arrows and W A S D step it. */
+  async pickToken(id) {
+    const page = this.page;
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    const chosen = () => page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id);
+    if (!(await chosen())) {
+      const c = await this.centerOf(id);
+      await page.mouse.click(c.x, c.y);
+      await expect.poll(chosen).toBe(true);
+    }
+    await page.getByTestId("board-tokens-mode").focus();
+  }
+
   /** The board's live elements, in their order, with what a test reads. */
   scene() {
     return this.page.evaluate(() =>
@@ -163,13 +238,21 @@ export class App {
    *  or the search slides there). */
   async settledView(from = null) {
     // Moved off `from` first, when given: a slide that has not begun yet
-    // reads as still. Then the same view three times over 450 ms: a busy
-    // machine can hold a slide's frames back for longer than one wait.
-    if (from) await expect.poll(async () => JSON.stringify(await this.view())).not.toBe(JSON.stringify(from));
+    // reads as still. Then the same view three times over 450 ms, each read
+    // after two frames drawn: a slide moves the view on every frame, and a
+    // busy machine (WebKit in Docker under the full battery) can hold the
+    // frames back for longer than the whole 450 ms — read on the clock
+    // alone, a slide stalled half way read as still, off the middle.
+    // 30 s for the slide's first frame: WebKit in the container paints the
+    // tour's 70 cards without a graphics card, 0.7 to 2.3 s a frame with the
+    // machine to itself (2026-12-23).
+    if (from) await expect.poll(async () => JSON.stringify(await this.view()), { timeout: 30_000 }).not.toBe(JSON.stringify(from));
+    const drawn = () => this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     let was = JSON.stringify(await this.view());
     let still = 0;
     for (;;) {
       await this.page.waitForTimeout(150);
+      await drawn();
       const now = await this.view();
       const same = JSON.stringify(now) === was;
       still = same ? still + 1 : 0;
@@ -224,9 +307,28 @@ export const test = base.extend({
       addEventListener("DOMContentLoaded", () => {
         const work = document.querySelector("main.work");
         if (!work) return;
+        window.__shellPending = 0;
         new ResizeObserver(() => {
           const h = Math.round(work.getBoundingClientRect().height);
-          if (h !== innerHeight) window.__shellJumps.push(`the work area is ${h} px tall in a window of ${innerHeight}`);
+          if (h === innerHeight) return;
+          const seen = `the work area is ${h} px tall in a window of ${innerHeight}`;
+          // A window being resized: WebKit lays the page out at its new size
+          // before `innerHeight` (and `visualViewport`) say it, until its
+          // `resize` event (the work area 844 px tall in a window of 900,
+          // 4 times in 3600 resizes, 2026-12-07). Judged again then; with no
+          // resize the page itself jumped, and it is kept as seen.
+          window.__shellPending++;
+          let judged = false;
+          const judge = (resized) => {
+            if (judged) return;
+            judged = true;
+            window.__shellPending--;
+            removeEventListener("resize", onResize);
+            if (!resized || Math.round(work.getBoundingClientRect().height) !== innerHeight) window.__shellJumps.push(seen);
+          };
+          const onResize = () => judge(true);
+          addEventListener("resize", onResize);
+          setTimeout(() => judge(false), 1500);
         }).observe(work);
       });
     });
@@ -257,11 +359,12 @@ export const test = base.extend({
     // request (ADR 0058 point 11; review `board.md`, reading 4, finding 6).
     // A sound file's element that read what it needed (the length, with
     // `preload="metadata"`) and let the rest go is the engine's, not a fault:
-    // Chromium reports it as an aborted request (ADR 0116, audio embeds).
+    // Chromium reports it as an aborted request (ADR 0116, audio embeds),
+    // WebKit as a cancelled one, not always said to be media.
     page.on("requestfailed", (r) => {
       const path = decodeURIComponent(new URL(r.url()).pathname);
       const why = r.failure()?.errorText ?? "?";
-      if (r.resourceType() === "media" && /ERR_ABORTED|cancelled/i.test(why)) return;
+      if ((r.resourceType() === "media" || /\.(wav|mp3|ogg|flac|m4a)$/i.test(path)) && /ERR_ABORTED|cancelled/i.test(why)) return;
       problems.push(`request failed: ${path} (${why})`);
     });
     // The `verso:` protocol of the harness, from the folder in memory: what
@@ -293,6 +396,8 @@ export const test = base.extend({
     if (!there) problems.push("the harness is gone at the end of the test: its log and console were not read");
     const logged = await page.evaluate(() => window.__harness?.log.filter((l) => l.level === "ERROR").map((l) => l.message) ?? []).catch(() => []);
     for (const l of logged) problems.push(`app log: ${l}`);
+    // A reading still waiting for the window's resize is judged first.
+    await page.waitForFunction(() => !window.__shellPending, null, { timeout: 3000 }).catch(() => {});
     const jumps = await page.evaluate(() => window.__shellJumps ?? []).catch(() => []);
     for (const j of new Set(jumps)) problems.push(`layout: ${j}`);
     expect(problems.filter((p) => !app.expected.some((re) => re.test(p))), "the window's console and the app's log stay clean").toEqual([]);
@@ -319,6 +424,11 @@ export async function settledBox(page, locator, { reads = 5, within = 30_000 } =
     await page.waitForTimeout(50);
   }
 }
+
+/** What a phone's app calls the device it runs on: a "celular", and a
+ *  "aparelho" on a tablet's screen, 600 px or more on its short side
+ *  (phoneWords.ts) — which a desktop-sized window of these tests is. */
+export const deviceWord = (page) => (Math.min(...Object.values(page.viewportSize())) >= 600 ? "aparelho" : "celular");
 
 /** The note in front put in a mode by its name (Leitura, Editar, Fonte):
  *  by its own mode buttons, or, on a phone, where they fold into the top

@@ -84,7 +84,7 @@ test("a terminal from the palette: prompt, keys answered, size, the keys that le
   await page.locator(".terminal-host").click();
   await app.key("Mod+Shift+]");
   await expect(page.locator(".tab[aria-selected=true]")).not.toHaveText(/Terminal/);
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".terminal-host")))).toBe(false);
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".terminal-host")))).toBe(false);
   // Back in it: a program runs, so closing asks; Cancelar keeps it.
   await tab.click();
   await page.locator(".terminal-host").click();
@@ -119,6 +119,94 @@ test("a shell that exits closes its tab and says how", async ({ app, page }) => 
   await page.keyboard.press("Enter");
   await expect(page.locator(".tab", { hasText: /^Terminal — / })).toHaveCount(0);
   await expect(page.locator("#status")).toContainText("O terminal terminou (código 0).");
+});
+
+// The Windows round of 2026-11-19: Cancelar on the host's dialog left the
+// tab saying "Esse caminho não pode nomear um arquivo da pasta. (the
+// terminal was not allowed)" — a path's sentence and the core's English —
+// with no way to be asked again.
+for (const [lang, said, allow, run] of [
+  [null, "O terminal não foi permitido nesta sessão.", "Permitir", "Novo terminal"],
+  ["en", "The terminal was not allowed in this session.", "Allow", "New terminal"],
+]) {
+  test(`Cancelar on the host's dialog is said plainly, and ${allow} asks again (${lang ?? "pt-BR"})`, async ({ app, page }) => {
+    await withSwitch(page, true, lang);
+    await app.open();
+    await page.evaluate(() => {
+      window.__harness.terminals.deny = true;
+    });
+    await app.command(run);
+    const box = page.locator(".terminal-leaf .load-failure");
+    await expect(box.locator(".load-failure-title")).toHaveText(said);
+    await expect(page.locator("#status")).toHaveText(said);
+    // Nothing of the path's sentence, nothing of the core's English.
+    await expect(box).not.toContainText(/caminho|path|\(the terminal|Erro|Error/);
+    expect(await screen(page)).toBe("");
+    // The person changes her mind: the host asks again, she says yes.
+    await page.evaluate(() => {
+      window.__harness.terminals.deny = false;
+    });
+    const opens = (await app.calls("terminal_open")).length;
+    await box.getByRole("button", { name: allow }).click();
+    await expect.poll(() => screen(page)).toContain("demo-vault $");
+    await expect(box).toHaveCount(0);
+    expect((await app.calls("terminal_open")).length).toBe(opens + 1);
+    await expect(page.locator(".tab", { hasText: /^Terminal — / })).toHaveCount(1);
+  });
+}
+
+// Windows Terminal and GNOME Terminal copy with Ctrl+Shift+C (the Windows
+// round of 2026-11-19): so does Verso's on Windows and Linux, beside
+// Ctrl+C with a selection; the key never reaches the shell then.
+test("Ctrl+Shift+C copies the selection on Windows and Linux, and the shell never sees it", async ({ app, page }) => {
+  await page.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => void window.__copied.push(text), readText: async () => "" },
+    });
+  });
+  await withSwitch(page);
+  await app.open();
+  test.skip(await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform)), "macOS copies with ⌘C; ⌘⇧C is the app's");
+  await app.command("Novo terminal");
+  await expect.poll(() => screen(page)).toContain("demo-vault $");
+  // A word of the first line ("Verso harness shell"), selected with a double click.
+  const host = await page.locator(".terminal-host .xterm-screen").boundingBox();
+  await page.mouse.dblclick(host.x + 12, host.y + 6);
+  await page.keyboard.press("Control+Shift+C");
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(["Verso"]);
+  expect(await screen(page)).not.toContain("^C");
+});
+
+// The Windows round of 2026-11-19: in a narrow pane the status bar read
+// "O termina…", the exit code cut off. The line wraps: all of it is there.
+test("in a narrow pane the terminal's exit message is one line of the status bar, its whole words in the tip", async ({ app, page }) => {
+  await withSwitch(page);
+  await page.setViewportSize({ width: 770, height: 700 });
+  await app.open();
+  // The right panel open: the status bar's room is the middle column's.
+  await page.evaluate(() => document.body.classList.remove("no-right"));
+  await page.evaluate(() => document.body.style.setProperty("--right-w", "420px"));
+  await app.command("Novo terminal");
+  await expect.poll(() => screen(page)).toContain("$ ");
+  await page.keyboard.type("exit");
+  await page.keyboard.press("Enter");
+  const status = page.locator("#status");
+  await expect(status).toHaveText("O terminal terminou (código 0).");
+  const fit = await status.evaluate((el) => {
+    const bar = el.closest(".status-bar").getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return { cut: el.scrollWidth > el.clientWidth + 1, inside: box.top >= bar.top - 1 && box.bottom <= bar.bottom + 1, height: box.height };
+  });
+  // One line (the maintainer, 2026-11-20): never wrapped, cut with an
+  // ellipsis when it must be, the whole sentence in its tip.
+  expect(fit.inside).toBe(true);
+  expect(fit.height).toBeLessThan(20);
+  if (fit.cut) await expect(status).toHaveAttribute("title", "O terminal terminou (código 0).");
+  // The bar's toggles stay where they were: the way back to the side bars.
+  await expect(page.locator("#toggle-right")).toBeInViewport();
+  await expect(page.locator("#toggle-side")).toBeInViewport();
 });
 
 test("the AI tools: asked on a click, a found one starts in a new terminal, an absent one opens its install page", async ({ app, page }) => {

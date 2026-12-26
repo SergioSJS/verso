@@ -8,6 +8,16 @@
 
 import { test, expect } from "./fixtures.mjs";
 
+/** The front tab's menu where its tab is not drawn: through the pane's ⋯
+ *  (a phone, a narrow pane), or with one tab (no tab bar, 2026-11-20) the
+ *  tabs' ⋯ at the end of the header row — "Ações da aba…" in both. */
+async function tabActions(page) {
+  const fold = page.locator(".pane.focused .pane-fold");
+  if (await fold.isVisible()) await fold.click();
+  else await page.locator(".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools button[aria-haspopup='menu']").filter({ visible: true }).first().click();
+  await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Ações da aba…" }).click();
+}
+
 const PHONE = 760;
 const phone = (page) => page.viewportSize().width < PHONE;
 /** A finger, as Playwright moves one: Chromium with touch only. */
@@ -15,9 +25,11 @@ const finger = (browserName, testInfo) => browserName === "chromium" && Boolean(
 
 /** The drawer open on a phone, so that the tree can be tapped. */
 async function tree(app) {
-  if (!phone(app.page)) return;
+  // Up to 1100 px the tree is a drawer too (2026-11-20), opened from the status bar.
+  const drawer = await app.page.evaluate(() => matchMedia("(max-width: 1100px)").matches);
+  if (!phone(app.page) && !drawer) return;
   if (await app.page.locator("body.side-open").count()) return;
-  await app.page.locator(".bottom-bar .bar-files").click();
+  await app.page.locator(phone(app.page) ? ".bottom-bar .bar-files" : "#toggle-side").click();
   await expect(app.page.locator("body.side-open")).toHaveCount(1);
   await app.page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
 }
@@ -43,28 +55,35 @@ const center = async (locator) => {
   return [b.x + b.width / 2, b.y + b.height / 2];
 };
 
-test("the frame follows the screen: a phone's bar of six verbs, the desktop's ribbon and status bar @layout", async ({ app, page }) => {
+test("the frame follows the screen: a phone's floating bar of five verbs, the desktop's ribbon and status bar @layout", async ({ app, page }) => {
   await app.open();
   const width = page.viewportSize().width;
   if (phone(page)) {
     await expect(page.locator(".ribbon")).toBeHidden();
     await expect(page.locator(".status-bar")).toBeHidden();
     const items = page.locator(".bottom-bar .bottom-bar-item");
-    await expect(items).toHaveCount(6);
+    await expect(items).toHaveCount(5);
     for (const b of await items.all()) {
       const box = await b.boundingBox();
       expect(Math.round(box.height), "a target of 44 px at least").toBeGreaterThanOrEqual(44);
-      // Every word whole at this width, in Portuguese (ADR 0076 item 12).
-      const cut = await b.locator(".bottom-bar-label").evaluate((e) => e.scrollWidth > e.clientWidth + 1);
-      expect(cut, await b.textContent()).toBe(false);
+      expect(Math.round(box.width), "a target of 44 px at least").toBeGreaterThanOrEqual(44);
+      // A mark, named by its word (ADR 0076 item 12; the pill, 2026-12-07).
+      expect(await b.getAttribute("aria-label")).toBeTruthy();
     }
-    // The bar sits at the bottom of the window.
+    // The pill floats above the window's foot; the page runs under it.
     const bar = await page.locator(".bottom-bar").boundingBox();
-    expect(Math.round(bar.y + bar.height)).toBe(page.viewportSize().height);
+    expect(Math.round(bar.y + bar.height)).toBeLessThan(page.viewportSize().height);
+    const panes = await page.locator(".panes").boundingBox();
+    expect(Math.round(panes.y + panes.height)).toBe(page.viewportSize().height);
   } else {
     await expect(page.locator(".bottom-bar")).toBeHidden();
-    await expect(page.locator(".ribbon")).toBeVisible();
     await expect(page.locator(".status-bar")).toBeVisible();
+    // Up to 1100 px the ribbon is the top row of the tree's drawer (2026-11-20).
+    if (width <= 1100) {
+      await expect(page.locator(".ribbon")).toBeHidden();
+      await tree(app);
+    }
+    await expect(page.locator(".ribbon")).toBeVisible();
   }
   // Nothing wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -73,29 +92,30 @@ test("the frame follows the screen: a phone's bar of six verbs, the desktop's ri
 
 test.describe("a phone's", () => {
   test.skip(({ viewport }) => viewport.width >= PHONE, "the bottom bar is a phone's");
-  test("the phone's bar: the drawer, the search, the palette, a new note and back @layout", async ({ app, page }) => {
+  test("the phone's bar: the drawer, the search, the palette and a new note; back is Android's and the pane's ⋯ @layout", async ({ app, page }) => {
   await app.open();
   const bar = page.locator(".bottom-bar");
   await bar.locator(".bar-files").click();
   await expect(page.locator("body.side-open")).toHaveCount(1);
-  await bar.locator(".bar-files").click();
+  // The drawer out, the pill steps aside: the page beside it closes it.
+  await expect(bar).toBeHidden();
+  await page.mouse.click(page.viewportSize().width - 20, 400);
   await expect(page.locator("body.side-open")).toHaveCount(0);
   await bar.getByRole("button", { name: "Buscar" }).click();
   await expect(page.locator("body.side-open")).toHaveCount(1);
   await expect(page.locator("#search")).toBeFocused();
   await page.keyboard.press("Escape");
-  await bar.locator(".bar-files").click();
+  if (await page.locator("body.side-open").count()) await page.mouse.click(page.viewportSize().width - 20, 400);
+  await expect(page.locator("body.side-open")).toHaveCount(0);
   await bar.getByRole("button", { name: "Comandos" }).click();
   await expect(page.locator(".quick.palette:not([hidden])")).toBeVisible();
   await page.keyboard.press("Escape");
-  // Back: disabled until the pane has somewhere to go back to.
-  const back = bar.getByRole("button", { name: "Voltar" });
-  await expect(back).toBeDisabled();
+  // Back left the bar (2026-12-07): Android's Back steps the pane back.
+  await expect(bar.getByRole("button", { name: "Voltar" })).toHaveCount(0);
   await app.quickOpen("01 - Guia");
   await app.quickOpen("02 - Links");
-  await expect(back).toBeEnabled();
-  await back.click();
-  await expect(page.locator('.pane.focused .tab[aria-selected="true"]')).toContainText("01 - Guia");
+  expect(await page.evaluate(() => window.versoBack?.())).toBe(true);
+  await expect(page.locator(".pane.focused .phone-title-name")).toContainText("01 - Guia");
   // A new note, where the focus is.
   const before = (await app.files()).length;
   await bar.getByRole("button", { name: "Nova nota" }).click();
@@ -111,7 +131,14 @@ test("a split layout on a phone: one pane at a time, a switcher, the layout kept
   await app.command("Dividir à direita");
   await expect(page.locator(".pane")).toHaveCount(2);
   await app.quickOpen("02 - Links");
+  // The window is a phone's once the browser has told the page so: WebKit
+  // tells it late (0.5 to 1.1 s after the size is set). The tap that
+  // opened no menu (2026-11-24, again 2026-12-07 after this wait) was the
+  // file list's drawer sliding away over the switcher, which took the
+  // press; a closed drawer takes none now (the next test).
+  const told = page.evaluate(() => new Promise((done) => window.addEventListener("resize", () => done(), { once: true })));
   await page.setViewportSize({ width: 390, height: 844 });
+  await told;
   await expect(page.locator(".pane:visible")).toHaveCount(1);
   const switcher = page.locator(".pane.focused .pane-switch");
   await expect(switcher).toBeVisible();
@@ -143,22 +170,46 @@ test("a split layout on a phone: one pane at a time, a switcher, the layout kept
   await page.setViewportSize(size);
 });
 
-test("a pane under 520 px folds its tools into one button, which also reaches the tab's menu @layout", async ({ app, page }) => {
+// The file list's drawer, closed, slides away over the page's top-left for
+// .22 s — closed by the person, or a wider window narrowed into a phone's,
+// the list leaving its column (the test above). A press there went to the
+// folder's button under it: the pane switcher's tap opened nothing, twice
+// in 70 tries on a tablet under load (2026-12-07; css/base.css).
+test("a closed file list's drawer takes no press while it slides away @layout", async ({ app, page }) => {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.open();
+  await tree(app);
+  const hit = await page.locator("aside.side").evaluate((aside) => {
+    const r = aside.getBoundingClientRect();
+    document.body.classList.remove("side-open");
+    // Its first frame of sliding away: still where it was.
+    const at = document.elementFromPoint(r.left + 40, r.top + 30);
+    return { sliding: aside.getAnimations().length > 0, inside: Boolean(at?.closest("aside.side")) };
+  });
+  expect(hit.sliding).toBe(true);
+  expect(hit.inside).toBe(false);
+  await page.setViewportSize(size);
+});
+
+// A pane's tools (the maintainer, 2026-12-06): its "+" and one ⋯ at every
+// width; a phone's top bar keeps the ⋯ alone, the new note inside it.
+test("a pane's tools are its + and one ⋯ at every width, which also reaches the tab's menu @layout", async ({ app, page }) => {
   await app.open();
   await app.quickOpen("01 - Guia");
   const pane = page.locator(".pane.focused");
-  const width = (await pane.boundingBox()).width;
   const fold = pane.locator(".pane-fold");
-  if (width >= 520) {
-    await expect(fold).toBeHidden();
-    await expect(pane.locator(".pane-new")).toBeVisible();
-    return;
-  }
   await expect(fold).toBeVisible();
-  await expect(pane.locator(".pane-new")).toBeHidden();
-  await fold.click();
   const menu = page.locator(".menu:not([hidden])");
-  await expect(menu.getByRole("menuitem", { name: "Nova nota" })).toBeVisible();
+  if (phone(page)) {
+    await expect(pane.locator(".pane-new")).toBeHidden();
+    await fold.click();
+    await expect(menu.getByRole("menuitem", { name: "Nova nota" })).toBeVisible();
+  } else {
+    await expect(pane.locator(".pane-new").filter({ visible: true })).toHaveCount(1);
+    await fold.click();
+    await expect(menu.getByRole("menuitem", { name: "Nova nota" })).toHaveCount(0);
+  }
   await menu.getByRole("menuitem", { name: "Ações da aba…" }).click();
   await expect(menu.getByRole("menuitem", { name: "Fechar aba" })).toBeVisible();
 });
@@ -169,7 +220,7 @@ test("the graph: its controls a panel on a phone, opened by a button; help for t
   const toggle = page.locator(".graph-controls-toggle");
   const controls = page.locator(".graph-controls");
   const pane = await page.locator(".pane.focused").boundingBox();
-  if (phone(page) || pane.width < 520) {
+  if (phone(page) || pane.width < 620) {
     await expect(controls).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
@@ -179,7 +230,13 @@ test("the graph: its controls a panel on a phone, opened by a button; help for t
     const svg = await page.locator("svg.graph").boundingBox();
     expect(svg.width).toBeGreaterThan(pane.width * 0.8);
   } else {
-    await expect(toggle).toBeHidden();
+    // Beside the graph, open as it was left: the same button closes it.
+    await expect(controls).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(controls).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
     await expect(controls).toBeVisible();
   }
   const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
@@ -310,8 +367,7 @@ test("the tree by touch: Select turns it into a selection with a bar; Keep open 
     // A tab folds into the phone's one top bar (2026-11-14): its menu is the
     // pane's ⋯ › "Ações da aba…", what a long press on the tab opened.
     if (!(await el.isVisible()) && (await el.evaluate((e) => e.classList.contains("tab")))) {
-      await page.locator(".pane.focused .pane-fold").click();
-      await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Ações da aba…" }).click();
+      await tabActions(page);
       return;
     }
     await el.focus();
@@ -356,16 +412,16 @@ test("the tree by touch: Select turns it into a selection with a bar; Keep open 
       }),
   );
   await row("02 - Links, Âncoras e Notas Incorporadas.md").click();
-  await expect(page.locator(".tab.preview")).toHaveCount(1);
-  await menuOf(page.locator(".tab.preview"));
+  await expect(page.locator(".tab.passing")).toHaveCount(1);
+  await menuOf(page.locator(".tab.passing"));
   await menu.getByRole("menuitem", { name: "Manter aberta" }).click();
-  await expect(page.locator(".tab.preview")).toHaveCount(0);
+  await expect(page.locator(".tab.passing")).toHaveCount(0);
   // "Open" in a note's menu opens it without the preview.
   await tree(app);
   await menuOf(row("15 - Visualização de Grafo e Conexões.md"));
   await menu.getByRole("menuitem", { name: "Abrir", exact: true }).click();
   await expect(page.locator(".tab", { hasText: "15 - Visualização" })).toHaveCount(1);
-  await expect(page.locator(".tab.preview")).toHaveCount(0);
+  await expect(page.locator(".tab.passing")).toHaveCount(0);
 });
 
 test("no action only by a gesture: on a touch screen a visible … beside the row in front opens its menu @layout", async ({ app, page }) => {
@@ -381,8 +437,41 @@ test("no action only by a gesture: on a touch screen a visible … beside the ro
   await expect(more).toBeVisible();
   await expect(more).toHaveAttribute("aria-label", "Mais ações: 03 - Propriedades e Metadados.md");
   expect(Math.round((await more.boundingBox()).width)).toBeGreaterThanOrEqual(44);
+  // In the middle of its row, also when what stands over the rows grows
+  // with the tree as it was (the maintainer's iPad, 2026-12-23).
+  const off = () => page.evaluate(() => {
+    const mid = (e) => (({ top, height }) => top + height / 2)(e.getBoundingClientRect());
+    return Math.abs(mid(document.querySelector(".row-more")) - mid(document.querySelector('#notes button.row[aria-current="true"]')));
+  });
+  await expect.poll(off).toBeLessThanOrEqual(1);
+  await page.locator("#notes-heading").evaluate((e) => (e.style.paddingBottom = "30px"));
+  await expect.poll(off).toBeLessThanOrEqual(1);
   await more.click();
   await expect(page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Renomear" })).toBeVisible();
+});
+
+test("a board narrowed by the panel beside it keeps every drawing tool in sight @layout", async ({ app, page }) => {
+  // On the maintainer's iPad (2026-12-23, 970 px upright) the row's last
+  // tools lay under the open panel: a card, what is inserted, the rest.
+  test.skip(page.viewportSize().width < 760, "a phone's board has its own row at the foot");
+  const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await page.setViewportSize({ width: touch ? 970 : 1400, height: 1000 });
+  await app.open();
+  await app.quickOpen("Tour do Verso");
+  await app.boardReady();
+  const cut = () =>
+    page.evaluate(() => {
+      const board = document.querySelector(".board-canvas").getBoundingClientRect();
+      const tools = [...document.querySelectorAll(".board-canvas .App-toolbar :is(button, label), .board-canvas .board-ex-tools button")].filter((e) => e.checkVisibility());
+      return { tools: tools.length > 6, cut: tools.filter((e) => (({ left, right }) => left < board.left || right > board.right)(e.getBoundingClientRect())).length };
+    });
+  await expect.poll(cut).toEqual({ tools: true, cut: 0 });
+  if (await page.locator("body.no-right").count()) await page.locator("#toggle-right").click();
+  // Every width between a phone's pane and the whole row's.
+  for (const width of touch ? [1130, 970, 930] : [1180, 1110, 1070, 1030]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect.poll(cut, `${width} px`).toEqual({ tools: true, cut: 0 });
+  }
 });
 
 test("targets and words: rows of 44 px on a phone, 40 on a tablet; no text under 12 px on a touch screen @layout", async ({ app, page }) => {
@@ -395,7 +484,7 @@ test("targets and words: rows of 44 px on a phone, 40 on a tablet; no text under
   else if (coarse) expect(Math.round(height)).toBeGreaterThanOrEqual(40);
   if (!coarse) return;
   const sizes = await page.evaluate(() =>
-    [".side-title", ".status-bar", ".bottom-bar-label"]
+    [".side-title", ".status-bar"]
       .map((s) => document.querySelector(s))
       .filter((e) => e && e.getClientRects().length > 0)
       .map((e) => parseFloat(getComputedStyle(e).fontSize)),
@@ -435,8 +524,7 @@ test("the on-screen keyboard: the menus, the / menu and the cursor stay above it
   const front = page.locator('.pane.focused .tab[aria-selected="true"]');
   if (await front.isVisible()) await front.click({ button: "right" });
   else {
-    await page.locator(".pane.focused .pane-fold").click();
-    await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Ações da aba…" }).click();
+    await tabActions(page);
   }
   const menu = await page.locator(".menu:not([hidden])").boundingBox();
   expect(menu.y + menu.height).toBeLessThanOrEqual(shown);

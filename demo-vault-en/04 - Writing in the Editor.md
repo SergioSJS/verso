@@ -30,7 +30,7 @@ In **Edit**, each paragraph, list item or heading is a block you can drag by the
 
 ## The Formatting Bar
 
-In Edit and Source modes, above the note:
+In Edit and Source modes, above the note (on a phone, a single row: slide it sideways for the rest):
 
 | Button | Does | Shortcut |
 | :--- | :--- | :--- |
@@ -65,7 +65,7 @@ Try it on this empty line, in Edit mode:
 
 ## Saving
 
-Verso saves by itself a moment after you stop writing — the delay is set under **Settings › General › Autosave (seconds after typing stops)**. `⌘S` saves right away. While something is waiting to be saved, a **•** and the **Save** button appear beside the title.
+Verso saves by itself a moment after you stop writing — the delay is set under **Settings › General › Autosave (seconds after typing stops)**. `⌘S` saves right away. While something is waiting to be saved, a **•** and the **Save** button appear beside the title. On a phone the button appears only when the note takes long to be saved.
 
 ---
 
@@ -87,6 +87,7 @@ If another program (Obsidian, Git, an editor) changes an open note:
 ## More Editor Settings
 
 - **Settings › Editor › Spell check** turns the underlining of mistakes on and off.
+- What you type stays **as typed**: straight quotes (`"`) and hyphens (`---`) do not turn into “curly quotes” or a dash, even with that option on in the Mac. Whoever prefers the change turns it on in the right-click menu over the text, under **Substitutions**.
 - **Settings › Editor › Line numbers**, one per mode: Reading, Edit and Source.
 - `Tab` and `⇧Tab` change a list's level.
 - In the palette, **Collapse all sections** and **Expand all sections**.

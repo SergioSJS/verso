@@ -54,6 +54,27 @@
   cooperative, with co-editing? It should be. We have not closed the
   universe yet.) The old wording of item 12 is kept, the decision below
   it; built on `feat/coedit-everything` (b70e33a, c535f0f).
+  2026-12-06 — item 9's "unlike the browser's 'could not be kept'" no
+  longer holds for a note or a text file: a server window whose room comes
+  back another (the grace passed, the server restarted) now writes what
+  was typed meanwhile beside the file in a conflict copy before reading it
+  again, as [0073](0073-self-hosted-server-first.md) item 7's Revisions of
+  2026-10-12 says for the synced folder; when no copy can be made the text
+  stays in the tab, out of the room. A board in a server window (a
+  browser, a phone, a folder kept in the browser, the app on a server's
+  folder) cannot take a copy — a player's window holds only her part of
+  the board, and a room made anew holds no element until a window draws it
+  in — so, decided by the maintainer on 2026-12-06, it **reads only while
+  its link is down**: from the drop (`server-gone`) until the rejoin takes
+  the window back into the same room, it is shown as to a reader, nothing
+  can be created, moved, deleted, drawn, pasted, dropped or undone, a
+  banner over it says it can be read and not changed and comes back by
+  itself, and an edit tried meanwhile is said; back, it is editable again
+  by itself. Come back in another room, it reads the board again, and says
+  that the last moments' changes may be lost only when the room had not
+  written all it held (`meta.saved`). A synced folder's board goes local
+  instead (item 8) and is never read-only for this. A note edited in a
+  board's card takes the note's copy. The item's words are kept.
 
 ## Context
 

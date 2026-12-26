@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { can, host as appHost } from "../can";
+import { phoneText } from "../screen/phoneWords";
 
 // The words of "this app is a server" (ADR 0096): Settings' section, the
 // pairing dialog, the status mark — in both languages (ADR 0035), the
@@ -152,6 +153,8 @@ const pt = {
     sign_out: "Saída de uma conta",
     password_change: "Senha trocada",
     proved: "Uma pessoa confirmou que é ela (senha ou chave de acesso)",
+    proved_device: "Uma pessoa confirmou que é ela no próprio aparelho (Touch ID ou Windows Hello)",
+    device_proof_expired: "Uma confirmação no aparelho passou do minuto sem resposta",
     session_ended: "Sessão encerrada",
     sessions_ended: "Outras sessões encerradas",
     token_created: "Token criado",
@@ -407,6 +410,8 @@ const en: typeof pt = {
     sign_out: "Sign-out of an account",
     password_change: "Password changed",
     proved: "A person confirmed it is them (password or passkey)",
+    proved_device: "A person confirmed it is them on their own device (Touch ID or Windows Hello)",
+    device_proof_expired: "A device confirmation ran past its minute unanswered",
     session_ended: "Session ended",
     sessions_ended: "Other sessions ended",
     token_created: "Token made",
@@ -516,7 +521,7 @@ export function localStrings(): typeof pt {
   // host is the server's): the app lists `local_folders` there too.
   if (can("local_folders") && !can("serve_away")) return { ...s, lead: s.leadOnScreen, firstBody: s.firstBodyOnScreen };
   // A phone is not "this computer" and has no firewall to ask.
-  return appHost() === "mobile" ? { ...s, lead: s.leadPhone, firstBody: s.firstBodyPhone } : s;
+  return appHost() === "mobile" ? { ...s, lead: phoneText(s.leadPhone), firstBody: s.firstBodyPhone.map(phoneText) } : s;
 }
 
 /** An event of "O que aconteceu" in the window's language: its words, or

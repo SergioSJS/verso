@@ -31,6 +31,7 @@
   trash of what was shared), [0035](0035-cross-cutting-requirements.md)
   (both languages, accessibility).
 - Status in the briefing: not present; on acceptance.
+- Revisions: 2026-11-15 — a folder deleted from the server goes to the folder trash, kept for the same trash days (`VERSO_TRASH_DAYS`): [0123](0123-deleting-a-folder-from-the-server.md).
 
 ## Context
 

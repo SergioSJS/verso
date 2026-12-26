@@ -2,10 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { phoneText } from "../screen/phoneWords";
 import { may } from "../access";
 import { can, host } from "../can";
 import { narrow } from "../chrome";
 import { setBottomBar } from "../screen/phoneSheet";
+import { PHONE_MEDIA } from "../screen/phone";
 import { st } from "../screen/strings";
 import { IMPORT_CEILING_MB, importSetting } from "../attachName";
 import { historyStrings } from "./historyStrings";
@@ -24,7 +26,7 @@ import { remoteContentChanged } from "../changes";
 import { ask } from "../dialog";
 import { button, h, ui } from "../dom";
 import { fail } from "../errors";
-import { hasHostZoom, zoomWords } from "../zoom";
+import { fontSizeDesc, hasHostZoom, zoomWords } from "../zoom";
 import { zoomControl } from "../zoomControl";
 import { focusesSummary, getLocalFocuses, getSyncFocuses, isSyncFocusesAsked, loadFocuses, setFocusesSummary, setLocalFocuses, setSyncFocuses, setSyncFocusesAsked, tellHostSyncFocuses } from "../focuses";
 import { bookmarks } from "../bookmarks";
@@ -71,6 +73,7 @@ import { oracleItems } from "./settings/oracleItems";
 import { statblockItems } from "./settings/statblockItems";
 import { creditsItems } from "./settings/creditsItems";
 import { cs } from "./settings/creditsStrings";
+import { supportFoot, supportItem } from "./settings/supportLine";
 import { ss } from "./settings/strings";
 import { LOOK_EVENT } from "../theme/actions";
 import { fontSample, fontSampleWords } from "../fontSample";
@@ -82,6 +85,7 @@ import { W as lookWords } from "../theme/strings";
 import type { ItemCtx, SettingItem } from "./settings/types";
 import { searched } from "./settings/search";
 import { focusOnOpen } from "../screen/openFocus";
+import { WEATHER_FPS_CHOICES, weatherFps } from "../board/weatherDraw";
 
 /** A settings page is a list of items: a title, a line about it, a control. */
 export let hotkeyRecorder: ((e: KeyboardEvent) => void) | null = null;
@@ -108,6 +112,11 @@ export class SettingsDialog {
     addEventListener("verso:serving", () => {
       if (!this.el.hidden) this.paintNav(this.search.value.trim().toLowerCase());
     });
+    // A server's folder picked in Servers is open: it is what the person sees
+    // next (on a phone, 2026-12-23, the settings stood over it).
+    addEventListener("verso:folder-picked", () => {
+      if (!this.el.hidden) this.hide();
+    });
     this.search.type = "search";
     this.search.placeholder = t.searchSettings;
     this.search.setAttribute("aria-label", t.searchSettings);
@@ -127,7 +136,7 @@ export class SettingsDialog {
     close.addEventListener("click", () => this.hide());
     const top = h("div", "settings-top");
     top.append(this.search);
-    side.append(top, this.nav);
+    side.append(top, this.nav, supportFoot());
     // In the box's top right corner, where a dialog's close is looked for (first in the DOM: reached early by Tab).
     this.box.append(close, side, this.body);
     this.frame = wireFrame(this.box, this.el, side);
@@ -141,7 +150,9 @@ export class SettingsDialog {
   }
 
 
-  show(section?: string): void {
+  /** `title`: the setting the person was sent to, brought into view with its
+   *  control focused. */
+  show(section?: string, title?: string): void {
     this.phoneList = !section;
     if (section) this.section = section;
     this.frame.restoreSavedSize();
@@ -149,12 +160,20 @@ export class SettingsDialog {
     this.el.hidden = false;
     this.notice.hidden = this.notice.textContent === "";
     this.paint();
-    focusOnOpen(this.search);
+    const row = title ? [...this.el.querySelectorAll<HTMLElement>(".setting")].find((s) => s.querySelector(".setting-title")?.textContent === title) : undefined;
+    if (!row) {
+      focusOnOpen(this.search);
+      return;
+    }
+    row.scrollIntoView({ block: "center" });
+    row.querySelector<HTMLElement>("input, select, button")?.focus();
   }
   hide(): void {
+    // Under another dialog, that one keeps the focus.
+    const top = isTop(this.el);
     this.el.hidden = true;
     disarmRecorder?.();
-    closed(this.el);
+    closed(this.el, top);
     if (typeof panel !== "undefined" && panel.current === "focuses") panel.paint();
   }
   /** Why the window did not do what was asked, said in the page. */
@@ -232,7 +251,7 @@ export class SettingsDialog {
     let scopeId = "";
     if (scope) {
       const tag = h("span", `setting-scope ${scope}`, scope === "folder" ? t.scopeFolder : t.scopeMachine);
-      tag.title = scope === "folder" ? t.scopeFolderTip : t.scopeMachineTip;
+      tag.title = scope === "folder" ? t.scopeFolderTip : phoneText(t.scopeMachineTip);
       scopeId = tag.id = `${id}-scope`;
       text.append(tag);
     }
@@ -690,7 +709,7 @@ export class SettingsDialog {
     add("appearance", t.darkTone, t.darkToneDesc, () => this.liveSelect([["soft", t.darkSoft], ["deep", t.darkDeep], ["dusk", t.darkDusk]], () => settings.darkTone ?? "soft", (v) => { settings.darkTone = v; saveSettings(); }), lookWords.gallery.title);
     // The themes (ADR 0100): a gallery of cards; Edit opens the builder in a tab.
     out.push({ section: "appearance", title: lookWords.gallery.title, desc: lookWords.gallery.lead, group: lookWords.gallery.title, node: () => themeGallery({ openBuilder: (spec) => { this.hide(); paneToOpenIn().openTheme(spec); }, openMore: (opener) => openMoreThemes(opener) }) });
-    add("appearance", t.fontSize, t.fontSizeDesc, () => {
+    add("appearance", t.fontSize, fontSizeDesc(), () => {
       // Up to twice the default (15 px): the window has no page zoom, so
       // this is how text reaches 200% (WCAG 1.4.4). Said in pixels.
       const r = h("input");
@@ -831,13 +850,21 @@ export class SettingsDialog {
     add("board", b.prefStroke, b.prefStrokeDesc, () => this.select([["hand", b.prefStrokeHand], ["clean", b.prefStrokeClean]], settings.boardStroke, (v) => { settings.boardStroke = v; saveSettings(); }));
     add("board", b.prefFont, b.prefFontDesc, () => this.select([["hand", b.prefFontHand], ["sans", b.prefFontSans], ["mono", b.prefFontMono]], settings.boardFont, (v) => { settings.boardFont = v; saveSettings(); }));
     add("board", b.prefGrid, b.prefGridDesc, () => this.toggle(settings.boardGrid, (v) => { settings.boardGrid = v; saveSettings(); }));
+    add("board", b.prefGridDetect, b.prefGridDetectDesc, () => this.select([["auto", b.prefGridDetectAuto], ["ask", b.prefGridDetectAsk]], settings.boardGridDetect ?? (matchMedia(PHONE_MEDIA).matches ? "ask" : "auto"), (v) => { settings.boardGridDetect = v; saveSettings(); }));
+    add("board", b.prefWeatherFps, b.prefWeatherFpsDesc, () => this.select(WEATHER_FPS_CHOICES.map((n) => [String(n), b.prefWeatherFpsOf(n)] as [string, string]), String(weatherFps(settings.boardWeatherFps)), (v) => { settings.boardWeatherFps = weatherFps(Number(v)); saveSettings(); }));
     add("board", b.prefDouble, b.prefDoubleDesc, () => this.select([["card", b.prefDoubleCard], ["drawn", b.prefDoubleDrawn]], settings.boardDoubleClick, (v) => { settings.boardDoubleClick = v; saveSettings(); }));
     add("board", b.prefFolder, b.prefFolderDesc, () => this.text(settings.boardFolder, (v) => { settings.boardFolder = v.replace(/^\/+|\/+$/g, ""); saveSettings(); }));
-    out.push(...offNotice(this.ctx(), "statblocks", "statblocks"), ...statblockItems(this.ctx()), ...creditsItems(this.ctx()), ...offNotice(this.ctx(), "oracles", "oracles"), ...oracleItems(this.ctx()));
+    out.push(...offNotice(this.ctx(), "statblocks", "statblocks"), ...statblockItems(this.ctx()), supportItem(this.ctx()), ...creditsItems(this.ctx()), ...offNotice(this.ctx(), "oracles", "oracles"), ...oracleItems(this.ctx()));
     add("editor", t.previewTabs, t.previewTabsDesc, () => this.toggle(settings.previewTabs, (v) => {
       settings.previewTabs = v;
       saveSettings();
       if (!v) for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) l.keep();
+    }));
+    // A pane with one tab: its bar may go, its tools in the tab's header row (2026-11-20, 2026-12-10).
+    add("editor", t.hideOneTab, t.hideOneTabDesc, () => this.toggle(settings.hideOneTab, (v) => {
+      settings.hideOneTab = v;
+      saveSettings();
+      for (const sp of spaces) for (const p of sp.layout.panes()) p.paintOneTab();
     }));
     // A hide always has a way back (a phone has no double click): the bar
     // is shown or hidden in every pane of every workspace from here.

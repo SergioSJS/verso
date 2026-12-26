@@ -1,0 +1,140 @@
+/* ---------- The table bar's icons (ADR 0121 item 13; the maintainer, 2026-11-18) ----------
+   Icons only, in four groups with a thin divider between them (board/playBar.tsx,
+   barModel.ts): the mode as one two-state switch at the left (▶ Jogar · ✎
+   Preparar), the tools (one at a time; the open one tinted in the accent), the
+   switches (on: filled; off: faint; the pause, on, in amber) and the session.
+   The name of each is a tooltip of our own after 200 ms (barTip.tsx), at once
+   for the keyboard's focus. A finger gets 44 px; ⋯ is a sheet on a phone. */
+/* The bar's menus, sheets and tips lie over the board under it: its top
+   tools (Excalidraw's top bar is z-index 100 on a touch screen), the mode
+   rail (62 on a phone, rail.css) and its rows — a menu or a phone's sheet
+   lay under them (ADR 0124 R3's layout test). Excalidraw's dialogs (1000)
+   stay over it. */
+.board-table-bar { position: relative; z-index: 110; }
+.board-table-bar .tbar-row { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.tbar-slot { display: inline-flex; align-items: center; gap: 2px; }
+.tbar-div { flex: none; width: 1px; height: 1.25rem; margin: 0 .4rem; background: var(--hair); }
+.tbar-btn { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.tbar-btn .vtt-ico { width: 18px; height: 18px; }
+.tbar-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.tbar-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+/* The mode: one switch of two halves, the current one filled. */
+.tbar-mode { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: 10px; background: var(--paper-2, var(--paper)); box-shadow: inset 0 0 0 1px var(--hair); }
+.tbar-mode .tbar-btn { width: 34px; height: 28px; border-radius: 8px; }
+.tbar-mode .tbar-btn[aria-pressed="true"] { background: var(--seal); color: var(--seal-ink); cursor: default; }
+.tbar-mode .tbar-btn[aria-pressed="false"] { color: var(--ink-2); }
+/* A tool open: tinted, outlined. */
+.tbar-btn.is-tools[aria-pressed="true"] { background: var(--seal-wash); color: var(--seal); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
+/* A switch on: filled; off: faint (the icon itself also changes where it has an "off" drawing). */
+.tbar-btn.is-toggles[aria-pressed="true"] { background: color-mix(in oklch, var(--ink) 13%, transparent); color: var(--ink); border-color: color-mix(in oklch, var(--ink) 22%, transparent); }
+.tbar-btn.is-toggles[aria-pressed="false"] { color: var(--ink-3); }
+.tbar-btn.is-alert[aria-pressed="true"] { background: oklch(82% 0.14 80); color: oklch(28% 0.06 60); border-color: oklch(62% 0.15 65); }
+.tbar-btn.is-more[aria-expanded="true"] { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.tbar-more-wrap { position: relative; }
+.tbar-menu { right: 0; }
+@media (pointer: coarse) {
+  .tbar-btn, .tbar-mode .tbar-btn { width: 44px; height: 44px; }
+  .tbar-div { margin: 0 .2rem; }
+}
+/* A narrow bar (a phone): the title gives way to the icons (it stays the
+   toolbar's name; the scene's name is on the board). */
+.board-table-bar.is-narrow { padding: 0 .4rem; gap: .25rem; }
+.board-table-bar.is-narrow .tbar-div { margin: 0 .15rem; }
+.board-table-bar.is-narrow .board-play-title { display: none; }
+.board-table-bar.is-narrow .board-play-spacer { flex: 1 1 0; }
+/* ⋯ on a phone: a sheet at the window's foot over a veil. */
+.tbar-sheet-veil { position: fixed; inset: 0; z-index: 59; background: oklch(0% 0 0 / .32); }
+/* The sheet and its veil are the page's own (playBar.tsx), over the header
+   and its bell; the player's window lies at 9999 (sceneplay.css). */
+html[data-play-window] .tbar-sheet-veil { z-index: 10000; }
+html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
+/* As tall as the other sheets, and a shadow at the edge that hides more
+   rows: "Ajustes da cena…" lay under a phone's edge with nothing to say so
+   (2026-12-23). */
+.tbar-menu.is-sheet { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 86dvh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
+.tbar-menu.is-sheet { background: linear-gradient(var(--paper) 40%, transparent) top / 100% 2.5rem no-repeat local, linear-gradient(transparent, var(--paper) 60%) bottom / 100% 2.5rem no-repeat local, linear-gradient(oklch(0% 0 0 / .16), transparent) top / 100% .8rem no-repeat scroll, linear-gradient(transparent, oklch(0% 0 0 / .16)) bottom / 100% .8rem no-repeat scroll, var(--paper); }
+.tbar-menu.is-sheet .vtt-menu-item { min-height: var(--touch); font-size: .95rem; }
+
+/* The tooltip: the name, its state, and a line of what it does. */
+/* As wide as its words: placed at its button first, a tip of the rail at the
+   window's right had what was left there, 40 to 60 px, three lines of it. */
+.bar-tip { position: fixed; z-index: 10001; display: flex; flex-direction: column; gap: .15rem; width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: .35rem .55rem; border-radius: 7px; background: var(--ink); color: var(--paper); font: 600 .78rem/1.3 var(--ui); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .55); pointer-events: none; }
+.bar-tip.is-up { transform: translateY(-100%); }
+.bar-tip-state { margin-left: .4rem; padding: 0 .35rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 22%, transparent); font-weight: 500; font-size: .72rem; }
+.bar-tip-desc { font-weight: 400; font-size: .74rem; opacity: .85; }
+
+/* The ruler's bar is the other tools' (editBar.tsx): its layer measures its
+   width the same way, and its two buttons carry their icons. */
+.board-ruler { container: board-edit / inline-size; }
+.board-edit-chip.has-icon { display: inline-flex; align-items: center; gap: .3rem; }
+.board-edit-chip .vtt-ico { width: 13px; height: 13px; }
+.board-edit-chip:disabled { opacity: .45; cursor: default; }
+
+/* The game master's line of where everyone is takes the room the title does
+   not need (2026-11-18: the scene names were cut while the title had space);
+   the title yields first, the line keeps its full words as its tooltip. */
+.board-table-bar:has(.board-play-where) .board-play-title { flex: 0 3 auto; min-width: 4rem; }
+.board-table-bar .board-play-where { flex: 1 1 auto; min-width: 0; margin-left: .6rem; }
+/* Short of room the line never hides every name (the real round of
+   2026-11-18: "Nesta cena: …"): its words give way to an icon each, then
+   the line becomes one chip that opens the names (whereLine.tsx). */
+.board-play-where-key.is-icon { display: inline-flex; vertical-align: -3px; color: var(--ink-3); }
+.board-play-where-key.is-icon .vtt-ico { width: 15px; height: 15px; }
+.board-play-where-wrap { flex: none; margin-left: .4rem; }
+.tbar-btn.is-chip { display: inline-flex; align-items: center; gap: .35rem; width: auto; padding: 0 .55rem; border-color: var(--hair); border-radius: 999px; background: var(--paper-2, var(--paper)); color: var(--ink); font: 600 .8rem var(--ui); white-space: nowrap; }
+.tbar-btn.is-chip .vtt-ico { width: 16px; height: 16px; color: var(--ink-2); }
+.tbar-btn.is-chip[aria-expanded="true"] { background: var(--paper-3, var(--paper-2)); border-color: var(--ink-3); }
+.board-play-where-wrap .tbar-menu:not(.is-sheet) { left: 0; right: auto; }
+@media (pointer: coarse) { .tbar-btn.is-chip { width: auto; } }
+/* A phone's bar: the scene's menu yields before an icon goes behind ⋯. */
+/* The scene's name before the where chip's picture, whose words say as much: "Ca…" was all a phone had of
+   "Catacumba" (2026-12-22). */
+.board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 5.5rem; }
+.board-table-bar.is-narrow .board-play-where-wrap .tbar-btn.is-chip > .vtt-ico { display: none; }
+.board-table-bar.is-narrow .board-play-scenes .tbar-btn.is-chip { max-width: 100%; }
+/* The scene's chip: its name cut with an ellipsis before the chip outgrows
+   its room; its menu opens under it, from its left edge. */
+.board-play-scenes { min-width: 0; }
+.board-play-scenes .tbar-btn.is-chip { min-width: 0; }
+.board-play-scene-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.board-play-scenes .tbar-menu:not(.is-sheet) { left: 0; right: auto; }
+.board-table-bar.is-narrow .board-play-where-wrap { margin-left: 0; }
+/* In the chip's list a name out of any scene is said like the others, not as a heading. */
+.board-play-where-wrap .vtt-menu-note[data-testid^="board-play-where-item-"] { border-bottom: 0; margin: 0; padding: .35rem .6rem .35rem 2.15rem; color: var(--ink-3); font-size: .85rem; }
+/* One header row (the maintainer, 2026-11-20: "muito espaço, pouca utilidade
+   na tela"): off a phone the bar is part of the tab's header row, between the
+   folder's path and Board | Texto with who is here (board/tableLayer.tsx).
+   The row never wraps: the path gives way first, under its fade, down to a
+   few letters; then the where line takes its shorter forms and the bar's
+   icons go behind ⋯ in their order (playBar.tsx). A board with no scene
+   keeps its row as before; a phone hides the row on a board, and its bar
+   stays docked above the canvas. */
+.board-head-bar { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; }
+/* In the note's head the bar lies over the board under it (its menus drop
+   down over the board, isolated, tablebar's top note) yet under the
+   window's overlays (.quick at 10, a menu at 20): the scene chip was drawn
+   over the settings (the real-app retest of 2026-11-22). */
+.board-head-bar > .board-table-bar { z-index: 2; }
+.board-head-bar:empty, .leaf:not(.board-face) .board-head-bar { display: none; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) { flex-wrap: nowrap; gap: .5rem; padding-top: .3rem; padding-bottom: .3rem; border-bottom: 1px solid var(--hair); }
+/* The path in this row ends in "…", never cut at its left ("cumba" on a
+   tablet, 2026-12-22): the folders before the last give way first. */
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; padding-left: 0; margin-left: 0; mask-image: none; justify-content: flex-start; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > .crumb:not(:last-child) { flex-shrink: 1000; }
+/* Short of a tablet's width the last folder stands alone in it. (What a
+   rule with `:has()` ends on is named: test/hasRules.test.mjs.) */
+@container pane (max-width: 1200px) { .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs > :is(.crumb, .crumb-sep, .crumb-self):not(:last-child) { display: none; } }
+/* Where one line does not hold both, all that can being behind ⋯ (a split
+   view with the Mesa open beside, a tablet upright), the table's bar takes a
+   line of its own, as it has docked on a phone: its icons lay over
+   Board | Texto and who is here (2026-12-22). playBar.tsx says when. */
+.leaf.board-face .leaf-head[data-bar-line]:has(> .board-head-bar:not(:empty)) { flex-wrap: wrap; }
+.leaf.board-face .leaf-head[data-bar-line]:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 1 1 3.5rem; }
+.leaf.board-face .leaf-head[data-bar-line] > .board-head-bar:not(:empty) { order: 1; flex: 1 0 100%; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .modes { margin-left: 0; }
+.board-head-bar .board-table-bar { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; border-bottom: 0; background: none; }
+/* In the row the scene chip yields to its name's ellipsis, never under the
+   where chip beside it; past its least width the icons go behind ⋯. */
+.board-head-bar .board-play-scenes { flex: 0 1 auto; min-width: 7rem; }
+.board-head-bar .board-play-scenes .tbar-btn.is-chip { flex: 0 1 auto; max-width: min(14rem, 100%); }

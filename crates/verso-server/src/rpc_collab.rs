@@ -60,10 +60,14 @@ pub(crate) async fn collab_command(
     };
     // Who types in the room: the rules' Edit on the file. A board a player
     // edits is edited by element, in a shadow of its room made of what the
-    // player sees (ADR 0113 H); one a player only sees is followed by its
-    // file, as it is saved.
+    // player sees (ADR 0113 H); one a player only sees is followed live in
+    // a read-only shadow of the same (ADR 0121 item 6, Q8, T2), every edit
+    // of it refused.
     let at_board = crate::access::Kind::of_path(&path) == crate::access::Kind::Board;
-    let board_of_a_player = door.veiled() && at_board;
+    // A co-game-master (ADR 0121 item 22, T9c) joins the board's own room,
+    // whole, as the game master does — what the veil would cut for a player
+    // is not cut for them — and a player's rules never apply to it.
+    let board_of_a_player = door.veiled() && at_board && !door.co_master_at(&path);
     // A window of a share that is no player of a table (V.49, ADR 0081 item
     // 11): the board's room holds every card by the owner's paths, those of
     // files beside the share too. It edits the board in a shadow of the room
@@ -83,6 +87,8 @@ pub(crate) async fn collab_command(
         )));
     }
     let shadowed = board_of_a_player || board_of_a_share;
+    // Only the folder's owner, writing here, may bring everyone to a place.
+    let master = door.may_path(crate::access::Action::Run, &path).allowed();
     // The document a window joins is the whole one for whoever the rules let
     // see the secret blocks — the game master's read-only credential too
     // (ADR 0113 item 6) — and the projection's for the rest; typing is the
@@ -99,7 +105,12 @@ pub(crate) async fn collab_command(
             "the game master chooses between the board and the file",
         ));
     }
-    if typing && !writes {
+    // A table player who only sees a board moves their own tokens' places
+    // in its room (ADR 0121 T10, `MoveToken`): their edits and the file
+    // their window makes of them reach the room, which takes nothing else
+    // of theirs (`collab_players::update`, `canvas`).
+    let moves_only = board_of_a_player && matches!(cmd, "collab_update" | "collab_canvas");
+    if typing && !writes && !moves_only {
         return Err(refused("you may only read this folder"));
     }
     // A note a player does not edit is one it sees, or is not there.
@@ -135,18 +146,30 @@ pub(crate) async fn collab_command(
         // Whether someone is in the note: a write that is not a keystroke
         // joins the room to be made there (ADR 0082).
         "collab_present" => Ok(Value::Bool(s.rooms.occupied(&key, &path))),
-        "collab_join" if shadowed && writes => {
+        // A share's reader was refused above: a read-only shadow is a table
+        // player's.
+        "collab_join" if shadowed => {
             let seat = crate::collab::players::Seat {
                 veiled: board_of_a_player,
+                read_only: !writes,
                 lang: &lang,
             };
-            to_value(crate::collab::players::join_shadow(
-                &s,
-                (&c, &account),
-                (&key, &path),
-                &user,
-                (held.as_ref(), &seat),
-            )?)
+            let shadow = || {
+                crate::collab::players::join_shadow(
+                    &s,
+                    (&c, &account),
+                    (&key, &path),
+                    &user,
+                    (held.as_ref(), &seat),
+                )
+            };
+            let mut joined = shadow()?;
+            // Put in a room its last window closed meanwhile: again, into
+            // the room the server holds now (`collab::holds`).
+            if !crate::collab::holds(&s, &c, &key, &path) {
+                joined = shadow()?;
+            }
+            to_value(joined)
         }
         "collab_join" => {
             let mut joined = crate::collab::join(&s, (&c, !whole), &key, &path, &user)?;
@@ -168,7 +191,7 @@ pub(crate) async fn collab_command(
                 account: &account,
                 name: &user,
             };
-            crate::collab::awareness(&s, &sender, &key, &path, &update)?;
+            crate::collab::awareness(&s, &sender, &key, &path, &update, master)?;
             Ok(Value::Null)
         }
         "collab_leave" => {

@@ -8,6 +8,7 @@
 // computer, the window itself, with nothing sent. The strip and the player
 // read one `SoundSource` and never ask which side of the wire it is on.
 
+import { InLine } from "./inLine";
 import type { ContractError, TablePlayback, TablePlayed, TableTime } from "../../bindings";
 import { Clock } from "./sync";
 
@@ -41,7 +42,8 @@ export function readPlayback(w: TablePlayback): Music {
   const d = w.duration_ms;
   return {
     revision: num(w.revision),
-    path: !w.unseen && w.source?.kind === "file" ? w.source.path : null,
+    // A file of the folder, or one of Verso's own sounds (`verso:sound/<id>`).
+    path: !w.unseen && (w.source?.kind === "file" || w.source?.kind === "builtin") ? w.source.path : null,
     unseen: !!w.unseen,
     state,
     positionMs: num(w.position_ms),
@@ -64,6 +66,8 @@ export type Played = { error?: string; unheard?: string[] };
 export interface SoundSource {
   /** The server's: everyone at the table hears it. False: this window alone. */
   readonly shared: boolean;
+  /** The server's table, as its join named it; none: this window alone. */
+  readonly table?: string;
   /** Whether this person controls it (the game master; anyone alone). */
   controls(): boolean;
   /** The music channel now; none when nothing was played. */
@@ -210,8 +214,10 @@ export async function serverSound(deps: {
   })();
   const every = setInterval(() => void sample(), SAMPLE_EVERY_MS);
   const failed = (e: unknown): R<never> => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError });
+  const line = new InLine();
   return {
     shared: true,
+    table,
     controls: () => deps.controls,
     music: () => m,
     serverNow: () => clock.serverNow(now()),
@@ -222,12 +228,14 @@ export async function serverSound(deps: {
       take(r.data.playback);
       return {};
     },
-    async change(wish, value = null, looping) {
-      if (!m) return null;
-      const r = await api.change(wish, m.revision, value, looping ?? null, table).catch(failed);
-      if (r.status !== "ok") return deps.explain(r.error);
-      take(r.data);
-      return null;
+    change(wish, value = null, looping) {
+      return line.run(wish === "master", async () => {
+        if (!m) return null;
+        const r = await api.change(wish, m.revision, value, looping ?? null, table).catch(failed);
+        if (r.status !== "ok") return deps.explain(r.error);
+        take(r.data);
+        return null;
+      });
     },
     cannotPlay(revision) {
       void api.cannot(revision, table).catch(() => undefined);

@@ -9,11 +9,10 @@
    phone's pane look the same. (A container sets no containing block for
    `position: fixed`: the menus and the editor's tooltips keep theirs.) */
 .pane { container: pane / inline-size; }
-.pane-fold, .pane-switch { display: none; }
-/* A pane under 520 px folds its tools into one "…" (item 2). */
+.pane-switch { display: none; }
+/* A pane's tools are its "+" and one "⋯" at every width (the maintainer,
+   2026-12-06; pane.ts foldMenu): nothing left to fold in a narrow one. */
 @container pane (max-width: 520px) {
-  .pane-tools > :not(.pane-fold) { display: none; }
-  .pane-tools > .pane-fold { display: inline-flex; }
   .tab { max-width: 18ch; }
   .leaf-head { flex-wrap: wrap; gap: .4rem .8rem; }
   .sheet, .leaf-head { padding-left: .7rem; padding-right: .7rem; }
@@ -27,27 +26,31 @@
 }
 
 /* ---------- The graph's controls as a panel (item 3) ---------- */
-.graph-controls-toggle { display: none; align-items: center; gap: .35rem; }
+.graph-controls-toggle { display: inline-flex; align-items: center; gap: .35rem; }
 .graph-body { position: relative; }
-@container pane (max-width: 520px) {
-  .graph-controls-toggle { display: inline-flex; }
+/* The phone's top bar says which graph it is (css/phonehead.css). */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .graph-head { align-items: center; flex-wrap: wrap; }
+  .graph-head .note-title { display: none; }
+  .graph-head .graph-count { flex: 1; white-space: normal; }
+}
+@container pane (max-width: 620px) {
   .graph-controls { display: none; position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(17rem, 88%); background: var(--paper); box-shadow: -12px 0 32px -16px oklch(0% 0 0 / .35); }
   .graph-body.controls-open .graph-controls { display: flex; }
   .graph-body.controls-open .graph-show-all:not(.in-panel) { display: none; }
   .graph-body.controls-open .graph-show-all.in-panel { display: inline-flex; }
 }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .graph-controls-toggle { display: inline-flex; }
   .graph-controls { display: none; position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(17rem, 88%); background: var(--paper); box-shadow: -12px 0 32px -16px oklch(0% 0 0 / .35); }
   .graph-body.controls-open .graph-controls { display: flex; }
   .graph-body.controls-open .graph-show-all:not(.in-panel) { display: none; }
   .graph-body.controls-open .graph-show-all.in-panel { display: inline-flex; }
 }
 
-/* ---------- The frame's rows: what the pane says on top, the phone's bar ---------- */
-.work { grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "spaces" "notices" "panes" "status" "bar"; }
+/* ---------- The frame's rows: what the pane says on top ---------- */
+/* (The phone's bar of verbs floats over the page: css/pill.css.) */
+.work { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "spaces" "notices" "panes" "status"; }
 .work-notices { grid-area: notices; min-width: 0; }
-.bottom-bar { grid-area: bar; display: none; }
 /* The closed lock beside the folder's name, for a folder one only reads. */
 .folder-lock { flex: none; display: inline-flex; align-items: center; color: var(--ink-3); }
 .folder-lock[hidden] { display: none; }
@@ -60,23 +63,13 @@
 
 /* ---------- A phone (item 6) ---------- */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-    /* The ribbon and the status bar leave; a bar of five verbs comes. */
+    /* The ribbon and the status bar leave; a pill of five verbs comes (css/pill.css). */
   body, body.no-side, body.no-right, body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
   .ribbon, .status-bar { display: none; }
   /* A lone pane with no tab has nothing for its bar to show but "··": the bar waits for the first tab (the bell floats over the empty pane). */
   .panes:not(.many) .pane:not(:has(.tab)) > .tabs { display: none; }
-  /* Over the drawers, which end above it: the bar stays within reach. */
-  .bottom-bar { position: relative; z-index: 9; display: flex; align-items: stretch; justify-content: space-around; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--paper-2); border-top: 1px solid var(--hair); }
-  .bottom-bar-item { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; padding: .3rem .1rem; color: var(--ink-2); }
-  .bottom-bar-item .icon { width: 20px; height: 20px; }
-  .bottom-bar-item:disabled { opacity: .35; }
-  .bottom-bar-item:active:not(:disabled) { color: var(--seal); background: var(--paper-3); }
   /* The focus ring inside the item: at the screen's edges an outer ring was cut off. */
-  .bottom-bar-item:focus-visible, .pane .tab:focus-visible, .notify-bell-phone:focus-visible, .right-close button:focus-visible { outline-offset: -3px; }
-  .bottom-bar-label { font-size: var(--bar-label-size, 12px); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* No room for the words even small (Android's largest text): the marks alone, the words kept for a screen reader (screen/frame.ts `fitBar`). */
-  .bottom-bar.marks-only .bottom-bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cannot-write .bar-write { display: none; }
+  .pane .tab:focus-visible, .notify-bell-phone:focus-visible, .right-close button:focus-visible { outline-offset: -3px; }
   /* A save that failed, at the top of the pane; the server's word on the
      connection there too, not under the bar. */
   .failed-line:not([hidden]) { display: flex; }
@@ -94,9 +87,16 @@
   .pane-fold { min-width: 44px; min-height: 36px; justify-content: center; align-items: center; }
   /* One pane at a time: the others kept, behind the switcher (item 2). */
   .panes.many .pane:not(.focused), .panes.many .divider, .panes.many .split:not(:has(.pane.focused)) { display: none; }
+  /* The one in sight takes the whole room, whatever its share beside the others. */
+  .panes.many .pane.focused, .panes.many .split:has(.pane.focused) { flex-grow: 1 !important; }
   .panes.many .pane-switch { display: inline-flex; align-self: center; flex: none; min-width: 44px; min-height: 36px; justify-content: center; font-variant-numeric: tabular-nums; }
   /* The drawers keep to the safe areas of a phone with a notch. */
-  body aside.side, body aside.right { padding-top: env(safe-area-inset-top); bottom: calc(52px + 1px + env(safe-area-inset-bottom)); }
+  /* They reach the foot: the bar of verbs steps aside while one is out (css/pill.css). */
+  body aside.side, body aside.right { padding-top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); }
+  /* Lying down, a phone's notch is at its side: the drawer reaches under it
+     with its paper, not with its names. */
+  body aside.side { --drawer-in: env(safe-area-inset-left); padding-left: var(--drawer-in); }
+  body aside.right { --drawer-in: env(safe-area-inset-right); padding-right: var(--drawer-in); }
   /* Rows of 44 px, the size Apple and Google ask, where the tree is a
      drawer of its own (item 10). */
   aside.side #notes li > button, aside.side #notes summary { min-height: 44px; }
@@ -112,7 +112,7 @@
 /* `viewport-fit=cover` (index.html) gives the page the whole screen; the
    frame keeps out of the notch and the rounded corners. */
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-.status-bar { padding-bottom: max(.3rem, env(safe-area-inset-bottom)); }
+.status-bar { padding-bottom: env(safe-area-inset-bottom); height: calc(26px + env(safe-area-inset-bottom)); }
 /* Every overlay keeps out of the status bar, the camera cut-out and the
    gesture bar (Android draws edge-to-edge, iOS has its notch): its layer
    starts below them, so no close, search or button sits where a finger's
@@ -125,8 +125,9 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 
 /* ---------- The keyboard's bar (item 7) ---------- */
 /* Room under the text for what the keyboard and its bar cover: the last
-   line can still scroll above them (screen/keyboard.ts sets the measure). */
-.sheet { padding-bottom: calc(6rem + var(--keyboard, 0px)); }
+   line can still scroll above them (screen/keyboard.ts sets the measure);
+   on a phone at least the floating bar's room (`--pill-room`, css/pill.css). */
+.sheet { padding-bottom: calc(max(6rem, var(--pill-room, 0px) + 1rem) + var(--keyboard, 0px)); }
 /* One row that scrolls sideways when it does not fit (ADR 0076 item 7,
    decided 2026-10-16): the page never does. */
 .key-bar { position: fixed; z-index: 19; display: flex; gap: .1rem; padding: .2rem max(.3rem, env(safe-area-inset-right)) .2rem max(.3rem, env(safe-area-inset-left)); background: var(--paper-2); border-top: 1px solid var(--hair); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; box-sizing: border-box; }
@@ -147,11 +148,17 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 
 /* ---------- The tree: "…" on a row, the selection mode (items 8, 9) ---------- */
 .side-body { position: relative; }
-.row-more { position: absolute; right: .7rem; display: none; min-width: 44px; min-height: 36px; justify-content: center; align-items: center; background: var(--paper-2); }
-@media (hover: none) { .row-more:not([hidden]) { display: inline-flex; } }
+.row-more { position: absolute; right: .7rem; display: none; min-width: 44px; min-height: 36px; justify-content: center; align-items: center; }
+/* The row ends before it: over the open note's own colour it was a patch of paper. */
+@media (hover: none) { .row-more:not([hidden]) { display: inline-flex; } #notes .has-more { padding-right: calc(.7rem + 44px); } }
 .row-more:focus-visible:not([hidden]) { display: inline-flex; }
 .select-mode li > button.row::after, .select-mode summary::after { content: ""; order: -1; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--ink-3); border-radius: 4px; background: var(--paper); }
-.select-mode li > button.row.selected::after, .select-mode summary.selected::after { border-color: var(--seal); background: var(--seal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+/* The check in --seal-ink, the ink of text on the accent (never a fixed white
+   picture, which no theme can follow): its two strokes drawn as gradients, each
+   from corner to corner of its own box (the path M3.5 8.5 6.5 11.5 12.5 5 at
+   14 px in the 15 px box), soft edges for Chromium's diagonal gradients;
+   looked at at 1x, 2x and 4x in WebKit and Chromium (2026-11-22). */
+.select-mode li > button.row.selected::after, .select-mode summary.selected::after { border-color: var(--seal); background: linear-gradient(to top right, transparent calc(50% - 1.5px), var(--seal-ink) calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.5px)) 3px 7.5px / 3.5px 3.5px no-repeat, linear-gradient(to bottom right, transparent calc(50% - 1.5px), var(--seal-ink) calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.5px)) 5.5px 4.5px / 6.5px 6.5px no-repeat, var(--seal); }
 .select-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .5rem .7rem max(.5rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); background: var(--paper-2); }
 .select-count { flex: 1 0 100%; font-size: max(12px, .8rem); color: var(--ink-2); }
 .select-action, .select-done { min-height: 44px; }
@@ -169,7 +176,7 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 .framed-frame { flex: 1; min-height: 20rem; width: 100%; border: 0; background: white; }
 .framed-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; flex: 1; min-height: 20rem; padding: 2rem; text-align: center; color: var(--ink-2); }
 .framed-card-msg { font-size: 1rem; color: var(--ink); margin: 0; }
-.framed-card-btn { display: inline-flex; align-items: center; padding: .5rem 1rem; border-radius: 6px; background: var(--seal); color: white; text-decoration: none; font-weight: 500; font-size: .9rem; }
+.framed-card-btn { display: inline-flex; align-items: center; padding: .5rem 1rem; border-radius: 6px; background: var(--seal); color: var(--seal-ink); text-decoration: none; font-weight: 500; font-size: .9rem; }
 .framed-card-btn:hover { opacity: .9; }
 
 /* ---------- Touch: the gestures each surface takes (items 5, 10) ---------- */
@@ -186,7 +193,7 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
 }
 
 @media (forced-colors: active) {
-  .bottom-bar, .key-bar, .select-bar, .cm-tooltip.cm-link-card { border: 1px solid CanvasText; }
+  .key-bar, .select-bar, .cm-tooltip.cm-link-card { border: 1px solid CanvasText; }
   .select-mode li > button.row::after, .select-mode summary::after { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
   .select-mode li > button.row.selected::after, .select-mode summary.selected::after { background-color: Highlight; }
 }
@@ -202,9 +209,9 @@ body :is(.quick, .plan, .web-offline, .confirm) { top: env(safe-area-inset-top);
    window cannot list: the bar above names the file's folder. The row
    stays, for the mode buttons at its end. */
 .loose .crumbs { visibility: hidden; }
-html.loose body, html.loose body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
+html.loose body, html.loose body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, var(--right-default)); }
 html.loose body.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
-html.loose .work { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; grid-template-areas: "loose" "spaces" "notices" "panes" "status" "bar"; }
+html.loose .work { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "loose" "spaces" "notices" "panes" "status"; }
 .loose .right-tabs [data-tab="backlinks"], .loose .right-tabs [data-tab="tags"], .loose .right-tabs [data-tab="bookmarks"], .loose .right-tabs [data-tab="focuses"], .loose .right-tabs [data-tab="calendar"], .loose .right-tabs [data-tab="table"] { display: none; }
 .loose .pane-new, .loose .folder-button .folder-switch { display: none; }
 /* The bar is the window's top row, the height of a folder window's tab bar:

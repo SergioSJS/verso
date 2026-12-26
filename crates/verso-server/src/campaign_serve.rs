@@ -55,6 +55,9 @@ fn is_note(path: &str) -> bool {
 /// The attachments the released notes and boards of the tables link or
 /// embed: made once per veil, from the folder as it is.
 pub fn opened<'v>(ws: &mut Workspace, veil: &'v Veil) -> &'v HashSet<String> {
+    // Every judge that asks `hidden` asks this first: the video rule is
+    // read with the attachments (B2).
+    crate::campaign_videos::read(ws, veil);
     veil.files_with(|| {
         let mut out = HashSet::new();
         let released: Vec<String> = all_files(ws)
@@ -68,6 +71,13 @@ pub fn opened<'v>(ws: &mut Workspace, veil: &'v Veil) -> &'v HashSet<String> {
         out
     })
 }
+
+/// Before the key of a picture that is only a token's public face, in the
+/// set [`opened`] answers: served to whom the face reaches by the name she
+/// is told it by ([`face_file`]), never by its path, and never listed among
+/// the files she sees — the name of a creature's picture tells of it before
+/// she meets it.
+const FACE: &str = "\0face:";
 
 /// The attachments the note or board at `path` links or embeds, by key: as
 /// a reader is served it (fix of 2026-11-15) — a note's projection, a board
@@ -83,7 +93,13 @@ fn opens_of_file(ws: &mut Workspace, path: &str) -> HashSet<String> {
     }
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let mut reached: Vec<String> = Vec::new();
+    let mut faces: Vec<String> = Vec::new();
     if is_board(path) {
+        faces.extend(
+            board_faces(&text)
+                .iter()
+                .filter_map(|f| ws.reached_exact(f)),
+        );
         for (file, words) in board_refs(&text) {
             if let Some(f) = file
                 && let Some(r) = ws.reached_exact(&f)
@@ -103,6 +119,12 @@ fn opens_of_file(ws: &mut Workspace, path: &str) -> HashSet<String> {
         .into_iter()
         .filter(|r| !note_like(r))
         .map(|r| key(&r))
+        .chain(
+            faces
+                .iter()
+                .filter(|r| !note_like(r))
+                .map(|r| format!("{FACE}{}", key(r))),
+        )
         .collect()
 }
 
@@ -141,10 +163,27 @@ fn board_refs(json: &str) -> Vec<(Option<String>, String)> {
         .collect()
 }
 
+/// The pictures a board's tokens wear for the players
+/// (`verso.token.image`): the board as a reader is served it holds no token
+/// the game master hid.
+fn board_faces(json: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<Value>(json) else {
+        return Vec::new();
+    };
+    v["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| n.pointer("/verso/token/image")?.as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Whether the player is kept from `path` (a file; `files` the attachments
 /// opened).
 fn hidden(veil: &Veil, files: &HashSet<String>, path: &str) -> bool {
-    veil.hides(path, &|| files.contains(&key(path)))
+    // A withheld video map first, inside a table or not (B2).
+    veil.withholds_video(path) || veil.hides(path, &|| files.contains(&key(path)))
 }
 
 /// The visible folders: the table's own, and every folder with a visible
@@ -203,6 +242,26 @@ pub fn veil_text(
     campaign_text::veil(text, &|t| fate(ws, veil, files, source, t), &veil.lang)
 }
 
+/// The text of a text card of the board at `source`, as a player who only
+/// reads the board is served it — the note's projection (its secret blocks
+/// out, ADR 0087 item 5), then the veil (a link to a note not released drawn
+/// as text, ADR 0110 item 7): what [`veil_board`] does to the card in the
+/// file, done to the card in a board's read-only shadow (ADR 0121 T2).
+pub(crate) fn reader_card_text(
+    ws: &mut Workspace,
+    veil: &Veil,
+    source: &str,
+    text: &str,
+) -> String {
+    let projected = verso_core::secret::project(text);
+    let files = opened(ws, veil);
+    campaign_text::veil(
+        &projected,
+        &|t| fate(ws, veil, files, source, t),
+        &veil.lang,
+    )
+}
+
 /// What a player is served of a board the veil cannot read: nothing.
 const EMPTY_BOARD: &str = "{\"nodes\":[],\"edges\":[]}\n";
 
@@ -229,21 +288,57 @@ fn veil_board(
         return EMPTY_BOARD.to_owned();
     }
     let lang = &veil.lang;
+    // A token of a hidden note with no public face (ADR 0121 T4, Q12): not
+    // there at all, nor its edges.
+    let mut gone: Vec<Value> = Vec::new();
+    // The scenes' map cards: one whose picture she does not see is not told
+    // her at all, as the room's projection has it (`board_sight::see`): the
+    // scene's own address answers for it (`table_fog_tiles`).
+    let maps: std::collections::BTreeSet<String> = v["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(verso_core::board_sight::map_of_scene)
+        .map(str::to_owned)
+        .collect();
     if let Some(nodes) = v["nodes"].as_array_mut() {
         for n in nodes {
             if let Some(file) = n["file"].as_str().map(str::to_owned) {
                 // A file that is not there is locked like a hidden one.
                 let reached = ws.reached_exact(&file);
                 if reached.as_ref().is_none_or(|r| hidden(veil, files, r)) {
-                    let text = campaign_text::locked_card(lang);
-                    let (id, x, y, w, h) = (
-                        n["id"].clone(),
-                        n["x"].clone(),
-                        n["y"].clone(),
-                        n["width"].clone(),
-                        n["height"].clone(),
-                    );
-                    *n = json!({ "id": id, "type": "text", "x": x, "y": y, "width": w, "height": h, "text": text });
+                    // A token of it: its public face alone, or nothing.
+                    if verso_core::canvas_token::is_token_value(n) {
+                        match verso_core::canvas_token::face_value(n) {
+                            Some(mut face) => {
+                                // Its number (the reader's projection gave
+                                // it the board's) only with a face that says
+                                // the name it counts (`token_number`).
+                                let number = verso_core::token_number::stored(n);
+                                let one: std::collections::HashMap<String, u32> = n["id"]
+                                    .as_str()
+                                    .zip(number)
+                                    .map(|(id, k)| (id.to_owned(), k))
+                                    .into_iter()
+                                    .collect();
+                                verso_core::token_number::serve_face(&one, n, &mut face);
+                                *n = verso_core::canvas_token::face_node(n, &face);
+                            }
+                            None => {
+                                gone.push(n["id"].clone());
+                                *n = Value::Null;
+                            }
+                        }
+                        continue;
+                    }
+                    if n["id"].as_str().is_some_and(|id| maps.contains(id)) {
+                        gone.push(n["id"].clone());
+                        *n = Value::Null;
+                        continue;
+                    }
+                    // A pin says it is one, and no more: her window draws a
+                    // pin with a lock.
+                    *n = verso_core::board_sight::locked_node(n, &campaign_text::locked_card(lang));
                     continue;
                 }
             }
@@ -253,6 +348,17 @@ fn veil_board(
             }
         }
     }
+    if !gone.is_empty() {
+        if let Some(nodes) = v["nodes"].as_array_mut() {
+            nodes.retain(|n| !n.is_null());
+        }
+        if let Some(edges) = v["edges"].as_array_mut() {
+            edges.retain(|e| !gone.contains(&e["fromNode"]) && !gone.contains(&e["toNode"]));
+        }
+    }
+    // The picture a token wears, by a name when its file is hidden from her.
+    let hides = |f: &str| ws.reached_exact(f).is_none_or(|r| hidden(veil, files, &r));
+    crate::faces::canvas_out(Some(veil), &hides, &mut v, &mut crate::faces::Told::new());
     serde_json::to_string(&v).unwrap_or_else(|_| EMPTY_BOARD.to_owned())
 }
 
@@ -266,8 +372,22 @@ fn path_fields(name: &str) -> &'static [&'static str] {
     }
 }
 
+/// The most hits the index gives a search (`verso_service::ops`).
+const SEARCH_MOST: u64 = 200;
+
 /// What is added to a hidden note's path to ask for one that is not there.
 const ABSENT: &str = ".verso-absent.md";
+
+/// Whether `folder`, a folder of a table, is one the player sees: the table's
+/// own, or one with a file she sees under it. A name that is of no folder,
+/// or of one she sees nothing of, is not.
+fn page_shown(ws: &mut Workspace, veil: &Veil, folder: &str) -> bool {
+    if !veil.in_table(folder) {
+        return false;
+    }
+    let files = opened(ws, veil);
+    folder_shown(veil, &shown_folders(ws, veil, files), folder)
+}
 
 enum Verdict {
     /// The path named is hidden: answer as for an absent one.
@@ -289,6 +409,11 @@ fn judge(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Verdict {
     if name == "query_base" {
         for f in ["path", "this"] {
             if let Some(x) = args["query"][f].as_str() {
+                // A folder's own page asks its table as the folder: judged
+                // as the lists judge a folder, which is no file to hide.
+                if f == "this" && page_shown(ws, &p.veil, x) {
+                    continue;
+                }
                 named.push(x.to_owned());
             }
         }
@@ -297,6 +422,10 @@ fn judge(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Verdict {
     let mut board = false;
     for given in named {
         for path in [given.clone(), ws.confined(&given).unwrap_or(given)] {
+            // A withheld video map, wherever it lies (B2).
+            if crate::campaign_videos::withheld(ws, &p.veil, &path) {
+                return Verdict::Hidden;
+            }
             if !p.veil.in_table(&path) {
                 // Outside a table whoever edits reads whole, as a writer does.
                 edits |= p.sees_secrets(&path);
@@ -308,7 +437,9 @@ fn judge(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Verdict {
             }
             if note_like(&path) {
                 if p.edits(&path) {
-                    if is_board(&path) {
+                    // A co-game-master reads a board whole, as the game
+                    // master does; a player who edits one reads its cut.
+                    if is_board(&path) && !p.veil.runs(&path) {
                         board = true;
                     } else {
                         edits = true;
@@ -446,9 +577,22 @@ fn run(
             })
             .map_err(|e| verso_service::failed(e.to_string()))
         }
+        // A base sees only what the player sees, at the source (review of
+        // 2026-12-06, finding 1); the answer's filter stays behind it.
+        "query_base" => service.with(client, |ws| {
+            let answered = base_seen(ws, &p.veil, &args)?;
+            Ok(filter(ws, p, name, &args, answered))
+        }),
         _ => {
+            // A search fills the player's page from what she sees: the
+            // index is asked its most, the page cut after the veil, so a
+            // hidden note's hit never takes a place (sweep of 2026-12-06).
+            let mut asked = args.clone();
+            if name == "search" {
+                asked["limit"] = json!(SEARCH_MOST);
+            }
             let answered = service
-                .dispatch_reader(client, name, args.clone())
+                .dispatch_reader(client, name, asked)
                 .unwrap_or_else(|| Err(absent()))?;
             service.with(client, |ws| Ok(filter(ws, p, name, &args, answered)))
         }
@@ -470,15 +614,24 @@ fn read_board_edited(
     if name == "read_text" {
         let mut file = ws.read_text(&path)?;
         let locks = crate::collab::players::Locks::new(ws, &p.veil);
-        file.text = crate::board_sight::shaped_text(&file.text, &|f| locks.text(f));
+        let own = |n: &str| p.veil.moves_token(n);
+        file.text = crate::board_sight::shaped_text_own(
+            &file.text,
+            &|f| locks.text(f),
+            &own,
+            Some(&p.veil),
+        );
         file.revision = crate::board_sight::revision_of(&file.text);
         return to(serde_json::to_value(verso_service::convert::text_out(file)));
     }
     let bytes = ws.read_file(&path)?;
     let locks = crate::collab::players::Locks::new(ws, &p.veil);
-    Ok(Value::String(crate::board_sight::shaped_text(
+    let own = |n: &str| p.veil.moves_token(n);
+    Ok(Value::String(crate::board_sight::shaped_text_own(
         &String::from_utf8_lossy(&bytes),
         &|f| locks.text(f),
+        &own,
+        Some(&p.veil),
     )))
 }
 
@@ -519,15 +672,17 @@ fn read_veiled(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Resu
             }
             Ok(v)
         }
+        // A board's token of a note she edits is hers: the fog never hides
+        // it (ADR 0121 item 8, I3), whatever path reads the board.
         "read_text" => {
-            let mut file = ws.reader_read_text(&path)?;
+            let mut file = ws.reader_read_text_own(&path, &|n| veil.moves_token(n))?;
             if let Some(shown) = served(ws, &file.path, &file.text) {
                 file.text = shown;
             }
             to(serde_json::to_value(verso_service::convert::text_out(file)))
         }
         _ => {
-            let bytes = ws.reader_read_file(&path)?;
+            let bytes = ws.reader_read_file_own(&path, &|n| veil.moves_token(n))?;
             let mut text = String::from_utf8_lossy(&bytes).into_owned();
             if (is_note(&path) || is_board(&path))
                 && let Some(shown) = served(ws, &path, &text)
@@ -585,7 +740,19 @@ fn filter(ws: &mut Workspace, p: &Player, name: &str, args: &Value, mut v: Value
             }
         }
         "list_web_notes" => keep(&mut v, &visible, Some("path")),
-        "list_block_ids" => keep(&mut v["blocks"], &visible, Some("path")),
+        "list_block_ids" => {
+            keep(&mut v["blocks"], &visible, Some("path"));
+            // A label is the raw first line or heading: cut it from the
+            // line as she is served it (review of 2026-12-06, finding 2).
+            for b in v["blocks"].as_array_mut().into_iter().flatten() {
+                let source = b["path"].as_str().unwrap_or_default().to_owned();
+                if let Some(label) = b["label"].as_str() {
+                    let reach = |t: &str| fate(ws, veil, files, &source, t);
+                    b["label"] =
+                        Value::String(campaign_text::veil_label(label, &reach, &veil.lang));
+                }
+            }
+        }
         "backlinks" => keep(&mut v, &visible, Some("from")),
         "graph_unresolved" => keep(&mut v, &visible, Some("from")),
         "unlinked_mentions" => {
@@ -728,8 +895,14 @@ fn search(ws: &mut Workspace, p: &Player, files: &HashSet<String>, args: &Value,
         return;
     };
     let veil = &p.veil;
+    let most = args["limit"]
+        .as_u64()
+        .map_or(20, |n| n.clamp(1, SEARCH_MOST) as usize);
     let mut kept = Vec::new();
     for hit in std::mem::take(list) {
+        if kept.len() >= most {
+            break;
+        }
         let Some(path) = hit["path"].as_str().map(str::to_owned) else {
             continue;
         };
@@ -740,10 +913,20 @@ fn search(ws: &mut Workspace, p: &Player, files: &HashSet<String>, args: &Value,
             kept.push(hit);
             continue;
         }
-        let Ok(file) = ws.reader_read_text(&path) else {
+        let Ok(file) = ws.reader_read_text_own(&path, &|n| veil.moves_token(n)) else {
             continue;
         };
-        let text = veil_text(ws, veil, files, &path, &file.text);
+        let veiled = veil_text(ws, veil, files, &path, &file.text);
+        // A board is searched by what its cards and its drawing say, as the
+        // index holds it: never by the file, whose keys and braces were the
+        // excerpt a player read (2026-12-22).
+        let text = if is_board(&path) {
+            verso_core::canvas::Canvas::parse(&veiled)
+                .map(|b| b.searchable_text())
+                .unwrap_or_default()
+        } else {
+            veiled
+        };
         let lower = text.to_lowercase();
         let at = words
             .iter()
@@ -789,6 +972,32 @@ fn excerpt(text: &str, i: usize, n: usize) -> String {
         .collect();
     let after: String = text[i + n..].chars().take(60).collect();
     format!("…{before}[{}]{after}…", &text[i..i + n]).replace(['\n', '\r'], " ")
+}
+
+/// A base evaluated through the player's eyes: over the files she sees,
+/// each note's properties as she is served them.
+fn base_seen(ws: &mut Workspace, veil: &Veil, args: &Value) -> Result<Value, OpError> {
+    let query: verso_contract::BaseQuery =
+        serde_json::from_value(args["query"].clone()).map_err(|e| {
+            OpError::Contract(ContractError {
+                kind: ErrorKind::Refused,
+                message: format!("query_base: query: {e}"),
+            })
+        })?;
+    let _ = opened(ws, veil);
+    let files = opened(ws, veil);
+    let seen: HashSet<String> = all_files(ws)
+        .into_iter()
+        .filter(|p| !hidden(veil, files, p))
+        .collect();
+    let shown = |ws: &Workspace, source: &str, text: &str| veil_text(ws, veil, files, source, text);
+    let eyes = verso_core::bases::BaseEyes {
+        seen: &seen,
+        veil: &shown,
+    };
+    let result = verso_service::ops::query_base_seen(ws, query, &eyes)?;
+    serde_json::to_value(result)
+        .map_err(|e| OpError::Contract(verso_service::failed(e.to_string())))
 }
 
 /// A base's answer: the rows of hidden notes gone, the summaries of a
@@ -866,6 +1075,51 @@ pub fn is_hidden(
     account: Option<&str>,
     path: &str,
 ) -> bool {
+    judged(server, key_of_folder, account, path, is_hidden_in)
+}
+
+/// The file of the picture a token wears for the players, asked by the name
+/// `account` was told it by (`faces`), of the boards she sees as they are on
+/// the disk. An access of the picture's own still wins.
+pub fn face_file(
+    server: &crate::state::Server,
+    key_of_folder: &str,
+    account: &str,
+    name: &str,
+) -> Option<String> {
+    let veil = crate::campaign::veil_for_key(server, key_of_folder)?
+        .view(account)
+        .live();
+    server
+        .service
+        .with_key(key_of_folder, |ws| {
+            let worn = opened(ws, &veil)
+                .iter()
+                .filter_map(|k| k.strip_prefix(FACE))
+                .find(|k| crate::faces::name(&veil, k).as_deref() == Some(name));
+            let file = worn.and_then(|k| all_files(ws).into_iter().find(|p| key(p) == k));
+            Ok(file.filter(|p| face_shown(ws, &veil, p)))
+        })
+        .ok()
+        .flatten()
+}
+
+/// Whether the picture at `path`, worn by a token shown to the veil's
+/// viewer, is served: an access of its own that keeps it from her wins, and
+/// a note or a withheld video is never a face.
+pub(crate) fn face_shown(ws: &mut Workspace, veil: &Veil, path: &str) -> bool {
+    !note_like(path)
+        && !crate::campaign_videos::withheld(ws, veil, path)
+        && !veil.hides(path, &|| true)
+}
+
+fn judged(
+    server: &crate::state::Server,
+    key_of_folder: &str,
+    account: Option<&str>,
+    path: &str,
+    hides: fn(&mut Workspace, &Veil, &str) -> bool,
+) -> bool {
     let Some(veil) = crate::campaign::veil_for_key(server, key_of_folder) else {
         return false;
     };
@@ -875,13 +1129,18 @@ pub fn is_hidden(
     let p = path.to_owned();
     server
         .service
-        .with_key(key_of_folder, move |ws| Ok(is_hidden_in(ws, &veil, &p)))
+        .with_key(key_of_folder, move |ws| Ok(hides(ws, &veil, &p)))
         .unwrap_or(true)
 }
 
 /// Whether `path` is hidden from a player (the veil's own judgement,
 /// with the attachments a released note opens).
 pub fn is_hidden_in(ws: &mut Workspace, veil: &Veil, path: &str) -> bool {
+    // A video map of a scene that hides anything, inside the table or not
+    // (ADR 0121 item 9, "As built (a video map)").
+    if crate::campaign_videos::withheld(ws, veil, path) {
+        return true;
+    }
     if !veil.in_table(path) {
         return false;
     }
@@ -931,7 +1190,12 @@ pub fn device_bytes(
 /// on the notes, which the event cannot judge: the player's list is read
 /// again at `campaign-changed`).
 pub fn event_paths(veil: &Veil, event: &mut Value) {
-    let ok = |p: &str| !(veil.in_table(p) && (!note_like(p) || veil.hides_note(p)));
+    // A withheld video map is never told, inside a table or not (B2): the
+    // caller reads the veil's videos first (`campaign_videos::read`), or
+    // every video and poster is left out (fails closed).
+    let ok = |p: &str| {
+        !(veil.withholds_video(p) || veil.in_table(p) && (!note_like(p) || veil.hides_note(p)))
+    };
     for field in ["changed", "removed"] {
         if let Some(list) = event[field].as_array_mut() {
             list.retain(|p| p.as_str().is_some_and(ok));

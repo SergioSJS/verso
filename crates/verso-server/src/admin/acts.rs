@@ -434,6 +434,37 @@ pub fn end_sessions(
     Ok(ended)
 }
 
+/// The live folders whose only owner account `id` is: its removal would
+/// leave them with none.
+pub fn only_owner_of(db: &Db, id: &str) -> Result<Vec<db::Folder>, String> {
+    let mut out = Vec::new();
+    for (f, role) in db.folders_of(id)? {
+        if role == Role::Owner
+            && !db
+                .members(&f.id)?
+                .iter()
+                .any(|(a, r)| *r == Role::Owner && a.id != id)
+        {
+            out.push(f);
+        }
+    }
+    Ok(out)
+}
+
+/// What becomes of the folders whose only owner an account being removed
+/// is (ADR 0123).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OwnedFolders<'a> {
+    /// None may be: the removal is refused while there is one.
+    #[default]
+    Refuse,
+    /// Each goes to the folder trash first — restored only by the admin,
+    /// who names its new owner.
+    Trash,
+    /// Each is given to this account (its id) as its owner first.
+    Give(&'a str),
+}
+
 /// Remove account `id`: its sessions, devices, tokens, passkeys, grants
 /// and shares go with it (the database's cascade), its connections closed
 /// first (`server`, while one runs). A folder whose only owner it is
@@ -445,15 +476,41 @@ pub fn remove_account(
     by: &By<'_>,
     id: &str,
 ) -> Result<(), Refused> {
+    remove_account_with(db, server, by, id, OwnedFolders::Refuse)
+}
+
+/// [`remove_account`], the folders whose only owner it is first deleted
+/// into the folder trash or given to another account, as `folders` says
+/// (ADR 0123), each in the audit.
+pub fn remove_account_with(
+    db: &Db,
+    server: Option<&Server>,
+    by: &By<'_>,
+    id: &str,
+    folders: OwnedFolders<'_>,
+) -> Result<(), Refused> {
     let target = db.account(id)?.ok_or(Refused::NotFound)?;
-    for (f, role) in db.folders_of(id)? {
-        if role == Role::Owner
-            && !db
-                .members(&f.id)?
-                .iter()
-                .any(|(a, r)| *r == Role::Owner && a.id != id)
-        {
-            return Err(Refused::LastOwner(f.dir));
+    let owned = only_owner_of(db, id)?;
+    if let Some(f) = owned.first() {
+        match folders {
+            OwnedFolders::Refuse => return Err(Refused::LastOwner(f.dir.clone())),
+            OwnedFolders::Give(to) if to == id => return Err(Refused::LastOwner(f.dir.clone())),
+            OwnedFolders::Give(to) => {
+                db.account(to)?.ok_or(Refused::NotFound)?;
+                for f in &owned {
+                    db.grant(&f.id, to, Role::Owner)?;
+                    if let Some(s) = server {
+                        s.role_changed(&f.id, to, Some(Role::Owner), "revoked");
+                    }
+                    by.audit(db, "folder_given", Some(to), Some(&f.id));
+                }
+            }
+            OwnedFolders::Trash => {
+                let actor = by.actor.unwrap_or(id);
+                for f in &owned {
+                    crate::folder_bin::delete(db, server, by, actor, &f.id)?;
+                }
+            }
         }
     }
     told(server, id, None);

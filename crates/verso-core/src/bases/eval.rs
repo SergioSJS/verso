@@ -59,6 +59,10 @@ pub(crate) struct Env<'a> {
     pub lang: &'a str,
     pub offset: i32,
     pub now: i64,
+    /// Whose paths the facts speak (a share's window's), and the texts of
+    /// the base already read in them ([`Self::written`]).
+    pub place: super::place::Place<'a>,
+    texts: RefCell<HashMap<String, String>>,
     budget: StdCell<u64>,
     rng: StdCell<u64>,
     /// Formula values per file and formula, once computed.
@@ -95,6 +99,8 @@ impl<'a> Env<'a> {
             lang,
             offset,
             now,
+            place: super::place::Place(&[]),
+            texts: RefCell::new(HashMap::new()),
             budget: StdCell::new(budget),
             // Any seed will do: `random()` is not a secret, only a shuffle.
             rng: StdCell::new(0x9E37_79B9_7F4A_7C15 ^ (now as u64)),
@@ -104,6 +110,32 @@ impl<'a> Env<'a> {
             depth: StdCell::new(0),
             patterns: RefCell::new(HashMap::new()),
         }
+    }
+
+    /// A text written in the base. Through a share, the owner's own bases
+    /// name its folders by the owner's paths (`file.folder == "Mesa/PdMs"`):
+    /// such a text is read as the window names the place — unless the
+    /// window's folder has a file under that very name.
+    fn written(&self, s: &str) -> String {
+        if self.place.whole() || !self.place.names(s) {
+            return s.to_owned();
+        }
+        self.texts
+            .borrow_mut()
+            .entry(s.to_owned())
+            .or_insert_with(|| {
+                let folder = format!("{}/", s.trim_end_matches('/'));
+                if self
+                    .facts
+                    .files
+                    .iter()
+                    .any(|f| f.path == s || f.path.starts_with(&folder))
+                {
+                    return s.to_owned();
+                }
+                self.place.shown_text(s)
+            })
+            .clone()
     }
 
     fn step(&self) -> Result<(), EvalError> {
@@ -408,7 +440,7 @@ impl<'a> Env<'a> {
             Expr::Null => Ok(V::Null),
             Expr::Bool(b) => Ok(V::Bool(*b)),
             Expr::Number(n) => Ok(V::Num(*n)),
-            Expr::Str(s) => Ok(V::Str(s.clone())),
+            Expr::Str(s) => Ok(V::Str(self.written(s))),
             Expr::Regex { pattern, flags } => Ok(V::Regex(pattern.clone(), flags.clone())),
             Expr::List(items) => Ok(V::List(
                 items

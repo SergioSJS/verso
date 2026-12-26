@@ -17,6 +17,7 @@ import { ls } from "./lookStrings";
 import type { Die3 } from "./force";
 import { type DiceLook, type DiceStyles, materialOf, readDiceLook, resolveApp, type SlotId } from "./look";
 import { armAudio } from "./audio";
+import { announceOwnRoll, diceSoundHere } from "../table/sound/here";
 import type { SoundKit } from "./sound";
 import { dice3dActive, planRoll, rollId, seenIds } from "./plan";
 
@@ -112,7 +113,7 @@ function area(): { left: number; top: number; width: number; height: number } {
 }
 
 /** Draw the dice on the stage, ending any fall already on screen. */
-async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().styles): Promise<void> {
+async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().styles, own = false, id?: string): Promise<void> {
   // A new roll ends the one on screen.
   running?.skip();
   try {
@@ -125,7 +126,9 @@ async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().style
     // The sound is loaded before the throw (the felt and the materials the
     // dice are of), and only when the switch is on.
     let sound: SoundKit | null = null;
-    if (look.sound) {
+    // Another person's roll not while another window of this device sounds
+    // the table this one sits at; this window's own roll always (here.ts).
+    if (look.sound && diceSoundHere(own, id)) {
       const { loadSounds, preloadSounds, soundMaterial } = await import("./sound");
       preloadSounds();
       sound = await loadSounds(dice.map((d) => soundMaterial(materialOf(styles[String(d.slot ?? 1) as SlotId] ?? styles["1"]))));
@@ -149,16 +152,20 @@ async function fall(dice: readonly Die3[], styles: DiceStyles = diceLook().style
 }
 
 /** Play the fall of `roll` in `styles` (the roller's dice, when a roll
- *  carries them; this device's own by default); resolves when it is over, whatever the reason.
+ *  carries them; this device's own by default); `own`: a roll this window
+ *  made, whose dice it sounds even while another window of this device
+ *  sounds the table. Resolves when it is over, whatever the reason.
  *  Never rejects: a chunk that does not load, or no WebGL, ends at once and
  *  the caller shows the 2D card, which it always makes. */
-export async function play3d(path: string, roll: DiceRoll, styles?: DiceStyles): Promise<void> {
+export async function play3d(path: string, roll: DiceRoll, styles?: DiceStyles, own = false): Promise<void> {
   const id = rollId(path, roll);
   if (ids.seen(id)) return;
   const dice = planRoll(roll);
   if (!dice) return;
   ids.mark(id);
-  await fall(dice, styles);
+  // Told to the others of this device before the sound loads, so the one that sounds does not play this roll again when its entry arrives.
+  if (own) announceOwnRoll(id);
+  await fall(dice, styles, own, id);
 }
 
 /** The settings' "Rolar para testar": a d20 in slot 1, a d6 in slot 2 and
@@ -179,6 +186,6 @@ export async function preview3d(): Promise<{ played: false; why: "switch" | "mot
     { shape: "d20", set: "std", sides: 20, value: d20, role: "kept", slot: 1 },
     { shape: "d6", set: "std", sides: 6, value: second, role: "kept", slot: 2 },
     { shape: "d6", set: "std", sides: 6, value: third, role: "kept", slot: 3 },
-  ]);
+  ], undefined, true);
   return { played: true, values: [d20, second, third] };
 }

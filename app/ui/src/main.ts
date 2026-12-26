@@ -16,7 +16,10 @@ import { openFolderSwitcher } from "./panel/folderSwitcher";
 import { ready } from "./earlyClicks";
 import { watchDeskOnPhone } from "./deskOnPhone";
 import { loadShares, mayShare, openShareDialog } from "./shares";
+import { servedHere } from "./seatState";
+import { fb } from "./folderBinStrings";
 import { campaignRootItems, hearCampaign, loadCampaign } from "./campaign";
+import { installPlay } from "./play";
 import { serveMenuItems } from "./serveHere";
 import { sh } from "./shareStrings";
 import { redo, selectAll, undo } from "@codemirror/commands";
@@ -26,9 +29,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EditorView } from "codemirror";
 import { commands, type FolderChanged, type IndexProgress } from "./bindings";
 import { CARD_COMMAND } from "./board/command";
+import { wheelSense } from "./board/boardNav";
 import "./statblock/bestiaryHost";
 import { changedOutside, flushed, remoteContentChanged, whenNotRenaming } from "./changes";
-import { arrowResize, dragResize, lesson, narrow, paintExpanded, paintToggles, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
+import { arrowResize, dragResize, drawer, lesson, lessonAnswered, narrow, paintExpanded, paintToggles, placeRibbon, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
 import { ask } from "./dialog";
 import { dialogUp } from "./dialogs/a11y";
 import { BugDialog } from "./dialogs/bug";
@@ -40,6 +44,7 @@ import { trashStrings } from "./dialogs/trash";
 import { button, el, h, ui } from "./dom";
 import { fail } from "./errors";
 import { frameMenuButton, installFrame } from "./frame";
+import { installTopRow } from "./topRow";
 import { installBack } from "./screen/back";
 import { installShared } from "./screen/shared";
 import { installBars } from "./screen/bars";
@@ -49,17 +54,21 @@ import { installLongPress } from "./touch";
 import { installPreview } from "./preview/install";
 import { installScreen } from "./screen/frame";
 import { installNotify } from "./notify";
+import { installFocusMode } from "./focusMode";
 import { installSources } from "./notify/sources";
 import { installServerTable } from "./table/join";
 import { installTableSound } from "./table/sound/run";
+import { leaveSoundSeat } from "./table/sound/here";
+import { installAmbience } from "./table/sound/ambience";
 import { installStatusItem } from "./table/sound/status";
 import { hearAccess, mayHere, may } from "./access";
 import { can, host, loadCan } from "./can";
 import { mayEndTerminals, pushSwitch } from "./terminal/open";
-import { copyFilesInto, newUntitled, takeBackMove } from "./files";
+import { copyFilesInto, newUntitled, takeBackMove, treeHasKeys } from "./files";
 import { windowDrop } from "./windowDrop";
 import { focusesList, loadFocuses, selectFocus } from "./focuses";
 import { LAST_FOLDER, nameFolderButton, popout, secondary } from "./folder";
+import { hearFolderPermission } from "./folderPermission";
 import { hearServers, openServerFolder, parseServerKey } from "./dialogs/servers";
 import { hearLocalServer } from "./dialogs/localServer";
 import { hearSync } from "./dialogs/sync";
@@ -82,7 +91,7 @@ import { openLayoutBuilder, setLayoutEditorSources } from "./statblock/builder";
 import { statblockFences } from "./statblock/edit";
 import { readSheet } from "./statblock/sheet";
 import { S } from "./statblock/strings";
-import { allLayouts } from "./statblock/store";
+import { allLayouts, setLayoutsMayWrite } from "./statblock/store";
 import { TextLeaf } from "./leaves/textfile";
 import { embedViews, syncEmbedViews, syncWebViews, watchEmbedLayout, webLeaves } from "./leaves/web";
 import { createMenuItems, menu, MenuItem, menuKeydown, showMenu, trackMenuPointer } from "./menu";
@@ -187,6 +196,11 @@ el("keys-new").textContent = t.keysNew;
   // The keys are known once the module has run (DEFAULT_KEYS is below).
   queueMicrotask(() => (b.title = `${t.commands} (${prettyKeys(keyOf("palette"))})`));
 }
+// The status bar is one line (2026-11-20): a message cut by its width keeps
+// its whole words in the status's tip.
+new MutationObserver(() => requestAnimationFrame(() => {
+  if (ui.status.scrollWidth > ui.status.clientWidth + 1) ui.status.title = ui.status.textContent ?? "";
+})).observe(ui.status, { childList: true, characterData: true, subtree: true });
 document.querySelector(".status-keys")?.addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-cmd]");
   if (!b || ui.search.disabled) return;
@@ -216,6 +230,9 @@ document.addEventListener("dragover", (e) => {
   folder?.classList.add("drop");
 });
 document.addEventListener("dragleave", () => clearDropHints());
+// A drop is not followed by a "dragleave": the mark would stay. Heard on the
+// way down, as a view that takes the drop stops it there.
+document.addEventListener("drop", () => clearDropHints(), true);
 document.addEventListener("drop", (e) =>
   windowDrop(e, {
     // A theme file dropped anywhere on the window (ADR 0100 item 6).
@@ -308,6 +325,7 @@ window.addEventListener("verso:features-changed", () => {
 onLayoutsChanged(repaintNotes);
 // Read from the folder each time one is shown (folderData.ts).
 wireFolderLayouts();
+setLayoutsMayWrite(() => may("", "create"));
 // The layout editor draws its card from the open note's statblocks; a
 // card's "Edit this layout" opens it on that card's layout (ADR 0099 item 8).
 const statblockName = (text: string, n: number): string => {
@@ -391,15 +409,21 @@ ui.reportBug.append(icon("bug", t.reportBug));
 ui.reportBug.addEventListener("click", () => bugDialog.show());
 export const updateController = new UpdateController();
 export const settingsDialog = new SettingsDialog();
-toggleSideButton.replaceChildren(icon("sidebar", t.toggleSide));
-toggleSideButton.title = t.toggleSide;
-toggleRightButton.replaceChildren(icon("sidebar", t.toggleRight));
-toggleRightButton.title = t.toggleRight;
-toggleRightButton.classList.add("flip");
+// The side bars' toggles in the window's top row (css/toprow.css); their
+// names and tips follow what a press does (chrome.ts, paintExpanded).
+toggleSideButton.replaceChildren(icon("sidebar"));
+toggleRightButton.replaceChildren(icon("panelRight"));
 narrow.addEventListener("change", () => {
   document.body.classList.remove("side-open", "right-open");
   paintExpanded();
 });
+drawer.addEventListener("change", () => {
+  document.body.classList.remove("side-open");
+  placeRibbon();
+  paintToggles();
+});
+narrow.addEventListener("change", placeRibbon);
+placeRibbon();
 // While a drawer is open on a phone, the page beside it is covered by a
 // clear veil (css/base.css): a tap on it closes the drawer (the handler
 // below) without also pressing what is under it, and a sideways finger on
@@ -410,16 +434,30 @@ drawerVeil.className = "drawer-veil";
 drawerVeil.setAttribute("aria-hidden", "true");
 document.body.append(drawerVeil);
 document.addEventListener("mousedown", (e) => {
-  if (!narrow.matches) return;
+  if (!drawer.matches) return;
   const at = e.target as HTMLElement;
-  // A menu a row of the drawer opened, and the phone's own toggle (ADR
-  // 0076 item 6), leave it open.
-  if (document.body.classList.contains("side-open") && !at.closest(".side, #toggle-side, .bar-files, .menu")) document.body.classList.remove("side-open");
+  // A menu a row of the drawer opened, the ribbon at its top, and the
+  // toggles (ADR 0076 item 6) leave it open.
+  if (document.body.classList.contains("side-open") && !at.closest(".side, .ribbon, #toggle-side, .bar-files, .menu, .focus-exit")) document.body.classList.remove("side-open");
+  if (!narrow.matches) return paintExpanded();
   // The table's sheet stays open under what it opens itself: an entry's menu,
   // the question that clears the table, an image opened large, the note picker
   // and the roller (ADR 0107).
   if (document.body.classList.contains("right-open") && !at.closest(".right, #toggle-right, .bar-right, .menu, .confirm, .table-lightbox, .quick")) document.body.classList.remove("right-open");
   paintExpanded();
+});
+// Escape closes the file list's drawer from the keyboard, the focus back on its toggle.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || !drawer.matches || !document.body.classList.contains("side-open")) return;
+  const at = document.activeElement;
+  // (The phone's bar steps aside while the drawer is out: its Arquivos may still hold the focus.)
+  if (at && at !== document.body && !at.closest(".side, .ribbon, .bottom-bar")) return;
+  if (at instanceof HTMLInputElement && at.value !== "") return;
+  document.body.classList.remove("side-open");
+  paintToggles();
+  // Back on a toggle in sight: the top row's, else the phone's bottom bar's.
+  const back = [toggleSideButton, document.querySelector<HTMLElement>(".bottom-bar .bar-files")].find((b) => b?.checkVisibility());
+  back?.focus();
 });
 toggleSideButton.addEventListener("click", toggleSide);
 toggleRightButton.addEventListener("click", toggleRight);
@@ -440,7 +478,7 @@ try {
 paintToggles();
 // No title bar on macOS and Windows: the window's corner and its drag
 // regions (ADR 0072).
-installFrame();
+const frameUp = installFrame();
 // Android's Back closes what is on top (screen/back.ts).
 installBack();
 installShared();
@@ -460,8 +498,10 @@ dragResize(rightDivider, "--right-w", (x) => Math.min(Math.max(window.innerWidth
 ribbon = new Ribbon(ui.ribbon);
 keyHint(ui.open, t.open, "open-folder");
 keyHint(newSpaceButton, t.newSpace, "new-space");
-keyHint(toggleSideButton, t.toggleSide, "toggle-side");
-keyHint(toggleRightButton, t.toggleRight, "toggle-right");
+keyHint(toggleSideButton, toggleSideButton.dataset["label"] ?? t.toggleSide, "toggle-side");
+keyHint(toggleRightButton, toggleRightButton.dataset["label"] ?? t.toggleRight, "toggle-right");
+// The arrows beside the file list's toggle (topRow.ts).
+installTopRow();
 paintKeyHints();
 paintExpanded();
 // The phone's frame, the keyboard's bar and what the side cannot do
@@ -470,13 +510,19 @@ installScreen();
 // Notifications (ADR 0084): the bells, the centre, where each kind comes
 // from.
 installNotify(() => settingsDialog.show("notify"));
+installFocusMode();
 installDropHost();
 // What a page embedded in a note downloads goes into the folder (ADR 0120 item 6).
 installPageDownloads();
 installSources();
 installServerTable();
 installTableSound();
+installAmbience();
 installStatusItem();
+// Two people wrote one value of a shared note at once (collabValue.ts).
+window.addEventListener("verso:value-settled", (e) => {
+  ui.status.textContent = t.valueSettled((e as CustomEvent<string>).detail);
+});
 window.addEventListener("verso:open-statblock-settings", () => {
   settingsDialog.show("statblocks");
 });
@@ -507,6 +553,9 @@ ui.treeRoot.addEventListener("contextmenu", (e) => {
     [collapsed ? t.expandAll : t.collapseAll, collapseAll, collapsed ? "expand" : "collapse"],
     // The folder's trash (ADR 0080 item 4): no row in the tree, a way in here.
     ...(may("", "trash") ? [sep, [trashStrings().open, () => settingsDialog.show("trash"), "trash"] as MenuItem] : []),
+    // The folder itself deleted from its server, by its owner (ADR 0123);
+    // never one this app serves, whose files are the person's.
+    ...(mayShare() && !servedHere() ? [sep, [fb.menu, () => void import("./folderBin").then(({ deleteThisFolder }) => deleteThisFolder()), "trash"] as MenuItem] : []),
   ];
   showMenu(e.clientX, e.clientY, items);
 });
@@ -523,8 +572,17 @@ ui.searchClear.addEventListener("click", () => {
   ui.search.focus();
   void searchNotes("");
 });
+// Enter opens the first note found: found for the words as they are now, which
+// a quick hand typed after the last search ran (it opened the first file of
+// the tree). With no words there is nothing found to open.
 ui.search.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") ui.notes.querySelector<HTMLButtonElement>("li[data-path] button")?.click();
+  if (e.key !== "Enter" || e.isComposing) return;
+  window.clearTimeout(pending);
+  const words = ui.search.value;
+  if (words.trim() === "") return;
+  void searchNotes(words).then(() => {
+    if (ui.search.value === words) ui.notes.querySelector<HTMLButtonElement>("li[data-path] button")?.click();
+  });
 });
 
 document.addEventListener("keydown", (e) => { if (hotkeyRecorder) hotkeyRecorder(e); }, true);
@@ -626,9 +684,11 @@ void getCurrentWindow().onCloseRequested(async (e) => {
   if (!(await mayEndTerminals())) return e.preventDefault();
   const all = spaces.flatMap((s) => s.layout.panes().flatMap((p) => p.leaves));
   const unsaved = await flushed(all);
-  if (unsaved.length === 0) return;
+  // A window that closes hands the table's sound to the next window of the app at once (table/sound/here.ts).
+  if (unsaved.length === 0) return leaveSoundSeat();
   const names = unsaved.map((l) => l.tabName.textContent || l.path).join("\n");
   if (!(await ask(`${t.closeUnsaved}\n${names}`, { yes: t.closeAnyway, no: t.cancel }))) e.preventDefault();
+  else leaveSoundSeat();
 });
 
 /* Quitting the app (⌘Q, or the last window going): the host asks every
@@ -642,10 +702,11 @@ void listen("quit-requested", async () => {
     if (!(await ask(`${t.closeUnsaved}\n${names}`, { yes: t.closeAnyway, no: t.cancel }))) return;
   }
   void commands.logWrite("INFO", `close ${getCurrentWindow().label}: quit-requested, the window saved and closes`).catch(() => undefined);
+  leaveSoundSeat();
   await getCurrentWindow().destroy();
 });
 
-lesson();
+lesson(document.documentElement.dataset["host"] === "server");
 document.addEventListener(
   "contextmenu",
   (e) => {
@@ -695,6 +756,11 @@ document.addEventListener(
       items.push([imageText.copyAddress, () => void navigator.clipboard.writeText(src), "link"]);
     }
     if (file && can("reveal")) items.push(["—", () => {}], [t.reveal, () => void commands.reveal(file), "folderOpen"]);
+    // A board's picture card: what the board does with it comes first — the
+    // way into a scene, where the maintainer looked for it (2026-11-19).
+    const board = new CustomEvent<{ items: MenuItem[] }>("verso-card-menu", { bubbles: true, detail: { items: [] } });
+    img.dispatchEvent(board);
+    if (board.detail.items.length > 0) items.unshift(...board.detail.items, ["—", () => {}]);
     showMenu(e.clientX, e.clientY, items);
   },
   true,
@@ -714,6 +780,9 @@ if (!popout) void listen<[string, string]>("open-note", (e) => {
  * terminal reaches the installed app on macOS by an open event): the host
  * keeps it and names the window with no folder that takes it; that window
  * opens it. */
+// A folder whose first read waits on macOS's permission, or was refused
+// (ADR 0051, as built 2026-11-20): said, not a blank window.
+if (!popout) hearFolderPermission();
 if (!popout) void listen<string>("folder-handed", (e) => {
   if (e.payload === getCurrentWindow().label) void openOpened(() => commands.openInitial());
 });
@@ -742,11 +811,22 @@ export function openConsole(): void {
   if (settings.devtools) void commands.openDevtools();
   else ui.status.textContent = t.devtoolsOff;
 }
+// Which device turned the wheel, as the Mac's system says (WebKit's wheel
+// fields cannot tell a mouse's notch from a trackpad's stroke;
+// app/src-tauri/src/wheel.rs): a mouse's wheel zooms the table's tools and
+// Play, a trackpad's two fingers pan (the maintainer, 2026-11-19). Elsewhere
+// the page's own guess.
+if (MAC) wheelSense.setAsk(() => commands.wheelPrecise());
 if (!popout) installMenuBar();
 /* Windows and Linux: the menu in the window's corner (ADR 0072, decided
  * 2026-10-22), the Mac bar's menus from the same spec. */
-const winMenuButton = frameMenuButton();
-if (!popout && winMenuButton) installWinMenu(winMenuButton);
+// Once the frame is up: it waits for the host's answer (frame.ts), so the
+// button is not there yet as this module runs — in the app on Windows and
+// Linux its menu was never put on it.
+void frameUp.then(() => {
+  const winMenuButton = frameMenuButton();
+  if (!popout && winMenuButton) installWinMenu(winMenuButton);
+});
 void listen<string>("menu-devtools", (e) => {
   if (e.payload === getCurrentWindow().label) openConsole();
 });
@@ -781,6 +861,9 @@ void listen<[string, string]>("menu-edit", (e) => {
  *  items through the host's `menu-edit`; the in-window menu of Windows and
  *  Linux, `winMenu.ts`, directly). */
 export function runEditCommand(command: string): void {
+  // A move just made in the tree, the focus left where it was by the drag
+  // (WebKit): the move's ⌘Z, before the editor's or the board's.
+  if (command !== "select-all" && treeHasKeys() && takeBackMove(command)) return;
   const active = document.activeElement;
   const field =
     active instanceof HTMLElement && (active.isContentEditable || active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement);
@@ -818,6 +901,12 @@ export function runEditCommand(command: string): void {
   }
   // The focus in the file tree or nowhere, after a move: ⌘Z takes the move back.
   if (!field && takeBackMove(command)) return;
+  // The focus left on the page with a board in front (a dialog closed, a
+  // tool's "Concluído"): the board's undo answers (`board/useUndo.ts`).
+  if (!field && command !== "select-all" && (!active || active === document.body) && layout().activeLeaf?.kind === "board") {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: MAC, ctrlKey: !MAC, shiftKey: command === "redo", bubbles: true, cancelable: true }));
+    return;
+  }
   // The focus on a button, a box or nothing, and a note in Editar or
   // Fonte in view: its editor takes the command. The web view's own Undo
   // knows nothing of the editor's history and rewrites its lines behind
@@ -835,6 +924,8 @@ const TEXT_INPUTS = new Set(["text", "search", "url", "email", "tel", "password"
 void listen<FolderChanged>("folder-changed", (e) => void (isLoose() ? looseChangedOutside(e.payload) : changedOutside(e.payload)));
 hearAccess();
 hearCampaign();
+// Playing at a table (ADR 0110 phase 2): shown cards, new notices.
+installPlay();
 void listen<IndexProgress>("index-progress", (e) => handleIndexProgress(e.payload));
 if (!popout && settings.checkUpdates) {
   setTimeout(() => void updateController.check(true), 2500);
@@ -895,6 +986,7 @@ export const started: Promise<void> = (async () => {
     if (host() === "mobile") void offerDemoIfEmpty();
     return;
   }
+  lessonAnswered();
   // A window opened later starts on the start page, to open a folder of
   // its own (ADR 0065): the last folder is the main window's.
   if (secondary) return;
@@ -920,3 +1012,9 @@ export { persistSoon, openNote } from "./layout/spaces";
 // the entry: an import of its own from web.ts would split the chunks and
 // run settings.ts before main.ts's first read of it.
 export { allFiles, allNotes } from "./folder";
+// The browser's Back on a phone, for web.ts, which knows the address.
+export { installPageBack } from "./screen/back";
+// The window's toast, for web.ts (its plain-HTTP notice) without an entry of its own.
+export { flash } from "./notify";
+// A server updated under the page (web/staleBuild.ts), said by the window.
+export { serverUpdate } from "./notify/serverUpdate";

@@ -45,10 +45,10 @@ const pt = {
     n === 0
       ? "Apagar a cópia desta pasta neste aparelho? O que está no servidor não muda."
       : `${n === 1 ? "1 mudança" : `${n} mudanças`} ainda não subiu${n === 1 ? "" : "ram"}. Apagar a cópia perde ${n === 1 ? "essa mudança" : "essas mudanças"}. Apagar mesmo?`,
-  signOutAsk: (n: number) =>
+  signOutAsk: (n: number, held = 0) =>
     n === 0
       ? "Sair apaga neste aparelho as pastas guardadas para uso sem rede. O que está no servidor não muda. Sair?"
-      : `${n === 1 ? "1 mudança" : `${n} mudanças`} ainda não subiu${n === 1 ? "" : "ram"}. Sair apaga a cópia deste aparelho e ${n === 1 ? "essa mudança se perde" : "essas mudanças se perdem"}. Sair mesmo?`,
+      : `${n === 1 ? "1 mudança" : `${n} mudanças`} ainda não subiu${n === 1 ? "" : "ram"}${held === 0 ? "" : held === n ? (n === 1 ? ", guardada quando uma sessão terminou (talvez de outra conta)" : ", guardadas quando uma sessão terminou (talvez de outra conta)") : ` (${held} guardada${held === 1 ? "" : "s"} quando uma sessão terminou, talvez de outra conta)`}. Sair apaga a cópia deste aparelho e ${n === 1 ? "essa mudança se perde" : "essas mudanças se perdem"}. Sair mesmo?`,
   signOutYes: "Sair e apagar a cópia",
   turnOffYes: "Apagar a cópia",
   heldByServer: (n: number) =>
@@ -125,10 +125,10 @@ const en: typeof pt = {
     n === 0
       ? "Delete this folder's copy on this device? What is on the server does not change."
       : `${n === 1 ? "1 change has" : `${n} changes have`} not gone up yet. Deleting the copy loses ${n === 1 ? "it" : "them"}. Delete anyway?`,
-  signOutAsk: (n: number) =>
+  signOutAsk: (n: number, held = 0) =>
     n === 0
       ? "Signing out deletes the folders kept for offline use on this device. What is on the server does not change. Sign out?"
-      : `${n === 1 ? "1 change has" : `${n} changes have`} not gone up yet. Signing out deletes this device's copy and ${n === 1 ? "that change is lost" : "those changes are lost"}. Sign out anyway?`,
+      : `${n === 1 ? "1 change has" : `${n} changes have`} not gone up yet${held === 0 ? "" : held === n ? (n === 1 ? ", kept when a session ended (perhaps another account's)" : ", kept when a session ended (perhaps another account's)") : ` (${held} kept when a session ended, perhaps another account's)`}. Signing out deletes this device's copy and ${n === 1 ? "that change is lost" : "those changes are lost"}. Sign out anyway?`,
   signOutYes: "Sign out and delete the copy",
   turnOffYes: "Delete the copy",
   heldByServer: (n: number) =>

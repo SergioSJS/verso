@@ -23,6 +23,30 @@ async function importDialog(app, page) {
   return dialog;
 }
 
+test("a file chosen by mistake is taken out again, and does not go with the map", async ({ app, page }) => {
+  await app.open("?vault=empty");
+  const dialog = await importDialog(app, page);
+  const input = dialog.locator('input[type="file"]');
+  await input.setInputFiles([{ name: "errado.txt", mimeType: "text/plain", buffer: Buffer.from("nada") }]);
+  await expect(dialog.locator(".wb-import-files li")).toHaveText(["errado.txt"]);
+  await expect(dialog.getByRole("button", { name: "Importar", exact: true })).toBeDisabled();
+  await input.setInputFiles([
+    { name: "swamp_citadel_of_uadjed.json", mimeType: "application/json", buffer: sample("swamp_citadel_of_uadjed.json") },
+    { name: "Vila.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") },
+  ]);
+  await dialog.getByRole("button", { name: "Tirar errado.txt" }).click();
+  await expect(dialog.locator(".wb-import-makes")).toContainText("Vila.png");
+  await dialog.getByRole("button", { name: "Tirar Vila.png" }).click();
+  await expect(dialog.locator(".wb-import-files li")).toHaveText(["swamp_citadel_of_uadjed.json"]);
+  await expect(dialog.locator(".wb-import-makes")).not.toContainText("Vila.png");
+  await expect(dialog.locator(".wb-import-seen")).not.toContainText(/imagem|errado/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-watabou.png` });
+  await dialog.getByRole("button", { name: "Importar", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => app.files()).toEqual(expect.arrayContaining([`${DIR}/${DIR}.md`]));
+  expect((await app.files()).filter((f) => /Vila|errado/.test(f))).toEqual([]);
+});
+
 test("a dungeon's JSON and Markdown: a folder with the note, the export and a board drawn by Verso", async ({ app, page }) => {
   await app.open("?vault=empty");
   const before = await app.files();
@@ -49,7 +73,11 @@ test("a dungeon's JSON and Markdown: a folder with the note, the export and a bo
   const board = JSON.parse(await app.file(`${DIR}/${DIR}.canvas`));
   expect(board.verso.walls.generator).toBe("one-page-dungeon");
   expect(board.verso.walls.lines.length).toBeGreaterThan(20);
-  expect(board.nodes).toEqual([expect.objectContaining({ type: "file", file: `${DIR}/${DIR}.md` })]);
+  // The dungeon's frame is a scene (ADR 0121 T1), then the note's card.
+  expect(board.nodes).toEqual([
+    expect.objectContaining({ id: expect.stringMatching(/^wb-scene-[0-9a-z]{6}$/), type: "group", label: DIR, verso: { scene: expect.objectContaining({ version: 1, grid: expect.objectContaining({ type: "square", size: 40 }) }) } }),
+    expect.objectContaining({ type: "file", file: `${DIR}/${DIR}.md` }),
+  ]);
   await app.boardReady();
   const scene = await app.scene();
   expect(scene.filter((e) => e.type === "text").map((e) => e.text)).toEqual(expect.arrayContaining(["1", "2", "3", "4", "Swamp Citadel of Uadjed"]));
@@ -159,7 +187,9 @@ test("a dungeon with Watabou's own picture: the picture is the map, the keys pin
   expect(await app.file(`${DIR}/${DIR}.md`)).toContain("> [!warning]\n> O desenho do Watabou veio girado 30°");
   const board = JSON.parse(await app.file(`${DIR}/${DIR}.canvas`));
   // The picture is the map, the keys pins on it; the walls on the picture's grid.
-  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: "wb-map", file: `${DIR}/swamp_citadel_of_uadjed.svg`, verso: expect.objectContaining({ map: true, locked: true }) }));
+  // First the map's frame, a scene aligned on it (ADR 0121 T1); then the map.
+  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: expect.stringMatching(/^wb-scene-[0-9a-z]{6}$/), type: "group", verso: { scene: expect.objectContaining({ map: expect.stringMatching(/^wb-map-[0-9a-z]{6}$/) }) } }));
+  expect(board.nodes[1]).toEqual(expect.objectContaining({ id: expect.stringMatching(/^wb-map-[0-9a-z]{6}$/), file: `${DIR}/swamp_citadel_of_uadjed.svg`, verso: expect.objectContaining({ map: true, locked: true }) }));
   expect(board.nodes.filter((n) => n.verso?.pin).map((n) => n.verso.key).sort()).toEqual(["1", "2", "3", "4"]);
   expect(board.verso.walls.grid).toHaveLength(6);
   await app.boardReady();
@@ -197,7 +227,9 @@ test("a dungeon's map alone (Export as › PNG…) with its JSON: the PNG placed
   await expect(dialog).toBeHidden();
   await expect.poll(() => app.file(`${DIR}/${DIR}.canvas`)).not.toBeNull();
   const board = JSON.parse(await app.file(`${DIR}/${DIR}.canvas`));
-  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: "wb-map", file: `${DIR}/swamp_citadel_of_uadjed.png`, x: 0, y: 0, width: 43 * 40, height: 43 * 40 }));
+  // First the map's frame, a scene aligned on it (ADR 0121 T1); then the map.
+  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: expect.stringMatching(/^wb-scene-[0-9a-z]{6}$/), type: "group", x: 0, y: 0, width: 43 * 40, height: 43 * 40, verso: { scene: expect.objectContaining({ map: expect.stringMatching(/^wb-map-[0-9a-z]{6}$/) }) } }));
+  expect(board.nodes[1]).toEqual(expect.objectContaining({ id: expect.stringMatching(/^wb-map-[0-9a-z]{6}$/), file: `${DIR}/swamp_citadel_of_uadjed.png`, x: 0, y: 0, width: 43 * 40, height: 43 * 40 }));
   expect(board.verso.walls.grid).toEqual([40, 0, 0, 40, 960, 840]);
   // Key 1 at (10, -6.5) of the JSON: (34 · 40, 14.5 · 40) on the board, its pin's middle.
   const one = board.nodes.find((n) => n.verso?.key === "1");
@@ -237,7 +269,18 @@ test("a village with its picture: a folder with the note and a board whose map i
   await expect(dialog).toBeHidden();
   await expect.poll(() => app.files()).toEqual(expect.arrayContaining(["Gertwharf/Gertwharf.md", "Gertwharf/Gertwharf.canvas", "Gertwharf/gertwharf.png", "Gertwharf/gertwharf.json"]));
   const board = JSON.parse(await app.file("Gertwharf/Gertwharf.canvas"));
-  expect(board.nodes[0]).toEqual(expect.objectContaining({ file: "Gertwharf/gertwharf.png", verso: { map: true, locked: true } }));
+  const map = board.nodes.find((n) => n.type === "file" && n.file === "Gertwharf/gertwharf.png");
+  expect(map).toEqual(expect.objectContaining({ verso: { map: true, locked: true } }));
+  // In a scene with no grid drawn round it (2026-11-19), named after the
+  // village, its anchor on the map: no "align again" on open.
+  const scene = board.nodes.find((n) => n.type === "group");
+  expect(scene.label).toBe("Gertwharf");
+  expect(scene.verso.scene).toMatchObject({ map: map.id, grid: { shown: false, snap: false } });
+  expect(scene.verso.scene.anchor.hash).toMatch(/^[0-9a-f]{16,}$/);
+  await app.quickOpen("Gertwharf.canvas");
+  await app.boardReady();
+  await expect(page.getByTestId("board-scene-bar")).toBeVisible();
+  await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
   expect(await app.file("Gertwharf/Gertwharf.md")).toContain('generator: "village-generator"');
 });
 

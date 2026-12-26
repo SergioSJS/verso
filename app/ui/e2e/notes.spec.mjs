@@ -118,6 +118,16 @@ test("⌘⇧D makes today's note from the Diário template, and the calendar mar
   for (let i = 0; i < months; i++) await cal.getByRole("button", { name: "Anterior" }).click();
   await expect(cal.locator('.daily-day.has[data-day="2026-09-24"]')).toBeVisible();
   await expect(cal.locator('.daily-day.has[data-day="2026-09-25"]')).toBeVisible();
+  // A press picks the day and makes nothing; two open its note, or make it.
+  const files = (await app.calls("create_note")).length;
+  await cal.locator('.daily-day[data-day="2026-09-23"]').click();
+  await expect(app.page.locator("#right-body .cal-row-daily")).toContainText("Criar a nota do dia");
+  expect((await app.calls("create_note")).length).toBe(files);
+  await cal.locator('.daily-day[data-day="2026-09-24"]').dblclick();
+  await expect(app.page.locator(".pane.focused .note-title:visible")).toHaveText("2026-09-24");
+  await app.page.locator('#right-body .daily-day[data-day="2026-09-23"]').click();
+  await app.page.locator("#right-body .cal-row-daily button").click();
+  await expect.poll(() => app.file("Diário/2026-09-23.md")).toContain("# 2026-09-23");
 });
 
 test("a note changed on disk while text typed here is unsaved shows both, and the disk's stays", async ({ app, page }) => {
@@ -354,6 +364,57 @@ test("a name already taken is said, and logged as an answer, not an error", asyn
   // The fixture fails on any ERROR in the log; the answer is INFO.
   const info = await page.evaluate(() => window.__harness.log.filter((l) => l.level === "INFO").map((l) => l.message));
   expect(info).toContain("Já existe um arquivo com esse nome.");
+});
+
+test("a name typed key by key keeps its spaces: the new note's title, the search box and the switcher", async ({ app, page }) => {
+  await app.open();
+  await app.key("Mod+n");
+  await expect(page.locator("input.title-input")).toBeFocused();
+  // Typed as a person types, a key at a time: the space is one of them.
+  await page.keyboard.type("a b");
+  await expect(page.locator("input.title-input")).toHaveValue("a b");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => app.files()).toContain("a b.md");
+  await expect(page.locator("#status")).not.toContainText("Já existe");
+  const search = page.locator("#search");
+  await search.click();
+  await page.keyboard.type("a b");
+  await expect(search).toHaveValue("a b");
+  await page.keyboard.press("Escape");
+  await app.key("Mod+p");
+  const field = page.getByRole("combobox", { name: "Abrir…" });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("a b");
+  await expect(field).toHaveValue("a b");
+  await page.keyboard.press("Escape");
+});
+
+test("a new note renamed here is not said gone when the folder's change comes before the rename's answer", async ({ app, page }) => {
+  await app.open();
+  // As on a server: the watcher's word that the old name went reaches the
+  // window while the rename's answer is still on its way (2026-11-19).
+  await page.evaluate(() => {
+    const internals = window.__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    internals.invoke = async (cmd, args) => {
+      const answer = await invoke(cmd, args);
+      if (cmd !== "rename_entry") return answer;
+      const index = { indexed: 0, unchanged: 0, removed: 0, placeholders: 0, problems: [], unwatched: null, unindexed: null };
+      await window.__harness.emit("folder-changed", { key: "harness", changed: [`${args.to}.md`], removed: [`${args.from}`], listing: true, index });
+      await new Promise((r) => setTimeout(r, 300));
+      return answer;
+    };
+  });
+  await app.key("Mod+n");
+  await expect(page.locator("input.title-input")).toBeFocused();
+  await page.keyboard.type("Nota nova");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => app.files()).toContain("Nota nova.md");
+  await expect(page.locator(".tab-name", { hasText: "Nota nova" })).toHaveCount(1);
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-title")).toHaveText("Nota nova");
+  await page.waitForTimeout(400);
+  await expect(page.locator("#status")).not.toContainText("Apagada");
+  await expect(page.locator(".tab.gone")).toHaveCount(0);
 });
 
 test("a conflict in the editor keeps both: the disk's under the name, mine in a copy beside it, and the tab shows the copy", async ({ app, page }) => {

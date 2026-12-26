@@ -154,11 +154,15 @@ test("the players are a table with columns, and the rights of each save at once 
 test("the keyboard reaches every control of the table and the dark theme reads", async ({ app }, info) => {
   test.skip(phone(app.page), "a finger has no keys");
   const dialog = await owner(app);
-  // The count of rights opens with Enter; Tab goes to the first switch, which Space turns on.
+  // The count of rights opens with Enter; Tab goes, in reading order, to the
+  // row's Co-mestre switch (in the player's row since 005a93a2, ADR 0121 T9c)
+  // and then to the first right's switch under the row, which Space turns on.
   const count = rightsBtn(dialog, "Bia");
   await count.focus();
   await app.page.keyboard.press("Enter");
   await expect(count).toHaveAttribute("aria-expanded", "true");
+  await app.page.keyboard.press("Tab");
+  await expect(dialog.getByRole("switch", { name: "Bia é co-mestre da mesa" })).toBeFocused();
   await app.page.keyboard.press("Tab");
   const first = sw(dialog, "Bia");
   await expect(first).toBeFocused();

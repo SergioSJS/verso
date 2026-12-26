@@ -106,6 +106,9 @@ pub fn scope_for(
 /// one of the people of; 404 otherwise — a share one may not see does not
 /// exist, to them.
 pub fn opening(server: &Server, who: &Who, id: &str) -> ApiResult<Opening> {
+    // A folder deleted from the server is said as that to one who had a
+    // place in it (ADR 0123): a device turns its sync off.
+    crate::folder_bin::refused_opening(server, who, id)?;
     if server.db.folder(id)?.is_some() {
         let (folder, role) = crate::access::role(server, who, id)?;
         // A closed table keeps its players out (ADR 0110 item 3, MC.1 = A).
@@ -522,7 +525,9 @@ pub struct Grant {
 
 /// The owner shares a folder of theirs with a person, or changes their
 /// role: by e-mail of an account of this server (item 4). The root is the
-/// whole folder's members.
+/// whole folder's members. Her name is not asked: the share is given, and
+/// when someone else of the folder already goes by it the answer says so
+/// (`name_clash`), for the dialog to warn him (decided 2026-12-06).
 pub async fn grant(
     ctx: Ctx,
     Path(id): Path<String>,
@@ -545,8 +550,8 @@ pub async fn grant(
                 "a person invited here reads or edits: the folder stays yours",
             ));
         }
-        crate::folders::grant_whole(&ctx, &folder.id, &body.email, body.role)?;
-        return Ok(ok(share_json(&ctx.server, &folder, "")?));
+        let clash = crate::folders::grant_whole(&ctx, &folder.id, &body.email, body.role)?;
+        return Ok(ok(with_clash(share_json(&ctx.server, &folder, "")?, clash)));
     }
     share_path(&body.path)?;
     if !exists_folder(&ctx.server, &folder, &body.path)? {
@@ -589,7 +594,20 @@ pub async fn grant(
             },
         );
     }
-    Ok(ok(of_share(&ctx.server, &folder, &share)?))
+    let clash = crate::api::name_clash(&ctx, &target, &folder.id)?;
+    Ok(ok(with_clash(
+        of_share(&ctx.server, &folder, &share)?,
+        clash,
+    )))
+}
+
+/// A share's answer to a grant, with the name of the person given it when
+/// someone else of the folder already goes by it (`name_clash`).
+fn with_clash(mut share: Value, clash: Option<String>) -> Value {
+    if let Some(o) = share.as_object_mut() {
+        o.insert("name_clash".to_owned(), json!(clash));
+    }
+    share
 }
 
 #[derive(Deserialize)]
@@ -931,7 +949,25 @@ pub fn device_deleted(
 /// time, so a shared folder moved on a computer arrives as its files, and
 /// the share follows once the folder it named is empty and gone — to
 /// where its files went.
-pub fn synced_rename(server: &Server, folder: &Folder, from: &str, to: &str) {
+///
+/// `player`: who moved it, when a player, who gives no access
+/// ([`crate::campaign_folders`]); a co-game-master does.
+pub fn synced_rename(
+    server: &Server,
+    folder: &Folder,
+    (from, to): (&str, &str),
+    player: Option<&str>,
+) {
+    if crate::campaign_came::gives(server, &folder.id, to, player) {
+        crate::campaign_folders::follow(server, &folder.id, [(Some(from), to)]);
+        // A new folder it made at the table is one nobody knows, as it is.
+        let veil = crate::campaign::veil_of(server, &folder.id);
+        if veil.is_some_and(|v| crate::campaign_came::brings(server, &folder.id, &v, (from, to))) {
+            crate::campaign_folders::follow(server, &folder.id, [(None, to)]);
+        }
+    }
+    let there = |root: &str| exists_folder(server, folder, root).unwrap_or(true);
+    crate::campaign_left::emptied(server, &folder.id, (from, to), there);
     let Ok(shares) = server.db.shares_of(&folder.id) else {
         return;
     };
@@ -943,7 +979,10 @@ pub fn synced_rename(server: &Server, folder: &Folder, from: &str, to: &str) {
         let Some(new_root) = to.strip_suffix(rest).filter(|r| !r.is_empty()) else {
             continue;
         };
-        if new_root == s.path || exists_folder(server, folder, &s.path).unwrap_or(true) {
+        if new_root == s.path
+            || exists_folder(server, folder, &s.path).unwrap_or(true)
+            || !crate::campaign_left::came_whole(server, &folder.id, &s.path, new_root)
+        {
             continue;
         }
         if let Ok(ids) = server.db.move_shares(&folder.id, &s.path, new_root)

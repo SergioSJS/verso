@@ -70,18 +70,30 @@ CNF
 # /usr/bin/openssl (LibreSSL) writes a .p12 that `security import` reads.
 /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -config "$tmp/openssl.cnf" -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
-pass="$(/usr/bin/openssl rand -hex 12)"
+# The .p12's password is a throwaway, passed through the environment, not
+# the command line (a process's arguments are seen by every user's `ps`).
+VERSO_P12_PASS="$(/usr/bin/openssl rand -hex 12)"
+export VERSO_P12_PASS
 /usr/bin/openssl pkcs12 -export -inkey "$tmp/key.pem" -in "$tmp/cert.pem" \
-  -name "$NAME" -passout "pass:$pass" -out "$tmp/id.p12"
+  -name "$NAME" -passout env:VERSO_P12_PASS -out "$tmp/id.p12"
 
+# The keychain's password: asked by `security` itself, so it never sits in
+# a command line. Only VERSO_SIGNING_KEYCHAIN_PASSWORD (a test keychain)
+# passes it as an argument.
 kcpass="${VERSO_SIGNING_KEYCHAIN_PASSWORD:-}"
-if [ -z "$kcpass" ]; then
-  printf 'Password of the keychain (%s): ' "$(basename "$KC")" >&2
-  read -r -s kcpass; echo >&2
+if [ -n "$kcpass" ]; then
+  security unlock-keychain -p "$kcpass" "$KC"
+else
+  echo "macOS asks for the password of the keychain ($(basename "$KC")) twice: to unlock it and to let codesign use the key." >&2
+  security unlock-keychain "$KC"
 fi
-security unlock-keychain -p "$kcpass" "$KC"
-security import "$tmp/id.p12" -k "$KC" -P "$pass" -T /usr/bin/codesign >/dev/null
-security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpass" "$KC" >/dev/null
+security import "$tmp/id.p12" -k "$KC" -P "$VERSO_P12_PASS" -T /usr/bin/codesign >/dev/null
+unset VERSO_P12_PASS
+if [ -n "$kcpass" ]; then
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpass" "$KC" >/dev/null
+else
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s "$KC" >/dev/null
+fi
 if [ -z "${VERSO_SIGNING_NO_TRUST:-}" ]; then
   security add-trusted-cert -r trustRoot -p codeSign -k "$KC" "$tmp/cert.pem"
 fi

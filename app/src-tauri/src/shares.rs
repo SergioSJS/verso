@@ -52,6 +52,19 @@ fn server_folder<R: tauri::Runtime>(
     Ok((Door::Login(login), folder))
 }
 
+/// The sign-in behind this window's server, for a proof by this device's
+/// key (ADR 0112, `device_key.rs`); none at the owner's seat on this
+/// computer's own server, which has no device key.
+pub(crate) fn login_behind<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+) -> Result<Option<ServerLogin>, ContractError> {
+    Ok(match server_folder(app, window)?.0 {
+        Door::Login(login) => Some(login),
+        Door::Seat(_) => None,
+    })
+}
+
 /// One request to the server, its answer as JSON: with the device's
 /// token, or through the seat's door.
 async fn ask(
@@ -131,6 +144,7 @@ pub(crate) fn share_of(v: &Value) -> FolderShare {
             .collect(),
         attachments: v["attachments"].as_str().map(str::to_owned),
         missing: v["missing"] == true,
+        name_clash: v["name_clash"].as_str().map(str::to_owned),
     }
 }
 

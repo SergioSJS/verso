@@ -88,3 +88,26 @@ pub struct FilesOver {
     pub x: i32,
     pub y: i32,
 }
+
+/// What the host says of a folder being opened whose first read waits on,
+/// or was refused by, the system's privacy settings (event
+/// `folder-permission`; on a Mac, Desktop, Documents, Downloads, iCloud Drive
+/// and other volumes ask the person first). `window` is the label of the
+/// window opening it: every window hears the event. No path crosses (ADR
+/// 0026 rule 4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FolderPermission {
+    pub window: String,
+    pub state: FolderPermissionState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderPermissionState {
+    /// No answer yet after a moment: the system is likely asking the
+    /// person whether Verso may read the folder.
+    Waiting,
+    /// The system would not let Verso read the folder: the person allows
+    /// it in the system's settings and opens the folder again.
+    Refused,
+}

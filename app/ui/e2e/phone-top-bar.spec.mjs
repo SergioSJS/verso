@@ -51,6 +51,12 @@ test("one top bar on a phone: the text gets the room, the sheet has the rest @la
     expect(box.height).toBeGreaterThanOrEqual(43.5);
   }
 
+  // The row's marks stand on one middle line: ⋯ stood 2.6 px under the others
+  // (2026-12-22).
+  const middles = await page.evaluate(() => [...document.querySelectorAll(".tabs .phone-mode .icon, .tabs .pane-fold .icon, .tabs .phone-tabs-n, .notify-bell-phone .icon")].filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return r.y + r.height / 2; }));
+  expect(middles.length).toBeGreaterThanOrEqual(3);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+
   // The mode button: Reading to Edit and back.
   const mode = head.locator(".phone-mode");
   await expect(mode).toHaveAttribute("aria-label", "Leitura. Tocar para editar");
@@ -129,6 +135,12 @@ test("a desktop window keeps its tabs and the note's own row @layout", async ({ 
   test.skip(await page.evaluate((m) => matchMedia(m).matches, PHONE), "a wide window");
   await app.quickOpen("04 - Escrevendo no Editor");
   await expect(page.locator(".pane .phone-head").first()).toBeHidden();
-  await expect(page.locator(".pane .tab-list").first()).toBeVisible();
+  // One tab keeps its bar, with the pane's tools (2026-12-10).
   await expect(page.locator(".leaf:not([hidden]) .note-head")).toBeVisible();
+  await expect(page.locator(".pane .tab-list").first()).toBeVisible();
+  await expect(page.locator(".pane .tabs .pane-tools").first()).toBeVisible();
+  await app.quickOpen("01 - Guia");
+  await app.tabMenu();
+  await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
+  await expect(page.locator(".pane .tab-list").first()).toBeVisible();
 });

@@ -32,7 +32,7 @@ Com o botão direito numa nota da árvore (num celular ou tablet, segure o dedo 
 - **Renomear** (ou `F2` — na árvore ou com a nota aberta —, ou um clique no título da nota aberta). Se outras notas apontam para ela, o Verso mostra, nota por nota, como cada link vai ficar, e pergunta: **Atualizar links** ou **Deixar como está**.
 - **Mover para…** leva a nota para outra pasta; **Duplicar** faz uma cópia.
 - O que é raro fica em grupos, que abrem num submenu (passe o mouse, ou `→` e `Enter`; `←` ou `Esc` volta): **Personalizar** (figurinha e cor), **Organizar** (selecionar, fixar, mover para cima ou para baixo, ocultar da árvore, transformar em pasta, **Criar foco aqui**), **Janela e localização** (**Abrir em nova janela**, **Mostrar no Finder**, **Copiar caminho relativo** e **Copiar caminho completo**) e **Novo** (nota, pasta, base, board, página web e projeto a partir de modelo).
-- **Mover para a lixeira** (ou `Delete`, ou `⌘⌫`, na árvore): a nota vai para a pasta `.trash` do cofre, como no Obsidian — nada se perde de vez; veja [[#A Lixeira]].
+- **Mover para a lixeira** (ou `Delete`, ou `⌘⌫`, na árvore): a nota vai para a pasta `.trash` do cofre, como no Obsidian — nada se perde de vez; veja [[#A Lixeira]]. Se a nota é um token em algum board, a pergunta diz em quais.
 
 ---
 
@@ -48,7 +48,7 @@ O botão com o nome da pasta, no alto da árvore, abre o seletor: as pastas dest
 - **Vários de uma vez:** `⌘`-clique acrescenta ou tira uma nota ou pasta da seleção, `⇧`-clique seleciona tudo desde a última clicada, e `Esc` limpa. Arraste a seleção para uma pasta, ou use o botão direito nela — **Mover para…**, **Copiar caminhos relativos**, **Mover para a lixeira** —, e tudo vai junto; os links que precisam mudar aparecem num plano só.
 - **Desfazer:** moveu ou renomeou para o lugar errado? `⌘Z` (`Ctrl+Z` no Windows e no Linux), com o foco na árvore ou logo depois de soltar, devolve o que foi movido para onde estava; `⌘⇧Z` move de novo. Depois que você clica numa nota para escrever, o `⌘Z` volta a desfazer o texto dela.
 - Arraste um arquivo da árvore para o **texto de uma nota**: entra um link para ele (ou um embed, se for imagem, PDF ou outro arquivo).
-- Arraste arquivos do Finder para a árvore: eles são copiados para a pasta onde você soltar; um nome já usado ganha `(2)` — nada é sobrescrito nem recusado — e a barra de status diz quais foram renomeados. No app de computador, soltar vai até o mesmo limite de **Importar arquivos…** (abaixo): o app copia o arquivo direto, sem passar pela janela. Na janela de um navegador, ou ao soltar dentro do texto de uma nota ou de um board, o limite é 32 MB por arquivo.
+- Arraste arquivos do Finder para a árvore: eles são copiados para a pasta onde você soltar; um nome já usado ganha `(2)` — nada é sobrescrito nem recusado — e a barra de status diz quais foram renomeados. No app de computador, soltar vai até o mesmo limite de **Importar arquivos…** (abaixo): o app copia o arquivo direto, sem passar pela janela. Na janela de um navegador, ou ao soltar dentro do texto de uma nota ou de um board, o limite é 32 MB por arquivo. Um arquivo que passa do limite não entra, e um aviso diz qual foi e leva ao ajuste.
 - Sem arrastar: **Importar arquivos…** (paleta de comandos, ou **Novo ▸ Importar arquivos…** no botão direito de uma pasta ou do espaço vazio da árvore) abre o seletor de arquivos do sistema; os escolhidos são copiados para aquela pasta, um nome já usado ganha `(2)`, e o primeiro fica selecionado na árvore. O tamanho máximo de cada arquivo é um ajuste (**Ajustes › Arquivos e links › Tamanho máximo de um arquivo importado**, 32 MB de início, até 1024): um PDF de 200 MB entra sem passar pela janela, o app o copia direto para a pasta. Num servidor o limite é 32 MB.
 - Cole ou arraste uma **imagem** dentro de uma nota: ela é salva na pasta `assets` ao lado da nota (**Ajustes › Arquivos e links › Pasta de anexos**).
 
@@ -69,7 +69,7 @@ O que você apaga fica na **Lixeira** da pasta por 30 dias, e depois some de vez
 
 ## O Histórico de Versões
 
-Cada nota, quadro e base guarda as suas **versões**: o que estava escrito a cada mudança, quem mudou e quando. Para ver: **Histórico de versões** na paleta de comandos, no menu da aba (botão direito), no menu da nota na árvore, ou no relógio da barra de status.
+Cada nota, board e base guarda as suas **versões**: o que estava escrito a cada mudança, quem mudou e quando. Para ver: **Histórico de versões** na paleta de comandos, no menu da aba (botão direito), no menu da nota na árvore, ou no relógio da barra de status.
 
 - A lista mostra cada versão, a mais recente primeiro, com **quando** (na hora deste computador), **quem** — este computador, uma pessoa ou um aparelho numa pasta de servidor, ou *fora do Verso* quando outro programa mudou o arquivo — e quantas **linhas** entraram e saíram.
 - Escolha uma versão para ver a **diferença** para o texto atual, ou para a versão anterior: as linhas que saem vêm com `−`, as que entram com `+`.

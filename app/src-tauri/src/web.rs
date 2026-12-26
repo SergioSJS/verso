@@ -225,6 +225,16 @@ pub(crate) async fn open_url<R: tauri::Runtime>(
     Ok(())
 }
 
+/// The page where a person may support Verso, in the browser of the system
+/// and not in a window of the app: it takes a payment, with the person's own
+/// sign-ins and its pop-ups. One fixed address, nothing from the window
+/// (`app/ui/src/support.ts` has it for a browser's window).
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn open_support_page() -> Result<(), ContractError> {
+    crate::mobile::open_in_browser("https://ko-fi.com/meioorc")
+}
+
 /// A web view this process opened for the calling window, or `refused`:
 /// a window moves, hides, closes and steers only its own pages, and never
 /// an app view.

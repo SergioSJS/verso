@@ -9,7 +9,9 @@
 //! has no table, and the window shows the rolls of this run itself.
 
 use super::*;
-use verso_contract::{AudioShare, AudioShareStart, DiceStyles, TableEntry, TableJoin, TablePage};
+use verso_contract::{
+    AudioShare, AudioShareStart, DiceStyles, OracleAsk, TableEntry, TableJoin, TablePage,
+};
 
 fn no_table() -> ContractError {
     refused("the table is a server's; a folder of this computer alone has none")
@@ -106,6 +108,24 @@ pub fn table_roll(
     Err(no_table())
 }
 
+/// An oracle draw made by the server at the table, from no note's room (the
+/// palette, a board; decided 2026-12-06): `ask` as a room's, `source` the
+/// note an oracle table lives in and `name` its name (a built-in table has
+/// no note), `path` the note it was asked from, `secret` to the owners.
+#[tauri::command]
+#[specta::specta]
+pub fn table_oracle(
+    ask: OracleAsk,
+    source: Option<String>,
+    name: Option<String>,
+    path: Option<String>,
+    secret: Option<bool>,
+    table: Option<String>,
+) -> Result<TableEntry, ContractError> {
+    let _ = (ask, source, name, path, secret, table);
+    Err(no_table())
+}
+
 /// Pin or unpin an entry, for everyone at the table.
 #[tauri::command]
 #[specta::specta]
@@ -151,11 +171,27 @@ pub fn table_play(
     Err(no_table())
 }
 
+/// Play a sound file as a scene's ambience (ADR 0124 item 11), as the game
+/// master: heard by the windows in that scene of the board (`at`) who see
+/// the file; `ask` as `table_play`'s.
+#[tauri::command]
+#[specta::specta]
+pub fn table_play_scene(
+    path: String,
+    at: verso_contract::SceneAt,
+    looping: Option<bool>,
+    ask: Option<bool>,
+    table: Option<String>,
+) -> Result<verso_contract::TablePlayed, ContractError> {
+    let _ = (path, at, looping, ask, table);
+    Err(no_table())
+}
+
 /// Change what plays at the table, as the game master: `wish` is `pause`,
 /// `resume`, `seek` (`value`: the position, ms), `stop`, `master` (`value`:
 /// the volume, 0 to 100), `loop` (`looping`) or `duration` (`value`: the
 /// track's length, ms), made on the state at `revision` (an older one is
-/// refused).
+/// refused). A scene's ambience is named by `at` (channel `ambience`).
 #[tauri::command]
 #[specta::specta]
 pub fn table_sound(
@@ -165,8 +201,9 @@ pub fn table_sound(
     value: Option<f64>,
     looping: Option<bool>,
     table: Option<String>,
+    at: Option<verso_contract::SceneAt>,
 ) -> Result<Option<verso_contract::TablePlayback>, ContractError> {
-    let _ = (wish, revision, channel, value, looping, table);
+    let _ = (wish, revision, channel, value, looping, table, at);
     Err(no_table())
 }
 
@@ -187,8 +224,23 @@ pub fn table_cannot_play(
     revision: f64,
     channel: Option<String>,
     table: Option<String>,
+    at: Option<verso_contract::SceneAt>,
 ) -> Result<(), ContractError> {
-    let _ = (revision, channel, table);
+    let _ = (revision, channel, table, at);
+    Err(no_table())
+}
+
+/// What this window's person hears now of the sound sources of `scene` on
+/// `board` (ADR 0124 item 11): the files she sees and how loud, worked out
+/// by the server from her own tokens; nothing of a source's place.
+#[tauri::command]
+#[specta::specta]
+pub fn table_hear(
+    board: String,
+    scene: String,
+    table: Option<String>,
+) -> Result<verso_contract::TableHeard, ContractError> {
+    let _ = (board, scene, table);
     Err(no_table())
 }
 

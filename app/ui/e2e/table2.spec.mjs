@@ -484,9 +484,44 @@ test("add to note: a message is a line of text, an image an embed of its file, w
   await expect.poll(async () => await app.file("Diario.md")).toMatch(/^# Diário\n\nTexto\.\n\n- \*\*Bia\*\* · \d\d:\d\d:\d\d — !\[\[attachments\/mapa\.png\]\]\n$/);
 });
 
+test("a phone on a board counts what came to the table on its right tab, which opens the panel at the table", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serve(app, page);
+  const right = page.locator(".edge-right");
+  await page.locator(".bar-right").click();
+  await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
+  await expect(page.locator(".table-view .table-roster-button")).toHaveText("3");
+  // The panel left on another tab, as it is most of the time.
+  await page.locator("#right-tabs").getByRole("tab", { name: "Estrutura" }).click();
+  await page.evaluate(() => document.body.classList.remove("right-open"));
+  await app.writeOutside("Sala.canvas", '{"nodes":[{"id":"a","type":"text","text":"Alfa","x":0,"y":0,"width":300,"height":120}],"edges":[]}');
+  await app.folderChanged(["Sala.canvas"], true);
+  await app.quickOpen("Sala");
+  await app.boardReady();
+  await expect(right).toHaveAccessibleName("Abrir o painel da direita");
+  await page.evaluate(() => window.__harness.table.say("Bia", "Abro a porta."));
+  await expect(right).toHaveAccessibleName("Abrir a mesa, 1 novidade na mesa");
+  expect(await right.evaluate((b) => getComputedStyle(b, "::after").content)).toBe('"1"');
+  await shot(page, "phone-board-unread");
+  await right.click();
+  await expect(page.locator(".table-view")).toBeVisible();
+  await expect(log(page.locator(".table-view")).last()).toContainText("Abro a porta.");
+  await expect(right).toHaveAttribute("title", "Abrir o painel da direita");
+});
+
 test("the Mesa notification is off until turned on; then another's message, with the panel closed, is a toast", async ({ app, page }) => {
   await serve(app, page, "owner");
   const toasts = page.locator("#notify-toasts .notify-toast");
+  // The window at the table first: what was said before it joined comes as
+  // the table's history, never unread.
+  // The call alone does not say it: the answer is still on its way, and what
+  // is said meanwhile comes with it, as history. The panel shows the roster
+  // once the window is at the table; it is closed again for the rest.
+  await page.evaluate(() => document.body.classList.remove("no-right"));
+  await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
+  await expect(page.locator(".table-view .table-roster-button")).toHaveText("3");
+  await page.evaluate(() => document.body.classList.add("no-right"));
+  await expect(page.locator(".table-view")).toBeHidden();
   // Off by default: counted, not notified.
   await page.evaluate(() => window.__harness.table.say("Bia", "Primeira."));
   await expect(page.locator("body")).toHaveAttribute("data-table-unread", "1");
@@ -571,7 +606,8 @@ for (const [name, others, falls] of [
   ["another person's roll at the table falls in 3D in their dice when the 3D dice are on", undefined, true],
   ["and not when 'show others' rolls in 3D' is off", false, false],
 ]) {
-  test(`${name}`, async ({ app, page }) => {
+  // A fall is drawn in WebGL: the 3D phase (playwright.config.mjs).
+  test(`${name}`, { tag: falls ? ["@gl"] : [] }, async ({ app, page }) => {
     const chunks = [];
     page.on("request", (r) => /\/(harness-)?chunks\/stage-[^/]*\.js/.test(r.url()) && chunks.push(r.url()));
     await page.addInitScript((o) => {
@@ -592,7 +628,7 @@ for (const [name, others, falls] of [
   });
 }
 
-test("`/r 1d20` empties the field as soon as the server takes it, not after the 3D dice have fallen", async ({ app, page }) => {
+test("`/r 1d20` empties the field as soon as the server takes it, not after the 3D dice have fallen", { tag: "@gl" }, async ({ app, page }) => {
   await page.addInitScript(() => {
     const s = JSON.parse(localStorage.getItem("verso.settings") ?? "{}");
     localStorage.setItem("verso.settings", JSON.stringify({ ...s, features: { ...(s.features ?? {}), dice3d: true } }));

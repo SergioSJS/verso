@@ -41,10 +41,18 @@ pub const MOVED: &str = verso_contract::TABLE_MOVED;
 
 /// The key a path is looked up by: case folded, the separators of any
 /// system made `/`, and `.` and `..` resolved as the path reads (a `..`
-/// that would leave the folder is dropped), so that every name that
-/// reaches a file reaches the same state (fails closed).
+/// that would leave the folder is dropped), its accents composed (a Mac may
+/// write them apart), so that every name that reaches a file reaches the
+/// same state (fails closed).
 #[must_use]
 pub fn key(path: &str) -> String {
+    let composed;
+    let path = if path.is_ascii() {
+        path
+    } else {
+        composed = verso_core::sync::folded_form(path);
+        &composed
+    };
     let mut parts: Vec<String> = Vec::new();
     for p in path.replace('\\', "/").split('/') {
         match p {
@@ -111,6 +119,9 @@ pub struct Veil {
     pub lang: String,
     /// The images the table shows: open to everyone at it.
     images: Arc<HashSet<String>>,
+    /// The key the names of the tokens' pictures are made with for the
+    /// players (`faces`); empty when there is none.
+    pub(crate) faces: Arc<str>,
     /// The attachments a released note opens; made on first need, from
     /// the folder itself (`campaign_serve::opened`).
     files: OnceLock<HashSet<String>>,
@@ -121,6 +132,11 @@ pub struct Veil {
     /// count (`campaign_serve::opened`). A change of the folder's files
     /// makes the veil again, and this with it.
     opens: Arc<Mutex<HashMap<String, Arc<HashSet<String>>>>>,
+    /// The video maps of scenes that hide anything, and their posters, by
+    /// key, each with the boards that name it so (ADR 0121 item 9, "As
+    /// built (a video map)"; `campaign_videos`): read from the files once
+    /// per veil of the folder's state, shared by every viewer's view of it.
+    videos: Arc<OnceLock<HashMap<String, Vec<String>>>>,
     viewer: Viewer,
     /// Whether the players of the folder each have a sync log of their
     /// own (`campaign_epoch`).
@@ -142,7 +158,7 @@ pub struct Veil {
 
 impl Veil {
     /// The table that holds `path`, the deepest.
-    fn table_of(&self, path: &str) -> Option<&Campaign> {
+    pub(crate) fn table_of(&self, path: &str) -> Option<&Campaign> {
         self.tables
             .iter()
             .filter(|t| covers(&t.root, path))
@@ -172,6 +188,11 @@ impl Veil {
     /// table's row for the public, the most any player has for the union,
     /// the account's own row else the whole table's.
     fn level(&self, path: &str) -> Level {
+        // A co-game-master edits the table whole, a path no set covers too
+        // (T9c).
+        if self.runs(path) {
+            return Level::Edit;
+        }
         let Some(set) = self.set_of(path) else {
             return Level::None;
         };
@@ -179,6 +200,43 @@ impl Veil {
             Viewer::Public => set.whole,
             Viewer::Union => set.most(),
             Viewer::Account(a) | Viewer::Writer(a) | Viewer::Editor(a) => set.of(a),
+        }
+    }
+
+    /// Whether this veil's viewer moves the token of the note at `path` as
+    /// its own (ADR 0121 T10, T11a): it edits the note — the level its row
+    /// gives it at the table, a co-game-master's —, as `MoveToken` answers a
+    /// player. The fog never hides such a token from it (I3). No for the
+    /// public and the players together, and outside a table.
+    #[must_use]
+    pub fn moves_token(&self, path: &str) -> bool {
+        matches!(
+            self.viewer,
+            Viewer::Account(_) | Viewer::Writer(_) | Viewer::Editor(_)
+        ) && self.in_table(path)
+            && self.level(path) >= Level::Edit
+    }
+
+    /// Whether some player of the table moves the token of the note at
+    /// `path` (ADR 0121 T12): the party's tokens, whose sight the scope
+    /// *per party* shares. The most any player's row gives, as the union
+    /// of the players sees it; never a co-game-master's (she runs the
+    /// table, she is no player).
+    #[must_use]
+    pub fn party_moves(&self, path: &str) -> bool {
+        self.in_table(path) && self.union().level(path) >= Level::Edit
+    }
+
+    /// Whether this veil's viewer is a co-game-master at the table that
+    /// holds `path` (ADR 0121 item 22, T9c): the veil serves such a viewer
+    /// the table whole, whatever the sets say.
+    #[must_use]
+    pub fn runs(&self, path: &str) -> bool {
+        match &self.viewer {
+            Viewer::Account(a) | Viewer::Writer(a) | Viewer::Editor(a) => {
+                self.facts.co_master_of(a, path)
+            }
+            Viewer::Public | Viewer::Union => false,
         }
     }
 
@@ -269,8 +327,10 @@ impl Veil {
             secrets: Arc::clone(&self.secrets),
             lang: self.lang.clone(),
             images: Arc::clone(&self.images),
+            faces: Arc::clone(&self.faces),
             files: OnceLock::new(),
             opens: Arc::clone(&self.opens),
+            videos: Arc::clone(&self.videos),
             viewer,
             restricted: self.restricted,
             unreadable: self.unreadable,
@@ -400,6 +460,10 @@ impl Veil {
     /// alone: its room cuts it by element (H).
     #[must_use]
     pub fn serves_whole(&self, path: &str) -> bool {
+        // A co-game-master is served the table whole, a board too (T9c).
+        if self.runs(path) && !self.hides_note(path) {
+            return true;
+        }
         if matches!(self.viewer, Viewer::Union) && self.group_edits(path) {
             return true;
         }
@@ -430,6 +494,32 @@ impl Veil {
         }
         let made = Arc::new(make());
         Arc::clone(lock(&self.opens).entry(path.to_owned()).or_insert(made))
+    }
+
+    /// The video maps the veil withholds (its `videos`), made on first
+    /// need by `make`.
+    pub fn videos_with(
+        &self,
+        make: impl FnOnce() -> HashMap<String, Vec<String>>,
+    ) -> &HashMap<String, Vec<String>> {
+        self.videos.get_or_init(make)
+    }
+
+    /// Whether `path` is a video map (or its poster) of a scene that hides
+    /// anything, on a board this veil's viewer does not run (ADR 0121 item
+    /// 9, "As built (a video map)"): the one rule every judge of a player's
+    /// path asks (Fable 2026-11-21 server B2). Asked before the videos were
+    /// read ([`Veil::videos_with`], made by `campaign_serve::opened` and
+    /// `campaign_videos::withheld`), such a path is withheld (fails closed).
+    #[must_use]
+    pub fn withholds_video(&self, path: &str) -> bool {
+        if !verso_core::video_map::may_be_withheld(path) {
+            return false;
+        }
+        self.videos.get().is_none_or(|all| {
+            all.get(&key(path))
+                .is_some_and(|boards| boards.iter().any(|b| !self.runs(b)))
+        })
     }
 
     pub fn files_with(&self, make: impl FnOnce() -> HashSet<String>) -> &HashSet<String> {
@@ -478,6 +568,23 @@ impl Veil {
         self.live && self.in_table(path) && !self.logged.contains(&key(path))
     }
 
+    /// The files a window's move moved (new path → old) and the log keeps
+    /// under their old names yet: their access went with them in the move's
+    /// own session (`campaign_cmds::carrying`), so they are judged. Hidden
+    /// until the log's turn, the sheet a player was writing in was "not
+    /// found" at the new name she had just been told, and her tab closed on
+    /// her words (the play test of 2026-12-22).
+    fn moved_here(&mut self, pairs: &[(String, String)]) {
+        let new: Vec<String> = pairs
+            .iter()
+            .filter(|(_, old)| self.logged.contains(&key(old)))
+            .map(|(new, _)| key(new))
+            .collect();
+        if !new.is_empty() {
+            Arc::make_mut(&mut self.logged).extend(new);
+        }
+    }
+
     /// Whether a note (by its name, not an attachment) is hidden.
     #[must_use]
     pub fn hides_note(&self, path: &str) -> bool {
@@ -511,12 +618,51 @@ impl Veil {
         self.facts.sets.get(&key(path)).cloned()
     }
 
+    /// The set that waits with what is at `path`, in no table, where it keeps
+    /// someone out: nothing is hidden there, and it was taken out of a table
+    /// to where nobody reads it (`campaign_left::moved`).
+    #[must_use]
+    pub fn set_aside(&self, path: &str) -> Option<NodeSet> {
+        if self.table_of(path).is_some() {
+            return None;
+        }
+        let (_, set) = self.facts.nearest_set(path, "")?;
+        crate::campaign_came::hides(set).then(|| set.clone())
+    }
+
     /// The set `path` follows now: its own, else its folder's, else hidden.
     #[must_use]
     pub fn effective_set(&self, path: &str) -> NodeSet {
         self.set_of(path)
             .map(|s| s.clone().normalized())
             .unwrap_or_default()
+    }
+
+    /// Whether `path` is in a table closed to its players, and `to` is not in
+    /// that one: nobody saw there what is there.
+    #[must_use]
+    pub fn shut_from(&self, path: &str, to: &str) -> bool {
+        let root = |t: &Campaign| key(&t.root);
+        self.table_of(path)
+            .is_some_and(|t| !t.open && self.table_of(to).map(root) != Some(root(t)))
+    }
+
+    /// What the file at `path` brings to `to`: the set it follows, or nothing
+    /// to anyone out of a closed table ([`Self::shut_from`]).
+    #[must_use]
+    pub fn seen_from(&self, path: &str, to: &str) -> NodeSet {
+        if self.shut_from(path, to) {
+            NodeSet::default()
+        } else {
+            self.effective_set(path)
+        }
+    }
+
+    /// Whether a folder of `path` gives it an access: with none, and none of
+    /// its own, a note is hidden and an attachment follows what shows it.
+    #[must_use]
+    pub fn inherits(&self, path: &str) -> bool {
+        self.own_set(path).is_none() && self.set_of(path).is_some()
     }
 
     /// Whether `path` is told apart by player: its set has a row of a
@@ -788,7 +934,12 @@ fn make(server: &Server, folder: &str) -> Result<Option<Arc<Veil>>, String> {
     if lock(&FAIL_READS).iter().any(|f| f == folder) {
         return Err("a read made to fail".to_owned());
     }
-    build(&server.db, folder)
+    let mut made = build(&server.db, folder)?;
+    let moving = lock(&server.transfers.moving).get(folder).cloned();
+    if let (Some(pairs), Some(veil)) = (moving, made.as_mut().and_then(Arc::get_mut)) {
+        veil.moved_here(&pairs);
+    }
+    Ok(made)
 }
 
 /// The veil of `folder` as the database has it now, if it has a table.
@@ -831,8 +982,10 @@ pub(crate) fn build(db: &crate::db::Db, folder: &str) -> Result<Option<Arc<Veil>
         secrets: Arc::new(secrets),
         lang,
         images: Arc::new(images),
+        faces: db.face_key()?.into(),
         files: OnceLock::new(),
         opens: Arc::default(),
+        videos: Arc::default(),
         viewer: Viewer::Public,
         restricted,
         unreadable: false,
@@ -872,8 +1025,10 @@ pub fn unreadable(folder: &str) -> Arc<Veil> {
         }],
         lang: "en".to_owned(),
         images: Arc::new(HashSet::new()),
+        faces: "".into(),
         files: OnceLock::new(),
         opens: Arc::default(),
+        videos: Arc::default(),
         viewer: Viewer::Public,
         restricted: true,
         unreadable: true,

@@ -564,6 +564,21 @@ async fn hear(ws: &mut Socket, ms: u64) -> Vec<Value> {
     out
 }
 
+/// What reaches `ws` until `what` comes, itself the last; all of it when it
+/// does not within ten seconds (a slow machine writes a file in one).
+async fn hear_until(ws: &mut Socket, what: impl Fn(&Value) -> bool) -> Vec<Value> {
+    let mut out = Vec::new();
+    for _ in 0..100 {
+        let some = hear(ws, 100).await;
+        let done = some.iter().any(&what);
+        out.extend(some);
+        if done {
+            break;
+        }
+    }
+    out
+}
+
 #[test]
 fn a_reader_is_told_when_a_boards_room_writes_its_file() {
     block_on(async {
@@ -591,6 +606,10 @@ fn a_reader_is_told_when_a_boards_room_writes_its_file() {
                 .is_some()
         );
         // What the reader heard of the board being made is not the save's.
+        let told = |e: &Value| {
+            e["event"] == "folder-changed" && e["payload"]["changed"] == json!(["Grupo.canvas"])
+        };
+        hear_until(&mut reader, told).await;
         hear(&mut reader, 400).await;
         let mark = edited(&a, 1);
         send(&mut owner, 43, "Grupo.canvas", &mark).await;
@@ -603,12 +622,8 @@ fn a_reader_is_told_when_a_boards_room_writes_its_file() {
         )
         .await;
         assert!(given.get("ok").is_some(), "{given}");
-        let heard = hear(&mut reader, 1500).await;
-        assert!(
-            heard.iter().any(|e| e["event"] == "folder-changed"
-                && e["payload"]["changed"] == json!(["Grupo.canvas"])),
-            "{heard:?}"
-        );
+        let heard = hear_until(&mut reader, told).await;
+        assert!(heard.iter().any(told), "{heard:?}");
         // And it is the file as a reader is served it.
         let read = call(
             &mut reader,

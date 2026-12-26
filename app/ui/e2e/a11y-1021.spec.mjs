@@ -48,6 +48,9 @@ test.describe("targets of 24 px", () => {
   test("a tab's close mark, the status bar's buttons", async ({ app, page }) => {
     await app.open();
     await app.quickOpen("01 - Guia");
+    // Two tabs: a pane with one draws no tab bar (2026-11-20).
+    await app.tabMenu();
+    await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
     const tab = page.locator(".tab[aria-selected='true']");
     const before = await tab.boundingBox();
     expect(await hitBox(page, ".tab[aria-selected='true'] .tab-close")).toEqual(Array(8).fill(true));
@@ -55,7 +58,8 @@ test.describe("targets of 24 px", () => {
     const mark = await page.locator(".tab[aria-selected='true'] .tab-close").boundingBox();
     expect(mark.width).toBe(17);
     expect(before.height).toBeLessThan(33);
-    for (const id of ["#toggle-side", "#toggle-right", "#report-bug"]) {
+    // The top row's toggles and arrows (2026-12-06), and the status bar's bug.
+    for (const id of ["#toggle-side", "#nav-back", "#nav-forward", "#toggle-right", "#report-bug"]) {
       expect(await hitBox(page, id), id).toEqual(Array(8).fill(true));
     }
     for (const sel of [".status-keys button:first-child", ".status-keys button:last-child"]) {

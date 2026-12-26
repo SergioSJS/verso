@@ -8,8 +8,8 @@ const EMPTY = '{\n\t"nodes":[],\n\t"edges":[]\n}';
 /** A 1x1 PNG. */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==", "base64");
 
-async function openBoard(app, path = "Mesa.canvas") {
-  await app.open();
+async function openBoard(app, path = "Mesa.canvas", query = undefined) {
+  await app.open(query);
   await app.writeOutside(path, EMPTY);
   await app.folderChanged([path], true);
   await expect(app.page.locator("#notes")).toContainText(path);
@@ -151,7 +151,8 @@ test.describe("in a tall, narrow window", () => {
 });
 
 test.describe("a board narrowed by the side bar, in a wide window", () => {
-  test.use({ viewport: { width: 1070, height: 770 } });
+  // Wider than 1100 px, where the file list is a column (up to it, a drawer: 2026-11-20).
+  test.use({ viewport: { width: 1120, height: 770 } });
 
   test("Verso's tools stay whole and usable as the board narrows into the phone layout and back", async ({ app, page }) => {
     await openBoard(app);
@@ -224,4 +225,60 @@ test("a picture card is cropped on the card: the node keeps the crop, the file i
   await page.getByTestId("board-tool-crop").click();
   await page.getByRole("button", { name: "Restaurar original" }).click();
   await expect.poll(async () => JSON.parse(await app.file("Mesa.canvas")).nodes[0].verso?.crop).toBeUndefined();
+});
+
+test("a drawing copied in Excalidraw keeps its pictures: each is a file of the folder and a card in its place", async ({ app, page }) => {
+  await openBoard(app);
+  const base = { angle: 0, strokeColor: "#1e1e1e", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false };
+  const picture = (id, x, more) => ({ ...base, id, type: "image", x, y: 0, width: 120, height: 80, status: "saved", fileId: "f1", scale: [1, 1], crop: null, ...more });
+  const clip = JSON.stringify({
+    type: "excalidraw/clipboard",
+    elements: [
+      { ...base, id: "caixa", type: "rectangle", x: 0, y: 200, width: 300, height: 60 },
+      picture("um", 0),
+      picture("dois", 200, { angle: 0.5, crop: { x: 0, y: 0, width: 0.5, height: 1, naturalWidth: 1, naturalHeight: 1 } }),
+    ],
+    files: { f1: { id: "f1", mimeType: "image/png", created: 1, dataURL: `data:image/png;base64,${PNG.toString("base64")}` } },
+  });
+  const box = await page.locator(".board-canvas").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.locator(".board-canvas .excalidraw").focus();
+  await page.evaluate((c) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", c);
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+  }, clip);
+  await expect.poll(async () => (await nodesOf(app)).filter((n) => n.type === "file").length).toBe(2);
+  const [a, b] = (await nodesOf(app)).filter((n) => n.type === "file").sort((x, y) => x.x - y.x);
+  // One picture, used twice: one file of the folder, and its bytes there.
+  expect(a.file).toMatch(/^assets\/image.*\.png$/);
+  expect(b.file).toBe(a.file);
+  expect(await page.evaluate((p) => window.__harness.bytes(p) !== null, a.file)).toBe(true);
+  expect([a.width, a.height, b.x - a.x, b.y - a.y]).toEqual([120, 80, 200, 0]);
+  expect(b.verso.crop).toEqual({ x: 0, y: 0, w: 0.5, h: 1 });
+  expect(a.verso?.crop).toBeUndefined();
+  // Nothing of a picture is left in the drawing; the rectangle is.
+  const kinds = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().map((e) => [e.type, e.angle]).sort());
+  expect((await kinds()).map(([k]) => k)).toEqual(["embeddable", "embeddable", "rectangle"]);
+  expect((await kinds()).some(([, angle]) => angle === 0.5)).toBe(true);
+  expect(await app.file("Mesa.canvas")).not.toContain("dataURL");
+  await expect(page.locator(".board-card-image img").first()).toBeVisible();
+  // One ⌘Z takes the whole paste back.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(kinds).toEqual([]);
+  // Opened again, the pictures of a paste are still there.
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await kinds()).length).toBe(3);
+});
+
+test("on a board one only reads, a pasted drawing writes no file", async ({ app, page }) => {
+  await openBoard(app, "Mesa.canvas", "?vault=empty&side=server&role=reader");
+  await page.locator(".board-canvas .excalidraw").focus();
+  await page.evaluate((b64) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", JSON.stringify({ type: "excalidraw/clipboard", elements: [{ id: "um", type: "image", x: 0, y: 0, width: 10, height: 10, fileId: "f1" }], files: { f1: { dataURL: `data:image/png;base64,${b64}` } } }));
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+  }, PNG.toString("base64"));
+  await page.waitForTimeout(500);
+  expect(await app.calls("create_file")).toHaveLength(0);
 });

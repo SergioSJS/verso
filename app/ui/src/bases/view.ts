@@ -7,8 +7,10 @@
 // layout — table, cards, list, kanban, calendar. The core evaluates; this
 // draws, and changes the base's YAML the way Obsidian's own menus do.
 
-import { commands, type BaseCell, type BaseGroup, type BaseResult, type PropertyValue } from "../bindings";
-import { icon } from "../icons";
+import { commands, type BaseCell, type BaseGroup, type BaseResult, type ContractError, type PropertyValue } from "../bindings";
+import { type IconName, icon } from "../icons";
+import type { MenuItem } from "../menu";
+import { afterPress } from "./drag";
 import { cellText, columnLabel, csv, errorText, h, markdownTable, type CellHost } from "./cells";
 import { renderCalendar } from "./calendar";
 import { renderCards } from "./cards";
@@ -18,7 +20,9 @@ import { renderMap, type MapHost } from "./map";
 import { stringsFor, type BaseStrings } from "./strings";
 import { renderTable } from "./table";
 import * as Y from "./yaml";
+import type { NoteEdit } from "../organize/noteEdits";
 import { placeInView } from "../screen/viewport";
+import { danger } from "../menuDanger";
 import { fold } from "../text";
 import { focusOnOpen } from "../screen/openFocus";
 
@@ -27,9 +31,17 @@ export type BaseHost = CellHost & {
   /** Write one property of a note (invariant 11: over what was read);
    *  null removes nothing and empties the value. */
   setProperty(path: string, key: string, value: PropertyValue | null): Promise<boolean>;
+  /** Several at once, all or none — an event's start and its end —, said
+   *  with the way back. */
+  change(path: string, edits: NoteEdit[], said: () => string): Promise<boolean>;
+  /** Whether this person may change that note: asked before a drag of it is
+   *  offered (a player changes some of a table's notes, not all). */
+  edits(path: string): boolean;
   /** A new note in `folder` holding `props`; its path, or null. */
   newNote(folder: string, props: [string, PropertyValue][]): Promise<string | null>;
-  menu(x: number, y: number, items: [string, () => void][]): void;
+  menu(x: number, y: number, items: MenuItem[]): void;
+  /** A failure of the core, said in the interface's language. */
+  failure(e: ContractError): string;
   status(text: string): void;
   ask(message: string, yes: string, no: string): Promise<boolean>;
   copy(text: string): Promise<void>;
@@ -96,6 +108,7 @@ const LAYOUTS = ["table", "cards", "list", "kanban", "calendar", "map"] as const
 type Layout = (typeof LAYOUTS)[number];
 const LAYOUT_ICONS: Record<string, string> = { table: "table", cards: "grid", list: "list", kanban: "kanban", calendar: "calendar", map: "globe" };
 
+const layoutIcon = (kind: string): IconName => (LAYOUT_ICONS as Record<string, IconName>)[kind] ?? "table";
 function layoutName(kind: string, s: BaseStrings): string {
   switch (kind) {
     case "table":
@@ -316,9 +329,9 @@ export class BaseView {
     more.addEventListener("click", () => {
       const r = more.getBoundingClientRect();
       this.host.menu(r.left, r.bottom + 4, [
-        [this.s.copyMarkdown, () => void this.copyMarkdown()],
-        [this.s.exportCsv, () => void this.copyCsv()],
-        [this.s.saveMarkdown, () => void this.saveMarkdown()],
+        [this.s.copyMarkdown, () => void this.copyMarkdown(), "copy"],
+        [this.s.exportCsv, () => void this.copyCsv(), "table"],
+        [this.s.saveMarkdown, () => void this.saveMarkdown(), "save"],
       ]);
     });
     const left = h("div", "base-bar-left");
@@ -386,9 +399,15 @@ export class BaseView {
       offset: -new Date().getTimezoneOffset(),
       lang: this.host.locale,
     });
-    if (seq !== this.seq) return;
+    // Nor is a card taken from under the pointer that drags it.
+    afterPress(this, () => {
+      if (seq === this.seq && !this.gone) this.answered(r, index);
+    });
+  }
+
+  private answered(r: Awaited<ReturnType<typeof commands.queryBase>>, index: number | null): void {
     if (r.status !== "ok") {
-      this.body.replaceChildren(h("p", "base-empty", `${this.s.baseEmbedFailed} ${r.error.message}`));
+      this.body.replaceChildren(h("p", "base-empty", `${this.s.baseEmbedFailed} ${this.host.failure(r.error)}`));
       return;
     }
     this.result = r.data;
@@ -499,6 +518,7 @@ export class BaseView {
     };
     const layout = (LAYOUTS as readonly string[]).includes(view.type) ? (view.type as Layout) : "table";
     if (layout !== "map") this.forget("map");
+    if (layout !== "calendar") this.forget("calendar");
     const drawn =
       layout === "cards"
         ? renderCards(ctx)
@@ -511,7 +531,8 @@ export class BaseView {
               : layout === "map"
                 ? renderMap(ctx, this.host.maps)
                 : renderTable(ctx);
-    this.body.replaceChildren(drawn);
+    // A layout that keeps its element (the calendar) keeps the keyboard too.
+    if (this.body.firstChild !== drawn || this.body.childElementCount !== 1) this.body.replaceChildren(drawn);
     this.body.dataset["layout"] = layout;
   }
 
@@ -519,13 +540,14 @@ export class BaseView {
   private viewMenu(): void {
     const s = this.s;
     const r = this.viewButton.getBoundingClientRect();
-    const items: [string, () => void][] = this.configs.map((v, i) => [
-      `${i === this.index ? "✓ " : "   "}${v.name || layoutName(v.type, s)} · ${layoutName(v.type, s)}`,
+    const items: MenuItem[] = this.configs.map((v, i) => [
+      `${v.name || layoutName(v.type, s)} · ${layoutName(v.type, s)}${i === this.index ? " ✓" : ""}`,
       () => {
         this.chosen = v.name;
         this.remember(v.name);
         void this.refresh();
       },
+      layoutIcon(v.type),
     ]);
     if (this.editable) {
       if (items.length > 0) items.push(["—", () => {}]);
@@ -543,6 +565,7 @@ export class BaseView {
             }
             this.change((text) => Y.addView(text, view).text);
           },
+          layoutIcon(kind),
         ]);
       }
       if (this.index !== null) {
@@ -555,8 +578,9 @@ export class BaseView {
             this.remember(name);
             this.change((text, i) => Y.duplicateView(text, i, name).text);
           },
+          "copy",
         ]);
-        items.push([
+        items.push(danger<MenuItem>([
           s.deleteView,
           () =>
             void this.host.ask(s.deleteViewAsk(this.view.name || layoutName(this.view.type, s)), s.delete, s.cancel).then((yes) => {
@@ -564,7 +588,8 @@ export class BaseView {
               this.chosen = null;
               this.change((text, i) => Y.removeView(text, i));
             }),
-        ]);
+          "trash",
+        ]));
       }
     }
     this.host.menu(r.left, r.bottom + 4, items);

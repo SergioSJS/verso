@@ -66,7 +66,13 @@ test("the Mesa log shows at least 7 entries on a phone, the header is one row, n
   const win = view.getByRole("button", { name: "Abrir a janela da Mesa" });
   await expect(win).toBeVisible();
   const wb = await win.boundingBox();
-  expect(wb.width).toBeGreaterThanOrEqual(40);
+  expect(Math.min(wb.width, wb.height)).toBeGreaterThanOrEqual(44);
+  for (const b of await view.locator(".table-hide:visible, .table-roster-button, .table-log .table-menu").all()) {
+    const { width, height } = await b.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.9);
+  }
+  // The panel's tabs share the sheet's whole width.
+  for (const t of await page.locator('#right-tabs > button[role="tab"]:visible').all()) expect((await t.boundingBox()).width).toBeGreaterThanOrEqual(Math.min(44, (page.viewportSize().width - 46) / 8) - 0.6);
   expect(wb.x + wb.width).toBeLessThanOrEqual(page.viewportSize().width);
   const tb = await view.locator(".table-title-name").boundingBox();
   expect(tb.width).toBeGreaterThan(40);
@@ -76,11 +82,14 @@ test("the Mesa log shows at least 7 entries on a phone, the header is one row, n
   const f = await field.boundingBox();
   for (const name of ["Anexar imagem", "Enviar", "Dados", /^Quem vê/, /salvas/i]) {
     const b = await view.getByRole("button", typeof name === "string" ? { name, exact: true } : { name }).first().boundingBox();
-    expect(b.width).toBeGreaterThanOrEqual(34);
-    expect(b.height).toBeGreaterThanOrEqual(40 - 1);
+    // A finger's 44 px (they were 36 by 40, 2026-12-22); a narrower phone gives a little of the width to the field.
+    expect(b.width).toBeGreaterThanOrEqual(page.viewportSize().width >= 386 ? 43.9 : 36);
+    expect(b.height).toBeGreaterThanOrEqual(43.9);
     expect(Math.abs(b.y + b.height / 2 - (f.y + f.height / 2))).toBeLessThan(30);
   }
   expect(f.height).toBeLessThan(50);
+  // Empty, its words stand on the one line it has: none cut below it.
+  expect(await field.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
 });
 
 test("the composer grows with its text up to four lines and keeps line breaks @layout", async ({ app, page }) => {

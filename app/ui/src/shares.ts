@@ -29,7 +29,7 @@ import { icon } from "./icons";
 import { dirOf, name } from "./paths";
 import { withServerProof } from "./serverProof";
 import { askServerProof } from "./serverProver";
-import { roleWord, sh } from "./shareStrings";
+import { roleWord, sh, withClash } from "./shareStrings";
 import { loadReadLinks, openReadLinkDialog } from "./readLinks";
 import { rl } from "./readLinkStrings";
 import { seatFirst, servedHere } from "./seatState";
@@ -52,6 +52,17 @@ export function mayShare(): boolean {
 
 /** The shares of the window's folder, asked again: the tree's marks follow. */
 export async function loadShares(): Promise<void> {
+  // One the server already says is no game master here (a player at a
+  // table) is never answered the list (403): not asked at all (M12 of the
+  // real-app test of 2026-11-21: a 403 in her console on every load).
+  const a = folderAccess();
+  if (a && (a.seat === "player" || a.seat === "visitor") && !servedHere()) {
+    owner = false;
+    shared.clear();
+    markShared();
+    dispatchEvent(new Event("verso:campaign-status"));
+    return;
+  }
   const r = await commands.shareList();
   owner = r.status === "ok";
   shared.clear();
@@ -232,7 +243,7 @@ function drawShareDialog(path: string): void {
         if (mayInvite(r.error)) return offerInvite(email.value.trim(), role.value);
         return void (status.textContent = said(r.error));
       }
-      status.textContent = sh.added(email.value.trim());
+      status.textContent = withClash(sh.added(email.value.trim()), r.data.name_clash);
       email.value = "";
       draw(r.data);
     });
@@ -288,7 +299,7 @@ function drawShareDialog(path: string): void {
             select.addEventListener("change", () => {
               void proved(() => commands.shareGrant(path, p.email, select.value)).then((r) => {
                 if (r.status !== "ok") return void (status.textContent = said(r.error));
-                status.textContent = sh.saved;
+                status.textContent = withClash(sh.saved, r.data.name_clash);
                 draw(r.data);
               });
             });

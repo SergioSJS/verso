@@ -18,12 +18,12 @@ use crate::pause::{arrived, hold};
 use crate::tests::block_on;
 use crate::tests_campaign::{Mesa, mesa, strings};
 
-fn set(whole: &str) -> Value {
+pub(crate) fn set(whole: &str) -> Value {
     json!({ "kind": "set", "set": { "whole": whole, "rows": [] }, "secret_name": null })
 }
 
 /// "Praça", seen by every player, with a note in it.
-async fn praca(m: &mut Mesa) {
+pub(crate) async fn praca(m: &mut Mesa) {
     let made = m
         .owner
         .call(
@@ -61,7 +61,7 @@ fn shown(listed: &Value, read: &Value) -> Vec<String> {
 }
 
 /// After the move, as it settled: the note keeps the access it had.
-async fn still_hidden(m: &mut Mesa, path: &str) {
+pub(crate) async fn still_hidden(m: &mut Mesa, path: &str) {
     for w in [&mut m.ana, &mut m.bia] {
         let listed = w.call("list_notes", json!({})).await;
         let read = w.call("read_note", json!({ "path": path })).await;
@@ -96,6 +96,39 @@ fn a_window_move_shows_no_player_the_file_before_its_access_follows() {
         assert!(moved.get("ok").is_some(), "{moved}");
         assert_eq!(shown(&listed, &read), Vec::<String>::new());
         still_hidden(&mut m, "Praça/Barão Zq.md").await;
+    });
+}
+
+/// A window's rename of a note the players see: at its new name it is read
+/// at once, before the folder's log has it there. The windows are told of
+/// the new name by then, and a player writing in the note goes with it.
+#[test]
+fn a_note_a_player_sees_is_read_at_its_new_name_as_soon_as_it_is_there() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let (heard, go) = hold("window-moved", &m.id);
+        let Mesa { owner, ana, .. } = &mut m;
+        let mover = owner.call(
+            "rename_entry",
+            json!({ "from": "Praça/Fonte.md", "to": "Praça/Chafariz.md" }),
+        );
+        let player = async {
+            arrived(heard).await;
+            let listed = ana.call("list_notes", json!({})).await;
+            let read = ana
+                .call("read_note", json!({ "path": "Praça/Chafariz.md" }))
+                .await;
+            let _ = go.send(());
+            (listed, read)
+        };
+        let (moved, (listed, read)) = tokio::join!(mover, player);
+        assert!(moved.get("ok").is_some(), "{moved}");
+        assert!(read.get("ok").is_some(), "{read}");
+        assert!(
+            strings(&listed["ok"]).contains(&"Praça/Chafariz.md".to_owned()),
+            "{listed}"
+        );
     });
 }
 
@@ -208,7 +241,7 @@ fn a_restored_note_is_shown_to_no_player_it_was_hidden_from() {
 }
 
 /// A hidden note made in "Praça", by its own access.
-async fn hidden_note(m: &mut Mesa, name: &str) -> String {
+pub(crate) async fn hidden_note(m: &mut Mesa, name: &str) -> String {
     let made = m
         .owner
         .call("create_note", json!({ "name": name, "text": "zq\n" }))
@@ -516,6 +549,84 @@ fn a_copy_of_a_hidden_notes_version_is_as_hidden_as_the_note() {
     });
 }
 
+/// *Duplicate* of a hidden note in a folder the players see: as hidden as
+/// the note, by the name the copy gets or by its bytes; a secret name goes
+/// with it. A copy of an open one, a file with new bytes, and a template
+/// hidden only by its folder leave the new file to its own folder.
+#[test]
+fn a_duplicate_of_a_hidden_note_is_as_hidden_as_the_note() {
+    use base64::Engine as _;
+    let b64 = |t: &str| base64::engine::general_purpose::STANDARD.encode(t);
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        let path = hidden_note(&mut m, "Praça/Diário Zq").await;
+        let read = m.owner.call("read_text", json!({ "path": path })).await;
+        let text = read["ok"]["text"].as_str().unwrap().to_owned();
+        m.r.server
+            .db
+            .campaign_secret_name(&m.id, &path, true)
+            .unwrap();
+        for (copy, bytes) in [
+            ("Praça/Diário Zq cópia.md", text.clone()),
+            // Edited before it is written; and under a name of its own.
+            ("Praça/Diário Zq copy 2.md", format!("{text}zq mais\n")),
+            ("Praça/Outro Zq.md", text.clone()),
+        ] {
+            let made = m
+                .owner
+                .call(
+                    "create_file",
+                    json!({ "path": copy, "base64": b64(&bytes) }),
+                )
+                .await;
+            assert_eq!(made["ok"], copy, "{made}");
+            still_hidden(&mut m, copy).await;
+        }
+        let secret = |p: &str| m.r.server.db.name_is_secret(&m.id, p).unwrap();
+        assert!(secret("Praça/Diário Zq cópia.md"));
+        assert!(!secret("Praça/Fonte.md"));
+        // One that is there already is refused, and nothing of it changes.
+        let again = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Praça/Fonte.md", "base64": b64(&text) }),
+            )
+            .await;
+        assert_eq!(again["err"]["kind"], "exists", "{again}");
+        let fonte = m
+            .ana
+            .call("read_note", json!({ "path": "Praça/Fonte.md" }))
+            .await;
+        assert!(fonte.get("ok").is_some(), "{fonte}");
+        let agua = fonte["ok"]["text"].as_str().unwrap().to_owned();
+        let modelo = "# Modelo Zq\n";
+        let kept = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Modelos Zq/Modelo.md", "base64": b64(modelo) }),
+            )
+            .await;
+        assert!(kept.get("ok").is_some(), "{kept}");
+        for (open, bytes) in [
+            ("Praça/Fonte cópia.md", agua.as_str()),
+            ("Praça/Nova Zq.md", "zq nova\n"),
+            ("Praça/Do modelo.md", modelo),
+            ("Praça/Vazia.md", ""),
+        ] {
+            let made = m
+                .owner
+                .call("create_file", json!({ "path": open, "base64": b64(bytes) }))
+                .await;
+            assert_eq!(made["ok"], open, "{made}");
+            let seen = m.ana.call("read_note", json!({ "path": open })).await;
+            assert!(seen.get("ok").is_some(), "{open}: {seen}");
+        }
+    });
+}
+
 /// A folder that holds a table, deleted and restored: the table comes back
 /// with it as it was — its state, its rights, its log — so its players see
 /// what they saw (the maintainer, 2026-11-05); emptied from the bin, the
@@ -599,5 +710,49 @@ fn a_tables_folder_restored_from_the_bin_is_the_table_it_was() {
         assert!(db.campaigns_of(&m.id).unwrap().is_empty());
         assert_eq!(db.campaign_unbinned(&m.id, ".trash").unwrap(), 0);
         assert_eq!(db.table_count(&m.id, &bin).unwrap(), 0);
+    });
+}
+
+/// What is hidden from one player alone stays hidden from her when she is
+/// taken out of the folder and let in again, or made to write in it for a
+/// while; what she alone was given does not come back (found by the shuffled
+/// orders, 2026-12-25, order 3062).
+#[test]
+fn what_is_hidden_from_one_player_alone_is_so_when_she_is_let_in_again() {
+    use crate::db::Role::{Editor, Reader};
+    block_on(async {
+        for by_role in [false, true] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            let of = |whole: &str, ana: &str| {
+                let rows = json!([{ "account": m.ana_id, "level": ana }]);
+                json!({ "kind": "set", "secret_name": null,
+                    "set": { "whole": whole, "rows": rows } })
+            };
+            let sets = [
+                ("Praça/Fonte.md", of("see", "none")),
+                ("Barão Zq.md", of("none", "see")),
+            ];
+            for (path, change) in sets {
+                let args = json!({ "paths": [path], "change": change });
+                let done = m.owner.call("access_set", args).await;
+                assert!(done.get("ok").is_some(), "{done}");
+            }
+            let db = &m.r.server.db;
+            if by_role {
+                db.grant(&m.id, &m.ana_id, Editor).unwrap();
+            } else {
+                db.revoke(&m.id, &m.ana_id).unwrap();
+            }
+            db.grant(&m.id, &m.ana_id, Reader).unwrap();
+            crate::campaign::forget(&m.r.server, &m.id);
+            for path in ["Praça/Fonte.md", "Barão Zq.md"] {
+                let read = m.ana.call("read_note", json!({ "path": path })).await;
+                assert!(read.get("err").is_some(), "{by_role} {path}: {read}");
+            }
+            let read = json!({ "path": "Praça/Fonte.md" });
+            let read = m.bia.call("read_note", read).await;
+            assert!(read.get("ok").is_some(), "{read}");
+        }
     });
 }

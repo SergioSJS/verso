@@ -192,7 +192,7 @@ fn two_devices_converge(fake: &Fake) {
             ("Uma.md", "# Uma\n"),
             ("Duas.md", "# Duas\n"),
             ("Tres.md", "# Tres\n"),
-            ("Quatro.md", "# Quatro\n"),
+            ("Quatro.txt", "# Quatro\n"),
             ("Notas/Café & chá.md", "# Café\n"),
         ],
     );
@@ -245,11 +245,11 @@ fn two_devices_converge(fake: &Fake) {
 
     // Both edit one file: the first to sync keeps the name; the other's
     // is kept beside it, and reaches the first. Nothing is lost.
-    write(&a, "Quatro.md", b"# Quatro de A\n");
-    write(&b, "Quatro.md", b"# Quatro de B\n");
+    write(&a, "Quatro.txt", b"# Quatro de A\n");
+    write(&b, "Quatro.txt", b"# Quatro de B\n");
     csync(&a);
     csync(&b);
-    assert_eq!(text(&b, "Quatro.md").as_deref(), Some("# Quatro de A\n"));
+    assert_eq!(text(&b, "Quatro.txt").as_deref(), Some("# Quatro de A\n"));
     let copy = files(&b)
         .into_iter()
         .find(|p| p.starts_with("Quatro (conflito, Mac, "))
@@ -260,12 +260,12 @@ fn two_devices_converge(fake: &Fake) {
     csync(&a);
     assert_eq!(text(&a, &copy).as_deref(), Some("# Quatro de B\n"));
     // An edit against a deletion: the edit wins, the file comes back.
-    delete(&a, "Quatro.md");
-    write(&b, "Quatro.md", b"# Quatro de B outra vez\n");
+    delete(&a, "Quatro.txt");
+    write(&b, "Quatro.txt", b"# Quatro de B outra vez\n");
     csync(&b);
     csync(&a);
     assert_eq!(
-        text(&a, "Quatro.md").as_deref(),
+        text(&a, "Quatro.txt").as_deref(),
         Some("# Quatro de B outra vez\n")
     );
     // The nonce of a kept connection: the second pass of an unchanged
@@ -389,7 +389,12 @@ fn the_form_is_checked_before_anything_is_asked_or_kept() {
     let none = Memory::without_keyring();
     let (answer, _) = ask(&|_| {}, "segredo", &none);
     assert_eq!(answer.problem.as_deref(), Some("no_keyring"));
-    assert!(answer.message.unwrap().starts_with("no keyring"));
+    assert!(
+        answer
+            .message
+            .unwrap()
+            .starts_with(crate::secrets::NO_KEYRING)
+    );
     // A secret over the keychain's limit.
     let (answer, _) = ask(&|_| {}, &"x".repeat(3000), &secrets);
     assert_eq!(answer.problem.as_deref(), Some("invalid"));
@@ -564,7 +569,7 @@ fn another_cloud_or_another_folder_is_a_first_sync() {
 #[test]
 fn the_conflict_copy_carries_the_name_set_without_a_server() {
     let fake = dav();
-    let a = device_on(&fake, &[("Quatro.md", "# Quatro\n")]);
+    let a = device_on(&fake, &[("Quatro.txt", "# Quatro\n")]);
     csync(&a);
     let b = device_on(&fake, &[]);
     csync(&b);
@@ -576,8 +581,8 @@ fn the_conflict_copy_carries_the_name_set_without_a_server() {
             .is_empty()
     );
     verso_core::servers::set_device_name(b.ctx.config.as_deref(), Some("Estudio da Ana")).unwrap();
-    write(&a, "Quatro.md", b"# de A\n");
-    write(&b, "Quatro.md", b"# de B\n");
+    write(&a, "Quatro.txt", b"# de A\n");
+    write(&b, "Quatro.txt", b"# de B\n");
     csync(&a);
     csync(&b);
     let copy = files(&b)

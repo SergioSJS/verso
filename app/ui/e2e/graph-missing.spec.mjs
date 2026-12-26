@@ -31,7 +31,7 @@ test.describe("the graph with notes that do not exist yet", () => {
     await expect(missing).toHaveCount(1);
     await expect(missing).toHaveAttribute("aria-label", "Goblin Rei — nota que ainda não existe");
     // Two notes link to it: two more edges.
-    await expect(page.locator("svg.graph line.edge")).toHaveCount(3);
+    await expect.poll(() => page.locator("svg.graph .edges").first().evaluate((p) => p.getAttribute("d").split("M").length - 1)).toBe(3);
     await expect(page.locator(".graph-count")).toHaveText("3 notas · 3 links · 1 ainda não existe");
     // Not by colour alone: hollow, dashed, and named in the legend.
     const circle = missing.locator("circle");
@@ -51,8 +51,9 @@ test.describe("the graph with notes that do not exist yet", () => {
     await expect(missing).toHaveCount(1);
     // The graph is one Tab stop; the arrows walk the nodes.
     await page.locator("svg.graph").focus();
-    const arrows = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
-    for (let i = 0; i < 24 && !(await missing.evaluate((n) => n.classList.contains("current"))); i++) await page.keyboard.press(arrows[i % 4]);
+    // From the first note, each arrow in turn: some way leads to the hollow one.
+    for (const way of [["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"], ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"], ["ArrowUp", "ArrowUp", "ArrowRight"], ["ArrowDown", "ArrowDown", "ArrowLeft"]])
+      for (let i = 0; i < 12 && !(await missing.evaluate((n) => n.classList.contains("current"))); i++) await page.keyboard.press(way[i % way.length]);
     await expect(missing).toHaveClass(/current/);
     expect(await app.file("Goblin Rei.md")).toBeNull();
     await page.keyboard.press("Enter");

@@ -7,9 +7,10 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { readFileSync } from "node:fs";
 
 await esbuild.build({
-  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library";`, resolveDir: ".", loader: "ts" },
+  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library"; export * from "./src/table/sound/ambienceEnds"; export * from "./src/table/sound/endWatch"; export * from "./src/table/sound/heardOwners";`, resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -303,5 +304,281 @@ describe("the server's music", () => {
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(f.calls.at(-1), ["cannot", 3]);
     s.close();
+  });
+  test("quick steps of the volume go one at a time, each over the answer to the last, and only the newest waits (2026-12-23)", async () => {
+    // The server as it judges: a change made on another revision is refused.
+    let rev = 1;
+    const sent = [];
+    const f = fakeApi();
+    f.api.change = async (wish, revision, value) => {
+      sent.push([wish, value]);
+      await new Promise((r) => setTimeout(r, 5));
+      return revision === rev ? { status: "ok", data: wire({ revision: ++rev, master: wish === "master" ? value : 100 }) } : { status: "error", error: { message: "the music changed meanwhile" } };
+    };
+    const s = await m.serverSound({ api: f.api, table: "", controls: true, playback: [wire()], explain: (e) => e.message, now: () => 0 });
+    const said = await Promise.all([95, 90, 85, 80, 75].map((v) => s.change("master", v)));
+    assert.deepEqual(said, [null, null, null, null, null], "none refused");
+    assert.deepEqual(sent, [["master", 95], ["master", 75]].slice(-sent.length), "the ones between are never sent");
+    assert.equal(s.music().master, 75);
+    // Another wish waits its turn too, and is never let go of.
+    assert.deepEqual(await Promise.all([s.change("master", 60), s.change("pause")]), [null, null]);
+    assert.deepEqual(sent.slice(-2).map((x) => x[0]), ["master", "pause"]);
+    s.close();
+  });
+});
+
+describe("a scene's sound that ends, and one that cannot be played (Fable 2026-11-21 sound-web I1, I2)", () => {
+  const door = (over = {}) => ({ revision: 3, path: "verso:sound/porta-abrindo-1", unseen: false, state: "playing", positionMs: 0, anchorMs: 10_000, master: 80, looping: false, durationMs: 1200, by: "", byId: "", unheard: [], cannot: [], ...over });
+  const played = (states) => new Map([...states].map(([k, v]) => [k, v.path]));
+  test("an effect played once is stopped when it ends, so Tocar and Tocar ao chamar play it again", () => {
+    const states = new Map([["b\u0000s", door()]]);
+    assert.deepEqual(m.endSteps(states, new Map(), 10_500, played(states)), [], "still sounding");
+    assert.deepEqual(m.endSteps(states, new Map(), 11_300, played(states)), [{ key: "b\u0000s", to: null }], "ended: stopped");
+    assert.equal(m.sounding(door(), 10_500), true);
+    assert.equal(m.sounding(door(), 11_300), false, "ended: the button says Tocar");
+    assert.equal(m.sounding(door({ state: "stopped" }), 10_100), false);
+    assert.equal(m.sounding(door({ looping: true }), 99_000), true, "a loop never ends");
+    assert.deepEqual(m.endSteps(new Map([["k", door({ looping: true })]]), new Map(), 99_000, new Map([["k", door().path]])), []);
+    assert.deepEqual(m.endSteps(new Map([["k", door({ durationMs: null })]]), new Map(), 99_000, new Map([["k", door().path]])), [], "a length not known yet: not ended");
+  });
+  test("a playlist goes on to its next track, wraps when it loops, and stops at its end", () => {
+    const list = { tracks: ["a.mp3", "b.mp3"], loop: false };
+    const at = (path, loop = false) => m.endSteps(new Map([["k", door({ path })]]), new Map([["k", { ...list, loop }]]), 20_000, new Map([["k", path]]));
+    assert.deepEqual(at("a.mp3"), [{ key: "k", to: "b.mp3" }]);
+    assert.deepEqual(at("b.mp3"), [{ key: "k", to: null }]);
+    assert.deepEqual(at("b.mp3", true), [{ key: "k", to: "a.mp3" }]);
+  });
+  // The game master with two windows at the table (Atlas bug hunt 2026-12-03):
+  // the one that did not play the scene knows no playlist and never stops it.
+  test("only the window that played a scene moves it on at its end", () => {
+    const states = new Map([["k", door({ path: "a.mp3" })]]);
+    const lists = new Map([["k", { tracks: ["a.mp3", "b.mp3"], loop: false }]]);
+    assert.deepEqual(m.endSteps(states, lists, 20_000, new Map([["k", "a.mp3"]])), [{ key: "k", to: "b.mp3" }]);
+    assert.deepEqual(m.endSteps(states, new Map(), 20_000, new Map()), [], "the other window: nothing, never a stop");
+    assert.deepEqual(m.endSteps(states, new Map(), 20_000, new Map([["k", "z.mp3"]])), [], "a track another window played since");
+  });
+  test("a scene's sound that cannot be played tells the table on the ambience channel and says it, in both languages", () => {
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /failed: \(\) => undefined/, "the player's failure is not dropped");
+    assert.match(src, /tableCannotPlay\(m\.revision, "ambience", table\.table, \{ board: h\.board, scene: h\.scene \}\)/);
+    assert.match(src, /fail\(soundStrings\(LANG\)\.failed\)/);
+    assert.match(src, /retryPlain\(el\) \|\| sourceCannotPlay/, "a source's second error is said");
+    const words = readFileSync(new URL("../src/board/soundStrings.ts", import.meta.url), "utf8");
+    assert.equal((words.match(/sourceFailed:/g) ?? []).length, 2, "pt and en");
+  });
+  test("a hidden window does not ask what it hears every two seconds, and asks again when shown (sound-web M3)", () => {
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    const ask = src.slice(src.indexOf("async function askHeard"), src.indexOf("async function askHeard") + 400);
+    assert.match(ask, /document\.hidden\) return;/);
+    assert.match(src, /visibilitychange", \(\) => void \(document\.hidden \|\| askHeard\(\)\)/);
+  });
+});
+
+describe("which window moves the table's music on at a track's end (Atlas bug hunt 2026-12-03)", () => {
+  const at = (path, revision) => ({ path, revision });
+  test("the window that asked for the track moves it on, once", () => {
+    const w = new m.EndWatch();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 4));
+    assert.equal(w.moveOn(at("a.mp3", 4)), true);
+    assert.equal(w.moveOn(at("a.mp3", 4)), false, "once");
+    w.asking("b.mp3");
+    w.heard(at("a.mp3", 4));
+    w.heard(at("b.mp3", 5));
+    assert.equal(w.moveOn(at("b.mp3", 5)), true, "the next one too");
+  });
+  test("another window of the game master, which knows no scene, never stops it", () => {
+    const other = new m.EndWatch();
+    other.heard(at("a.mp3", 4));
+    assert.equal(other.moveOn(at("a.mp3", 4)), false);
+  });
+  test("a track another window played since is no longer this one's", () => {
+    const w = new m.EndWatch();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 4));
+    w.heard(at("c.mp3", 6));
+    assert.equal(w.moveOn(at("c.mp3", 6)), false);
+  });
+  test("another table, or the server's music begun again: the revision counted afresh", () => {
+    const w = new m.EndWatch();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), true);
+    w.reset();
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), true, "after a table switch the same revision moves on again");
+    w.heard(at("a.mp3", 3));
+    assert.equal(w.moveOn(at("a.mp3", 3)), true);
+    w.heard(null);
+    w.asking("a.mp3");
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), true, "a revision that went back is a new track");
+  });
+  // run.ts with the watch, across a rejoin and between windows: soundRejoin.test.mjs.
+  test("a track another window asked for is stopped once, and only once", () => {
+    const w = new m.EndWatch();
+    w.heard(at("a.mp3", 1));
+    assert.equal(w.moveOn(at("a.mp3", 1)), false);
+    assert.equal(w.unowned(at("a.mp3", 1)), true);
+    assert.equal(w.unowned(at("a.mp3", 1)), false);
+    w.asking("b.mp3");
+    w.heard(at("b.mp3", 2));
+    assert.equal(w.unowned(at("b.mp3", 2)), false, "its own track is moved on, never stopped as nobody's");
+  });
+});
+
+// An iPhone's lock screen, a call or Siri leave the window's audio context
+// suspended or interrupted; the music routed through it (player.ts `route`)
+// still "plays", into nothing. Before 2026-12-03 only the dice's sound or the
+// chime (dice3d/audio.ts `armAudio`, gated by their switches) woke it, and
+// the table's gesture listener only when a play had been refused.
+describe("a context the system put to sleep (Atlas bug hunt 2026-12-03)", () => {
+  const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+  test("any gesture wakes it, whatever the dice's sound and the chime say", () => {
+    assert.match(src, /if \(blocked \|\| shareWaiting \|\| sleeping\(audioContext\(\)\?\.state\)\) hearTable\(\);/);
+    assert.match(src, /return state === "suspended" \|\| state === "interrupted";/);
+  });
+  test("its sleep is watched and said as Hear the table while the music plays", () => {
+    assert.match(src, /c\.addEventListener\("statechange"/);
+    assert.match(src, /const now = sleeping\(c\.state\) && \(tableAudible\(\) \|\| ambienceAudible\(\)\);/);
+    assert.match(src, /blocked: blocked \|\| asleep/);
+  });
+  test("the player still routes the music through the shared context", () => {
+    const player = readFileSync(new URL("../src/table/sound/player.ts", import.meta.url), "utf8");
+    assert.match(player, /const node = routeMedia\(this\.el, ctx\);/);
+  });
+});
+
+// A scene's track whose length nobody reported (review 2026-12-06): the game
+// master's window reported it only for the scene it plays, so a playlist's
+// second track, or an effect, played while he looked at another scene never
+// ended. The window that asked for a track learns its length wherever it is.
+describe("a scene's track length is learned by the window that asked for it, wherever it looks (review 2026-12-06)", () => {
+  const door = (over = {}) => ({ revision: 3, path: "b.mp3", unseen: false, state: "playing", positionMs: 0, anchorMs: 10_000, master: 80, looping: false, durationMs: null, by: "", byId: "", unheard: [], cannot: [], ...over });
+  test("the scenes this window played, playing, not looping, with no length; not the one its own player reads", () => {
+    const states = new Map([
+      ["A", door({ path: "a2.mp3" })],
+      ["B", door({ path: "b.mp3" })],
+      ["C", door({ path: "c.mp3", durationMs: 4000 })],
+      ["D", door({ path: "d.mp3", looping: true })],
+      ["E", door({ path: "e.mp3", state: "stopped" })],
+      ["F", door({ path: "f.mp3" })],
+    ]);
+    const mine = new Map([["A", "a2.mp3"], ["B", "b.mp3"], ["C", "c.mp3"], ["D", "d.mp3"], ["E", "e.mp3"], ["F", "other.mp3"]]);
+    assert.deepEqual(m.lengthsWanted(states, mine, "B"), [{ key: "A", path: "a2.mp3" }]);
+    assert.deepEqual(m.lengthsWanted(states, mine, null).map((w) => w.key), ["A", "B"]);
+    assert.deepEqual(m.lengthsWanted(states, new Map(), null), [], "another window of the game master: nothing");
+  });
+  test("ambience.ts probes those lengths each second and reports them as the scene's duration", () => {
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(src, /lengthsWanted\(states, mine, /);
+    assert.match(src, /void changeAmbience\(at, "duration", ms\)/);
+    assert.match(src, /function watchEnds\(\): void \{\n  if \(!runsAmbience\(\)\) return;\n  probeLengths\(\);/);
+  });
+});
+
+// A track that does not load or decode in the window that runs the playlist
+// (review 2026-12-06, decided 2026-12-06): skipped to the next with a notice
+// naming the file; when every track failed, the list stops and says so.
+describe("a playlist's track that cannot be played in the window that runs it (review 2026-12-06)", () => {
+  const tracks = ["a.mp3", "b.ogg", "c.mp3"];
+  test("the next track not failed yet; the end of a list that does not loop; all failed", () => {
+    assert.deepEqual(m.afterFailure(tracks, false, "b.ogg", new Set(["b.ogg"])), { to: "c.mp3", all: false });
+    assert.deepEqual(m.afterFailure(tracks, false, "c.mp3", new Set(["c.mp3"])), { to: null, all: false }, "the list's end: it ends");
+    assert.deepEqual(m.afterFailure(tracks, true, "c.mp3", new Set(["c.mp3"])), { to: "a.mp3", all: false }, "a looping list wraps");
+    assert.deepEqual(m.afterFailure(tracks, true, "c.mp3", new Set(["c.mp3", "a.mp3"])), { to: "b.ogg", all: false }, "a failed track is passed over");
+    assert.deepEqual(m.afterFailure(tracks, true, "c.mp3", new Set(tracks)), { to: null, all: true }, "every track failed: no spinning");
+    assert.deepEqual(m.afterFailure(tracks, false, "b.ogg", new Set(tracks)), { to: null, all: true });
+    assert.deepEqual(m.afterFailure(["x.mp3"], true, "x.mp3", new Set(["x.mp3"])), { to: null, all: true });
+    assert.deepEqual(m.afterFailure(tracks, false, "z.mp3", new Set(["z.mp3"])), { to: null, all: false }, "a track not of the list: nothing to walk");
+  });
+  test("the music and a scene's sound skip on a failure, only in the window that asked for the track, and say it in both languages", () => {
+    const run = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+    assert.match(run, /skipFailed\(/);
+    assert.match(run, /ends\.moveOn\(m\)/);
+    const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(amb, /afterFailure\(list\.tracks, list\.loop, /);
+    const words = readFileSync(new URL("../src/table/sound/strings.ts", import.meta.url), "utf8");
+    assert.equal((words.match(/skipped: \(name\) =>/g) ?? []).length, 2, "pt and en");
+    assert.equal((words.match(/noneCouldPlay: "/g) ?? []).length, 2, "pt and en");
+  });
+});
+
+// The person's own volume, mute and Follow are kept on this device
+// (localStorage), but each window read them once, when it loaded: a mute in
+// the laptop's window left the TV's window of the same app playing (review
+// 2026-12-06). Which of two windows sounds is not decided; the shared
+// setting reaching every window is a plain defect.
+describe("the person's own sound settings reach every window of the device (review 2026-12-06)", () => {
+  test("run.ts reads them again when another window writes them, and plays by them at once", () => {
+    const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+    assert.match(src, /addEventListener\("storage", \(e\) => \{\n\s+if \(e\.key !== KEY && e\.key !== null\) return;\n\s+own = readOwn\(\);\n\s+changed\(\);/);
+  });
+});
+
+// A scene's ambience or a positional source refused by the engine before
+// the person's first touch (autoplay), or a context put to sleep while only
+// they played, was silent with nothing on screen (review 2026-12-06): the
+// same "Hear the table" the music gets now shows.
+describe("a scene's sound waiting for a gesture asks for it as the music does (review 2026-12-06)", () => {
+  const run = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+  const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+  test("ambience.ts tells run.ts when its sound waits, and when it plays again", () => {
+    assert.match(amb, /function setBlocked\(on: boolean\): void \{\n\s+blocked = on;\n\s+setAmbienceWaiting\(on\);/);
+    assert.doesNotMatch(amb, /blocked = true\)/, "every refusal goes through setBlocked");
+    assert.match(amb, /blocked: \(\) => setBlocked\(true\)/);
+    assert.match(amb, /\.play\(\)\.catch\(\(e: unknown\) => void \(refused\(e\) && setBlocked\(true\)\)\)/);
+    assert.match(amb, /watchAmbienceAudible\(/);
+  });
+  test("the Music tab and the strip show Hear the table for it; a sleeping context counts it", () => {
+    assert.match(run, /ambienceWaiting/);
+    assert.match(run, /const now = sleeping\(c\.state\) && \(tableAudible\(\) \|\| ambienceAudible\(\)\);/);
+    const tab = readFileSync(new URL("../src/table/sound/tab.ts", import.meta.url), "utf8");
+    assert.match(tab, /\|\| shareWaiting \|\| ambienceWaiting\) lines\.push\(this\.hear\)/);
+    const mini = readFileSync(new URL("../src/table/sound/mini.ts", import.meta.url), "utf8");
+    assert.match(mini, /const show = soundOn\(\) && \(track \|\| !!live \|\| ambienceWaiting \|\|/);
+    // In a window that does not sound the table (here.ts), Sound here stands in for it.
+    assert.match(mini, /this\.hear\.hidden = elsewhere \|\| !\(\(track && blocked && !!m\?\.path\) \|\| shareWaiting \|\| ambienceWaiting\);/);
+  });
+});
+
+// A positional loop made before the window's audio context exists (an
+// iPhone before its first tap) is given its gain through `el.volume`, which
+// iOS ignores; the first tap made the context and replayed the loops but
+// never routed them, so they played at full volume until something else
+// re-ran `loopsFor` (review 2026-12-06). The loops are routed, and their
+// gain set, once the context runs.
+describe("a scene's loops made before the first tap get their gain once the context runs (review 2026-12-06)", () => {
+  const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+  test("loopsFor routes only with a running context; the context's start runs it again", () => {
+    assert.match(amb, /l\.node \?\?= ctx \? routeMedia\(l\.el, ctx\) : null;/);
+    const own = readFileSync(new URL("../src/dice3d/ownOutput.ts", import.meta.url), "utf8");
+    assert.match(own, /if \(ctx\.state !== "running"\) return null;/, "a context not running yet routes nothing");
+    assert.match(amb, /whenContext\(\(c\) => \{\n\s+changed\(\);\n\s+c\.addEventListener\("statechange", \(\) => void \(c\.state === "running" && changed\(\)\)\);/);
+  });
+});
+
+// Two boards open side by side (split view), both run by this window: closing
+// one cleared what the whole window heard, and the other's positional loops
+// stopped until its view moved (review 2026-12-06).
+describe("what the window hears, with several boards working it out (review 2026-12-06)", () => {
+  test("the last board to tell wins; one closing leaves the other's", () => {
+    const o = new m.HeardOwners();
+    const a = {};
+    const b = {};
+    assert.deepEqual(o.set(a, ["river"]), ["river"]);
+    assert.deepEqual(o.set(b, ["fire"]), ["fire"], "the last to tell");
+    assert.deepEqual(o.set(b, null), ["river"], "b closed: a's stays heard");
+    assert.deepEqual(o.set(a, ["river", "wind"]), ["river", "wind"]);
+    assert.equal(o.set(a, null), null, "none left: a player's window asks the server");
+    assert.equal(o.set(a, null), null, "closing twice is harmless");
+  });
+  test("each board names itself to the window's hearing", () => {
+    const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(amb, /export function setHeardHere\(owner: object, list: readonly \{ path: string; gain: number \}\[\] \| null\): void \{\n\s+const now = owners\.set\(owner, list\);/);
+    const use = readFileSync(new URL("../src/board/useSounds.tsx", import.meta.url), "utf8");
+    assert.match(use, /setHeardHere\(me, s \?/);
+    assert.match(use, /setHeardHere\(me, null\)/);
   });
 });

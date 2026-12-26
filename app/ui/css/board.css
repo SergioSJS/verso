@@ -1,11 +1,38 @@
 /* ---------- A board (ADR 0057): Excalidraw fills the tab; Verso draws each node inside it ---------- */
 .leaf.board-face .sheet { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .leaf.board-face .flags:empty { display: none; }
+/* The leaf's notice ("Você só lê esta pasta.") on a board: off the pane's
+   edge. */
+.leaf.board-face .flags { padding: 0 .75rem; }
+/* On a board with a scene (the mode rail's) the line gives the map its
+   room: a table player read Jogar with no read-only line (the gate's D9,
+   2026-11-17); Jogar went, the board keeps it (ADR 0124 R7). */
+.leaf.board-face:has(.board-rail) .flags, .leaf.board-face:has(.board-nothing) .flags { display: none; }
 /* The board's own layers stay inside it: a phone's side drawer is over the board, tools and all. */
 .board-host { flex: 1; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
 .board-host[hidden] { display: none; }
+/* The board while its room is out of reach (leaves/boardDown.ts): one line
+   over it, on a phone too, read and not changed until the link is back; an
+   edit tried meanwhile makes it pulse. */
+.board-down, .board-relayout { flex: none; padding: .45rem .75rem; font-size: .85rem; line-height: 1.35; color: var(--ink); background: var(--seal-wash); border-bottom: 1px solid var(--seal); }
+.board-down[hidden], .board-relayout[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .board-down.pulse { animation: board-down-pulse .3s ease-in-out 3; }
+}
+.board-down.pulse { outline: 2px solid var(--seal); outline-offset: -2px; }
+@keyframes board-down-pulse { 50% { background: var(--paper-3); } }
+/* A board another tool wrote, out of its room (leaves/boardRelayout.ts). */
+.board-relayout:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.board-relayout-say { flex: 1 1 16rem; }
+.board-relayout-go { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--seal); border-radius: 6px; cursor: pointer; }
+.board-relayout-go:disabled { opacity: .6; cursor: default; }
+@media (pointer: coarse) { .board-relayout-go { min-height: 44px; } }
 .board-mount, .board-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.board-root { position: relative; }
+.board-root { position: relative; isolation: isolate; }
+/* The board's own layers (the rail, Excalidraw's bars, the table bar on a
+   phone) stack inside it: never over the window's overlays — the settings,
+   the palette, a menu (the real-app retest of 2026-11-22: the scene chip lay
+   over the settings). */
 .board-loading { margin: 2rem auto; color: var(--ink-2); font-size: .9rem; }
 .board-main { flex: 1; min-height: 0; display: flex; }
 .board-canvas { flex: 1; min-width: 0; position: relative; }
@@ -35,6 +62,35 @@
    window's (a reader, a drawing to look at), not the person's to leave. */
 .board-canvas .excalidraw [data-testid="toolbar-image"],
 .board-canvas .excalidraw .disable-view-mode, .drawing-host .excalidraw .disable-view-mode { display: none !important; }
+/* Verso's corner tools are icons alone, each with its quick tip (the
+   triage of 2026-11-19: names beside them crowded the row, "barra de botões
+   cagada", and folded in a loop). The way into a scene (`is-named`) says
+   its name in Excalidraw's phone layout only (a phone, a tablet's narrow
+   pane), where what acts on a selection wraps to a second row rather than
+   leave the board or cut the name, in the desktop's order. */
+.board-canvas .excalidraw .board-tool-name { display: none; }
+.board-canvas .excalidraw--mobile .board-ex-tools .board-tool.is-named .board-tool-name { display: inline-block; max-width: 24ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .75rem; line-height: 1; }
+.board-canvas .excalidraw--mobile .board-ex-tools .board-tool.is-named .ToolIcon__icon { width: auto; min-width: var(--default-button-size); gap: .35rem; padding-inline: .45rem; }
+.board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon svg { flex: none; }
+.board-canvas .excalidraw--mobile .board-ex-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(var(--board-width, 100vw) - 16px); }
+.board-canvas .excalidraw--mobile .board-ex-tools .ToolIcon { flex: none; }
+/* A board lies under the window's tabs, never at the top of the screen:
+   Excalidraw kept the status bar's height free over its menu and its tools
+   all the same, an empty strip on an iPad (2026-12-23). */
+:is(.board-canvas, .drawing-host) .excalidraw { --sat: 0px; }
+/* The compact bar of a narrow pane, not of a phone (css/boardphone.css): its
+   nine tools share the pane's width, or its last, the way to all the
+   others, was past the edge (a tablet held sideways with the file list and
+   the panel out, 2026-12-23). */
+@media (min-width: 761px) and (min-height: 501px) {
+  .board-canvas .excalidraw--mobile .mobile-toolbar { gap: clamp(0px, calc((var(--board-width, 100vw) - 444px) / 8), 4px); }
+  .board-canvas .excalidraw--mobile .mobile-toolbar :is(.ToolIcon, .ToolIcon__icon, .dropdown-menu-button) { min-width: 0; max-width: calc((var(--board-width, 100vw) - 48px) / 9); }
+  /* What puts a card or a picture on the board is Desenho's: in a scene's
+     other modes, whose tools are the rail's, it pushed what acts on a
+     picked token to a second row, over Excalidraw's menu (the maintainer's
+     iPad with the table's panel open, 2026-12-23). */
+  .board-canvas .excalidraw--mobile[data-rail-mode]:not([data-rail-mode="draw"]) .board-ex-tools :is(.board-ex-insert, .board-ex-insert + .App-toolbar__divider) { display: none; }
+}
 .board-canvas .excalidraw .ToolIcon__icon.is-on { background: var(--color-surface-primary-container); }
 .board-canvas .excalidraw .ToolIcon__icon.is-on svg { color: var(--color-on-primary-container); }
 .board-canvas .excalidraw .board-ex-tools .ToolIcon__icon:disabled { opacity: .35; cursor: default; }
@@ -47,14 +103,25 @@
 .board-canvas .excalidraw .board-insert-menu .dropdown-menu-item-separator { height: 1px; margin: .3rem 0; background: var(--default-border-color); }
 .board-canvas .excalidraw .board-ex-search { display: inline-flex; align-items: center; gap: .25rem; }
 .board-canvas .excalidraw .board-ex-search svg { flex: none; width: var(--default-icon-size); height: var(--default-icon-size); color: var(--icon-fill-color); opacity: .7; }
-.board-canvas .excalidraw .board-ex-search input { width: 12ch; padding: .2rem .45rem; font: inherit; font-size: .82rem; color: var(--color-on-surface); background: var(--color-surface-high); border: 1px solid var(--color-surface-high); border-radius: var(--border-radius-md); }
-.board-canvas .excalidraw .board-ex-search input:focus { width: 18ch; outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.board-canvas .excalidraw .board-ex-search input { width: 16ch; padding: .2rem .45rem; font: inherit; font-size: .82rem; color: var(--color-on-surface); background: var(--color-surface-high); border: 1px solid var(--color-surface-high); border-radius: var(--border-radius-md); }
+.board-canvas .excalidraw .board-ex-search input:focus { width: 20ch; outline: 2px solid var(--color-primary); outline-offset: -1px; }
 .board-canvas .excalidraw .board-ex-search-icon { display: inline-flex; cursor: pointer; }
 /* A board too narrow for them on the top row puts Verso's tools in the
    middle of Excalidraw's footer (useToolsBelow), whose box lets the
    pointer through to the canvas: the tools take it back. */
 .board-canvas .excalidraw .footer-center:has(> .board-ex-tools) { justify-content: center; }
 .board-canvas .excalidraw .footer-center > .board-ex-tools { pointer-events: auto; }
+/* With the right panel open the board is that narrow, and the island with
+   "Buscar no board" stood over the scene's map in the middle of the footer
+   (the real-server round of 2026-11-18). There it is out of sight while it
+   is not in use: it comes back while the search has the caret or a word
+   (⌘F or Ctrl+F puts the caret there, as always) and while a selected card
+   or token offers its own buttons; the rest waits for the panel to close.
+   The same holds for the compact bar's island, in every mode but Desenho,
+   whose bar it goes with. */
+body:not(.no-right) .board-canvas .excalidraw :is(.footer-center > .board-ex-tools, .excalidraw--mobile[data-rail-mode]:not([data-rail-mode="draw"]) .board-ex-tools):not(:focus-within):not(:has(.board-ex-search input:not(:placeholder-shown))):not(:has(:is([data-testid="board-tool-open"], [data-testid="board-tool-swap"], [data-testid="board-tool-page-toggle"], [data-testid="board-tool-crop"], [data-testid="board-tool-promote"], [data-testid="board-tool-map"], [data-testid="board-tool-token"], [data-testid="board-tool-scene"], [data-testid="board-tool-hide"], [data-testid="board-tool-reveal"], [data-testid="board-tool-secret"], [data-testid="board-tool-front"], [data-testid="board-tool-back"]))) {
+  position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); border: 0 !important; box-shadow: none !important;
+}
 /* A narrow board (Excalidraw's phone layout): the field folds into its
    magnifier while it is empty and not in use, so the tools keep the row. */
 .board-canvas .excalidraw--mobile .board-ex-search input:not(:focus):placeholder-shown { width: 0; padding: 0; border-width: 0; }
@@ -115,8 +182,15 @@
 
 .board-card-body:empty { display: none; }
 .board-card-body > :first-child { margin-top: 0; }
+/* The heading or block the card names is not in the note: said over all of it. */
+.part-gone { font-size: .78rem; line-height: 1.35; color: var(--ink-2); border-left: 2px solid var(--seal); padding-left: .5rem; }
+.part-gone + :where(p, ul, ol, dl, pre, table, blockquote, div, hr, h1, h2, h3, h4, h5, h6, figure, details) { margin-top: 0; }
 .board-card-image { position: relative; flex: 1; min-height: 0; width: 100%; }
 .board-card-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* A video map (ADR 0121 item 9): fitted as a picture is, so its poster's tiles lie where it does. */
+.board-card-video > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; display: block; }
+/* The frame the video showed last, under it: what stays when WebKit lets a hidden page's video layer go. */
+.board-card-video > .board-video-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; display: block; }
 /* A cropped picture card (ADR 0057 point 10): the crop's part at its own
    proportions, as large as the card holds, centred; the picture laid out
    under it so that the part shows. */
@@ -149,7 +223,10 @@
 .board-card .pic { position: relative; display: block; width: fit-content; max-width: 100%; margin: .4em 0; }
 .board-card .pic > img { margin: 0; }
 .board-card .pic > .pic-full { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; }
-.board-cards-plane:not(.is-close) .pic-full { display: none; }
+.board-card-slot:not(.is-close) .pic-full { display: none; }
+/* A picture alone at its element's own box; the cover over Excalidraw's
+   stroke round it is the card's paper (cards.tsx, `--pic-pad`). */
+.board-card-bare { padding: var(--pic-pad, 0); }
 .board-card-text .board-card-body { font-family: var(--book); }
 .board-card-link { display: flex; flex-direction: column; gap: .15rem; padding: .5rem .6rem; }
 .board-card-link .board-card-head { border: 0; padding: 0; }
@@ -251,16 +328,21 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-export-options { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; margin-bottom: 1rem; font-size: .9rem; }
 .board-export-options label { display: inline-flex; align-items: center; gap: .35rem; }
 .board-export-options label.is-off { opacity: .5; }
+.board-export-note { margin: 0; color: var(--ink-2); font-size: .85rem; }
 .board-export-row { display: inline-flex; align-items: center; gap: .3rem; }
 .board-export-row > span { margin-right: .2rem; color: var(--ink-2); }
-.board-export-row button, .board-export-actions button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
+.board-export-row button { padding: .3rem .7rem; border-radius: 5px; color: var(--ink-2); border: 1px solid var(--hair); background: var(--paper); font-size: .88rem; }
 .board-export-row button[aria-checked="true"] { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
 .board-export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.board-export-actions button:hover:not(:disabled), .board-export-row button:hover { color: var(--ink); background: var(--paper-3); }
-.board-export-actions button.primary { color: var(--paper); background: var(--seal); border-color: var(--seal); }
-.board-export-actions button.primary:hover:not(:disabled) { color: var(--paper); background: var(--seal); filter: brightness(1.08); }
-.board-export-actions button:disabled { opacity: .5; }
+.board-export-row button:hover { color: var(--ink); background: var(--paper-3); }
 .board-export-gap { flex: 1; }
+/* The teleport's far picker: each list a field of its own, the word above, the list taking the width of the box (a long board or scene name is cut with an ellipsis, never run off the edge) and keeping its height when it is off. */
+.board-tp-far { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: .6rem; }
+.board-tp-far .board-export-row { display: flex; flex-direction: column; align-items: stretch; gap: .2rem; min-width: 0; }
+.board-tp-far .board-export-row > span { margin: 0; color: var(--ink-2); }
+.board-tp-far select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.board-tp-far select:disabled { opacity: .6; }
+@media (pointer: coarse) { .board-tp-far select { min-height: var(--touch); } }
 .board-root .board-canvas .excalidraw .context-menu li[data-testid="copyElementLink"],
 .board-canvas[data-card-selected] .excalidraw .context-menu li[data-testid="hyperlink"],
 .board-canvas[data-card-selected] .excalidraw .App-menu__left button[title$="+K"] { display: none; }
@@ -270,6 +352,8 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    selection canvas (z 2); above both while a card is entered. */
 .board-cards { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 .board-cards.has-active { z-index: 3; }
+/* A token held (dragged) drawn again over the scene's grid, walls and sight (cards.tsx). */
+.board-cards.board-cards-held { z-index: 3; }
 /* The shape being drawn — Excalidraw's canvas of the new element, between
    the drawing and the selection — is above the cards while the pointer
    draws it, as the drawing over a card is once it is done. */
@@ -283,6 +367,9 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    painted again at its size when the cards are laid out after a zoom. */
 .board-cards-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; transform-origin: 0 0; will-change: transform; }
 .board-card-slot { position: absolute; left: 0; top: 0; overflow: hidden; will-change: transform; }
+/* A token is round by itself; its selected box may lie outside its cell (token.css). */
+.board-card-slot.is-token { overflow: visible; }
+.board-card-slot.is-huge { will-change: auto; }
 /* Far from the view: kept, with what it drew, and not laid out. */
 .board-card-slot.is-far { display: none; }
 /* Excalidraw's own boxes for the cards are empty (the layer draws the
@@ -296,10 +383,15 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-card-slot.is-active .board-card-body { overflow: auto; }
 .board-card-placeholder { width: 100%; height: 100%; }
 
+/* A player's tab whose file left their list: nothing of it shows while the
+   window waits to know whether it was renamed (leaf.ts, `goneForThem`). */
+/* Not 'visibility': it takes the caret out of the sheet being written, and
+   the words typed in that moment went nowhere. */
+.leaf.veiling > * { opacity: 0 !important; pointer-events: none !important; }
 /* A tab whose file could not be read: the reason and a way to try again,
    in place of an editor nothing could be saved from (review board.md,
    reading 3, finding 4). */
-.leaf.failed > :not(.leaf-head):not(header):not(.load-failure) { display: none !important; }
+.leaf.failed > :not(.leaf-head):not(header):not(.load-failure), .leaf.failed > .note-head { display: none !important; }
 .load-failure { margin: 3rem auto; max-width: 34rem; padding: 0 1.5rem; color: var(--ink-2); }
 .load-failure-title { font-family: var(--display); font-size: 1.2rem; color: var(--ink); }
 .load-failure button { margin-top: .6rem; }
@@ -324,3 +416,18 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-card-gate-actions { display: flex; gap: .5rem; }
 .board-card-slot.is-active .board-card-page-frame > iframe { pointer-events: auto; }
 .board-card-interact[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); }
+/* Excalidraw's hint under its toolbar ("to move the canvas, hold…"): a
+   small pill on the paper, not grey words over a map, and never in the
+   way of a click. */
+.board-canvas .excalidraw .HintViewer { align-items: center; }
+/* Without a mouse there is no wheel to hold and no letter to press: neither
+   that hint nor the letter under each tool (an iPad, 2026-12-23). */
+@media (hover: none) and (pointer: coarse) {
+  .board-canvas .excalidraw .HintViewer:has(kbd), .board-canvas .excalidraw .ToolIcon__keybinding { display: none; }
+}
+.board-canvas .excalidraw .HintViewer > span { width: max-content; max-width: min(46rem, calc(100vw - 2rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .1rem .55rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); box-shadow: 0 1px 4px -2px oklch(0% 0 0 / .3); }
+/* One tool looks active (the UX review of 2026-11-19, I9): while a table tool
+   (Régua, Paredes, Névoa, Teleporte) is on, Excalidraw's own tool keeps its
+   state but is drawn as the others are. */
+.board-canvas .excalidraw.is-table-tool .ToolIcon.ToolIcon--checked .ToolIcon__icon:not(:hover) { background: transparent; --icon-fill-color: inherit; }
+.board-canvas .excalidraw.is-table-tool .ToolIcon.ToolIcon--checked .ToolIcon__icon:not(:hover) svg { color: var(--icon-fill-color); fill: none; }

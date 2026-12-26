@@ -26,5 +26,7 @@ test("the window opens on the demo vault", async ({ app }) => {
   await app.open();
   await expect(app.page.locator("#notes")).toContainText("00 - Bem-vindo ao Verso");
   await app.quickOpen("00 - Bem-vindo");
-  await expect(app.page.locator(".tab", { hasText: "00 - Bem-vindo ao Verso" }).first()).toBeVisible();
+  // One tab: its bar is not drawn, the note's own row names it (2026-11-20).
+  await expect(app.page.locator(".tab", { hasText: "00 - Bem-vindo ao Verso" })).toHaveCount(1);
+  await expect(app.page.locator(".pane.focused .leaf:not([hidden]) .note-title")).toHaveText("00 - Bem-vindo ao Verso");
 });

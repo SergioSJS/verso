@@ -17,13 +17,14 @@
 
 import { icon } from "../icons";
 import { addDieToNotation, adjustModifier, COMPOSER_DICE, dieKind, dieKindLabel, EMPTY_COMPOSER, fromNotation, keepOf, MAX_COMPOSER_MODIFIER, parseRollLine, removeDieFromNotation, toggleKeep, toNotation, withFormula, type ComposerState, type DieKind, type Keep } from "./composer";
-import { keyboardInset, onViewport } from "../screen/viewport";
-import { h } from "../dom";
+import { afterClick, afterPress, keyboardInset, onViewport } from "../screen/viewport";
+import { h, ui } from "../dom";
 import { showMenu } from "../menu";
 import { openRoller } from "../dice/roller";
 import { tableSource } from "./record";
 import { isServerTable, type TableSource } from "./model";
 import { ts } from "./trayStrings";
+import { tt } from "./strings";
 import { dieIcon } from "./dieIcon";
 import { SavedRolls } from "./savedPanel";
 import { focusOnOpen } from "../screen/openFocus";
@@ -213,17 +214,18 @@ export class Tray {
       opener.focus();
     });
     document.addEventListener("pointerdown", (e) => {
-      if (this.anyOpen() && e.target instanceof Node && !this.el.contains(e.target)) this.closePops();
+      if (this.anyOpen() && e.target instanceof Node && !this.el.contains(e.target)) afterClick(() => this.closePops());
     });
     this.observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => this.fit()) : null;
     this.observer?.observe(this.scroll);
+    this.scroll.addEventListener("scroll", () => this.cue(), { passive: true });
     this.paint();
     // A phone: the sheet rises above the keyboard while a field of the row has it (the message field's own does the same).
-    const follow = (): void => {
+    const follow = afterPress((): void => {
       const a = document.activeElement;
       if (a instanceof HTMLInputElement && this.el.contains(a)) document.body.style.setProperty("--table-kb", `${keyboardInset()}px`);
       else if (!(a instanceof HTMLTextAreaElement)) document.body.style.removeProperty("--table-kb");
-    };
+    });
     this.el.addEventListener("focusin", follow);
     this.el.addEventListener("focusout", () => setTimeout(follow));
     onViewport(follow);
@@ -239,7 +241,11 @@ export class Tray {
     b.setAttribute("aria-label", ts.add(label));
     b.setAttribute("aria-keyshortcuts", "Delete Shift+Enter");
     const shape = dieIcon(kind, "tray-die-icon");
-    if (shape) b.append(shape);
+    // Under the shape on a touch screen, which has no tooltip to name it: a
+    // new player could not tell a d8 from a d10 (2026-12-22; table.css).
+    const name = h("span", "tray-die-name", label);
+    name.setAttribute("aria-hidden", "true");
+    if (shape) b.append(shape, name);
     else b.append(h("span", "tray-die-text", label));
     const count = h("span", "tray-count");
     count.setAttribute("aria-hidden", "true");
@@ -290,6 +296,7 @@ export class Tray {
     b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", () => {
       const base = this.state();
+      if (!base && !parseRollLine(this.host.input.value)) return this.host.showError(ts.wordsTyped);
       if (!base || base.terms.length === 0) return;
       this.write(withFormula(this.host.input.value, toNotation(toggleKeep(base, which))));
     });
@@ -328,8 +335,10 @@ export class Tray {
   private addDie(kind: DieKind): void {
     const value = this.host.input.value;
     const line = parseRollLine(value);
-    // A plain message in the field is not touched (as Foundry's tray does not).
-    if (!line && value.trim() !== "") return;
+    // A plain message in the field is not touched (as Foundry's tray does
+    // not), and the press is answered: on a phone, 2026-12-23, dice pressed
+    // over a typed word did nothing at all.
+    if (!line && value.trim() !== "") return this.host.showError(ts.wordsTyped);
     const formula = line?.formula ?? "";
     if (formula === "") {
       const first = fromNotation(addDieToNotation("", kind)) ?? EMPTY_COMPOSER;
@@ -387,6 +396,8 @@ export class Tray {
     const choose = (secret: boolean) => (): void => {
       const t = tableSource();
       if (isServerTable(t)) t.secret = secret;
+      // The line of the last secret roll does not outlive the choice.
+      if (!secret && ui.status.textContent === tt.secretRollStatus) ui.status.textContent = "";
       this.mode.focus();
     };
     const box = this.mode.getBoundingClientRect();
@@ -438,6 +449,7 @@ export class Tray {
       this.place(false, false);
       this.moved = { keep: false, mod: false };
       this.paint();
+      this.cue();
       return;
     }
     const active = document.activeElement;
@@ -453,8 +465,17 @@ export class Tray {
       }
     }
     this.moved = state;
+    this.cue();
     if (active instanceof HTMLElement && document.activeElement !== active && this.el.contains(active)) active.focus({ preventScroll: true });
     this.paint();
+  }
+
+  /** Whether the row goes on past an edge, said there (table.css): on a
+   *  phone KH and KL were whole off the screen with nothing to tell of them. */
+  private cue(): void {
+    const { scrollLeft, clientWidth, scrollWidth } = this.scroll;
+    this.row.classList.toggle("more-before", scrollLeft > 4);
+    this.row.classList.toggle("more-after", scrollLeft + clientWidth < scrollWidth - 4);
   }
 
   private place(keep: boolean, mod: boolean): void {

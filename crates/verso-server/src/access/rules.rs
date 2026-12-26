@@ -12,7 +12,10 @@
 //!
 //! - the **seat**, who the person is at the table: derived from the role
 //!   alone, never from the credential (item 6) — the owner is the game
-//!   master, an editor or a reader is a player, a read link a visitor;
+//!   master, an editor or a reader is a player, a read link a visitor —
+//!   except that the game master may mark a player a **co-game-master** at
+//!   one table ([`Right::CoMaster`], ADR 0121 item 22, T9c): a seat beside
+//!   player, kept per table, never read from a folder role;
 //! - the **access of each path**, per player: *does not see*, *sees*,
 //!   *edits* ([`Level`]), set on a file or on a folder, the folder's set
 //!   replacing what is inside it, a file's own set being an exception
@@ -144,9 +147,16 @@ pub enum Right {
     CreatesNotes,
     /// Create a board (and a drawing) in a folder the player edits.
     CreatesBoards,
+    /// Not a right but a seat: the game master marked the player a
+    /// co-game-master of this table (ADR 0121 item 22, T9c). Kept in the
+    /// same rows as the rights so that it follows the table's lifecycle (a
+    /// renamed, binned, restored or deleted table; a person who leaves),
+    /// and left out of [`Right::ALL`], the four the window lists as rights.
+    CoMaster,
 }
 
 impl Right {
+    /// The four rights of K.6 (not [`Right::CoMaster`], a seat).
     pub const ALL: [Self; 4] = [
         Self::Images,
         Self::Files,
@@ -162,13 +172,17 @@ impl Right {
             Self::Files => "files",
             Self::CreatesNotes => "create_notes",
             Self::CreatesBoards => "create_boards",
+            Self::CoMaster => "co_master",
         }
     }
 
-    /// The right a word names.
+    /// The right (or the seat) a word names.
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|r| r.as_str() == s)
+        Self::ALL
+            .into_iter()
+            .chain([Self::CoMaster])
+            .find(|r| r.as_str() == s)
     }
 }
 
@@ -318,6 +332,28 @@ pub enum Action {
     /// master's alone in V1, whatever the credential. Named so because
     /// `Share` is 0113's action for shares.
     Broadcast,
+    /// Run the table's play on a board (ADR 0121 item 22, T9c): what the
+    /// game master and a co-game-master do — edit inside a scene, move any
+    /// token, draw and toggle walls and doors, hide and show elements, set
+    /// the initiative, bring everyone to a place. The seat decides, with a
+    /// credential that writes, never a phone (as `ManageTable`).
+    Run,
+    /// Move a token of a note inside a scene, its place only (ADR 0121 item
+    /// 5, T10; an amendment to section B): asked of the token's **note**,
+    /// it is the note's *Edits* — the account that may edit a character's
+    /// sheet moves its tokens, whatever its right on the board (a player who
+    /// only sees the board writes the token's place, and nothing else). A
+    /// capped credential counts as capped (a phone paired as a reader moves
+    /// nothing); a visitor never moves. The room's judge asks it, then the
+    /// walls, the scene's bounds and the pause (`verso_core::board_move`).
+    MoveToken,
+    /// Pause the scene (ADR 0121 T10): the game master's alone. Recorded
+    /// here, as a row of the one table, so that T10 asks it and a
+    /// co-game-master is refused by the vectors, not by a check of its own.
+    Pause,
+    /// Upload the fog's map tiles (ADR 0121 T11): the game master's alone,
+    /// recorded as [`Action::Pause`] is.
+    FogTiles,
     /// Change who sees and who edits (the access of a path).
     ManageAccess,
     /// Make a table, open it, close it, set its limits.
@@ -325,6 +361,11 @@ pub enum Action {
     Share,
     /// Invite someone who has an account.
     Invite,
+    /// Delete the folder itself from the server, into the folder trash
+    /// (ADR 0123): its owner's alone — never a member, a player, a share's
+    /// person, a paired phone or a read-only credential. The server's admin
+    /// does it from the console, outside this table.
+    DeleteFolder,
     /// Invite someone who has none, at `role`: the folder's owner who is the
     /// server's admin, or on a UniVerso one the admin lets make folders, to
     /// read ([`invites_new`]; 0081 item 4, revised by ADR 0117 D7 (e)).
@@ -370,6 +411,11 @@ pub struct Asker {
 pub enum Seat {
     /// The folder's owner.
     Master,
+    /// A player the game master marked a co-game-master at this table
+    /// (ADR 0121 item 22, T9c): sees the table whole and runs its play;
+    /// never manages it, pauses it or uploads its tiles. Only
+    /// [`AccessFacts::seat_at`] says it (a flag of a table, not of a role).
+    CoMaster,
     /// An editor or a reader. An editor edits every file they see (K.1).
     Player,
     /// A read link: a player with no name, only the *Whole table* rows.
@@ -477,6 +523,8 @@ impl Verdict {
 pub enum Why {
     /// The game master: always.
     Master,
+    /// A co-game-master: the whole table, while it is open (T9c).
+    CoMaster,
     /// No table: the folder's role decides.
     Role,
     /// The path's own set.
@@ -566,8 +614,7 @@ impl AccessFacts {
     /// the table's state, the sets and the role's edit-all come together.
     #[must_use]
     pub fn level(&self, who: &Asker, t: &Target<'_>) -> (Level, Why) {
-        let seat = who.seat();
-        if seat == Seat::Stranger {
+        if who.seat() == Seat::Stranger {
             return (Level::None, Why::Default);
         }
         let Some(table) = self.table_of(t.path) else {
@@ -579,11 +626,17 @@ impl AccessFacts {
             };
             return (level, Why::Role);
         };
+        let seat = self.seat_at(who, &table.root);
         if seat == Seat::Master {
             return (Level::Edit, Why::Master);
         }
         if !table.open {
             return (Level::None, Why::Closed);
+        }
+        // A co-game-master is served the table whole and edits inside it
+        // (the folder's role says nothing here).
+        if seat == Seat::CoMaster {
+            return (Level::Edit, Why::CoMaster);
         }
         let account = (seat == Seat::Player).then_some(who.account.as_str());
         let (level, why) = self.set_level(t.path, &table.root, account, t.kind, t.derived);
@@ -606,6 +659,29 @@ impl AccessFacts {
             .any(|t| crate::campaign::covers(path, &t.root))
     }
 
+    /// The seat of `who` at the table rooted at `root`: the role's seat,
+    /// and a player the game master marked a co-game-master there is one
+    /// ([`Right::CoMaster`]). Never above the role's: a visitor, a stranger
+    /// and the game master keep theirs.
+    #[must_use]
+    pub fn seat_at(&self, who: &Asker, root: &str) -> Seat {
+        let seat = who.seat();
+        if seat == Seat::Player && self.has_right(root, &who.account, Right::CoMaster) {
+            Seat::CoMaster
+        } else {
+            seat
+        }
+    }
+
+    /// Whether `account` is a co-game-master at the table that holds
+    /// `path`, and the table is open: a closed table shuts a co-game-master
+    /// out as it shuts a player out (only the game master reopens it).
+    #[must_use]
+    pub fn co_master_of(&self, account: &str, path: &str) -> bool {
+        self.table_of(path)
+            .is_some_and(|t| t.open && self.has_right(&t.root, account, Right::CoMaster))
+    }
+
     /// Whether `account` was given `right` at the table rooted at `root`
     /// (K.6).
     #[must_use]
@@ -619,9 +695,9 @@ impl AccessFacts {
 #[must_use]
 pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verdict {
     use Action::{
-        Attach, Broadcast, Clear, Create, Delete, DeleteEntry, Edit, Invite, InviteNew,
-        ManageAccess, ManageTable, Move, Play, Rename, Roll, RollSecret, Say, See, SeeSecretBlocks,
-        SeeSecretRolls, SendFile, Share,
+        Attach, Broadcast, Clear, Create, Delete, DeleteEntry, DeleteFolder, Edit, FogTiles,
+        Invite, InviteNew, ManageAccess, ManageTable, Move, MoveToken, Pause, Play, Rename, Roll,
+        RollSecret, Run, Say, See, SeeSecretBlocks, SeeSecretRolls, SendFile, Share,
     };
     use Reason::{
         Credential, NoRight, NoRole, NotAdmin, NotMaster, NotSeen, Phone, ReadOnly, TableClosed,
@@ -629,12 +705,16 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
     };
     use Verdict::{Allow, Deny};
 
-    let seat = who.seat();
-    if seat == Seat::Stranger {
+    let base = who.seat();
+    if base == Seat::Stranger {
         return Deny(NoRole);
     }
-    let master = seat == Seat::Master;
     let table = f.table_of(t.path);
+    // The seat at the table that holds the path: a co-game-master is one
+    // there only (T9c).
+    let seat = table.map_or(base, |x| f.seat_at(who, &x.root));
+    let master = seat == Seat::Master;
+    let co = seat == Seat::CoMaster;
     let in_table = table.is_some();
     let (level, why) = f.level(who, t);
     let closed = why == Why::Closed;
@@ -693,7 +773,9 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
             }
             if level >= Level::See { Allow } else { unseen() }
         }
-        Edit => edit(level),
+        // The note's *Edits*: its tokens' place follows who edits the sheet
+        // (T10).
+        Edit | MoveToken => edit(level),
         // A new file into a file the person edits: the level and the
         // credential; at a table, another file than an image also needs the
         // right *Files* (K.6). The game master and the folder's editors
@@ -795,6 +877,10 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
         SeeSecretBlocks => {
             if master && in_table {
                 Allow
+            } else if co {
+                // The seat sees the table whole, with any credential, while
+                // the table is open to it (T9c).
+                if closed { unseen() } else { Allow }
             } else if seat == Seat::Visitor {
                 Deny(Visitor)
             } else {
@@ -819,7 +905,41 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
                 Deny(NotMaster)
             }
         }
-        ManageAccess | ManageTable | Share | Invite => owner(),
+        // The game master's play on a board, and a co-game-master's: the
+        // seat, with a credential that writes, never a phone (T9c).
+        Run => {
+            if co && closed {
+                unseen()
+            } else if !(master || co) {
+                Deny(NotMaster)
+            } else if who.phone {
+                Deny(Phone)
+            } else {
+                needs_write()
+            }
+        }
+        // The game master's alone, even against a co-game-master (T9c,
+        // recorded for T10 and T11).
+        Pause => {
+            if master {
+                needs_write()
+            } else {
+                Deny(NotMaster)
+            }
+        }
+        // Uploading a fogged map's tiles (ADR 0121 item 9, T11b): the game
+        // master's alone, from a device acting as him — never a capped
+        // device, a phone (item 22).
+        FogTiles => {
+            if !master {
+                Deny(NotMaster)
+            } else if who.phone {
+                Deny(Phone)
+            } else {
+                needs_write()
+            }
+        }
+        ManageAccess | ManageTable | Share | Invite | DeleteFolder => owner(),
         InviteNew { role } => match owner() {
             Allow if !invites_new(who.admin, who.may_create, role) => Deny(NotAdmin),
             other => other,
@@ -1062,5 +1182,78 @@ mod tests {
             may(&f, &player(Role::Owner), Action::Edit, &a),
             Verdict::Allow
         );
+    }
+
+    #[test]
+    fn a_co_game_master_is_a_seat_of_one_table_and_never_the_owners() {
+        // ADR 0121 item 22, T9c: the game master marks a player at one
+        // table. The mark is read from the facts, not from the role.
+        let mut f = facts("t", &[("t/a.md", set(Level::None))]);
+        let ana = player(Role::Reader);
+        let hidden = Target::new("t/a.md", Kind::Note);
+        let board = Target::new("t/b.canvas", Kind::Board);
+        let table = Target::new("t", Kind::Table);
+        // Unmarked she is a player: the hidden note is not there for her.
+        assert_eq!(f.level(&ana, &hidden).0, Level::None);
+        assert!(!may(&f, &ana, Action::Run, &table).allowed());
+        f.rights
+            .insert(("t".to_owned(), "ana".to_owned(), Right::CoMaster));
+        // Marked: the table whole (a note no set covers, a board), the
+        // secret blocks, and the play.
+        assert_eq!(f.level(&ana, &hidden), (Level::Edit, Why::CoMaster));
+        assert!(may(&f, &ana, Action::See, &hidden).allowed());
+        assert!(may(&f, &ana, Action::Edit, &board).allowed());
+        assert!(may(&f, &ana, Action::SeeSecretBlocks, &hidden).allowed());
+        assert!(may(&f, &ana, Action::Run, &table).allowed());
+        // Never what is the game master's alone.
+        for a in [
+            Action::ManageAccess,
+            Action::ManageTable,
+            Action::DeleteFolder,
+            Action::Pause,
+            Action::FogTiles,
+            Action::Play,
+            Action::Broadcast,
+            Action::SeeSecretRolls,
+            Action::Clear,
+        ] {
+            assert!(!may(&f, &ana, a, &table).allowed(), "{a:?}");
+        }
+        for a in [Action::Move, Action::Delete] {
+            assert!(!may(&f, &ana, a, &board).allowed(), "{a:?}");
+        }
+        // The mark is of this table: another table's files are a player's.
+        f.tables.push(TableFact {
+            root: "u".to_owned(),
+            open: true,
+        });
+        assert_eq!(
+            f.level(&ana, &Target::new("u/a.md", Kind::Note)).0,
+            Level::None
+        );
+        assert!(!may(&f, &ana, Action::Run, &Target::new("u", Kind::Table)).allowed());
+        // Another player is not marked by it.
+        let mut bia = player(Role::Reader);
+        bia.account = "bia".to_owned();
+        assert_eq!(f.level(&bia, &hidden).0, Level::None);
+        assert!(!may(&f, &bia, Action::Run, &table).allowed());
+        // A closed table shuts her out as it shuts a player out.
+        f.tables[0].open = false;
+        assert_eq!(
+            may(&f, &ana, Action::See, &hidden),
+            Verdict::Deny(Reason::TableClosed)
+        );
+        assert!(!may(&f, &ana, Action::Run, &table).allowed());
+        assert!(!may(&f, &ana, Action::SeeSecretBlocks, &hidden).allowed());
+        // The mark gives nothing to a read link's visitor.
+        let mut visitor = player(Role::Reader);
+        visitor.account = "link:1".to_owned();
+        visitor.link = true;
+        visitor.role = None;
+        f.tables[0].open = true;
+        f.rights
+            .insert(("t".to_owned(), "link:1".to_owned(), Right::CoMaster));
+        assert!(!may(&f, &visitor, Action::Run, &table).allowed());
+        assert!(!may(&f, &visitor, Action::See, &hidden).allowed());
     }
 }

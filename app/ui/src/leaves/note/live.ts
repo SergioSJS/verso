@@ -14,14 +14,20 @@
 
 import { Transaction } from "@codemirror/state";
 import { commands } from "../../bindings";
-import type { LocalWhy } from "../../collab";
-import { type LiveState, liveLine, liveWords, localSaid, presenceSaid } from "../../coeditWords";
+import { type ClosedWhy, closedLine, joinCollab, type LocalWhy } from "../../collab";
+import { type LiveState, liveLine, liveWords, localSaid } from "../../coeditWords";
 import { h, ui } from "../../dom";
 import { paintMark, paintWho } from "../liveWho";
-import { presenceHeard } from "../../notify/sources";
+import { peopleChanged, sayOf } from "../livePeople";
 import { layout, spaces } from "../../layout/spaces";
+import { baseOf, type Held, heldBase, keeping } from "../../roomHandover";
 import type { LiveHolder } from "../../roomWrites";
 import type { NoteLeaf } from "../note";
+import { fileMade, typedCopy } from "../conflict";
+import { tellOutcomes } from "../../changes";
+import { movingNow } from "../../files";
+import { name } from "../../paths";
+import { t } from "../../strings";
 
 function lang(): string {
   return document.documentElement.lang;
@@ -43,13 +49,22 @@ export function bar(): HTMLElement {
   return b;
 }
 
-/** The note's state now; null when it is not a synced folder's. */
+/** The note's state now; null when it is in no room, or alone in one on a
+ *  server within reach. On a server the words are the same a board and a text
+ *  file say (`textLive.ts`): the marks of who is in the note are for the eyes
+ *  only, and a screen reader had nothing here (2026-12-22). */
 export function liveState(this: NoteLeaf): LiveState | null {
   if (this.catching) return { kind: "catching" };
   const c = this.collab;
-  if (!c?.synced) return null;
+  if (!c) return null;
+  if (!c.synced) {
+    if (c.down) return { kind: "down" };
+    const others = c.others();
+    const mine = c.elsewhere();
+    return others.length > 0 || mine ? { kind: "live", others, reader: c.reader, mine } : null;
+  }
   if (!c.live) return { kind: "local", why: c.why ?? "offline" };
-  return { kind: "live", others: c.others(), reader: c.reader };
+  return { kind: "live", others: c.others(), reader: c.reader, mine: c.elsewhere() };
 }
 
 /** The way into the note's room for a write that is not a keystroke —
@@ -84,13 +99,7 @@ export function paintLive(this: NoteLeaf): void {
 /** The people in the note changed: said, and shown. */
 export function presenceChanged(this: NoteLeaf): void {
   const now = this.collab?.others() ?? [];
-  let fresh: string[] = [];
-  if (this.collab?.synced) {
-    // Someone joining is a notification too (ADR 0084 item 7); said once, as
-    // the news decides, and ringed in the presence row.
-    fresh = presenceHeard(this.path, this.liveOthers, now, this.pane.active === this && layout().panes().includes(this.pane));
-    for (const line of [...presenceSaid([], fresh, lang()), ...presenceSaid(this.liveOthers, now.filter((n) => this.liveOthers.includes(n)), lang())]) say(line);
-  }
+  const fresh = this.collab?.synced ? peopleChanged(this, this.liveOthers, now, lang(), "note") : [];
   this.liveOthers = now;
   this.paintLive();
   paintWho(this, this.liveMark, now, fresh);
@@ -103,7 +112,7 @@ export function presenceChanged(this: NoteLeaf): void {
 export async function wentLocal(this: NoteLeaf, why: LocalWhy): Promise<void> {
   this.liveOthers = [];
   this.paintLive();
-  say(localSaid(why, lang()));
+  sayOf(this, localSaid(why, lang()));
   const path = this.path;
   const r = await commands.readNote(path);
   if (this.destroyed || path !== this.path || !this.collab || this.collab.live) return;
@@ -127,7 +136,7 @@ export function cameBack(this: NoteLeaf): void {
   if (this.collab) this.revision = this.collab.revision;
   this.liveOthers = this.collab?.others() ?? [];
   this.paintLive();
-  say(liveWords(lang()).back);
+  sayOf(this, liveWords(lang()).back);
 }
 
 /** Back, in another room (item 9): the tab's text saved here first, out
@@ -141,15 +150,22 @@ export async function readAnew(this: NoteLeaf): Promise<void> {
   await this.load(this.path, true);
   if (this.destroyed) return;
   this.paintLive();
-  if (this.editorText() !== before) say(liveWords(lang()).anew);
+  if (this.editorText() !== before) sayOf(this, liveWords(lang()).anew);
 }
 
-// The status bar follows the note that is active.
-addEventListener("verso:leaf-active", (e) => {
-  const leaf = (e as CustomEvent<{ paintLive?: () => void } | null>).detail;
-  if (leaf?.paintLive) return leaf.paintLive();
+const noBar = (): void => {
   const b = document.getElementById("live-state");
   if (b) b.hidden = true;
+};
+// The status bar follows the note that is active; a tab whose file is no
+// longer shared says nothing of a room.
+addEventListener("verso:leaf-active", (e) => {
+  const leaf = (e as CustomEvent<{ paintLive?: () => void; unshared?: boolean } | null>).detail;
+  if (leaf?.paintLive && !leaf.unshared) return leaf.paintLive();
+  noBar();
+});
+addEventListener("verso:leaf-unshared", (e) => {
+  if ((e as CustomEvent).detail === layout().focused) noBar();
 });
 
 // Editing together turned on again for the folder (item 15): a note open
@@ -162,3 +178,122 @@ addEventListener("verso:live-together", () => {
         if (typeof n.paintLive === "function" && n.collab === null && !n.dirty && n.path && !n.readOnly) void n.load(n.path, true);
       }
 });
+
+/** The room came back another with text this tab typed while the link was
+ *  down (`roomClosed`, "lost"): that text beside the note in a conflict's
+ *  copy before the note is read again (ADR 0073 item 7, Revisions
+ *  2026-10-12; conflict.ts `typedCopy`), the lists told of it. */
+export async function keepTyped(this: NoteLeaf, path: string, disk: string | null): Promise<string | null | "same"> {
+  const mine = this.editorText();
+  const copy = await typedCopy(path, mine, disk, async (at) => {
+    const r = await commands.createNote(at, mine);
+    return r.status === "ok" ? { status: "ok", data: r.data.path } : r;
+  });
+  if (copy !== null && copy !== "same") await fileMade();
+  return copy;
+}
+
+/** The room closed: the note read again from the disk, on its own (at a
+ *  device's rename's new name, ADR 0079). Text the room never took goes
+ *  first: over the room there is now, when the file is as the old one left
+ *  it ("typed", the server restarted), or beside the note in a copy
+ *  ("lost", `keepTyped`); where no copy may be made — a player's rights —
+ *  over the new room after all, the words typed never dropped. Gone from
+ *  the disk, or out of every room, the tab keeps its text, said in words —
+ *  never the system's text of a failed read. `held`: `CollabHandlers.closed`. */
+export async function roomClosed(this: NoteLeaf, why?: ClosedWhy, held?: Held): Promise<void> {
+  const path = this.path;
+  let had = this.editor.state.doc.toString();
+  await this.loading;
+  if (this.destroyed || path !== this.path) return;
+  const load = this.loads;
+  const moved = (): boolean => this.destroyed || load !== this.loads || path !== this.path || movingNow(path);
+  if (why === "typed" && (await this.typedAgain(path, held))) return;
+  if (moved()) return;
+  const note = await commands.readNote(path);
+  if (moved()) return;
+  const gone = note.status !== "ok" && note.error.kind === "not_found";
+  // The text the copy takes, or the one refused: only what is typed from
+  // here on goes over the note read again.
+  if (why !== "rejected" && why !== "refused") had = this.editor.state.doc.toString();
+  const copy = (why === "lost" || why === "typed") && !gone ? await this.keepTyped(path, note.status === "ok" ? note.data.text : null) : "same";
+  if (moved()) return;
+  if (gone) return this.keptOut(true);
+  if (copy === null) {
+    if (await this.typedAgain(path, held)) return;
+    return moved() ? undefined : this.keptOut(false);
+  }
+  await this.load(path, true, false, why === undefined ? this.textsSeen() : [had]);
+  ui.status.textContent = copy !== "same" ? t.lostKept(name(copy)) : (closedLine(why) ?? ui.status.textContent);
+}
+
+/** What the text on screen was typed over, for a note read again under the
+ *  person writing it — renamed by another, its room closed: the texts its
+ *  room last had, or the text itself where nothing waits to be saved. Null:
+ *  nothing to keep, or text typed out of any room, which the file has yet
+ *  to take. */
+export function textsSeen(this: NoteLeaf): readonly string[] | null {
+  if (!this.note || this.failed !== null || this.conflict.up) return null;
+  const room = this.collab?.live ? this.collab.hadTexts() : this.roomSeen;
+  return room ?? (this.dirty ? null : [this.editor.state.doc.toString()]);
+}
+
+/** Before the note read again takes the editor: what puts back, over it,
+ *  what was typed since the texts `seen`, and the caret where it was in the
+ *  words (the review of
+ *  2026-12-22: the game master renamed a sheet being written, the words of
+ *  those moments were dropped and the next ones went to the note's top).
+ *  Into the room or the file as typing goes; ⌘Z undoes it. */
+export function typedKept(this: NoteLeaf, seen: readonly string[]): () => boolean {
+  return keeping(this.editor, (now, typed) => baseOf(now, typed, seen), () => !this.readOnly);
+}
+
+/** Into the room there is now with the tab's text as it is: what was typed
+ *  over what the old room had (`held`) goes into it, joined with what others
+ *  changed (`takeRoom`), the cursor kept; what another holder of the old room put
+ *  there already, not again. False: in no room, or one this person only
+ *  reads. */
+export async function typedAgain(this: NoteLeaf, path: string, held: Held | undefined): Promise<boolean> {
+  if (!held) return false;
+  const load = this.loads;
+  // What is typed meanwhile is the room's to take, not the file's.
+  this.joiningRoom = true;
+  try {
+    const room = await joinCollab(path, this.roomHandlers).catch(() => null);
+    if (!room) return false;
+    const note = await commands.readNote(path);
+    if (note.status !== "ok" || room.reader || this.destroyed || load !== this.loads || path !== this.path) {
+      room.release(this.roomHandlers);
+      return false;
+    }
+    this.takeRoom(room, note.data, heldBase(held));
+    held.put = true;
+    this.revision = room.revision;
+    this.previewStale = true;
+  } finally {
+    this.joiningRoom = false;
+  }
+  this.paintLive();
+  if (this.dirty) say(t.typedBack);
+  return true;
+}
+
+/** The room closed and the note is not read again (`roomClosed`): gone
+ *  from the disk — deleted or moved on another device — or holding text
+ *  the room never took, of which no copy could be made. The tab keeps its
+ *  text, out of the room, and says so in words; unsaved text then goes
+ *  over the revision read, or shows both (invariant 11). */
+export function keptOut(this: NoteLeaf, gone: boolean): void {
+  // The caret stays where it is: the next word typed went to the note's top.
+  const { doc, selection } = this.editor.state;
+  this.editor.setState(this.editorState(doc.toString()));
+  this.editor.dispatch({ selection: { anchor: selection.main.anchor, head: selection.main.head } });
+  this.applyMode();
+  if (!gone) {
+    this.setDirty(true);
+    say(t.lostHeld);
+  } else if (!this.gone) {
+    this.markGone();
+    tellOutcomes([{ leaf: this, outcome: "gone" }]);
+  }
+}

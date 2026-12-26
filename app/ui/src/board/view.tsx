@@ -22,6 +22,7 @@ import {
   Footer,
   getFormFactor,
   getSceneVersion,
+  hashElementsVersion,
   MainMenu,
   newElementWith,
   restoreElements,
@@ -30,89 +31,94 @@ import {
 import type { ExcalidrawElement, ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type MouseEvent } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { CardLayer, drawQueue, isBarePicture, OutlinePanel, View } from "./cards";
-import { hasSecret, keptIds, mapsOf, pinLabel, pinsOf } from "./maps";
+import { CardLayer, drawQueue, OutlinePanel, View } from "./cards";
+import { hasSecret, keptIds, mapsOf, pinLabel, pinMaps, pinsOf } from "./maps";
 import { mapActions, readerActions } from "./mapsActions";
+import { notesActs } from "./railNotes";
 import { pageActions } from "./pageActions";
 import { dropActions } from "./dropActions";
 import { textCardActions } from "./textCard";
 import { MapsPanel } from "./mapsPanel";
 import { MapTools } from "./mapsTools";
+import { useScenes } from "./sceneLayer";
+import { useBorn, useHiddenUi } from "./hiddenLayer";
+import { useTokens } from "./tokenLayer";
+import { useTurnedView } from "./turned";
+import { useSceneCopy } from "./sceneCopyLayer";
+import { tvOf, useTable } from "./tableLayer";
+import { tokenHomes } from "./play";
+import { useTokenGuard } from "./tokenGuard";
+import { useFogUnhit } from "./fogUnhit";
+import { useRailState } from "./railState";
 import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
-import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
+import { blinkPin, PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
+import { useRevealed } from "./revealed";
 import { CropDialog, ExportDialog } from "./dialogs";
 import { DrawingPreview, DrawingView } from "./drawing";
 import { FONT_ID, fontReady, fontsOf } from "./fonts";
 import { useCardButtons, useCardPreview, useHintSlot, useMenuName, useTidyContextMenu, useToolbarSlot, useToolsBelow } from "./hooks";
-import { useOverlays } from "./overlays";
+import { type OverBox, useOverlays } from "./overlays";
+import { readerAnnotating } from "./annotations";
 import { useSceneFixes } from "./arrows";
 import {
   backgroundOf,
   BOARD_VERSION,
-  cardCrop,
   fromElements,
+  isLockedPin,
   isNode,
   isSecret,
   MARKER,
   newNode,
   nodeData,
   nodeName,
+  nodePart,
   outlineOf,
   parseCanvas,
   relationEnds,
   toElements,
-  withCrop,
   type CardView,
   isPage,
   type CanvasDoc,
   type CanvasNode,
-  type Crop,
   type El
 } from "./model";
-import { PT_BR } from "./ptBR";
-import { type BoardState, remeasureTargets, remoteScene, stateOver } from "./roomModel";
+import { markTokenSelection, newSelection } from "./tokenSelection";
+import { type BoardState, remeasureTargets, stateOver } from "./roomModel";
+import { roomPane } from "./roomPane";
+import { useCropCard } from "./cropCard";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
-import { BoardHandle, BoardHost, type BoardPane, type BoardVerb } from "./types";
+import { BoardHandle, BoardHost, type BoardVerb } from "./types";
+import { useRoomDown } from "./roomDown";
 import { boardVerbs, usePhone } from "./phoneVerbs";
+import { finger } from "./finger";
+import { barFits } from "./toolsFold";
 import { PHONE_MEDIA } from "../screen/phone";
+import { remNow } from "../screen/size";
 import { ext } from "../paths";
 import { prettyKeys } from "../keyNames";
 import { MAC } from "../platform";
 import { fold } from "../text";
-import { fit, margined, randomId } from "./util";
+import { type Spot, fitNow, margined, randomId } from "./util";
+import { useFollowPane } from "./followPane";
+import { openStep } from "./openTimes";
+import { isToken, tokenNote } from "./token";
 
 /** A Mac, as Excalidraw tells one: its keys differ there (⌘⌥ for ⌃⇧). */
 
 const SAVE_DELAY = 700;
 
-/** With the window in Portuguese, Verso's words for Excalidraw's labels
- *  (`ptBR.ts`): the ones its pt-BR leaves out, in place of the English it
- *  falls back to, and the ones Verso says otherwise — the tutorial names
- *  them as Verso does. Excalidraw is pinned at an exact build in
- *  package.json: its English and its pt-BR are these modules, hashed files
- *  of its build. */
-export async function completeLocale(lang: string): Promise<void> {
-  if (!lang.toLowerCase().startsWith("pt")) return;
-  const modules = (await Promise.all([
-    // @ts-expect-error — a module of the package's build, without types.
-    import("../../node_modules/@excalidraw/excalidraw/dist/prod/locales/en-APPZPZFQ.js"),
-    // @ts-expect-error — a module of the package's build, without types.
-    import("../../node_modules/@excalidraw/excalidraw/dist/prod/locales/pt-BR-CZDV62R3.js"),
-  ])) as Record<string, unknown>[];
-  for (const [path, text] of Object.entries(PT_BR)) {
-    const parts = path.split(".");
-    const last = parts[parts.length - 1];
-    for (const m of modules) {
-      let at: Record<string, unknown> | undefined = ((m["default"] ?? m) as Record<string, unknown>)[parts[0] ?? ""] as Record<string, unknown> | undefined;
-      for (const part of parts.slice(1, -1)) at = at?.[part] as Record<string, unknown> | undefined;
-      if (at && typeof at === "object" && last) at[last] = text;
-    }
-  }
-}
+/** A gesture of the person's under way on the board: a text typed, an
+ *  element drawn or resized, a drag, the button held down. The board's own
+ *  tidying (`remeasure`, `dropMarkers`) waits for it to end: an update made
+ *  with no history moves Excalidraw's base for the undo to that moment, and
+ *  a move's first half would then never be undone (⌘Z left a card half-way
+ *  and the board wrote it, the e2e run of 2026-11-22 under load). */
+const midGesture = (st: AppState): boolean =>
+  st.editingTextElement !== null || st.newElement !== null || st.resizingElement !== null || st.selectedElementsAreBeingDragged || st.cursorButton === "down";
 
 export type Api = ExcalidrawImperativeAPI;
 
@@ -157,10 +163,15 @@ function Board({
    *  finding 8). */
   // Nor by a reader on a server (ADR 0076 item 11).
   const newer = typeof initial.verso?.version === "number" && initial.verso.version > BOARD_VERSION;
+  // Its room out of reach reads only too (`host.readOnly`), drawn again as it changes.
+  const down = useRoomDown(host.room);
   const readOnly = newer || Boolean(host.readOnly?.());
   /** The board opened where it was left (the setting): the pane's size no
    *  longer brings the whole board back into view. */
   const restoredView = useRef(false);
+  /** The view the board last fitted itself to: one moved off it since (a
+   *  wheel, Play's camera handed back, a bring, a call) is no longer its. */
+  const fitted = useRef<Spot | null>(null);
   /** The view is the user's from the first frame on: only then is it kept. */
   const viewReady = useRef(false);
   const [exporting, setExporting] = useState(false);
@@ -172,6 +183,10 @@ function Board({
   const [showOutline, setShowOutline] = useState(false);
   const [annotations, setAnnotations] = useState(false);
   const [elements, setElements] = useState<readonly El[]>([]);
+  // One who only sees the board draws in a scene whose switch is on (ADR 0121 T10c).
+  const annotating = readerAnnotating(host.room, readOnly && !newer && !down && !host.looks, elements);
+  const annotatingRef = useRef(annotating);
+  annotatingRef.current = annotating;
   const [selected, setSelected] = useState<string[]>([]);
   /** Bumped when the folder changes: the cards draw their notes again. */
   const [tick, setTick] = useState(0);
@@ -181,6 +196,8 @@ function Board({
   const [cards, setCards] = useState<readonly El[]>([]);
   /** The pins (ADR 0090), drawn by `PinLayer` at one size at any zoom. */
   const [pins, setPins] = useState<readonly El[]>([]);
+  /** The secret pins revealed to this player alone (ADR 0110 item 14). */
+  const revealed = useRevealed(host);
   const [tracing, setTracing] = useState<Tracing>("none");
   /** The tracing this window shows (ADR 0120); what is saved or sent is
    *  `hideLocal` of the scene. */
@@ -200,6 +217,9 @@ function Board({
   const plane = useRef<HTMLDivElement | null>(null);
   /** The view as it is now; the view the cards are placed for (`base`). */
   const liveRef = useRef<View>(settledRef.current);
+  /** Shown at some size: until then (a tab behind) its view is nobody's,
+   *  and is not remembered as where the board was looked at. */
+  const sized = useRef(false);
   const baseRef = useRef<View>(settledRef.current);
   const cullRef = useRef<((v: View) => void) | null>(null);
   const rememberTimer = useRef<number | undefined>(undefined);
@@ -244,6 +264,8 @@ function Board({
   /** The notes' text, read once per change of the folder, for the search. */
   const noteTexts = useRef(new Map<string, string>());
   const outlineTimer = useRef<number | undefined>(undefined);
+  /** Which scene each token stood in at the last change (`tokenHomes`). */
+  const tokenHomesWas = useRef("");
 
   const restored = useCallback((d: CanvasDoc): ExcalidrawElement[] => {
     return restoreElements(toElements(d) as never, null, { refreshDimensions: true, repairBindings: true });
@@ -254,6 +276,8 @@ function Board({
     () => (roomElements ? restoreElements(roomElements as never, null, { refreshDimensions: false, repairBindings: false }) : restored(initial)),
     [initial, restored, roomElements],
   );
+  // The game master's "new items hidden" mode and what it does to what goes out (ADR 0121 item 6).
+  const born = useBorn({ api, host, touched, initial: initialElements });
 
   const baseline = useCallback((els: readonly ExcalidrawElement[], d: CanvasDoc) => {
     doc.current = d;
@@ -311,8 +335,7 @@ function Board({
     // A text being typed or drawn is Excalidraw's to measure; the board
     // measures again once that is over (`onChange`): a font that came in
     // while the first text was typed would leave it measured with another.
-    const st = a.getAppState();
-    if (st.editingTextElement || st.newElement || st.resizingElement) {
+    if (midGesture(a.getAppState())) {
       remeasureLater.current = true;
       return;
     }
@@ -400,51 +423,7 @@ function Board({
     // what this window is changing right now (roomModel.ts), and never
     // counted as this person's edit; the others are drawn where they are.
     const room = host.room;
-    const pane: BoardPane = {
-      apply: (remote, background) => {
-        const a = api.current;
-        // Not up yet: it is drawn from the room's elements as they are.
-        if (!a || !alive.current) return remote.map((e) => e.id);
-        // The scene merged (what this window is changing right now kept),
-        // and what of the board's state names an element the room deleted
-        // let go — a selection, a group, a line — in the same change.
-        const { elements: merged, appState: fixed } = remoteScene(
-          a.getSceneElementsIncludingDeleted() as unknown as El[],
-          remote,
-          a.getAppState() as unknown as BoardState,
-          (e) => room?.mine(e) ?? false,
-        );
-        const appState = { ...fixed, ...(background !== undefined ? { viewBackgroundColor: background ?? "transparent" } : {}) };
-        // Committed at once. Excalidraw changes its scene there and then,
-        // but its state only when React renders, in a task of its own: in
-        // between, a key or a pointer handled — Delete on the selection, a
-        // press — read the deleted element still selected, and a render
-        // for them drew it so ("[NONDELETED][INVARIANT] getSelectedElements
-        // skipping deleted selected element", the board stress test,
-        // 2026-10-14). Called from a task of the room's own (`pull`), never
-        // from inside a render.
-        flushSync(() =>
-          own((b) =>
-            b.updateScene({
-              elements: merged as never,
-              ...(Object.keys(appState).length > 0 ? { appState: appState as never } : {}),
-              captureUpdate: CaptureUpdateAction.NEVER,
-            }),
-          ),
-        );
-        // Taken: the room's version is what the board now holds — the
-        // same object, or a copy of it with its index repaired, at the same
-        // version and nonce (roomModel.ts `repairedIndices`).
-        const now = new Map(merged.map((e) => [e.id, e] as const));
-        return remote
-          .filter((e) => {
-            const m = now.get(e.id);
-            return m === e || (m !== undefined && m["version"] === e["version"] && m["versionNonce"] === e["versionNonce"]);
-          })
-          .map((e) => e.id);
-      },
-      people: (people) => api.current?.updateScene({ collaborators: new Map(people) as never }),
-    };
+    const pane = roomPane({ api, alive, born, room, shownTrace, own, draw: drawnOf });
     room?.attach(pane, initialElements as unknown as El[]);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const theme = (): void => setDark(host.dark());
@@ -458,6 +437,7 @@ function Board({
       // `flush`); once Excalidraw has unmounted, its scene is empty, and a
       // save from here would write an empty board.
       alive.current = false;
+      pane.stop();
       host.room?.detach(pane);
       window.clearTimeout(timer.current);
       window.clearTimeout(outlineTimer.current);
@@ -465,42 +445,19 @@ function Board({
     // Once: `initial` is the document the pane was mounted with.
   }, []);
 
-  // Until the user touches the board, it follows the size of its pane —
-  // a tab shown after being hidden, a window resized or maximized — with
-  // its whole content in view.
-  useEffect(() => {
-    const el = container.current;
-    if (!el) return;
-    let wait: number | undefined;
-    const watch = new ResizeObserver(() => {
-      window.clearTimeout(wait);
-      wait = window.setTimeout(() => {
-        const a = api.current;
-        if (!a || touched.current || restoredView.current || el.clientWidth === 0 || el.clientHeight === 0) return;
-        a.refresh();
-        fit(a);
-      }, 150);
-    });
-    watch.observe(el);
-    return () => {
-      window.clearTimeout(wait);
-      watch.disconnect();
-    };
-  }, []);
-
   const flush = useCallback((): Promise<void> => {
     const a = api.current;
-    if (!a || readOnly || reading.current || !alive.current) return Promise.resolve();
+    if (!a || (readOnly && !annotatingRef.current) || reading.current || !alive.current) return Promise.resolve();
     noteUser();
     // In a room the board saves nothing itself: what it changed goes to the
     // room, which writes the file.
     if (host.room) {
-      host.room.scene(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current) as unknown as El[], a.getAppState().viewBackgroundColor, edited.current);
+      host.room.scene(born.outgoing(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current)) as unknown as El[], a.getAppState().viewBackgroundColor, edited.current);
       edited.current = false;
       host.room.push();
       return Promise.resolve();
     }
-    const next = fromElements(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current) as unknown as El[], doc.current, a.getAppState().viewBackgroundColor);
+    const next = fromElements(born.outgoing(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current)) as unknown as El[], doc.current, a.getAppState().viewBackgroundColor);
     const json = JSON.stringify(next);
     if (json === sent.current) {
       // An edit undone before its save: nothing is left to write, and the
@@ -553,23 +510,33 @@ function Board({
   // card, once per element; it also paints a link icon on every element
   // with a link. Once validated, the marker goes: the card stays drawn, and
   // no icon, no address in a copy. Not a change of the user's (the file
-  // never held it), so nothing is written for it.
+  // never held it), so nothing is written for it, and the card keeps its
+  // version: one more, with a nonce of this window's own, stood against
+  // the next move of that card in the room and won it half the time (the
+  // review of 2026-12-22: a creature the game master moved stayed on its
+  // old square in a player's window, about one move in five).
   const markerTimer = useRef<number | undefined>(undefined);
   const dropMarkers = useCallback((els: readonly ExcalidrawElement[]) => {
     if (!els.some((e) => e.type === "embeddable" && e.link === MARKER && !e.isDeleted)) return;
     window.clearTimeout(markerTimer.current);
-    markerTimer.current = window.setTimeout(() => {
+    const drop = (): void => {
       const a = api.current;
-      if (!a) return;
+      if (!a || !alive.current) return;
+      // Not while the person drags or draws: once the gesture is over.
+      if (midGesture(a.getAppState())) {
+        markerTimer.current = window.setTimeout(drop, 300);
+        return;
+      }
       const now = a.getSceneElementsIncludingDeleted();
       if (!now.some((e) => e.type === "embeddable" && e.link === MARKER)) return;
       own((b) =>
         b.updateScene({
-          elements: now.map((e) => (e.type === "embeddable" && e.link === MARKER ? newElementWith(e, { link: null }) : e)),
+          elements: now.map((e) => (e.type === "embeddable" && e.link === MARKER ? ({ ...e, link: null } as typeof e) : e)),
           captureUpdate: CaptureUpdateAction.NEVER,
         }),
       );
-    }, 300);
+    };
+    markerTimer.current = window.setTimeout(drop, 300);
   }, [own]);
 
   const syncCards = useCallback((els: readonly ExcalidrawElement[]) => {
@@ -585,7 +552,8 @@ function Board({
     setPins(pinsOf(list));
   }, []);
 
-  const { overlays, scheduleOverlays } = useOverlays(api, dark);
+  const fogBoxes = useRef<readonly OverBox[]>([]);
+  const { overlays, scheduleOverlays } = useOverlays(api, dark, fogBoxes);
   useCardPreview(container, host.preview);
 
   useCardButtons(container);
@@ -605,6 +573,14 @@ function Board({
   const phone = usePhone();
   const arrowHint = looseOn ? (phone ? s.looseOnHintPhone : s.looseOnHint) : phone ? s.looseHintPhone : touchOnly ? s.looseHintTouch : s.looseHint;
   const { freeEdges, orbitOnCards, looseFresh, liftDrawn } = useSceneFixes(own, loose);
+  // A token and a map card are never entered nor resized (ADR 0121 P0-1).
+  const rail = useRailState();
+  // On the rail every window's Desenho locks the tokens and a scene's map
+  // (Travar, decided 2026-11-19): the guard treats them as a player's.
+  const guard = useTokenGuard({ api, host, runs: false, container });
+  const guardRef = useRef(guard);
+  guardRef.current = guard;
+  const unhit = useFogUnhit(api, container);
 
   // The layer lives inside Excalidraw's own root, beside its canvases, so
   // that its menus and toolbar stay above the cards.
@@ -626,10 +602,12 @@ function Board({
     [],
   );
 
+  const endsRef = useRef<ReturnType<typeof useScenes>["ends"] | null>(null);
+  const torchRef = useRef<(id: string, lit: boolean) => void>(() => undefined);
   const onChange = useCallback(
     (els: readonly ExcalidrawElement[], state: AppState) => {
       setArrowTool(state.activeTool.type === "arrow");
-      if (remeasureLater.current && !state.editingTextElement && !state.newElement && !state.resizingElement) {
+      if (remeasureLater.current && !midGesture(state)) {
         remeasureLater.current = false;
         window.setTimeout(() => alive.current && remeasure(), 0);
       }
@@ -639,6 +617,10 @@ function Board({
       // changed: a view that moves changes none of them.
       const key = [
         getSceneVersion(els as never),
+        // A change at the same versions counts too: a player's shadow tells
+        // her the room's winner at a version of its own (a teleport's
+        // landing came at her move's very version, 2026-11-18).
+        hashElementsVersion(els as never),
         state.newElement?.id ?? "",
         state.multiElement?.id ?? "",
         state.editingTextElement?.id ?? "",
@@ -650,8 +632,14 @@ function Board({
       if (key !== workKey.current) {
         workKey.current = key;
         noteUser();
-        if (host.room && !readOnly && !reading.current) {
-          host.room.scene(hideLocal(els, shownTrace.current) as unknown as El[], state.viewBackgroundColor, edited.current);
+        if (!edited.current || reading.current) endsRef.current?.looked(els as unknown as El[]);
+        else if (endsRef.current?.held(els as unknown as El[])) return;
+        // What goes out, and the window's memory of what it has held (for
+        // "new items hidden", and the numbers a person's change owes the
+        // tokens it touched): taken at every change, room or not.
+        const out = born.outgoing(hideLocal(els, shownTrace.current), edited.current && !reading.current);
+        if (host.room && (!readOnly || annotatingRef.current) && !reading.current) {
+          host.room.scene(out as unknown as El[], state.viewBackgroundColor, edited.current, state.selectedElementsAreBeingDragged ? (state.selectedElementIds as Record<string, true>) : undefined);
           edited.current = false;
         }
         dropMarkers(els);
@@ -663,8 +651,14 @@ function Board({
         window.clearTimeout(outlineTimer.current);
         // A copy: Excalidraw changes some elements in place (a frame's name
         // typed over it) and hands back the same list, which React would
-        // take for no change at all.
-        outlineTimer.current = window.setTimeout(() => setElements([...els] as unknown as El[]), 300);
+        // take for no change at all. At once when a token changed scene (a
+        // teleport): Play's new scene comes in the frame the token lands
+        // in, not a pause later (the UX review of 2026-11-19, I5).
+        const homes = tokenHomes(els as unknown as El[]);
+        if (homes !== tokenHomesWas.current) {
+          tokenHomesWas.current = homes;
+          setElements([...els] as unknown as El[]);
+        } else outlineTimer.current = window.setTimeout(() => setElements([...els] as unknown as El[]), 300);
       }
       // The view: the cards follow it at once, with one transform of their
       // plane; cards near it are shown, far ones hidden. A change of zoom
@@ -674,6 +668,7 @@ function Board({
       const was = liveRef.current;
       if (v.scrollX !== was.scrollX || v.scrollY !== was.scrollY || v.zoom !== was.zoom || v.width !== was.width || v.height !== was.height) {
         liveRef.current = v;
+        if (v.width > 0) sized.current = true;
         place();
         cullRef.current?.(v);
         pinsPlace.current?.(v);
@@ -691,12 +686,15 @@ function Board({
         window.clearTimeout(rememberTimer.current);
         rememberTimer.current = window.setTimeout(() => {
           const r = liveRef.current;
-          if (viewReady.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
+          if (viewReady.current && sized.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
         }, 400);
       }
-      const entered = state.activeEmbeddable?.state === "active" ? state.activeEmbeddable.element.id : null;
+      const entered = guardRef.current.onChange(state);
+      unhit.onChange(els, state);
       setActive((was) => (was === entered ? was : entered));
       const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
+      // Tokens alone: their square boxes, Excalidraw's own box not drawn.
+      markTokenSelection(container.current?.querySelector<HTMLElement>(".excalidraw"), ids, cardById.current, state.selectedElementsAreBeingDragged);
       setSelected((was) => {
         if (was.length === ids.length && was.every((v, i) => v === ids[i])) return was;
         host.room?.selected(ids);
@@ -726,26 +724,27 @@ function Board({
   const writable = (t: EventTarget | null): boolean =>
     t instanceof HTMLElement && (t.isContentEditable || !!t.closest(".board-card-editor") || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
-  const add = (node: CanvasNode): void => {
+  const add = (node: CanvasNode | CanvasNode[]): void => {
     const a = api.current;
     if (!a) return;
     touched.current = true;
     focusBoard();
-    const [el] = restoreElements(toElements({ nodes: [node], edges: [] }) as never, null, { refreshDimensions: false });
-    if (!el) return;
+    const els = restoreElements(toElements({ nodes: ([] as CanvasNode[]).concat(node), edges: [] }) as never, null, { refreshDimensions: false });
+    if (els.length === 0) return;
     a.updateScene({
-      elements: [...a.getSceneElementsIncludingDeleted(), el],
-      appState: { selectedElementIds: { [el.id]: true } } as never,
+      elements: [...a.getSceneElementsIncludingDeleted(), ...els],
+      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.mode !== "draw" && scenes.any) } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+    scenes.offer(els.length === 1 ? els[0]!.id : null);
   };
 
   const addFile = async (): Promise<void> => {
-    const path = await host.pickFile();
-    if (path) add(newNode("file", path, center(), randomId()));
+    const path = await host.pickFile("", { title: s.addFileAsk });
+    if (path) drop.addPicked(path);
   };
   const stair = useRef({ busy: 0, next: 0 });
-  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched });
+  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask, locked: () => readOnly || asReader !== null });
   const { sceneAt, addPath, takeFiles, onFiles } = drop;
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const textCard = textCardActions({ api, host, locked: () => readOnly || asReader !== null, add, sceneAt, lastTap, touched });
@@ -760,9 +759,14 @@ function Board({
   const openNode = (e: El, aside: boolean): boolean => {
     const n = nodeData(e);
     if (!n) return false;
-    if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside);
+    // A pin of a note she is not served says so; it never opens an editor.
+    if (isLockedPin(n)) {
+      host.status(ms.lockedPinSaid);
+      blinkPin(container.current, e.id);
+    }
+    else if (n.type === "file" && typeof n.file === "string") host.openFile(n.file, aside, undefined, nodePart(n));
     else if (n.type === "link" && typeof n.url === "string") host.openUrl(n.url);
-    else if (n.type === "text") void editText(e, n);
+    else if (n.type === "text" && !readOnly && asReader === null) void editText(e, n);
     else return false;
     return true;
   };
@@ -774,12 +778,15 @@ function Board({
     const a = api.current;
     if (!a) return;
     const was = typeof n.file === "string" ? n.file : "";
-    const chosen = await host.pickFile(was.split("/").pop() ?? was);
+    const chosen = await host.pickFile(was.split("/").pop() ?? was, { title: s.relinkAsk });
     if (!chosen || chosen === was) return;
     touched.current = true;
     const now = a.getSceneElementsIncludingDeleted();
+    // The heading or the page it showed was the other file's.
+    const next: CanvasNode = { ...n, file: chosen };
+    delete next.subpath;
     a.updateScene({
-      elements: now.map((x) => (x.id === e.id ? newElementWith(x, { customData: { ...(x.customData ?? {}), canvas: { ...n, file: chosen } } }) : x)),
+      elements: now.map((x) => (x.id === e.id ? newElementWith(x, { customData: { ...(x.customData ?? {}), canvas: next } }) : x)),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     host.status(s.relinked(chosen));
@@ -894,7 +901,9 @@ function Board({
   // pointer events only once activated.
   const onDoubleClick = (ev: MouseEvent): void => {
     const a = api.current;
-    if (!a) return;
+    // Two quick presses on an editor's layer (the fog, the walls…) are two of
+    // its points, not a card under it opened.
+    if (!a || (ev.target instanceof Element && ev.target.closest(".board-walls"))) return;
     const st = a.getAppState();
     const p = viewportCoordsToSceneCoords({ clientX: ev.clientX, clientY: ev.clientY }, st);
     const hit = [...(a.getSceneElements() as unknown as El[])]
@@ -909,6 +918,12 @@ function Board({
       }
       return;
     }
+    // A token's note opens beside the board (a token is never entered).
+    if (guard.dblclick(hit)) {
+      ev.stopPropagation();
+      ev.preventDefault();
+      return;
+    }
     // A note's card is entered, as Excalidraw enters any embeddable on a
     // double click: its text scrolls, selects, and its links open. ⌘ opens
     // the note itself; a text card is edited, a link card opened.
@@ -919,7 +934,7 @@ function Board({
     if (data && kind === "file" && typeof data.file === "string" && !host.exists(data.file)) {
       ev.stopPropagation();
       ev.preventDefault();
-      void relink(hit, data);
+      if (!readOnly && asReader === null) void relink(hit, data);
       return;
     }
     if (kind === "file" && !(ev.metaKey || ev.ctrlKey)) return;
@@ -946,12 +961,16 @@ function Board({
       watchers.current.delete(cb);
     };
   }, []);
-  const pinAct = useRef({ writable: false, open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
+  useFollowPane({ api, watch, touched, restoredView, fitted, viewReady });
+  const pinAct = useRef({ writable: false, tool: (): string => "selection", open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
   pinAct.current = {
     writable: !readOnly && asReader === null,
+    tool: () => api.current?.getAppState().activeTool.type ?? "selection",
     open: (id, aside) => {
-      const e = byId(id);
-      if (e) openNode(e, aside);
+      const e = byId(id) ?? revealed.find((r) => r.id === id);
+      // In Notes mode the board stays in sight, for what is done with the pin picked (Esconder, Revelar…).
+      if (e) openNode(e, aside || rail.mode === "notes");
+      if (e && rail.mode === "notes") api.current?.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.NEVER });
     },
     move: mapAct.movePin,
   };
@@ -962,13 +981,21 @@ function Board({
   const reader = readerActions({ api, host, doc, flush: () => flushRef.current(), own, restored, rekey: () => void (workKey.current = ""), remeasure: remeasureWhenFontsIn, asReader, setAsReader, reading, notABoard: s.notABoard });
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
+  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: true });
+  endsRef.current = scenes.ends;
+  const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
+  // A token's buttons: Tokens mode's, and Desenho's for the selection of who edits the board; over the ruler or a template they hid them (2026-12-22).
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, cards, onFocus: focusElement, tick, watch, view: liveRef, phone, container, torch: torchRef, hud: rail.mode === "tokens" ? rail.hud : rail.mode === "draw" && !readOnly && asReader === null ? undefined : null });
+  const copied = useSceneCopy({ api, container, lang: host.lang, touched, may: () => !readOnly && asReader === null && (host.tokens?.master() ?? true), character: host.tokens?.playerEdits });
+  const play = useTable({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, live: liveRef, phone, container, touched, torch: torchRef, sp: scenes.play, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }), group: tok.group });
   const mapTools = (
+    <>
     <MapTools
       ms={ms}
       host={host}
       selected={selectedNode && isNode(selectedNode) ? selectedNode : undefined}
       data={selectedData}
-      hasMap={mapEls.length > 0}
+      hasMap={mapEls.length > 0 || pinMaps(elements).length > 0}
       writable={!readOnly && asReader === null}
       holdsSecret={holdsSecret || asReader !== null}
       viewing={asReader !== null}
@@ -976,6 +1003,10 @@ function Board({
       toggleReader={() => void toggleReader()}
       tracing={tracing}
     />
+    {scenes.tools}
+    {hid.tools}
+    {tok.tools}
+    </>
   );
   const mapsPanel = (
     <MapsPanel
@@ -988,7 +1019,7 @@ function Board({
         const e = byId(id);
         if (e) openNode(e, false);
       }}
-      stopMap={mapAct.stopMap}
+      convert={scenes.convert}
     />
   );
 
@@ -996,6 +1027,7 @@ function Board({
   useMenuName(container, s.boardMenu);
   const toolsBelow = useToolsBelow(container);
   useTidyContextMenu(container);
+  useTurnedView(container, api);
   const toggleLoose = (): void => {
     loose.current = !loose.current;
     setLooseOn(loose.current);
@@ -1011,6 +1043,7 @@ function Board({
       takeFiles={takeFiles}
       looseOn={looseOn}
       toggleLoose={toggleLoose}
+      importMap={scenes.verbs.importMap}
     />
   );
   // The same verbs for the phone's ⋯ sheet, as the board is now.
@@ -1023,6 +1056,9 @@ function Board({
       web: Boolean(host.web),
       looseOn,
       outlineOn: showOutline,
+      ...scenes.verbs,
+      hidden: hid.verbs(),
+      play: play.verbs(),
       tracing: tracing === "none" ? undefined : { label: ms.tracing, shown: tracing === "shown", toggle: () => mapAct.showTracing(tracing !== "shown") },
       addText: () => void addText(),
       addImage: () => inBoard('[data-testid="board-image-picker"]')?.click(),
@@ -1035,30 +1071,9 @@ function Board({
       menu: () => inBoard('[data-testid="main-menu-trigger"]')?.click(),
     });
 
-  // A picture card's crop (ADR 0057 point 10): the dialog over the board;
-  // applied, the card's node keeps the crop and the card takes its shape.
-  const [cropping, setCropping] = useState<{ id: string; file: string; crop: Crop | null } | null>(null);
-  const cropPicture =
-    !readOnly && selectedNode && selectedData && isBarePicture(selectedData, host)
-      ? () => setCropping({ id: selectedNode.id, file: String(selectedData.file), crop: cardCrop(selectedData) })
-      : null;
-  const applyCrop = (crop: Crop | null, aspect: number): void => {
-    const a = api.current;
-    const at = cropping;
-    setCropping(null);
-    if (!a || !at) return;
-    touched.current = true;
-    a.updateScene({
-      elements: a.getSceneElements().map((x) => {
-        if (x.id !== at.id) return x;
-        const data = nodeData(x as unknown as El);
-        if (!data) return x;
-        const height = Math.max(20, Math.round(x.width / Math.max(0.05, aspect)));
-        return newElementWith(x, { height, customData: { ...(x.customData ?? {}), canvas: withCrop(data, crop) } });
-      }),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-  };
+  // A picture card's crop (ADR 0057 point 10, cropCard.ts).
+  const crop = useCropCard({ api, host, readOnly, touched, selected: selectedNode, data: selectedData });
+  const cropPicture = crop.cropPicture;
 
   const outline = useMemo(() => outlineOf(elements, s), [elements, s]);
 
@@ -1124,6 +1139,44 @@ function Board({
     if (id) focusElement(id);
   };
 
+  // Trocar arquivo… only where the person may change the card: never one
+  // who only sees the board, nor a player on a token she does not move (M13
+  // of the real-app test of 2026-11-21: a reader was offered it).
+  const mayRelink = (n: CanvasNode | null | undefined): boolean => {
+    if (readOnly || asReader !== null || host.room?.reader === true) return false;
+    const note = n && isToken(n) ? tokenNote(n) : null;
+    return !note || !host.tokens || host.tokens.master() || (host.tokens.movable?.(note) ?? false);
+  };
+  // On a phone the card's tools stand over the map, and over a token near its
+  // top: in Tokens mode a token's own buttons act on it (its ⋯ has the rest),
+  // and Desenho keeps the card's (the play test of 2026-12-22); while walls are
+  // drawn or a way is measured they are nobody's (2026-12-23, seven of them).
+  const tokenInPlay = phone && rail.mode !== "draw" && Boolean(tok.picked);
+  const topRight = (
+    <TopRightTools
+      s={s}
+      insert={slot ? null : insertMenu}
+      cropPicture={cropPicture}
+      pageToggle={pageToggle}
+      maps={tokenInPlay ? null : mapTools}
+      selectedNode={selectedNode}
+      selectedData={selectedData}
+      openable={openable && !tokenInPlay}
+      openNode={openNode}
+      ends={ends}
+      promote={promote}
+      relink={!tokenInPlay && mayRelink(selectedData) ? relink : undefined}
+      query={query}
+      setQuery={setQuery}
+      searchBox={searchBox}
+      step={step}
+      hits={hits}
+      hit={hit}
+      showOutline={showOutline}
+      setShowOutline={setShowOutline}
+      container={container}
+    />
+  );
   return (
     <div
       className="board-root"
@@ -1165,13 +1218,14 @@ function Board({
         }
       }}
     >
+      {play.bar}
       <div className="board-main">
         <div
           className="board-canvas"
           // Excalidraw offers a link editor for any embeddable selected; a
           // card's link is only the marker that lets it be drawn, and
           // editing it would break the card: hidden while a card is selected.
-          data-card-selected={selectedNode && isNode(selectedNode) ? "" : undefined}
+          data-card-selected={selectedNode && isNode(selectedNode) ? "" : undefined} data-token-selected={tok.picked ? "" : undefined}
           ref={container}
           // The board says itself what lies under the pointer (useCardPreview).
           data-preview-surface=""
@@ -1195,12 +1249,15 @@ function Board({
               if (test) test.board = a;
               window.requestAnimationFrame(() => {
                 const el = container.current;
-                const last = host.prefs.open === "last" ? host.lastView() : null;
+                // Drawn again in this window (its room joined again): where
+                // it was; else as the board's settings say.
+                const last = host.shownView?.() ?? (host.prefs.open === "last" ? host.lastView() : null);
                 if (last) {
                   restoredView.current = true;
                   a.updateScene({ appState: { scrollX: last.scrollX, scrollY: last.scrollY, zoom: { value: last.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
-                } else if (el && el.clientWidth > 0 && el.clientHeight > 0) fit(a);
+                } else if (!touched.current && el && el.clientWidth > 0 && el.clientHeight > 0) fitted.current = fitNow(a); // a landing (a call) already set the view
                 viewReady.current = true;
+                openStep("fit");
                 // The card layer starts from the scene and the view as they
                 // are: Excalidraw says nothing until something changes.
                 setLayerHost(container.current?.querySelector<HTMLElement>(".excalidraw") ?? null);
@@ -1233,13 +1290,14 @@ function Board({
                 currentItemFontFamily: FONT_ID[host.prefs.font],
                 gridModeEnabled: host.prefs.grid,
               } as never,
-              scrollToContent: host.prefs.open !== "last" || host.lastView() === null,
+              scrollToContent: !host.shownView?.() && (host.prefs.open !== "last" || host.lastView() === null),
             }}
             aiEnabled={false}
             onChange={onChange}
+            onDuplicate={copied.onDuplicate as never}
             onPointerUpdate={host.room ? (p) => host.room?.pointer(p.pointer.x, p.pointer.y, p.pointer.tool, p.button) : undefined}
             theme={dark ? "dark" : "light"}
-            viewModeEnabled={readOnly || asReader !== null}
+            viewModeEnabled={(readOnly && !annotating) || asReader !== null || tvOf() !== null /* the TV edits nothing (R6) */}
             langCode={host.lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en"}
             validateEmbeddable={(link: string) => link === MARKER}
             onLinkOpen={(element, event) => {
@@ -1259,67 +1317,18 @@ function Board({
               // Drawn by the card layer; Excalidraw's own box stays empty.
               return node ? <div className="board-card-placeholder" /> : null;
             }}
-            renderTopRightUI={() => toolsBelow ? null : (
-              <TopRightTools
-                s={s}
-                insert={slot ? null : insertMenu}
-                cropPicture={cropPicture}
-                pageToggle={pageToggle}
-                maps={mapTools}
-                selectedNode={selectedNode}
-                selectedData={selectedData}
-                openable={openable}
-                openNode={openNode}
-                ends={ends}
-                promote={promote}
-                relink={relink}
-                query={query}
-                setQuery={setQuery}
-                searchBox={searchBox}
-                step={step}
-                hits={hits}
-                hit={hit}
-                showOutline={showOutline}
-                setShowOutline={setShowOutline}
-                container={container}
-              />
-            )}
+            renderTopRightUI={() => (toolsBelow ? null : topRight)}
             UIOptions={{
               canvasActions: { loadScene: false, saveToActiveFile: false, export: false, clearCanvas: false, toggleTheme: false, changeViewBackgroundColor: true, saveAsImage: false },
               tools: { image: false },
               // A phone's window (the app's own measure) is a phone's board
               // too, whatever the board's own width: its tools are laid out
-              // for a phone by css/boardphone.css.
-              getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches ? "phone" : getFormFactor(w, h)),
+              // for a phone by css/boardphone.css. So is a board with no
+              // room for the row of tools (barFits).
+              getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches || !barFits(w, finger(), remNow()) ? "phone" : getFormFactor(w, h)),
             }}
           >
-            {toolsBelow && (
-              <Footer>
-                <TopRightTools
-                  s={s}
-                  insert={slot ? null : insertMenu}
-                  cropPicture={cropPicture}
-                pageToggle={pageToggle}
-                  maps={mapTools}
-                  selectedNode={selectedNode}
-                  selectedData={selectedData}
-                  openable={openable}
-                  openNode={openNode}
-                  ends={ends}
-                  promote={promote}
-                  relink={relink}
-                  query={query}
-                  setQuery={setQuery}
-                  searchBox={searchBox}
-                  step={step}
-                  hits={hits}
-                  hit={hit}
-                  showOutline={showOutline}
-                  setShowOutline={setShowOutline}
-                  container={container}
-                />
-              </Footer>
-            )}
+            {toolsBelow && <Footer>{topRight}</Footer>}
             <MainMenu>
               <MainMenu.Item onSelect={() => setExporting(true)} shortcut={prettyKeys("Mod-Shift-e")}>
                 {s.exportImage}
@@ -1357,13 +1366,19 @@ function Board({
                 host={host}
                 tick={tick}
                 plane={plane}
+                under={scenes.under} ground={scenes.ground} canvasMaps={scenes.canvasMaps} tokenFaces={scenes.tokenFaces} sees={scenes.play.seeing.sees}
+                selected={selected}
               />
               </ViewWatch.Provider>,
               layerHost,
             )}
+          {layerHost && scenes.layer && createPortal(scenes.layer, layerHost)}
+          {layerHost && tok.flames && createPortal(tok.flames, layerHost)}
+          {layerHost && play.layer && createPortal(play.layer, layerHost)}
+          {layerHost && hid.layer && createPortal(hid.layer, layerHost)}
           {layerHost &&
             createPortal(
-              <PinLayer pins={pins} host={host} strings={ms} live={liveRef} place={pinsPlace} selected={selected} served={host.secret?.served() ?? false} open={pinAct.current.open} remove={readOnly || asReader !== null ? undefined : (id) => {
+              <PinLayer pins={revealed.length > 0 ? [...pins, ...revealed] : pins} host={host} strings={ms} live={liveRef} place={pinsPlace} selected={selected} served={host.secret?.served() ?? false} open={pinAct.current.open} remove={readOnly || asReader !== null ? undefined : (id) => {
                 mapAct.removePin(id);
                 // The focus was on the pin, which is gone: on the board, so
                 // ⌘Z reaches it (`focusBoard` finds it already inside).
@@ -1371,6 +1386,7 @@ function Board({
               }} />,
               layerHost,
             )}
+          {copied.notice}
           {asReader !== null && (
             <div className="reader-banner board-reader-banner" role="status" data-testid="board-reader-banner">
               <span>{ms.viewing}</span>
@@ -1381,9 +1397,12 @@ function Board({
           )}
         </div>
         {exporting && api.current && <ExportDialog api={api.current} host={host} selected={selected} secretIds={holdsSecret && asReader === null ? secretIds : undefined} onClose={() => setExporting(false)} />}
-        {cropping && <CropDialog src={host.fileSrc(cropping.file)} crop={cropping.crop} strings={s} onApply={applyCrop} onClose={() => setCropping(null)} />}
+        {scenes.dialog}
+        {tok.dialog}
+        {play.dialog}
+        {crop.cropping && <CropDialog src={host.fileSrc(crop.cropping.file)} crop={crop.cropping.crop} strings={s} onApply={crop.apply} onClose={crop.close} />}
         {showOutline && (
-          <OutlinePanel outline={outline} strings={s} maps={mapsPanel} annotations={annotations} onAnnotations={setAnnotations} onFocus={focusElement} onOpen={openFromOutline} onClose={() => setShowOutline(false)} />
+          <OutlinePanel outline={outline} strings={s} maps={<>{mapsPanel}{tok.panel}{play.panel}</>} annotations={annotations} onAnnotations={setAnnotations} onFocus={focusElement} onOpen={openFromOutline} onClose={() => setShowOutline(false)} />
         )}
       </div>
     </div>

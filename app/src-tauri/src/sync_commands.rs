@@ -262,16 +262,27 @@ pub(crate) async fn folder_sync_start<R: tauri::Runtime>(
     let config = app.state::<App>().service.config().map(Path::to_path_buf);
     // The same folder of the same server as before it was turned off: it
     // goes on from its base; anything else is a first sync (item 11).
+    // Turned on by who is signed in now: theirs from here on, whoever made
+    // it. What the account before was there, and what it might change, go.
+    let account = engine::State::account_of(&login.email);
     let state = match engine::load(config.as_deref(), &key).ok().flatten() {
-        Some(kept) if kept.server == login.url && kept.folder == id => engine::State {
-            off: false,
-            paused: false,
-            revoked: None,
-            ..kept
-        },
+        Some(mut kept) if kept.server == login.url && kept.folder == id => {
+            if kept.account != account {
+                kept.seat = None;
+                kept.access.clear();
+            }
+            engine::State {
+                off: false,
+                paused: false,
+                revoked: None,
+                account,
+                ..kept
+            }
+        }
         _ => engine::State {
             server: login.url,
             folder: id,
+            account,
             ..engine::State::default()
         },
     };
@@ -313,6 +324,10 @@ pub(crate) fn folder_sync_stop<R: tauri::Runtime>(
     // Every window of the folder hears it: a live note goes local (ADR
     // 0082 item 10).
     let _ = app.emit("sync-status", off(&key));
+    // The folder is the person's own again: its windows ask who they are.
+    for label in app.state::<App>().service.clients_of(&key) {
+        let _ = app.emit_to(label.as_str(), "seat-changed", ());
+    }
     Ok(off(&key))
 }
 
@@ -374,6 +389,56 @@ pub(crate) fn note_made_from_template<R: tauri::Runtime>(
         s.made_from_template(&path, &text);
     }
     Ok(())
+}
+
+/// The merges by block the window's folder made on this device, newest
+/// first, kept 30 days (ADR 0122 item 9).
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn folder_sync_merges<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+) -> Result<Vec<verso_contract::SyncMerge>, ContractError> {
+    let key = key_of(&app, &window)?;
+    let config = app.state::<App>().service.config().map(Path::to_path_buf);
+    Ok(sync::merge::list(config.as_deref(), &key))
+}
+
+/// "See what was merged": the base, and the result marked by where each
+/// changed piece came from (ADR 0122 item 9).
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn folder_sync_merge_view<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    id: u32,
+) -> Result<verso_contract::SyncMergeView, ContractError> {
+    let key = key_of(&app, &window)?;
+    let state = app.state::<App>();
+    let config = state.service.config().map(Path::to_path_buf);
+    sync::merge::view(&state.service, config.as_deref(), &key, id)
+}
+
+/// "Undo the merge": the server's version back under the note's name and
+/// this device's as the conflict's copy, sent by the pass asked for now;
+/// refused when the note changed since (ADR 0122 item 9). The copy's name.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn folder_sync_merge_undo<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    id: u32,
+) -> Result<String, ContractError> {
+    let key = key_of(&app, &window)?;
+    let state = app.state::<App>();
+    let config = state.service.config().map(Path::to_path_buf);
+    let device = device::name(config.as_deref());
+    let pt = lock(&state.menu_language).as_str() != "en";
+    let copy = sync::merge::undo(&state.service, config.as_deref(), &key, id, (&device, pt))?;
+    if let Some(s) = running(&app, &key) {
+        s.retry();
+    }
+    Ok(copy)
 }
 
 /* ---------- A synced folder's live notes (ADR 0082) ---------- */

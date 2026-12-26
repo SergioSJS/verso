@@ -421,7 +421,19 @@ if [ "${1:-}" = "--inside" ]; then
   # .config/nextest.toml if it hangs; the doctests, which nextest does not
   # run, after it.
   printf '\n== cargo nextest\n'
-  cargo nextest run --workspace --all-features --locked
+  # The test builds of verso-server and verso-app, side by side, need more
+  # than a small Docker machine has: rustc was killed (SIGKILL, no swap) in
+  # 8 GB on 2026-11-24, twice, verso-server's tests alone taking 3.5 GB. On
+  # less than 12 GB the test binaries are built one at a time (the
+  # dependencies are in the target volume already); the tests still run in
+  # parallel.
+  jobs=()
+  mem_kb="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
+  if [ "${mem_kb:-0}" -lt 12000000 ]; then
+    printf 'under 12 GB of memory (%s MB): the test binaries are built one at a time\n' "$((mem_kb / 1024))"
+    jobs=(--build-jobs 1)
+  fi
+  cargo nextest run --workspace --all-features --locked "${jobs[@]}"
   printf '\n== doctests\n'
   cargo test --doc --workspace --all-features --locked --no-fail-fast
   printf '\n== the committed bindings are the generated ones\n'

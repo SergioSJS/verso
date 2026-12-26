@@ -75,7 +75,7 @@ If the same `^id` appears twice in a note, the last one wins, as in Obsidian, an
 
 ## 4. Who Points to This Note
 
-Every link creates the way back. Open the right panel (`⌘⌥→`, or the button at the right corner of the status bar) and look at the tabs:
+Every link creates the way back. Open the right panel (`⌘⌥→`, or the button in the window's top-right corner) and look at the tabs:
 
 - **Links**: at the top, the **Backlinks** — the notes that point to the open note — and, under **Unlinked mentions**, the ones that mention its name without being a link; below, after a line, the **Outgoing links**: where this note points.
 - **Outline**: the note's headings, to jump between them.

@@ -45,7 +45,7 @@ mod secret;
 mod tags;
 mod wikilink;
 
-pub use frontmatter::{Frontmatter, Value};
+pub use frontmatter::{Frontmatter, Value, mapping_len};
 pub use parse::parse;
 pub use position::{Pos, Span};
 pub use prose::{Prose, prose};

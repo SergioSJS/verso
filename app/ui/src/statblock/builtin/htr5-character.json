@@ -42,7 +42,7 @@
     {"type":"saves","id":"skills-physical","properties":["skills_physical"],"label":{"pt":"Perícias: Físicas","en":"Skills: Physical"},"hideWhenEmpty":true,"dice":false},
     {"type":"saves","id":"skills-social","properties":["skills_social"],"label":{"pt":"Perícias: Sociais","en":"Skills: Social"},"hideWhenEmpty":true,"dice":false},
     {"type":"saves","id":"skills-mental","properties":["skills_mental"],"label":{"pt":"Perícias: Mentais","en":"Skills: Mental"},"hideWhenEmpty":true,"dice":false},
-    {"type":"traits","id":"edges","properties":["edges"],"label":{"pt":"Edges","en":"Edges"},"hideWhenEmpty":true,"dice":false},
+    {"type":"traits","id":"edges","properties":["edges"],"label":{"pt":"Trunfos","en":"Edges"},"hideWhenEmpty":true,"dice":false},
     {"type":"traits","id":"perks","properties":["perks"],"label":{"pt":"Benefícios","en":"Perks"},"hideWhenEmpty":true,"dice":false},
     {"type":"traits","id":"creed-fields","properties":["creed_fields"],"label":{"pt":"Campos do Credo","en":"Creed Fields"},"hideWhenEmpty":true,"dice":false},
     {"type":"group","id":"cell-tracks","properties":["desperation","desperation_max","danger","despair"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"tracker","id":"desperation","properties":["desperation","desperation_max"],"label":{"pt":"Desesperança (célula)","en":"Desperation (cell)"},"hideWhenEmpty":true,"current":"desperation","max":"desperation_max","style":"boxes"},{"type":"property","id":"danger","properties":["danger"],"label":{"pt":"Perigo (célula)","en":"Danger (cell)"},"hideWhenEmpty":true},{"type":"property","id":"despair","properties":["despair"],"label":{"pt":"Desespero","en":"Despair"},"hideWhenEmpty":true}]},

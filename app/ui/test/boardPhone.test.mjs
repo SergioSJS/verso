@@ -105,11 +105,11 @@ test("the bar and the column: exactly one on a phone's screen, neither elsewhere
   assert.ok(matches(rail.query, SCREENS[1]) && matches(bar.query, SCREENS[0]), "sideways is the column, upright the bar");
 });
 
-test("the app's bottom bar gives way only on a phone, and only to a board that draws", () => {
+test("the app's bar of verbs gives way only on a phone, and only to a board whose tools hold the foot (one that draws, or a scene's rail)", () => {
   const hide = blocks.filter((b) => /\.bottom-bar \{ display: none/.test(b.body));
   assert.equal(hide.length, 1);
   assert.equal(hide[0].query, PHONE);
-  assert.match(hide[0].body, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) \.excalidraw--mobile-toolbar\) \.bottom-bar/);
+  assert.match(hide[0].body, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) :is\(\.excalidraw--mobile-toolbar, \.board-rail\.is-phone\)\) \.bottom-bar/);
 });
 
 test("one order on every size: the phone's toolbar follows the desktop's (hand, selection, shapes, arrows, pencil, text, eraser, then more)", () => {

@@ -312,11 +312,14 @@ async fn store(
         path = keep_name(server, door, &key, path).await?;
         kept = keep_access(server, (folder, &key), door, (into, &path)).await?;
     }
+    // A player's: a file kept from them of the same bytes says nothing of
+    // itself in what theirs is given (`campaign_came`).
+    let player = target.door.is_some_and(|(door, _)| door.veiled());
     let made = crate::rpc::folder_run(
         server,
         who,
         client,
-        ("create_file", Access::Write, false, false),
+        ("create_file", Access::Write, false, player),
         (folder, &key),
         json!({ "path": path, "base64": data }),
     )
@@ -344,6 +347,18 @@ async fn store(
         }
     };
     let made = made.as_str().map_or(path, str::to_owned);
+    // Shown in the table's chat: sent to be seen, whatever else has its
+    // bytes. Nothing of a file kept from the players goes with it — nor
+    // does a player learn, from a picture of their own, that there is one.
+    if target.door.is_none() {
+        let (s, f, p) = (Arc::clone(server), folder.to_owned(), made.clone());
+        blocking(move || {
+            s.db.access_follow(&f, &p).map_err(verso_service::failed)?;
+            crate::campaign::forget(&s, &f);
+            Ok(())
+        })
+        .await?;
+    }
     if let Some(before) = kept {
         crate::campaign_cmds::changed(server, folder, &key, vec![made.clone()], Some(before)).await;
     }

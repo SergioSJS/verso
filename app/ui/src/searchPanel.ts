@@ -503,7 +503,7 @@ export class ReadingSearch {
 
   open(initialQuery?: string): void {
     if (!this.el.parentElement) {
-      this.host.insertBefore(this.el, this.preview);
+      this.host.append(this.el);
     }
     this.el.hidden = false;
     this._isOpen = true;

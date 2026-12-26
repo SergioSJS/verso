@@ -6,6 +6,10 @@
 .notify-bell { position: relative; }
 .notify-count { position: absolute; top: -.2rem; right: -.45rem; min-width: 1rem; height: 1rem; padding: 0 .25rem; box-sizing: border-box; border-radius: 999px; background: var(--seal); color: var(--seal-ink); font: 600 10px/1rem var(--ui); text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .notify-count[hidden] { display: none; }
+/* In the status bar, which clips what passes its top (its words end in an
+   ellipsis): the count inside it, never cut by the line above (the
+   maintainer, 2026-11-23: the bubble half hidden under the note). */
+.status-bar .notify-count { top: .1rem; right: -.3rem; }
 .notify-bell-phone { display: none; }
 
 /* ---------- The toasts (item 3) ---------- */
@@ -25,6 +29,8 @@
 .notify-toast-head { display: flex; align-items: center; gap: .4rem; }
 .notify-toast-close { margin-left: auto; color: var(--ink-3); padding: .15rem; border-radius: 5px; }
 .notify-toast-close:hover { color: var(--ink); background: var(--paper-3); }
+/* A finger's target, over the toast's own margins: the toast stays its height. */
+@media (pointer: coarse) { .notify-toast-close { display: grid; place-items: center; width: 44px; height: 44px; margin: -.55rem -.6rem -.75rem auto; } }
 .notify-toast-title { margin: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .notify-toast-sentence { margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
 
@@ -72,16 +78,34 @@
      the whole width but the margins. */
   .work-notices { position: relative; }
   .work-notices > :not(.notify-bell-phone) { padding-right: 48px; }
-  .notify-bell-phone { display: inline-flex; position: absolute; top: 0; right: 0; z-index: 6; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: var(--ink-2); background: var(--paper-2); }
+  .notify-bell-phone { display: inline-flex; position: absolute; top: 0; right: 0; z-index: 6; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: var(--ink-2); background: linear-gradient(var(--paper-2), var(--paper-2)) top / 100% calc(100% - 1px) no-repeat; /* the row's line goes on under it */ }
   .notify-bell-phone .notify-count { top: .25rem; right: .3rem; }
-  /* At the bottom (T.6, 2026-10-22): above the bottom bar, and above the
-     keyboard and its bar when they show (--keyboard, screen/keyboard.ts) —
-     never over the first line of the note or the board. */
-  .notify-toasts { top: auto; bottom: max(calc(53px + env(safe-area-inset-bottom) + 8px), calc(var(--keyboard, 0px) + 8px)); left: 16px; right: 16px; width: auto; }
+  /* At the bottom (T.6, 2026-10-22): above the floating bar of verbs
+     (--pill-top, css/pill.css), and above the keyboard and its bar when
+     they show (--keyboard, screen/keyboard.ts) — never over the first line
+     of the note or the board. */
+  .notify-toasts { top: auto; bottom: max(calc(var(--pill-top, 0px) + 8px), calc(var(--keyboard, 0px) + 8px)); left: 16px; right: 16px; width: auto; }
   .notify-action, .notify-toast-close, .notify-centre-head button { min-height: 40px; }
 }
 
+/* A move in the file tree said, with its Desfazer (files.ts, moveToast.ts):
+   one line at the bottom, above the status bar, over the dialogs (a move's
+   plan of link rewrites) as the toasts are. */
+.move-toast { position: fixed; z-index: 2000; left: 50%; bottom: 2.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: .35rem; max-width: calc(100vw - 32px); padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem var(--ui); animation: move-toast-in .22s var(--ease-out); }
+@keyframes move-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .move-toast { animation: none; } }
+.move-toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A line that explains (why a drop did nothing, and what to change) wraps: cut, its way out was lost on a phone. */
+.move-toast.is-wrap { width: max-content; }
+.move-toast.is-wrap .move-toast-text { white-space: normal; text-wrap: pretty; }
+.move-toast-undo { min-height: var(--touch); padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.move-toast-undo:hover { background: var(--paper-3); }
+.move-toast-undo:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .move-toast { bottom: max(calc(var(--pill-top, 0px) + 8px), calc(var(--keyboard, 0px) + 8px)); }
+}
+
 @media (forced-colors: active) {
-  .notify-toast, .notify-centre-box { border: 2px solid CanvasText; }
+  .notify-toast, .notify-centre-box, .move-toast { border: 2px solid CanvasText; }
   .notify-count { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

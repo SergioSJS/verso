@@ -43,6 +43,7 @@ const pt = {
   connect: "Conectar",
   needsUrl: "Este servidor fala HTTPS e não anunciou o endereço do nome dele. No servidor, defina VERSO_PUBLIC_URL (e reinicie) para poder conectar daqui.",
   connectTo: (name: string, url: string) => `Conectar a ${name} em ${url}`,
+  connected: "conectado",
   plain: "sem HTTPS",
   secure: "HTTPS",
   version: (v: string) => `versão ${v}`,
@@ -57,6 +58,7 @@ const en: typeof pt = {
   connect: "Connect",
   needsUrl: "This server speaks HTTPS and did not announce its name's address. On the server, set VERSO_PUBLIC_URL (and restart) to connect from here.",
   connectTo: (name: string, url: string) => `Connect to ${name} at ${url}`,
+  connected: "connected",
   plain: "no HTTPS",
   secure: "HTTPS",
   version: (v: string) => `version ${v}`,
@@ -72,8 +74,9 @@ export function foundStrings(): typeof pt {
 let current = 0;
 
 /** One announcement as a row: its name, the address a click will use, and
- *  whether the connection is encrypted. */
-export function foundRow(f: FoundServer, pick: (f: FoundServer) => void): HTMLElement {
+ *  whether the connection is encrypted. One this device is signed in to
+ *  (`mine`) says so where the button would be: its folders are below. */
+export function foundRow(f: FoundServer, pick: (f: FoundServer) => void, mine = false): HTMLElement {
   const s = foundStrings();
   const li = h("li", "srv-found-row");
   const text = h("div", "srv-found-text");
@@ -87,6 +90,10 @@ export function foundRow(f: FoundServer, pick: (f: FoundServer) => void): HTMLEl
     li.append(text);
     return li;
   }
+  if (mine) {
+    li.append(text, h("span", "srv-found-mine", s.connected));
+    return li;
+  }
   const go = h("button", "btn", s.connect);
   go.type = "button";
   go.setAttribute("aria-label", s.connectTo(f.name, f.url));
@@ -97,8 +104,8 @@ export function foundRow(f: FoundServer, pick: (f: FoundServer) => void): HTMLEl
 
 /** The list: browsing starts now and ends when the list is no longer on
  *  the screen (removed, or inside something hidden). `every` is the poll's
- *  period in ms. */
-export function foundList(finder: Finder, pick: (f: FoundServer) => void, every = 2000): HTMLElement {
+ *  period in ms; `mine`, whether this device is signed in to an address. */
+export function foundList(finder: Finder, pick: (f: FoundServer) => void, every = 2000, mine: (url: string) => boolean = () => false): HTMLElement {
   const s = foundStrings();
   const box = h("section", "srv-found");
   const title = h("h3", "srv-found-title", s.heading);
@@ -151,7 +158,7 @@ export function foundList(finder: Finder, pick: (f: FoundServer) => void, every 
       live.textContent = sentence;
       said = sentence;
     }
-    rows.replaceChildren(...r.data.map((f) => foundRow(f, pick)));
+    rows.replaceChildren(...r.data.map((f) => foundRow(f, pick, mine(f.url))));
   };
   timer = window.setInterval(() => void tick(), every);
   window.setTimeout(() => void tick(), Math.min(300, every));

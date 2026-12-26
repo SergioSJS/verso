@@ -58,6 +58,12 @@ describe("a row", () => {
     assert.doesNotMatch(safe.textContent, /sem HTTPS|versão/);
   });
 
+  test("a server this device is signed in to says so, and is not offered again", () => {
+    const li = foundRow(ZIMA, () => assert.fail("nothing to pick"), true);
+    assert.equal(li.querySelector("button"), null);
+    assert.match(li.textContent, /conectado/);
+  });
+
   test("the button names the server and the address, and hands the server over", () => {
     let picked = null;
     const li = foundRow(ZIMA, (f) => (picked = f));

@@ -204,7 +204,15 @@ impl Seat {
     /// answered in process, through the same router as the door's. It
     /// waits, so it is not called on an asynchronous thread.
     pub fn get(&self, path: &str) -> Result<Answer, String> {
-        self.request("GET", path, None)
+        self.get_range(path, None)
+    }
+
+    /// [`Seat::get`] with a media element's `Range` (`range`, already
+    /// closed at one piece by the host): a video is answered `206` a piece
+    /// at a time, as the Mac's media player asks (Fable 2026-11-22 server
+    /// I3), never the whole file held in memory.
+    pub fn get_range(&self, path: &str, range: Option<&str>) -> Result<Answer, String> {
+        self.send("GET", path, None, range)
     }
 
     /// A request of this server's REST routes — the folder's read links
@@ -217,6 +225,16 @@ impl Seat {
         method: &str,
         path: &str,
         body: Option<&serde_json::Value>,
+    ) -> Result<Answer, String> {
+        self.send(method, path, body, None)
+    }
+
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&serde_json::Value>,
+        range: Option<&str>,
     ) -> Result<Answer, String> {
         let server = self
             .server
@@ -233,6 +251,9 @@ impl Seat {
                 axum::http::header::AUTHORIZATION,
                 format!("Bearer {}", self.token),
             );
+        if let Some(r) = range {
+            request = request.header(axum::http::header::RANGE, r);
+        }
         let body = match body {
             Some(json) => {
                 request = request.header(axum::http::header::CONTENT_TYPE, "application/json");

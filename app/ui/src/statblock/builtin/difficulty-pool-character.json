@@ -22,9 +22,9 @@
   "blocks": [
     {"type":"inline","id":"top","properties":[],"rule":true,"nested":[{"type":"group","id":"titles","properties":["name"],"hideWhenEmpty":true,"nested":[{"type":"heading","id":"name","properties":["name"],"hideWhenEmpty":true,"size":1}]},{"type":"image","id":"image","properties":["image"],"hideWhenEmpty":true}]},
     {"type":"text","id":"description","properties":["description"],"label":{"pt":"Descrição","en":"Description"},"hideWhenEmpty":true,"dice":true},
-    {"type":"saves","id":"pools","properties":["pools"],"label":{"pt":"Dice pools","en":"Dice pools"},"hideWhenEmpty":true,"dice":false,"rule":true},
-    {"type":"tracker","id":"health","properties":["health","health_max"],"label":{"pt":"Health","en":"Health"},"hideWhenEmpty":true,"current":"health","max":"health_max","style":"boxes"},
-    {"type":"traits","id":"gear","properties":["gear"],"label":{"pt":"Gear","en":"Gear"},"hideWhenEmpty":true,"dice":true},
+    {"type":"saves","id":"pools","properties":["pools"],"label":{"pt":"Reservas de dados","en":"Dice pools"},"hideWhenEmpty":true,"dice":false,"rule":true},
+    {"type":"tracker","id":"health","properties":["health","health_max"],"label":{"pt":"Saúde","en":"Health"},"hideWhenEmpty":true,"current":"health","max":"health_max","style":"boxes"},
+    {"type":"traits","id":"gear","properties":["gear"],"label":{"pt":"Equipamento","en":"Gear"},"hideWhenEmpty":true,"dice":true},
     {"type":"text","id":"notes","properties":["notes"],"label":{"pt":"Notas","en":"Notes"},"hideWhenEmpty":true,"dice":true},
     {"type":"roll","id":"roll","properties":[],"label":{"pt":"Rolar o pool","en":"Roll the pool"},"inputs":{}}
   ]

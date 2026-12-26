@@ -10,6 +10,13 @@
 .map-tile { position: absolute; display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
 .map-tiles-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: .35rem .7rem; border-radius: 6px; background: var(--paper); color: var(--ink-2); border: 1px solid var(--hair); font: .85rem var(--ui); }
 .board-map-note { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; margin: 0; padding: .35rem .6rem; border-radius: 6px; background: var(--seal-wash); color: var(--ink); border: 1px solid color-mix(in oklch, var(--seal) 35%, transparent); font: .8rem var(--ui); z-index: 1; }
+/* A picture still loading: a notice in the middle of its card, at the
+   screen's size whatever the zoom — laid out against the card's CSS zoom
+   (its inline `zoom`) and, below the zoom where cards are scaled, against
+   the card's scale (`--card-unscale`, set on the card's box). */
+.board-map-note.board-map-loading { left: 50%; top: 50%; right: auto; bottom: auto; width: max-content; max-width: 20rem; display: flex; align-items: center; gap: .55rem; padding: .55rem .9rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 2px 10px oklch(0% 0 0 / .18); font: 500 .95rem/1.3 var(--ui); transform: translate(-50%, -50%) scale(var(--card-unscale, 1)); pointer-events: none; }
+.board-map-note.board-map-loading::before { content: ""; flex: none; width: .9em; height: .9em; border: 2px solid var(--seal); border-right-color: transparent; border-radius: 50%; animation: reach-turn .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .board-map-note.board-map-loading::before { animation: none; border-right-color: var(--seal); opacity: .6; } }
 
 /* The pins: a layer of their own over the cards, each mark placed by the
    board on every move of the view, so a zoom never stretches it. */
@@ -24,6 +31,9 @@
 .board-pin.is-missing .board-pin-mark { background: var(--ink-3); }
 .board-pin.is-missing .board-pin-label { text-decoration: line-through; }
 .board-pin.is-secret .board-pin-mark { border-style: dashed; }
+/* A pin whose note she is not served: a lock, and its words quieter. */
+.board-pin.is-locked .board-pin-mark { background: var(--paper); color: var(--ink-2); border-color: var(--ink-3); }
+.board-pin.is-locked .board-pin-label { color: var(--ink-2); font-weight: 500; }
 .board-pin:focus-visible { outline: none; }
 .board-pin:focus-visible .board-pin-mark { outline: 3px solid var(--brass); outline-offset: 2px; }
 .board-canvas.is-over-pin .excalidraw canvas.interactive { cursor: pointer !important; }
@@ -46,3 +56,21 @@
 .board-pin.is-key .board-pin-mark { width: auto; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 999px; background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 2.75px color-mix(in oklch, var(--ink) 55%, transparent), 0 1px 0 color-mix(in oklch, var(--ink) 30%, transparent), 0 2px 6px oklch(0% 0 0 / .35); font: 700 15px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.01em; }
 .board-pin.is-key:hover .board-pin-mark, .board-pin.is-key.is-selected .board-pin-mark { background: var(--seal); color: var(--paper); border-color: var(--seal); }
 .board-pin.is-key.is-secret .board-pin-mark { border-style: dashed; }
+
+/* A player's map under fog, as tiles (ADR 0121 item 9, T11b): beneath every
+   card on the board, in the play view beneath the grid and the fog. Takes no
+   pointer: the board's own listeners decide. */
+.board-fog-map-slot { position: absolute; pointer-events: none; }
+/* A player's video map in its slot: the whole slot (N1 of 2026-11-22: a
+   card's own height comes from a card's column, which the slot is not, so
+   the video was 0 px high and she saw the grid on paper). */
+.board-fog-map-slot > .board-card-video { position: absolute; inset: 0; }
+/* A video map turned as the game master's card is (its box's middle). */
+.board-fog-video-turn { position: absolute; inset: 0; }
+.board-fog-video-turn > .board-card-video { position: absolute; inset: 0; }
+.board-fog-map { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.board-fog-map .map-tile { image-rendering: auto; }
+/* A drawn scene's tiles in a dark board: Excalidraw's own dark filter, as over the drawing itself. */
+.board-fog-map.is-drawn-dark { filter: invert(93%) hue-rotate(180deg); }
+/* What is drawn on the map (her own strokes), again over its tiles (T11b). */
+.board-fog-map-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

@@ -7,11 +7,12 @@
 // (offline, ADR 0092), system notifications (ADR 0084), passkeys, the
 // clipboard's own API. The server says nothing of it (it answers the same);
 // the window sees it in `isSecureContext`, and says what is off, never
-// silently: a quiet line where the feature lives, one dismissible notice a
-// session, and a way to read how to turn it on (ADR 0073 item 6, amended
+// silently: a quiet line where the feature lives, one passing notice for
+// the server (a toast, 2026-11-20), and a way to read how to turn it on (ADR 0073 item 6, amended
 // 2026-10-16). `http://localhost` is a secure context and says nothing.
 
 import { icon } from "../icons";
+import { PHONE_MEDIA } from "../screen/phone";
 import { el } from "./form";
 import { w } from "./strings";
 
@@ -55,54 +56,56 @@ function showHelp(opener: HTMLElement): void {
   close.focus();
 }
 
-// localStorage is per origin: dismissed once for this server, not for every session.
+// localStorage is per origin: said once for this server.
 const SEEN = "verso.plainHttp.seen";
 
-/** A slim bar in the work area's own notices row (the panes shrink, nothing
- *  is covered), closable; closed, it stays closed for this server, and the
- *  status bar's mark and the settings' lines keep saying it. */
-export function plainHttpNotice(): void {
-  if (!plainHttp()) return;
+/** Said once for this server, in a toast that leaves by itself after a few
+ *  seconds (the maintainer, 2026-11-20, the space audit item 9: it was a
+ *  bar above the panes until closed, 35 px on a computer and 70 on a
+ *  phone); the mark, with how to turn HTTPS on — the status bar's on a
+ *  computer, the file list's foot on a phone, which has no status bar
+ *  (Fable 2026-11-21 sound-web I4) — and the settings' lines keep saying
+ *  it. `say` is the window's toast (web.ts): kept as said only once it
+ *  was, so a toast that never came (its module slow or failed) is said at
+ *  the next start. */
+export function plainHttpNotice(say: (title: string, sentence: string) => Promise<unknown>): Promise<void> {
+  if (!plainHttp()) return Promise.resolve();
   try {
-    if (localStorage.getItem(SEEN)) return;
+    if (localStorage.getItem(SEEN)) return Promise.resolve();
   } catch {
     // No storage: said at each start, which is the safe side.
   }
-  const close = el("button", { type: "button", class: "plain-http-close", "aria-label": w().plainHttpClose }, "×");
-  const bar = el("div", { class: "plain-http-bar", role: "status" }, el("span", {}, w().plainHttpNotice), " ", httpsHowLink(), close);
-  close.addEventListener("click", () => {
-    bar.remove();
-    try {
-      localStorage.setItem(SEEN, "1");
-    } catch {
-      // Gone for as long as this page lives.
-    }
-  });
-  place(bar, 0);
+  const phone = window.matchMedia?.(PHONE_MEDIA).matches === true;
+  return say(w().plainHttpToastTitle, phone ? w().plainHttpToastSayPhone : w().plainHttpToastSay).then(
+    () => {
+      try {
+        localStorage.setItem(SEEN, "1");
+      } catch {
+        // No storage: said again next time.
+      }
+    },
+    () => undefined,
+  );
 }
 
-/** Into the work area's notices row once the window has drawn it (the
- *  folder's page comes after this is called). Never into the page's body:
- *  there a flow bar breaks the window's layout (seen live 2026-10-26);
- *  with no row after 10 s, the status bar's mark says it alone. */
-function place(bar: HTMLElement, tries: number): void {
-  const row = document.querySelector(".work-notices");
-  if (row) {
-    row.append(bar);
-    return;
-  }
-  if (tries < 100) setTimeout(() => place(bar, tries + 1), 100);
-}
-
-/** A mark that stays in the status bar while the page is on plain HTTP
- *  (the maintainer, 2026-10-16): the notice closes, this does not; a click
- *  lists what is off and how to turn HTTPS on. */
+/** A mark that stays while the page is on plain HTTP (the maintainer,
+ *  2026-10-16): the notice closes, this does not; a click lists what is off
+ *  and how to turn HTTPS on. In the status bar, and at the foot of the file
+ *  list, where a phone has it (sound-web I4). Called again once the window
+ *  has built its foot: each place gets one. */
 export function plainHttpMark(): void {
-  if (!plainHttp() || document.querySelector(".status-plain-http")) return;
-  const keys = document.querySelector(".status-keys");
-  if (!keys) return;
+  if (!plainHttp()) return;
   const s = w();
-  const mark = el("button", { type: "button", class: "ghost status-plain-http", title: s.plainHttpMarkTitle, "aria-label": s.plainHttpMarkTitle }, icon("unlock"), el("span", {}, s.plainHttpMark));
-  mark.addEventListener("click", () => showHelp(mark));
-  keys.before(mark);
+  const keys = document.querySelector(".status-keys");
+  if (keys && !document.querySelector(".status-plain-http")) {
+    const mark = el("button", { type: "button", class: "ghost status-plain-http", title: s.plainHttpMarkTitle, "aria-label": s.plainHttpMarkTitle }, icon("unlock"), el("span", {}, s.plainHttpMark));
+    mark.addEventListener("click", () => showHelp(mark));
+    keys.before(mark);
+  }
+  const foot = document.querySelector(".side-foot");
+  if (foot && !foot.querySelector(".side-foot-plain-http")) {
+    const mark = el("button", { type: "button", class: "ghost side-foot-item side-foot-plain-http", title: s.plainHttpMarkTitle, "aria-label": s.plainHttpMarkTitle }, icon("unlock"), el("span", {}, s.plainHttpMark));
+    mark.addEventListener("click", () => showHelp(mark));
+    foot.prepend(mark);
+  }
 }

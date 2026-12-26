@@ -6,6 +6,7 @@
 // languages (ADR 0035): the share dialog, the tree's mark, a link out of
 // what was shared, the lists of folders and the folder switcher.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -32,6 +33,7 @@ const pt = {
   added: (email: string) => `Compartilhada com ${email}.`,
   removed: "Acesso tirado.",
   saved: "Salvo.",
+  nameClash: (name: string) => `Já existe outra pessoa chamada ${name} nesta mesa: peça a uma das duas que troque o nome de exibição.`,
   noAccount: "Nenhuma conta tem esse e-mail neste servidor: peça a quem administra um convite para essa pessoa.",
   noAccountInvite: (email: string) => `Nenhuma conta tem o e-mail ${email} neste servidor. Você pode convidar quem ainda não tem conta: gere um link de convite e mande para a pessoa. Ela cria a conta e já entra com este papel.`,
   inviteReadersOnly: "Seu convite dá leitura: escolha “lê” e gere o link de novo. Depois que a pessoa entrar, você pode dar mais.",
@@ -73,6 +75,7 @@ const pt = {
   moreFolders: (n: number) => `Mais ${n}…`,
   hideFolder: (name: string) => `Ocultar “${name}” da lista`,
   folderHidden: (name: string) => `“${name}” saiu da lista`,
+  folderHiddenUndo: "Desfazer",
   folderHiddenWhy: "Nada foi apagado. Ajustes › Arquivos e links › Mostrar pastas ocultas traz de volta.",
   showHiddenTitle: "Mostrar pastas ocultas",
   showHiddenDesc: "Traz de volta ao seletor de pastas as pastas recentes que você tirou da lista com o ×. Nada foi apagado.",
@@ -109,6 +112,7 @@ const en: typeof pt = {
   added: (email) => `Shared with ${email}.`,
   removed: "Access removed.",
   saved: "Saved.",
+  nameClash: (name) => `There is already another ${name} at this table: ask one of them to change their display name.`,
   noAccount: "No account has that e-mail on this server: ask whoever runs it for an invitation for that person.",
   noAccountInvite: (email) => `No account has the e-mail ${email} on this server. You may invite someone who has no account yet: make an invitation link and send it to the person. They make the account and come in with this role.`,
   inviteReadersOnly: "Your invitation gives reading: choose “reads” and make the link again. Once the person is in, you may give more.",
@@ -148,6 +152,7 @@ const en: typeof pt = {
   moreFolders: (n: number) => `${n} more…`,
   hideFolder: (name: string) => `Hide “${name}” from the list`,
   folderHidden: (name: string) => `“${name}” left the list`,
+  folderHiddenUndo: "Undo",
   folderHiddenWhy: "Nothing was deleted. Settings › Files and links › Show hidden folders brings it back.",
   showHiddenTitle: "Show hidden folders",
   showHiddenDesc: "Brings back to the folder switcher the recent folders you took off the list with the ×. Nothing was deleted.",
@@ -160,7 +165,18 @@ const en: typeof pt = {
   current: "open",
 };
 
-export const sh = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const sh = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);
+
+/** Both languages, for the tests that check they say the same thing. */
+export const shareWords = { pt, en };
+
+/** What a grant says, and after it, when the person now at the table has a
+ *  display name another person there already has (`name_clash` of the
+ *  grant's answer, ADR 0074, decided 2026-12-06), that there are two of
+ *  that name: the grant went through, and the owner may ask one to rename. */
+export function withClash(done: string, clash: string | null | undefined, say: (name: string) => string = sh.nameClash): string {
+  return clash ? `${done} ${say(clash)}` : done;
+}
 
 /** A role as the lists say it. */
 export function roleWord(role: string): string {

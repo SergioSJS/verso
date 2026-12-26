@@ -14,13 +14,12 @@
 
 import { openAccess } from "./accessDialog";
 import { tableViewer } from "./access";
-import { campaign, isTableRoot, makeTable, tableFor } from "./campaign";
+import { campaign, coMasterAt, isTableRoot, makeTable, mayMakeTable, tableFor } from "./campaign";
 import { openCampaignDialog } from "./campaignDialog";
 import { follow, inviteBlock, noteCounts, onlineIds } from "./campaignParts";
 import { cp } from "./campaignStrings";
 import { h } from "./dom";
 import { icon } from "./icons";
-import { mayShare } from "./shares";
 import { showTable } from "./table/show";
 import { copyLinkButton, servedFromHere, stopServingButton } from "./serveHere";
 import { isSeated } from "./seatState";
@@ -34,7 +33,7 @@ export function tableCard(path: string): HTMLElement | null {
     return null;
   }
   // Not inside another table, and the folder's owner: a way to make one.
-  if (mayShare() && !tableFor(path) && viewer !== "player") return makeCard(path);
+  if (mayMakeTable() && !tableFor(path) && viewer !== "player") return makeCard(path);
   return null;
 }
 
@@ -85,6 +84,8 @@ function playerCard(path: string): HTMLElement {
   const st = h("span", "table-strip-st");
   line.insertBefore(st, meta);
   follow(box, () => {
+    // The seat is what the server last said of it: a co-game-master is not a mere player.
+    box.setAttribute("aria-label", coMasterAt(path) ? cp.cardCoMasterLine : cp.cardPlayerLine);
     const open = campaign().tables.find((t) => t.root === path)?.open ?? true;
     st.replaceChildren(state(open));
     const on = onlineIds(path).size;

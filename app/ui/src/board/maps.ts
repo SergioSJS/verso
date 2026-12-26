@@ -13,6 +13,7 @@
 // say (`view.tsx`, `mapsView.tsx`).
 
 import { type CanvasNode, type El, isMap, isNode, isPin, isSecret, nodeData, nodeName, pinKey } from "./model";
+import { sceneOf } from "./scene";
 
 /** The side of a new pin's box on the board, in the board's units: its
  *  place and what is selected when the pin is; the mark itself is drawn at
@@ -29,6 +30,22 @@ export function mapsOf(els: readonly El[]): El[] {
   return live(els).filter((e) => {
     const n = nodeData(e);
     return n !== null && isMap(n);
+  });
+}
+
+/** What a note may be pinned on: the maps, and every scene's map picture
+ *  (the polish round of 2026-11-19: one concept, the scene, for a game map
+ *  and a region's — note pins work in any scene), bottom first. */
+export function pinMaps(els: readonly El[]): El[] {
+  const named = new Set<string>();
+  for (const f of els) {
+    if (f.type !== "frame" || f.isDeleted) continue;
+    const id = sceneOf(nodeData(f))?.map;
+    if (id) named.add(id);
+  }
+  return live(els).filter((e) => {
+    const n = nodeData(e);
+    return n !== null && (isMap(n) || (named.has(e.id) && !isPin(n)));
   });
 }
 
@@ -86,6 +103,12 @@ export function pinPoint(e: { x: number; y: number; width: number; height: numbe
 /** The map under a point of the board, the topmost one. */
 export function mapAt(els: readonly El[], x: number, y: number): El | undefined {
   return [...mapsOf(els)].reverse().find((m) => x >= m.x && x <= m.x + m.width && y >= m.y && y <= m.y + m.height);
+}
+
+/** What a note dropped at a point is pinned on: the topmost map or scene's
+ *  map there (`pinMaps`). */
+export function pinMapAt(els: readonly El[], x: number, y: number): El | undefined {
+  return [...pinMaps(els)].reverse().find((m) => x >= m.x && x <= m.x + m.width && y >= m.y && y <= m.y + m.height);
 }
 
 /** Whether a drawn element is secret itself, as the core's projection

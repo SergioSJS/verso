@@ -56,3 +56,26 @@ export function hideLocal<T extends Hideable>(els: readonly T[], shown: Readonly
     return e.opacity === 0 && e.locked === true ? e : { ...e, ...tracingLook(false) };
   });
 }
+
+/** The scene with every traced element in its hidden form, as the file
+ *  holds it: what a reader is served and a picture exported shows, whatever
+ *  this window shows (beta.4 review M6). */
+export function allHidden<T extends Hideable>(els: readonly T[]): readonly T[] {
+  return els.map((e) => (!isTraced(e) || (e.opacity === 0 && e.locked === true) ? e : { ...e, ...tracingLook(false) }));
+}
+
+/** The others' changes taken into a window that shows the tracing: a traced
+ *  element among `ids` (the room's, just merged) comes in hidden, as the
+ *  room holds it, and is shown again here, its hidden form kept as the
+ *  original — so an edit of the tracing by someone else does not make it
+ *  vanish for whoever is editing it (beta.4 review M7). The same list while
+ *  this window shows none. */
+export function keepShown<T extends Hideable>(els: readonly T[], ids: ReadonlySet<string>, shown: Map<string, ShownTrace<T>>, show: (e: T) => T): readonly T[] {
+  if (shown.size === 0) return els;
+  return els.map((e) => {
+    if (!ids.has(e.id) || !isTraced(e) || e.opacity !== 0 || e.locked !== true) return e;
+    const next = show(e);
+    shown.set(e.id, { version: next.version ?? 0, original: e });
+    return next;
+  });
+}

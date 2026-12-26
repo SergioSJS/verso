@@ -20,9 +20,7 @@ use yrs::{Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, Trans
 
 use super::sync::Link;
 use super::sync::live;
-use super::tests_sync::{
-    Device, Running, changed, copy_of, device, files, kept, on, serve, text, write,
-};
+use super::tests_sync::{Device, Running, changed, device, files, kept, on, serve, text, write};
 use super::*;
 
 const NOTE: &str = "Sessao.md";
@@ -142,6 +140,24 @@ impl Tab {
             }
         }
         self.seen = told.len();
+    }
+
+    /// Hears until the tab holds each of `words`: how long an edit takes to
+    /// come is the machine's (a fixed 300 ms was too short on a busy one).
+    fn hear_of(&mut self, d: &Device, words: &[&str]) {
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            self.hear(d);
+            let text = self.text();
+            if words.iter().all(|w| text.contains(w)) {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "{words:?} not all in {text}"
+            );
+            sleep(Duration::from_millis(20));
+        }
     }
 
     /// Out of the room (item 8): the text kept, and written here by the
@@ -335,6 +351,9 @@ fn two_devices_and_a_browser_edit_one_note_live_and_the_files_follow() {
     ta.type_live(&a, 9, "de A\n");
     tb.type_live(&b, 9, "de B\n");
     c.type_live(0, "do navegador\n");
+    let all = ["de A", "de B", "do navegador"];
+    ta.hear_of(&a, &all);
+    tb.hear_of(&b, &all);
     sleep(Duration::from_millis(300));
     ta.hear(&a);
     tb.hear(&b);
@@ -342,9 +361,6 @@ fn two_devices_and_a_browser_edit_one_note_live_and_the_files_follow() {
     // Each saw the others', letter by letter.
     assert_eq!(ta.text(), tb.text());
     assert_eq!(ta.text(), text_of(&c.doc));
-    for word in ["de A", "de B", "do navegador"] {
-        assert!(ta.text().contains(word), "{}", ta.text());
-    }
     // The room writes the server's file; each device's sync brings it
     // down over the local file, which no tab wrote meanwhile.
     saved(&mut c, &[]);
@@ -406,6 +422,46 @@ fn a_drop_and_a_return_within_the_grace_keep_every_edit_and_make_no_copy() {
     );
 }
 
+/// The link gone and back in a moment, between a save of the room and the
+/// next one, while others type: the device's text is the room's own, which
+/// writes it itself. Sent as the device's change it landed on the file under
+/// the room, which stopped for the people in it to choose (found by the
+/// run of random edits below, 2026-12-23).
+#[test]
+fn a_return_before_the_rooms_next_save_never_stops_the_room() {
+    let (r, a, _b) = two();
+    let la = kept(&a);
+    let mut ta = Tab::open(&a);
+    let mut c = browser(&r);
+
+    // The room's save, told to this device and not fetched by a pass.
+    ta.type_live(&a, 99, "de A\n");
+    saved(&mut c, &["de A"]);
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while a.s.live.saves_heard(NOTE) == 0 {
+        assert!(std::time::Instant::now() < until, "the save was not told");
+        sleep(Duration::from_millis(20));
+    }
+    // A line the room has not written yet, in the file here once out of it.
+    c.type_live(0, "do navegador\n");
+    ta.hear_of(&a, &["do navegador"]);
+    drop_link(&a, la);
+    ta.local(&a);
+    let mut la = kept(&a);
+    assert!(ta.rejoin(&a, &mut la), "the same room");
+    c.type_live(0, "e mais uma\n");
+    changed(&a, &[]);
+    on(&a, &mut la);
+
+    // The room goes on and writes all of it.
+    let all = ["de A", "do navegador", "e mais uma"];
+    saved(&mut c, &all);
+    on(&a, &mut la);
+    let room = text_of(&c.doc);
+    assert_eq!(text(&a, NOTE).as_deref(), Some(room.as_str()));
+    assert!(copies(&a).is_empty(), "{:?}", files(&a));
+}
+
 #[test]
 fn a_return_to_another_room_keeps_the_text_in_the_file_or_in_a_copy() {
     let (r, a, _b) = two();
@@ -423,16 +479,17 @@ fn a_return_to_another_room_keeps_the_text_in_the_file_or_in_a_copy() {
     c.type_live(0, "do navegador\n");
     c.call("collab_leave", json!({ "path": NOTE })).unwrap();
 
-    // Back: another room. Both sides changed: the server's version keeps
-    // the name, A's text is beside it in a copy — nothing lost.
+    // Back: another room. Both sides changed, different blocks: merged by
+    // block (ADR 0122) — the browser's line and A's both in the note, no
+    // copy, nothing lost.
     let mut la = kept(&a);
     assert!(!ta.rejoin(&a, &mut la), "another room");
     let named = text(&a, NOTE).unwrap();
     assert!(named.contains("do navegador"), "{named}");
-    assert!(!named.contains("sem rede"), "{named}");
-    let copy = copy_of(&a, NOTE);
-    assert!(text(&a, &copy).unwrap().contains("sem rede, de A"));
-    // The tab is in the new room, over the server's version.
+    assert!(named.contains("sem rede, de A"), "{named}");
+    assert!(copies(&a).is_empty(), "{:?}", files(&a));
+    // The tab is in the new room, and the merge reaches it there.
+    ta.hear_of(&a, &["do navegador", "sem rede, de A"]);
     assert_eq!(ta.text(), named);
     assert!(a.s.live.holds(NOTE));
 
@@ -448,7 +505,7 @@ fn a_return_to_another_room_keeps_the_text_in_the_file_or_in_a_copy() {
     assert!(!ta.rejoin(&a, &mut la), "another room");
     assert!(ta.text().contains("de novo sem rede"), "{}", ta.text());
     assert_eq!(c.file(), ta.text());
-    assert_eq!(copies(&a), vec![copy]);
+    assert!(copies(&a).is_empty(), "{:?}", files(&a));
 }
 
 #[test]
@@ -499,7 +556,7 @@ fn a_return_to_another_room_after_the_rooms_own_saves_makes_no_copy() {
 }
 
 #[test]
-fn an_outside_program_on_a_device_with_a_live_note_is_merged_or_kept_as_a_copy() {
+fn an_outside_program_on_a_device_with_a_live_note_is_sent_or_merged_into_the_room() {
     let (r, a, b) = two();
     let (mut la, mut lb) = (kept(&a), kept(&b));
     let (mut ta, mut tb) = (Tab::open(&a), Tab::open(&b));
@@ -510,18 +567,18 @@ fn an_outside_program_on_a_device_with_a_live_note_is_merged_or_kept_as_a_copy()
     let now = text(&a, NOTE).unwrap();
     write(&a, NOTE, format!("{now}de outro programa\n").as_bytes());
     on(&a, &mut la);
-    sleep(Duration::from_millis(300));
-    ta.hear(&a);
-    tb.hear(&b);
-    assert!(tb.text().contains("de outro programa"), "{}", tb.text());
+    ta.hear_of(&a, &["de outro programa"]);
+    tb.hear_of(&b, &["de outro programa"]);
     assert!(copies(&a).is_empty());
     saved(&mut c, &["de outro programa"]);
     on(&a, &mut la);
     on(&b, &mut lb);
 
-    // The room saved meanwhile: the server's file moved since A's base, so
-    // the outside version is kept beside the note, the room's under the
-    // name, and A's tab stays in the room (item 11).
+    // The room saved meanwhile: the server's file moved since A's base.
+    // The outside version and the room's are merged by block over the
+    // room's last save this device holds (ADR 0122 B8, item 11 revised):
+    // both edits in the note, no copy, and the result enters the room, so
+    // B's tab sees the outside line too. A's tab stays in the room.
     let now = text(&a, NOTE).unwrap();
     write(&a, NOTE, format!("{now}outra vez de fora\n").as_bytes());
     tb.type_live(&b, 0, "de B, ao vivo\n");
@@ -530,8 +587,10 @@ fn an_outside_program_on_a_device_with_a_live_note_is_merged_or_kept_as_a_copy()
     on(&a, &mut la);
     let named = text(&a, NOTE).unwrap();
     assert!(named.contains("de B, ao vivo"), "{named}");
-    let copy = copy_of(&a, NOTE);
-    assert!(text(&a, &copy).unwrap().contains("outra vez de fora"));
+    assert!(named.contains("outra vez de fora"), "{named}");
+    assert!(copies(&a).is_empty(), "{:?}", files(&a));
+    saved(&mut c, &["de B, ao vivo", "outra vez de fora"]);
+    tb.hear_of(&b, &["outra vez de fora"]);
     assert!(a.s.live.holds(NOTE));
 }
 
@@ -1087,10 +1146,14 @@ fn run(ops: &[Op]) {
         }
     }
     // No edit lost: every line typed, in the room or out of it, is in the
-    // note or in a conflict's copy.
+    // note, in a conflict's copy, or quoted in a conflict callout of a merge
+    // by block (ADR 0122 Q4 b) — at any depth: a block that holds a callout
+    // and changed on both sides again is quoted whole in the next one.
     for w in &typed {
         assert!(
-            kept_somewhere.lines().any(|l| l == w),
+            kept_somewhere
+                .lines()
+                .any(|l| l.trim_start_matches("> ") == w.as_str()),
             "{w} lost: {server:?} {ops:?}"
         );
     }

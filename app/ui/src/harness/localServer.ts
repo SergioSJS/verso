@@ -295,6 +295,7 @@ export class LocalServerHarness {
       return new Promise<LocalServerStatus>((answer) => held.push({ at, answer })) as unknown as LocalServerStatus;
     },
     local_server_folders: (): LocalFolder[] => this.rows(),
+    local_server_folder: (a): LocalFolder | null => this.rows().find((f) => f.key === String(a["key"])) ?? null,
     // The folders inside one, as the host's walk lists them: relative, `/`-joined, none hidden.
     local_server_subfolders: (a): string[] => {
       const key = String(a["key"]);

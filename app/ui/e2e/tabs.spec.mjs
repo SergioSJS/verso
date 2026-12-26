@@ -7,7 +7,7 @@ const row = (app, path) => app.page.locator(`#notes li[data-path="${path}"] > bu
 test("a click opens a preview tab, which the next click replaces; a double click keeps it", async ({ app }) => {
   await app.open();
   await row(app, "01 - Guia de Markdown e Sintaxe.md").click();
-  const preview = app.page.locator(".tab.preview");
+  const preview = app.page.locator(".tab.passing");
   await expect(preview).toHaveCount(1);
   await expect(preview).toContainText("01 - Guia de Markdown e Sintaxe");
   await row(app, "02 - Links, Âncoras e Notas Incorporadas.md").click();
@@ -15,7 +15,7 @@ test("a click opens a preview tab, which the next click replaces; a double click
   await expect(preview).toContainText("02 - Links");
   await expect(app.page.locator(".tab", { hasText: "01 - Guia de Markdown" })).toHaveCount(0);
   await row(app, "02 - Links, Âncoras e Notas Incorporadas.md").dblclick();
-  await expect(app.page.locator(".tab.preview")).toHaveCount(0);
+  await expect(app.page.locator(".tab.passing")).toHaveCount(0);
   await expect(app.page.locator(".tab", { hasText: "02 - Links" })).toHaveCount(1);
 });
 
@@ -66,14 +66,14 @@ test("after a click on a row the arrows walk the tree from it, and F2 still rena
 test("back steps through the notes clicked in the tree, though one preview tab showed them all", async ({ app }) => {
   await app.open();
   for (const p of ["01 - Guia de Markdown e Sintaxe.md", "02 - Links, Âncoras e Notas Incorporadas.md", "03 - Propriedades e Metadados.md"]) await row(app, p).click();
-  await expect(app.page.locator(".tab.preview")).toContainText("03 - Propriedades");
+  await expect(app.page.locator(".tab.passing")).toContainText("03 - Propriedades");
   // The trail is of notes, not tabs (review `board.md` §6 item 18).
   await app.key("Mod+[");
-  await expect(app.page.locator(".tab.preview")).toContainText("02 - Links");
+  await expect(app.page.locator(".tab.passing")).toContainText("02 - Links");
   await app.key("Mod+[");
-  await expect(app.page.locator(".tab.preview")).toContainText("01 - Guia");
+  await expect(app.page.locator(".tab.passing")).toContainText("01 - Guia");
   await app.key("Mod+]");
-  await expect(app.page.locator(".tab.preview")).toContainText("02 - Links");
+  await expect(app.page.locator(".tab.passing")).toContainText("02 - Links");
 });
 
 test("a question on screen is answered before the menu's ⌘W closes anything", async ({ app, page }) => {
@@ -103,7 +103,7 @@ test("back follows a note renamed meanwhile", async ({ app }) => {
   await expect.poll(() => app.files()).toContain("01 - Guia.md");
   await app.key("Mod+[");
   // The trail follows the rename (review `board.md`, second reading, finding 6).
-  await expect(app.page.locator(".tab.preview")).toContainText("01 - Guia");
+  await expect(app.page.locator(".tab.passing")).toContainText("01 - Guia");
   await expect(app.page.locator(".load-failure")).toHaveCount(0);
 });
 
@@ -138,6 +138,11 @@ test("a hidden tab bar always has a named way back: the pane's own button on a p
   await app.quickOpen("03 - Propriedades");
   const bar = page.locator(".pane .tabs");
   const phone = (page.viewportSize()?.width ?? 1500) <= 760;
+  // Off a phone, two tabs.
+  if (!phone) {
+    await app.tabMenu();
+    await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
+  }
   await expect(bar).toBeVisible();
   // Hide it from the palette, which a phone opens from its bottom bar.
   await app.command("Ocultar barra de abas");
@@ -169,4 +174,56 @@ test("a hidden tab bar always has a named way back: the pane's own button on a p
   await expect(page.locator(".pane.tabs-hidden")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(bar).toBeVisible();
+});
+
+test("the picked tab stays in view when the system puts the row back after it (an iPad, 2026-12-23)", async ({ app, page }) => {
+  await app.open();
+  const names = ["00 - Bem-vindo ao Verso.md", "01 - Guia de Markdown e Sintaxe.md", "02 - Links, Âncoras e Notas Incorporadas.md", "03 - Propriedades e Metadados.md", "04 - Escrevendo no Editor.md", "38 - Ajuda, Atualizações e Diagnóstico.md"];
+  for (const name of names) {
+    await row(app, name).dblclick();
+    await expect(page.locator('.tab[aria-selected="true"]:not(.passing)')).toContainText(name.slice(0, 12));
+  }
+  // More tabs than a tablet's width holds.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.locator(".tab").first().click();
+  await expect(page.locator(".tab").first()).toBeInViewport({ ratio: 0.99 });
+  // iPadOS: some 40 ms after the new leaf is drawn, the row is back where it was.
+  const put = await page.evaluate(async () => {
+    const list = document.querySelector(".tab-list");
+    const last = [...list.querySelectorAll(".tab")].at(-1);
+    last.click();
+    const shown = list.scrollLeft;
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
+    list.scrollLeft = 0;
+    return { shown, back: list.scrollLeft };
+  });
+  expect(put.shown).toBeGreaterThan(20);
+  expect(put.back).toBe(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const list = document.querySelector(".tab-list").getBoundingClientRect();
+        const tab = document.querySelector('.tab[aria-selected="true"]').getBoundingClientRect();
+        return tab.right <= list.right + 1 && tab.left >= list.left - 1;
+      }),
+    )
+    .toBe(true);
+});
+
+test("a preview tab looks like the other tabs but for its italics, whatever the size of the notes' text", async ({ app, page }) => {
+  await app.open();
+  await row(app, "01 - Guia de Markdown e Sintaxe.md").dblclick();
+  await expect(page.locator(".tab")).toHaveCount(1);
+  await row(app, "02 - Links, Âncoras e Notas Incorporadas.md").click();
+  await expect(page.locator(".tab.passing")).toHaveCount(1);
+  await page.evaluate(() => document.documentElement.style.setProperty("--note-scale", "1.6"));
+  const look = (sel) =>
+    page.locator(sel).evaluate((tab) => {
+      const of = getComputedStyle(tab);
+      return [of.fontFamily, of.fontSize, of.lineHeight, of.paddingLeft, of.marginLeft, of.height];
+    });
+  expect(await look(".tab.passing")).toEqual(await look(".tab:not(.passing)"));
+  // 22 characters, and the front tab's are a little wider: not the note's 100.
+  expect(await page.locator(".tab.passing").evaluate((tab) => parseFloat(getComputedStyle(tab).maxWidth))).toBeLessThan(300);
+  await expect(page.locator(".tab.passing .tab-name")).toHaveCSS("font-style", "italic");
 });

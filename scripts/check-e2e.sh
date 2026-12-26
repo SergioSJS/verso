@@ -9,8 +9,25 @@
 # app/ui/package.json), in one container:
 #
 # - the browser harness (app/ui/playwright.config.mjs), every project of
-#   the config — WebKit, Chromium and the phone and tablet sizes — with
-#   E2E_WORKERS workers (default 3);
+#   the config — WebKit, Chromium and the phone and tablet sizes — in two
+#   phases, one after the other:
+#   1. everything but the 3D specs, with E2E_WORKERS workers (default 3);
+#   2. the 3D specs alone, one worker: every test of a `dice3d*.spec.mjs`
+#      file and those tagged `@gl` elsewhere (a fall of the 3D dice in a
+#      table or the oracle), on the same projects as before. They draw in
+#      WebGL on the image's CPU renderers (SwiftShader, llvmpipe), seconds
+#      of every core a throw: in the parallel run they starved the tests
+#      beside them and were starved by them (the 3D dice among the timing
+#      failures of 2026-11-03 below; a board's pan read back short under
+#      the battery of 2026-11-22). 95 tests, 529 s alone on 2026-11-22
+#      (their times summed to 685 s inside the parallel run). With them,
+#      the tests tagged `@alone`: they read frames or timing against the
+#      clock (a fade's middle, a drag's steps, a word told in time), and
+#      under three workers the browser skipped the frames they read (four
+#      such failures on 2026-11-23, each green 16 of 16 or more alone).
+#   The phase is E2E_PHASE, read by the config (unset, as `npm run e2e`
+#   on a Mac, everything runs); a phase the arguments leave empty is
+#   skipped, and arguments that select nothing in either fail;
 # - the server's (app/ui/playwright.server.config.mjs): the window against
 #   a real `verso serve`, one worker as its config says (one server, one
 #   database). Its `verso` is a Linux build of verso-cli, made first in the
@@ -85,10 +102,26 @@ npm ci --no-audit --no-fund --loglevel=error >/dev/null || exit 1
 npm run build >/dev/null 2>&1 || { npm run build; exit 1; }
 rc=0
 if [ "$UI" = 1 ]; then
+  # How many tests a phase has with these arguments (0: the phase is skipped).
+  count() { E2E_PHASE="$1" npx playwright test --list "${@:2}" 2>/dev/null | awk "/^Total: /{n=\$2} END{print n+0}"; }
+  many=$(count parallel "$@") gl=$(count gl "$@")
+  if [ "$many" = 0 ] && [ "$gl" = 0 ]; then
+    printf "\nthe harness suite: no test matches %s\n" "$*"
+    rc=1
+  fi
   start=$(date +%s)
-  printf "\n== the harness suite, %s workers\n" "$WORKERS"
-  npx playwright test --workers="$WORKERS" "$@" || { rc=1; cp -R e2e/results/. /out/e2e/; }
-  printf "\nthe harness suite: %s s\n" "$(( $(date +%s) - start ))"
+  if [ "$many" != 0 ]; then
+    printf "\n== the harness suite without the 3D specs, %s workers\n" "$WORKERS"
+    E2E_PHASE=parallel npx playwright test --workers="$WORKERS" "$@" || { rc=1; cp -R e2e/results/. /out/e2e/; }
+  fi
+  mid=$(date +%s)
+  if [ "$gl" != 0 ]; then
+    # Playwright empties e2e/results first: phase 1 failures were copied out above.
+    printf "\n== the 3D specs alone, 1 worker\n"
+    E2E_PHASE=gl npx playwright test --workers=1 "$@" || { rc=1; cp -R e2e/results/. /out/e2e/; }
+  fi
+  printf "\nthe harness suite: %s s (without the 3D specs %s s, the 3D specs %s s)\n" \
+    "$(( $(date +%s) - start ))" "$(( mid - start ))" "$(( $(date +%s) - mid ))"
 fi
 if [ "$SERVER" = 1 ]; then
   start=$(date +%s)

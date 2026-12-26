@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use verso_contract::{
-    ServerAccount, ServerBack, ServerFolder, ServerFolders, ServerGone, ServerSignIn, ShareGiven,
+    ServerAccount, ServerBack, ServerFolder, ServerGone, ServerSignIn, ShareGiven,
 };
 use verso_core::servers::{self, ServerLogin};
 use verso_service::files::Served;
@@ -35,6 +35,10 @@ use crate::dns::SendRetrying;
 pub(crate) use crate::compat::{sync_refused, versions};
 
 mod sign_in;
+mod wire;
+#[cfg(test)]
+pub(crate) use wire::TEST_ROOT;
+pub(crate) use wire::{answer, builder_within, error_of, http, http_within, server_url};
 
 /// The commands a window on a server's folder sends to the server; every
 /// other one is this app's (its windows, its menus, its updates).
@@ -71,6 +75,7 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_send_image"
                 | "table_attach"
                 | "table_roll"
+                | "table_oracle"
                 | "table_pin"
                 | "table_delete"
                 | "table_clear"
@@ -78,6 +83,8 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_sound"
                 | "table_time"
                 | "table_cannot_play"
+                | "table_hear"
+                | "table_play_scene"
                 | "table_share_start"
                 | "table_share_stop"
                 | "table_share_listen"
@@ -95,6 +102,36 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "access_get"
                 | "access_set"
                 | "table_rights_set"
+                | "table_dashboard"
+                | "table_next_set"
+                | "table_session_open"
+                | "table_session_close"
+                | "table_show"
+                | "table_lens"
+                | "table_pins"
+                | "table_pin_reveal"
+                | "table_initiative"
+                | "table_initiative_edit"
+                | "table_doors"
+                | "table_doors_edit"
+                | "table_doors_seen"
+                | "table_door_turn"
+                | "table_pauses"
+                | "table_pause_set"
+                | "table_here"
+                | "table_where"
+                | "table_summon"
+                | "table_fog_map"
+                | "table_fog_tiles_get"
+                | "table_fog_tiles"
+                | "table_fog_tiles_put"
+                | "table_fog_reset"
+                | "table_fog_forget"
+                | "table_sight_scope"
+                | "table_ghost_remove"
+                | "table_sight_view"
+                | "table_sight_drag"
+                | "table_sight_route"
         )
 }
 
@@ -203,6 +240,9 @@ pub(crate) struct Remote {
     /// The server's release, as its hello says it: what a command it does
     /// not know yet is told with.
     version: String,
+    /// Whether the server cuts what a scene hides before a player is served
+    /// a board (`compat::cuts_scenes`): to one that does not, no scene goes.
+    scenes: bool,
     /// The owner's own window at a folder this computer serves (ADR 0117
     /// D4 Q3): the connection is in memory, the files are asked of the
     /// server in process, and the key of this computer's folder it sat
@@ -273,6 +313,12 @@ impl Remote {
         self.answer(cmd, asked).await
     }
 
+    /// The refusal of a scene, where the server would show it whole to its
+    /// players (`compat::scene_refused`).
+    pub(crate) fn no_scenes(&self) -> Option<String> {
+        (!self.scenes).then(|| crate::compat::scene_refused(&self.version))
+    }
+
     /// The question put on the connection now, in the order of the calls
     /// (the server takes a window's room updates in the order they reach
     /// it, ADR 0083 item 14); its answer is waited for with [`Self::answer`].
@@ -282,6 +328,11 @@ impl Remote {
         mut args: Value,
         piece: Option<Vec<u8>>,
     ) -> Result<Asked, Value> {
+        if let Some(why) = self.no_scenes()
+            && crate::compat::brings_a_scene(&args)
+        {
+            return Err(json!({ "kind": "refused", "message": why }));
+        }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
@@ -377,7 +428,10 @@ impl Remote {
     }
 
     /// A file of the folder, from the server's `/f/`.
-    fn file(&self, relative: &str) -> Served {
+    /// A file of the server's folder; `range`, a media element's `Range`,
+    /// forwarded closed at one piece (`files::capped_range`), its `206`
+    /// passed back (I3 of 2026-11-21).
+    fn file(&self, relative: &str, range: Option<&str>) -> Served {
         let path: String = relative
             .split('/')
             .map(|p| {
@@ -400,7 +454,10 @@ impl Remote {
             body: why.into_bytes(),
         };
         if let Some((seat, _)) = &self.seat {
-            return match seat.get(&format!("/f/{}/{path}", self.folder)) {
+            // The seat's own server is asked as a remote one is: a piece
+            // at a time (Fable 2026-11-22 server I3).
+            let range = range.map(verso_service::files::capped_range);
+            return match seat.get_range(&format!("/f/{}/{path}", self.folder), range.as_deref()) {
                 Ok(a) => crate::local_server::seat::served(a),
                 Err(e) => refuse(502, e),
             };
@@ -411,7 +468,11 @@ impl Remote {
             Ok(c) => c,
             Err(e) => return refuse(502, e.message),
         };
-        let response = match client.get(url).bearer_auth(&self.token).send_retrying() {
+        let mut asked = client.get(url).bearer_auth(&self.token);
+        if let Some(r) = range {
+            asked = asked.header("Range", verso_service::files::capped_range(r));
+        }
+        let response = match asked.send_retrying() {
             Ok(r) => r,
             Err(e) => return refuse(502, e.to_string()),
         };
@@ -421,6 +482,8 @@ impl Remote {
             "Content-Type",
             "Content-Security-Policy",
             "X-Content-Type-Options",
+            "Content-Range",
+            "Accept-Ranges",
         ] {
             if let Some(v) = response.headers().get(name).and_then(|v| v.to_str().ok()) {
                 headers.push((name, v.to_owned()));
@@ -435,103 +498,6 @@ impl Remote {
             },
             Err(e) => refuse(502, e.to_string()),
         }
-    }
-}
-
-/// The server's address as given: `https://host[:port]` or `http://host
-/// [:port]`; no path, no trailing slash. Plain HTTP works from any
-/// machine: the server serves it all, and what a secure context is for
-/// (offline, notifications) is said off in the window (ADR 0073 item 6,
-/// amended 2026-10-16).
-pub(crate) fn server_url(url: &str) -> Result<String, ContractError> {
-    let parsed = reqwest::Url::parse(url.trim()).map_err(|_| refused("not an address"))?;
-    let host = parsed.host_str().ok_or_else(|| refused("not an address"))?;
-    match parsed.scheme() {
-        "https" | "http" => {}
-        _ => return Err(refused("a server is reached over http or https")),
-    }
-    let port = parsed.port().map(|p| format!(":{p}")).unwrap_or_default();
-    Ok(format!("{}://{host}{port}", parsed.scheme()))
-}
-
-pub(crate) fn http() -> Result<reqwest::blocking::Client, ContractError> {
-    http_within(std::time::Duration::from_secs(20))
-}
-
-/// [`http`] with its own total time for a request: a file of an
-/// attachment takes longer than a JSON answer.
-pub(crate) fn http_within(
-    total: std::time::Duration,
-) -> Result<reqwest::blocking::Client, ContractError> {
-    let builder = reqwest::blocking::Client::builder()
-        .user_agent(concat!("Verso/", env!("CARGO_PKG_VERSION")))
-        .timeout(total)
-        // Several addresses may be tried (dns.rs): the time to connect is
-        // shared among them, and the whole request ends within `total`.
-        .connect_timeout(total.mul_f32(0.75))
-        .dns_resolver(Arc::new(dns::Resolver));
-    #[cfg(test)]
-    let builder = lock(&TEST_ROOT).iter().try_fold(builder, |b, pem| {
-        reqwest::Certificate::from_pem(pem)
-            .map(|c| b.add_root_certificate(c))
-            .map_err(|e| failed(e.to_string()))
-    })?;
-    builder.build().map_err(|e| failed(e.to_string()))
-}
-
-/// A certificate the tests' clients trust besides the system's.
-#[cfg(test)]
-pub(crate) static TEST_ROOT: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
-
-/// The server's answer as JSON, or its error said.
-pub(crate) fn answer(response: reqwest::blocking::Response) -> Result<Value, ContractError> {
-    let status = response.status();
-    // The address that answered goes first next time (dns.rs) — once the
-    // handshake is done and the answer is a success, not at a TCP accept.
-    if status.is_success()
-        && let (Some(host), Some(from)) = (response.url().host_str(), response.remote_addr())
-    {
-        dns::worked(host, from.ip());
-    }
-    let origin = response.url().origin().ascii_serialization();
-    let body: Value = response.json().unwrap_or(Value::Null);
-    if status.is_success() {
-        return Ok(body);
-    }
-    // A proxy whose server is down: out of reach, by the server's address.
-    if reach::proxy_down(status.as_u16(), &body) {
-        return Err(reach::unreachable(
-            &origin,
-            &format!("a proxy answered {status}"),
-        ));
-    }
-    Err(error_of(status.as_u16(), &body))
-}
-
-/// A server's refusal as the contract says it: by its status, and, for a
-/// sensitive action past the session's ten minutes (ADR 0083 item 6), by
-/// its code — the window asks for the password and sends it once more.
-pub(crate) fn error_of(status: u16, body: &Value) -> ContractError {
-    let message = body["message"]
-        .as_str()
-        .unwrap_or("the server refused")
-        .to_owned();
-    match status {
-        403 if body["error"] == "prove_first" => ContractError {
-            kind: ErrorKind::ProveFirst,
-            message,
-        },
-        401 | 403 => refused(message),
-        404 | 410 => ContractError {
-            kind: ErrorKind::NotFound,
-            message,
-        },
-        // A proxy's, the server behind it down (`answer` names the address).
-        s if crate::reach::proxy_down(s, body) => ContractError {
-            kind: ErrorKind::Unreachable,
-            message: format!("the server does not answer behind its proxy ({s})"),
-        },
-        _ => crate::reach::answered(status, message),
     }
 }
 
@@ -575,11 +541,18 @@ pub(crate) async fn server_sign_in<R: tauri::Runtime>(
     let config = app.state::<App>().service.config().map(Path::to_path_buf);
     // The name the session keeps: the person's, when set (device.rs).
     let session = device::session_name(config.as_deref());
+    // This device's own key for the server, where the system can check the
+    // person and keep it (ADR 0112, `device_key.rs`).
+    let key = crate::device_key::for_sign_in(&*app.state::<App>().secrets, &crate::device_key::Os);
+    let mut start = json!({ "device": session });
+    if let Some(made) = &key {
+        start["key"] = json!(made.public);
+    }
     let started = tauri::async_runtime::spawn_blocking(move || {
         answer(
             http()?
                 .post(format!("{start_url}/api/device/start"))
-                .json(&json!({ "device": session }))
+                .json(&start)
                 .send_retrying()
                 .map_err(|e| reach::unsent(&start_url, &e))?,
         )
@@ -591,7 +564,9 @@ pub(crate) async fn server_sign_in<R: tauri::Runtime>(
         return Err(refused("the server named a page elsewhere"));
     }
     *lock(&SIGN_IN_PAGE) = Some(page.clone());
-    let started = sign_in::Started::of(&url, &started);
+    let mut started = sign_in::Started::of(&url, &started);
+    // Kept only when the server said it took it: an older one ignores it.
+    started.key = key.filter(|_| started.keyed);
     let code = started.code.clone();
     tauri::async_runtime::spawn(sign_in::follow(app, config, started));
     Ok(ServerSignIn { code, page })
@@ -619,8 +594,12 @@ pub(crate) fn login_for(state: &State<'_, App>, url: &str) -> Result<ServerLogin
         .ok_or_else(|| refused("not signed in to that server"))
 }
 
-/// Sign out of a server: the device's session ends there when the server
-/// can be reached, and the token is forgotten here either way.
+/// Sign out of a server: the token is forgotten here, and the device's
+/// session ends there when the server can be reached. In that order: the
+/// server ends the connection of a folder that syncs with it at once, and
+/// with the sign-in still here the sync took that for a session the server
+/// ended, and said so as an error to who had just pressed Sign out (on a
+/// real phone, 2026-12-23).
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn server_sign_out<R: tauri::Runtime>(
@@ -629,59 +608,22 @@ pub(crate) async fn server_sign_out<R: tauri::Runtime>(
 ) -> Result<(), ContractError> {
     let state = app.state::<App>();
     let login = login_for(&state, &url)?;
-    let token = login.token.clone();
+    servers::forget(state.service.config(), &url).map_err(verso_service::convert)?;
     let _ = tauri::async_runtime::spawn_blocking(move || {
         crate::paired::http_to(&login.url).and_then(|c| {
             c.post(format!("{}/api/signout", login.url))
-                .bearer_auth(token)
+                .bearer_auth(login.token)
                 .json(&json!({}))
                 .send_retrying()
                 .map_err(|e| reach::unsent(&login.url, &e))
         })
     })
     .await;
-    servers::forget(state.service.config(), &url).map_err(verso_service::convert)?;
+    crate::device_key::forget(&*state.secrets, &url);
     crate::paired::unload(&url);
+    // The folders that sync with it say so now, not at their next scan.
+    crate::sync::accounts_changed(&app, &url);
     Ok(())
-}
-
-/// The folders of a server the account may open.
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn server_folders<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    url: String,
-) -> Result<ServerFolders, ContractError> {
-    let login = login_for(&app.state::<App>(), &url)?;
-    let body = tauri::async_runtime::spawn_blocking(move || {
-        answer(
-            crate::paired::http_to(&login.url)?
-                .get(format!("{}/api/folders", login.url))
-                .bearer_auth(login.token)
-                .send_retrying()
-                .map_err(|e| reach::unsent(&login.url, &e))?,
-        )
-    })
-    .await
-    .map_err(|e| failed(e.to_string()))??;
-    Ok(ServerFolders {
-        folders: body["folders"]
-            .as_array()
-            .map(|list| {
-                list.iter()
-                    .map(|f| ServerFolder {
-                        id: f["id"].as_str().unwrap_or_default().to_owned(),
-                        name: f["name"].as_str().unwrap_or_default().to_owned(),
-                        role: f["role"].as_str().unwrap_or_default().to_owned(),
-                        owner: f["owner"]["name"].as_str().map(str::to_owned),
-                        share: f["share"] == true,
-                        missing: f["missing"] == true,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        may_create: body["mayCreate"] == true,
-    })
 }
 
 /// Ask a server for a new folder named `name` (blocking). With `unique`, a
@@ -1142,6 +1084,7 @@ where
         dead,
         binary,
         version: hello["version"].as_str().unwrap_or("?").to_owned(),
+        scenes: crate::compat::cuts_scenes(&hello),
         seat,
     });
     Ok((remote, heard_rx, hello))
@@ -1481,6 +1424,7 @@ pub(crate) fn file<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     label: &str,
     relative: &str,
+    range: Option<&str>,
 ) -> Option<Served> {
-    of(app, label).map(|r| r.file(relative))
+    of(app, label).map(|r| r.file(relative, range))
 }

@@ -1,0 +1,122 @@
+/* ---------- The table's controls and Play (ADR 0121, the redesign's P0) ----------
+   One look for every table control (board/vttUi.tsx): an icon of the app's set
+   and a short word, the sizes of the app's toolbars; an icon alone only where
+   space forces it, its words then the tooltip and the name. A stepper is one
+   pill (− value +). A destructive verb is apart, last and red. */
+.vtt-btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2rem; min-width: 2rem; padding: .2rem .6rem; border-radius: 8px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font: 500 .8rem/1.1 var(--ui); white-space: nowrap; cursor: pointer; }
+.vtt-btn.is-compact { padding: 0; width: 2rem; }
+.vtt-btn:hover:not(:disabled) { color: var(--ink); background: var(--paper-3, var(--paper-2)); }
+.vtt-btn:disabled { opacity: .45; cursor: default; }
+.vtt-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+.vtt-btn[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 40%, transparent); }
+.vtt-btn.is-primary { color: var(--seal-ink); background: var(--seal); border-color: var(--seal); font-weight: 650; }
+.vtt-btn.is-primary:hover { color: var(--seal-ink); background: color-mix(in oklch, var(--seal) 88%, var(--ink)); }
+.vtt-btn.is-danger { color: oklch(52% 0.17 28); border-color: color-mix(in oklch, oklch(52% 0.17 28) 35%, var(--hair)); }
+.vtt-btn.is-danger:hover:not(:disabled) { color: #fff; background: oklch(52% 0.17 28); }
+.vtt-ico { width: 16px; height: 16px; flex: none; }
+.vtt-pill { display: grid; grid-template-columns: auto 2rem 1fr 2rem; align-items: center; gap: .25rem; min-width: 0; }
+.vtt-pill-label { color: var(--ink-3); font: 600 .72rem var(--ui); text-transform: uppercase; letter-spacing: .04em; padding-right: .2rem; }
+.vtt-pill-step { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); cursor: pointer; }
+.vtt-pill-step:hover:not(:disabled) { background: var(--paper-3, var(--paper-2)); }
+.vtt-pill-step:disabled { opacity: .4; cursor: default; }
+.vtt-pill-step:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+.vtt-pill-value { position: relative; display: grid; place-items: center; height: 1.75rem; min-width: 4.5rem; border-radius: 999px; background: color-mix(in oklch, var(--ink) 12%, transparent); overflow: hidden; }
+.vtt-pill-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.13 150 / .55); }
+.vtt-pill-num { position: relative; font: 650 .85rem var(--ui); font-variant-numeric: tabular-nums; color: var(--ink); }
+.vtt-menu-wrap { position: relative; display: inline-flex; }
+/* As wide as its longest row, on one line (ADR 0126): hung from a small
+   button, it took that button's room and broke “Recomeçar a exploração…”
+   in two (2026-12-22). A sentence among its rows wraps to their width. */
+.vtt-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: max-content; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); display: flex; flex-direction: column; padding: .3rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 14px 36px -14px oklch(0% 0 0 / .5); }
+.vtt-menu-item { display: flex; align-items: center; gap: .55rem; min-height: 2.25rem; padding: .3rem .6rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font: .85rem var(--ui); text-align: left; cursor: pointer; }
+.vtt-menu-item:hover, .vtt-menu-item:focus-visible { background: var(--paper-3, var(--paper-2)); outline: none; }
+.vtt-menu-item[aria-pressed="true"] { color: var(--seal); }
+/* What destroys: red, last, apart (vttUi.tsx MenuActs). */
+.vtt-menu-item.is-danger { color: light-dark(oklch(52% 0.17 28), oklch(74% 0.14 28)); }
+.vtt-menu-item > .vtt-ico { flex: none; }
+/* A choice of a menu (the scene shown): checked, with its mark at the end. */
+.vtt-menu-item[aria-checked="true"] { color: var(--seal); font-weight: 600; }
+.vtt-menu-item[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: .6rem; }
+/* A scene kept from the players, in the scenes' menu: the eye struck through after its name. */
+.vtt-menu-hidden { display: inline-flex; color: var(--ink-3); }
+.vtt-menu-hidden .vtt-ico { width: 15px; height: 15px; }
+.vtt-menu > .vtt-menu-note { width: 0; min-width: 100%; box-sizing: border-box; }
+.vtt-menu-note { margin: 0; padding: .35rem .6rem .45rem; color: var(--ink-3); font: .78rem var(--ui); border-bottom: 1px solid var(--hair); margin-bottom: .2rem; }
+@media (pointer: coarse) {
+  .vtt-btn { min-height: var(--touch); min-width: var(--touch); }
+  .vtt-btn.is-compact { width: var(--touch); }
+  .vtt-pill { grid-template-columns: auto var(--touch) 1fr var(--touch); }
+  .vtt-pill-step { width: var(--touch); height: var(--touch); }
+  .vtt-menu-item { min-height: var(--touch); }
+}
+
+.board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }
+/* A board's dialog (the token's, its maker's, the export) lies over the
+   mode rail and its phone bar (62, rail.css), Excalidraw's phone toolbar
+   lifted over that bar, and the table bar (110): on a phone the maker's
+   "Criar" lay under them (F2's port of 2026-11-20). Excalidraw's own
+   dialogs (1000) stay over it. */
+.board-export { z-index: 115; }
+/* While a token is selected on the board Excalidraw has no handles for it
+   (board/tokenGuard.ts): its line about leaving a crop is not said. */
+.board-canvas[data-token-selected] .excalidraw .HintViewer { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .board-play-bar { flex-wrap: nowrap; }
+  .board-play-title { flex: 1 1 auto; font-size: .95rem; }
+}
+.board-edit-done { display: inline-flex; align-items: center; gap: .3rem; }
+.board-edit-done .vtt-ico { width: 15px; height: 15px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .board-play-title { flex: 1 1 0; min-width: 0; }
+  .board-play-acts { flex-wrap: nowrap; }
+}
+/* On a board with a scene, Excalidraw's line of hints under its toolbar lay
+   over the scene's bar and the map (the QA's m1): not shown there. */
+.board-root:has(> .board-table-bar) .board-canvas .excalidraw .HintViewer { display: none; }
+.leaf:has(.board-head-bar .board-table-bar) .board-canvas .excalidraw .HintViewer { display: none; }
+/* A door's button keeps its round size wherever it is mounted (the window's
+   touch rule gives every button 44 px of height, which made ovals). */
+.board-door { min-width: 0; min-height: 0; box-sizing: border-box; }
+
+/* The table's bar (the gate's D5): one row docked above the board's canvas,
+   never wrapping (playBar.tsx puts what does not fit behind "Mais"). */
+.board-table-bar { position: relative; z-index: 34; flex: none; height: 2.75rem; box-sizing: border-box; padding: 0 .6rem; gap: .35rem; }
+.board-table-bar .board-play-title { flex: 0 1 auto; min-width: 4rem; font-size: .98rem; }
+.board-table-bar .board-play-scenes .tbar-btn.is-chip { max-width: 14rem; }
+.board-table-bar .board-play-acts { flex: none; }
+.board-table-bar .board-play-title { flex: 1 1 auto; min-width: 2.5rem; }
+.board-table-bar.is-prepare .vtt-btn { min-height: 2rem; }
+@media (pointer: coarse) { .board-table-bar { height: 3.4rem; } }
+.vtt-menu-sep { margin: .25rem .2rem; border: 0; border-top: 1px solid var(--hair); }
+/* The board's selected token: the accent's 2 px circle (D19). */
+.board-token-ring { position: absolute; left: 0; top: 0; z-index: 5; border-radius: 50%; border: 2px solid var(--seal); box-shadow: 0 0 0 2px color-mix(in oklch, var(--paper) 80%, transparent); pointer-events: none; will-change: transform; }
+/* On a phone "Vendo como" keeps whose view it is (the real round of
+   2026-11-18: "Nenhum fantasma · Ver tudo" and no name): the title stays
+   on the bar beside "Ver tudo", "Vendo como" gives way first, the token's
+   name last (editBar.tsx `who`); the count stays on the line under it. */
+@container board-edit (max-width: 640px) {
+  .board-vision-view .board-edit-bar { flex-wrap: nowrap; }
+  .board-vision-view .board-edit-title { display: inline-flex; flex: 1 1 0; min-width: 0; }
+  .board-vision-view .board-edit-name.has-who { display: flex; min-width: 0; }
+  .board-vision-view .board-edit-lead { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink-2); font-weight: 500; }
+  .board-vision-view .board-edit-who { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* The map picture's guard (ADR 0121 item 9, the gate's B1, mapPicture.tsx):
+   its question, and the chip that stays while the players can still open a
+   scene's map picture. */
+.board-map-guard-ask, .board-map-guard-chip { position: absolute; z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; padding: .55rem .75rem; border-radius: 10px; border: 1px solid color-mix(in oklch, var(--seal) 40%, var(--ink-3)); background: var(--paper); color: var(--ink); font: .84rem/1.35 var(--ui); box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); }
+.board-map-guard-ask { left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(40rem, calc(100% - 1.5rem)); background: var(--seal-wash); }
+.board-map-guard-acts { display: flex; gap: .4rem; margin-left: auto; }
+.board-map-guard-chip { left: .75rem; bottom: .9rem; z-index: 34; max-width: min(30rem, calc(100% - 1.5rem)); padding: .35rem .5rem .35rem .65rem; border-color: oklch(62% 0.15 65); background: color-mix(in oklch, oklch(82% 0.14 80) 35%, var(--paper)); }
+/* While the fog's bar asks the same of the same picture, the chip steps
+   back: one question, not the warning twice (2026-12-22). */
+.board-canvas:has(.board-edit-ask.is-map-ask) .board-map-guard-chip { display: none; }
+.board-map-guard-chip.is-raised { bottom: 4.2rem; }
+.board-map-guard-chip .vtt-ico { color: oklch(52% 0.15 60); }
+.board-map-guard-text { flex: 1 1 12rem; min-width: 0; }
+
+/* The notices' buttons with the app's icons (the gate of 2026-11-18): the
+   call's and the bring's Voltar and their close. */
+.board-bring-note.is-on button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.board-bring-note.is-on button .vtt-ico { width: 16px; height: 16px; flex: none; }

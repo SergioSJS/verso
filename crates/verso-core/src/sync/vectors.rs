@@ -7,7 +7,7 @@
 //! `verso-core`, so `app/ui/src/web/offline/engine.ts` writes the same rules
 //! in TypeScript; this file makes the cases — pictures of the files here,
 //! there and in the base, and the plan, the conflict names, the joins of two
-//! appends that this engine answers to them — and
+//! appends and the merges by block (ADR 0122) that this engine answers to them — and
 //! `app/ui/test/offlineEngine.test.mjs` holds the TypeScript to every one.
 //! The cases are deterministic, so that this test fails when the checked-in
 //! file is not what this engine says today: the engine changed (the browser's
@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Action, FileState, Files, State, append_merge, conflict_name, merges_by_append, plan,
-    template_merge,
+    Action, Came, FileState, Files, Here, Sources, State, append_merge, came_of, conflict_name,
+    merges_by_append, plan, template_merge,
 };
 
 const CHECKED_IN: &str = include_str!("../../../../app/ui/test/sync-vectors.json");
@@ -160,6 +160,15 @@ fn plans() -> Vec<Value> {
             false,
             &|path: &str, taken: &BTreeSet<String>| conflict_name(path, DEVICE, WHEN, pt, taken),
         );
+        let (waiting, was) = left_before(n, (&local, &base));
+        let here = Here {
+            waiting: &waiting,
+            hash: &|p| match local.get(p) {
+                Some(hash) => Some(hash),
+                None => waiting.iter().any(|w| w == p).then_some(""),
+            },
+        };
+        let of = came_of(&p.actions, &base, here, &was);
         out.push(json!({
             "local": pairs(&local),
             "remote": pairs(&remote),
@@ -168,10 +177,121 @@ fn plans() -> Vec<Value> {
             "pt": pt,
             "actions": p.actions.iter().map(action).collect::<Vec<_>>(),
             "pause": p.pause,
+            "came": { "waiting": waiting, "was": was, "of": of },
             "held": p.held.iter().map(|h| json!({"path": h.path, "here": h.here, "case": h.case})).collect::<Vec<_>>(),
         }));
     }
     out
+}
+
+/// A file that did not cross: its path, its bytes and those it was put over,
+/// and the files it may come from.
+type Left<'a> = (&'a str, (&'a str, Option<&'a str>), &'a [&'a str]);
+
+/// The name the first of them had before, for the case that has one.
+const BEFORE: (&str, &str) = ("antes/espera.md", "h2");
+
+/// Those gone from here before they crossed, unless they are back.
+const GONE: [&str; 3] = ["fora/a.md", "sumiu.md", "e/Fundo/espera.md"];
+
+/// What the last pass left of the files that did not cross, and the new
+/// ones that wait on this one, for case `n`: none, most often. `local` and
+/// `base`: the case's own, for what waited as it is still.
+fn left_before(
+    n: usize,
+    (local, base): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+) -> (Vec<String>, Sources) {
+    // Of every other file that waits, that the last pass took it for the
+    // first that had its bytes.
+    let renamed = |p: &str, hash: &str| {
+        let gone = base
+            .iter()
+            .find(|(q, h)| *h == hash && !local.contains_key(*q));
+        gone.filter(|_| p.len().is_multiple_of(2))
+            .map(|(q, _)| q.clone())
+    };
+    let of = |all: &[Left<'_>]| -> Sources {
+        all.iter()
+            .map(|(p, (hash, over), of)| {
+                let came = Came {
+                    hash: (*hash).to_owned(),
+                    over: over.map(str::to_owned),
+                    of: of
+                        .iter()
+                        .map(|o| ((*o).to_owned(), "h1".to_owned()))
+                        .collect(),
+                    like: if of.is_empty() {
+                        vec![("mudado.md".to_owned(), "h2".to_owned())]
+                    } else {
+                        Vec::new()
+                    },
+                    waited: if *p == "espera.md" {
+                        vec![(BEFORE.0.to_owned(), BEFORE.1.to_owned())]
+                    } else {
+                        Vec::new()
+                    },
+                    strange: *p == "pasta/espera.md",
+                    beside: *p == "espera.md",
+                    renamed: renamed(p, hash),
+                    gone: GONE.contains(p).then_some(7),
+                    since: None,
+                };
+                ((*p).to_owned(), came)
+            })
+            .collect()
+    };
+    let waits = vec!["que?.md".to_owned(), "a.md".to_owned()];
+    let one = "h1";
+    match n % 8 {
+        1 => (waits, Sources::new()),
+        2 => (
+            Vec::new(),
+            of(&[
+                ("b.md", (one, None), &["velho.md"]),
+                ("a.md", (one, None), &[]),
+                ("fora/a.md", ("h9", None), &["velho.md"]),
+                ("fora/c.md", ("h9", None), &[]),
+                // Brought back by an edit, where it was gone there.
+                ("nota.md", ("", None), &["nota.md", "velho.md"]),
+            ]),
+        ),
+        3 => (
+            waits,
+            of(&[
+                ("que?.md", ("", None), &["velho.md", "a.md"]),
+                ("sumiu.md", (one, None), &["mais velho.md"]),
+            ]),
+        ),
+        4 => (
+            Vec::new(),
+            of(&[
+                ("a.md", (one, Some(one)), &["velho.md"]),
+                ("b.md", ("", Some(one)), &["velho.txt"]),
+            ]),
+        ),
+        // Beside files that wait: in their folder, above it and below.
+        5 => (
+            vec!["pasta/Dentro/novo.md".to_owned()],
+            of(&[
+                ("pasta/espera.md", ("", None), &["velho.md"]),
+                ("e/Fundo/espera.md", (one, None), &["outro.md"]),
+            ]),
+        ),
+        // Renamed while it waited, and again; its bytes put over another.
+        6 => (
+            vec!["novo.md".to_owned()],
+            of(&[("espera.md", (one, None), &["velho.md"])]),
+        ),
+        // What is new here waited already, as it is.
+        7 => {
+            let new = local.iter().filter(|(p, _)| !base.contains_key(*p));
+            let all: Vec<Left<'_>> = new
+                .map(|(p, h)| (p.as_str(), (h.as_str(), None), &["velho.md"][..]))
+                .collect();
+            (Vec::new(), of(&all))
+        }
+        _ => (Vec::new(), Sources::new()),
+    }
 }
 
 fn names() -> Vec<Value> {
@@ -319,6 +439,9 @@ fn vectors() -> Value {
         "names": names(),
         "merges": merges(),
         "md": md(),
+        // The merge by block (ADR 0122), held in app/ui/src/web/offline/blocks.ts,
+        // and a board's by element (B7), in boards.ts.
+        "blocks": ([super::tests_blocks::vector_cases(), super::tests_boards::vector_cases()].concat()),
     })
 }
 

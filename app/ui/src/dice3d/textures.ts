@@ -13,6 +13,7 @@
 // with it too, without loading three.js.
 
 import { TEXTURE_FILES, type TextureId } from "./look";
+import { fromRoot } from "../version";
 
 export type Rng = () => number;
 
@@ -429,7 +430,7 @@ export async function loadTextureImages(kinds: readonly TextureId[]): Promise<Ma
             done();
           };
           img.onerror = () => done();
-          img.src = new URL(`dice-textures/${file}`, document.baseURI).href;
+          img.src = fromRoot(`dice-textures/${file}`);
         }),
     ),
   );

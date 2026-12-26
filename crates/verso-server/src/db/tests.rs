@@ -343,7 +343,7 @@ fn schema_17_keeps_a_released_note_the_whole_tables_and_a_hidden_one_hidden() {
         .conn()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 23);
+    assert_eq!(version, 37);
 }
 
 /// An audience is the table's, a set of its players or nobody; a grant
@@ -581,4 +581,186 @@ fn schema_18_continues_the_readers_numbers_of_a_table_made_before() {
         .campaign_member_changes(("f", "ana"), i64::MAX, (5, 10))
         .unwrap();
     assert_eq!(next.len(), 1);
+}
+
+/// A database at schema 26 made before the folder trash's 25 was on the
+/// branch gains its columns at the next opening (ADR 0123).
+#[test]
+fn a_database_at_26_without_the_folder_trash_gains_it() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let db = Db::open(dir.path()).unwrap();
+        db.conn()
+            .execute_batch(
+                "ALTER TABLE folders DROP COLUMN deleted; ALTER TABLE folders DROP COLUMN deleted_by;",
+            )
+            .unwrap();
+    }
+    let db = Db::open(dir.path()).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO folders (id, dir, created) VALUES ('f', 'F', 0)",
+            [],
+        )
+        .unwrap();
+    assert!(db.folder("f").unwrap().is_some());
+    let version: i64 = db
+        .conn()
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 37);
+}
+
+/// A scene whose memories predate schema 33 has no shape kept: the first
+/// one seen is adopted (nobody's explored areas forgotten by the upgrade),
+/// and a shape already kept is never replaced by adopting.
+#[test]
+fn a_scene_shape_is_adopted_once_and_never_overwritten_by_adopting() {
+    let db = db();
+    let at = now();
+    db.conn()
+        .execute_batch(&format!(
+            "INSERT INTO folders (id, dir, created) VALUES ('f', 'f', {at});"
+        ))
+        .unwrap();
+    let spot = ("Mesa.canvas", "cena");
+    assert_eq!(db.scene_shape("f", "", spot).unwrap(), None);
+    db.scene_shape_adopted("f", "", spot, "800x600|0,0,800,600")
+        .unwrap();
+    assert_eq!(
+        db.scene_shape("f", "", spot).unwrap().as_deref(),
+        Some("800x600|0,0,800,600")
+    );
+    db.scene_shape_adopted("f", "", spot, "other").unwrap();
+    assert_eq!(
+        db.scene_shape("f", "", spot).unwrap().as_deref(),
+        Some("800x600|0,0,800,600")
+    );
+    db.scene_reshaped("f", "", spot, "new").unwrap();
+    assert_eq!(
+        db.scene_shape("f", "", spot).unwrap().as_deref(),
+        Some("new")
+    );
+}
+
+/// A release before cannot open the database once this one changed it, and
+/// nothing rebuilds it (the upgrade test of 2026-12-24): a copy as it was is
+/// kept beside it, whole. A new database, and
+/// one already of this schema, are not copied.
+#[test]
+fn a_database_of_a_schema_before_is_copied_as_it_was_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = schema_15();
+    old.execute(
+        "INSERT INTO settings (key, value) VALUES ('zq', 'antes')",
+        [],
+    )
+    .unwrap();
+    let live = dir.path().join("server.sqlite");
+    old.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+        .unwrap();
+    let copy = before::path(dir.path(), 15);
+
+    let db = Db::open(dir.path()).unwrap();
+    assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
+    drop(db);
+    let was = Connection::open(&copy).unwrap();
+    let version: i64 = was
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    let kept: String = was
+        .query_row("SELECT value FROM settings WHERE key = 'zq'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!((version, kept.as_str()), (15, "antes"));
+    drop(was);
+    let there = |path: &std::path::Path| {
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).is_ok()
+    };
+    assert!(there(&copy));
+
+    // Opened again at this schema, and a database made new: no copy.
+    drop(Db::open(dir.path()).unwrap());
+    assert!(!there(&before::path(dir.path(), SCHEMA)));
+    let fresh = tempfile::tempdir().unwrap();
+    drop(Db::open(fresh.path()).unwrap());
+    assert!(!there(&before::path(fresh.path(), 0)));
+
+    // No copy can be made: the server opens all the same, and says so.
+    let stuck = tempfile::tempdir().unwrap();
+    crate::data::ensure_dir(&stuck.path().join("server.sqlite.schema.part")).unwrap();
+    let live = stuck.path().join("server.sqlite");
+    old.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+        .unwrap();
+    let db = Db::open(stuck.path()).unwrap();
+    assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
+
+    // Written, and not put in its place: what was written is not left
+    // there, taking the room the change of schema needs.
+    let stuck = tempfile::tempdir().unwrap();
+    crate::data::ensure_dir(&before::path(stuck.path(), 15).join("x")).unwrap();
+    let live = stuck.path().join("server.sqlite");
+    old.execute("VACUUM INTO ?1", [live.to_str().unwrap()])
+        .unwrap();
+    let db = Db::open(stuck.path()).unwrap();
+    assert_eq!(db.setting("zq").unwrap().as_deref(), Some("antes"));
+    assert!(!there(&stuck.path().join("server.sqlite.schema.part")));
+}
+
+/// Which file a name was, by the bytes it had, and where that file went
+/// (ADR 0113 K.2): the name has been three files'.
+#[test]
+fn the_log_says_where_the_file_that_had_a_name_went() {
+    let db = db();
+    let at = now();
+    db.conn()
+        .execute_batch(&format!(
+            "INSERT INTO folders (id, dir, created) VALUES ('f', 'f', {at});"
+        ))
+        .unwrap();
+    let is = |path: &str, hash: &str, from: Option<&str>| -> Recorded {
+        let now_is = Some((hash.to_owned(), 1, "1:1".to_owned()));
+        (path.to_owned(), now_is, from.map(str::to_owned))
+    };
+    let gone = |path: &str| -> Recorded { (path.to_owned(), None, None) };
+    let steps: [&[Recorded]; 5] = [
+        &[is("a.md", "h1", None)],
+        // Renamed in one step: the old name gone, then the new one.
+        &[gone("a.md"), is("b.md", "h1", Some("a.md"))],
+        // Another file at the name, and deleted.
+        &[is("a.md", "h2", None)],
+        &[gone("a.md")],
+        // A third, there still.
+        &[is("a.md", "h3", None)],
+    ];
+    for step in steps {
+        db.record("f", (None, None), step, &[], (&ReaderOf::new(), &[]))
+            .unwrap();
+    }
+    let seq = |path: &str, hash: &str| db.last_with("f", path, hash).unwrap();
+    let left = |path: &str, after: i64| db.left_at("f", path, after).unwrap();
+    assert_eq!(seq("a.md", "h1"), Some(1));
+    assert_eq!(left("a.md", 1), Some((3, Some("b.md".to_owned()))));
+    assert_eq!(left("b.md", 3), None);
+    assert_eq!(seq("a.md", "h2"), Some(4));
+    assert_eq!(left("a.md", 4), Some((5, None)));
+    assert_eq!(seq("a.md", "h3"), Some(6));
+    assert_eq!(left("a.md", 6), None);
+    assert_eq!(seq("a.md", "h4"), None);
+    assert_eq!(seq("b.md", "h2"), None);
+    let names = |most| db.renames_from("f", "a.md", most).unwrap();
+    assert_eq!(names(5), [(3, "b.md".to_owned())]);
+    assert!(names(0).is_empty());
+    // Deleted, made anew and that one renamed: the first did not go there.
+    for step in [
+        &[gone("b.md")][..],
+        &[is("b.md", "h5", None)],
+        &[gone("b.md"), is("c.md", "h5", Some("b.md"))],
+    ] {
+        db.record("f", (None, None), step, &[], (&ReaderOf::new(), &[]))
+            .unwrap();
+    }
+    assert_eq!(left("b.md", 3), Some((7, None)));
+    assert_eq!(left("b.md", 8), Some((10, Some("c.md".to_owned()))));
 }

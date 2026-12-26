@@ -15,12 +15,12 @@
 // The window's dialog stack, its question and its live status line are
 // given (`EditorDeps`), so this builds in a test page too.
 
-import { icon } from "../../icons";
+import { type IconName, icon } from "../../icons";
 import { h } from "../h";
 import type { BlockType, Layout } from "../model";
 import { BLOCK_TYPES } from "../model";
 import { renderStatblock } from "../render";
-import { allLayouts, freeId, reloadFolder, removeLayout, saveLayout, canWriteLayouts, type StoredLayout } from "../store";
+import { allLayouts, freeId, reloadFolder, removeLayout, saveLayout, canWriteLayouts, whyNoLayouts, type StoredLayout } from "../store";
 import { S, word } from "../strings";
 import { validateLayout } from "../validate";
 import { idProblem, layoutForm } from "./layoutForm";
@@ -29,6 +29,24 @@ import { layoutKeys, sampleText, sheetKeys, type PreviewSource } from "./sample"
 import { findBlock, freeBlockId, insertAt, isContainer, newBlock, placeOf, Session, type Place } from "./state";
 import { E } from "./strings";
 import { blockName, renderTree } from "./tree";
+
+/** Each kind of block's drawing in the menu that adds one. */
+const BLOCK_ICONS: Record<BlockType, IconName> = {
+  heading: "heading",
+  subheading: "alignCenter",
+  property: "props",
+  table: "table",
+  saves: "task",
+  traits: "bullets",
+  text: "text",
+  image: "image",
+  group: "frame",
+  inline: "split",
+  collapse: "collapse",
+  conditional: "filter",
+  tracker: "heart",
+  roll: "dice",
+};
 
 export interface EditorDeps {
   ask(message: string, opts: { yes: string; no: string }): Promise<boolean>;
@@ -286,7 +304,7 @@ export class LayoutEditor {
       item.setAttribute("role", "menuitem");
       item.tabIndex = -1;
       const [name, desc] = e.types[type];
-      item.append(h("strong", "", name), h("span", "", desc));
+      item.append(icon(BLOCK_ICONS[type]), h("strong", "", name), h("span", "", desc));
       item.addEventListener("click", () => {
         close(false);
         this.addBlock(type);
@@ -358,7 +376,7 @@ export class LayoutEditor {
     (this.parts.redo as HTMLButtonElement).disabled = !this.session.canRedo();
     const save = this.parts.save as HTMLButtonElement;
     save.disabled = this.saving || !canWriteLayouts();
-    save.title = canWriteLayouts() ? e.save : S.noFolder;
+    save.title = canWriteLayouts() ? e.save : whyNoLayouts();
     save.textContent = this.saving ? e.saving : e.save;
   }
 
@@ -492,7 +510,7 @@ export class LayoutEditor {
     const e = E();
     const layout = this.session.layout;
     if (!canWriteLayouts()) {
-      this.say(S.noFolder);
+      this.say(whyNoLayouts());
       return false;
     }
     const why = idProblem(layout.id, this.taken);

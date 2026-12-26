@@ -25,435 +25,31 @@
 //! The file a player is served keeps only the keys a reader's projection
 //! keeps (`canvas_secret::PUBLIC_KEYS`, `PUBLIC_VERSO_KEYS`): an allowlist,
 //! so `verso.walls` and any key Verso does not know never reach a player
-//! (fix of 2026-11-15).
+//! (fix of 2026-11-15). So does each node, edge and drawn element, in the
+//! file and in the room: only the keys `verso_core::canvas_keys` classes
+//! and JSON Canvas's own (ADR 0121 T0's second half, decided 2026-11-16) —
+//! another program's data on a card, a later Verso's key, is the game
+//! master's. A player's edit that brings such a key is refused
+//! ([`check`], [`lay_over`]: a token, a teleport point, walls, a key
+//! nobody knows); what the game master wrote there and the player was
+//! never shown is laid back on their honest edit ([`lay_back_puts`]). A
+//! scene's `verso.scene` (ADR 0121 T1) is served only through its own
+//! sub-allowlist (`verso_core::canvas_scene`), in the file and in the room
+//! alike; and a scene is the game master's: a player's edit of the scene
+//! node, or of anything inside its box, is refused (`board_scene`). A token
+//! (ADR 0121 T4) is served as `verso_core::board_sight` says — its face
+//! alone when its note is hidden from the player — and is the game
+//! master's: a player's put that makes, changes, moves or deletes one is
+//! refused ([`check`], [`lay_over`]).
 //!
 //! The same function answers the other way: [`check`] judges an edit of the
 //! player's — a set of entries put and removed — against what they see,
 //! and refuses any that touches an id they do not see, makes a secret pin
 //! or a locked card, or changes what another element is to them.
 
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-
-use serde_json::{Map, Value, json};
-
-/// The board's entries: `id\nversion\nversionNonce` → the element, JSON.
-pub type Entries = BTreeMap<String, String>;
-
-/// What a player sees of one element.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Class {
-    Open,
-    Locked,
-    Gone,
-}
-
-/// What a player is shown of a room, and what they are not.
-#[derive(Debug, Clone, Default)]
-pub struct Sight {
-    /// The entries shown: the key of an element's entry is the room's.
-    pub shown: Entries,
-    /// What each element of the room is to the player.
-    pub class: BTreeMap<String, Class>,
-    /// The groups only secret pins carry.
-    pub shut: BTreeSet<String>,
-}
-
-impl Sight {
-    /// Whether the element is one the player does not see as it is: a
-    /// locked card or nothing.
-    #[must_use]
-    pub fn unseen(&self, id: &str) -> bool {
-        matches!(self.class.get(id), Some(Class::Locked | Class::Gone))
-    }
-}
-
-/// The `link` of a card's element: it names nothing on the network.
-const LINK: &str = "https://verso.invalid/board-node";
-
-fn truthy(v: Option<&Value>) -> bool {
-    !matches!(v, None | Some(Value::Null | Value::Bool(false)))
-}
-
-fn at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
-    path.iter().try_fold(v, |v, k| v.get(*k))
-}
-
-/// The canvas node an element carries, if any.
-fn node(v: &Value) -> Option<&Value> {
-    at(v, &["customData", "canvas"]).filter(|n| n.is_object())
-}
-
-/// Whether the element is a secret pin: its node is marked
-/// `"verso": {"secret": …}` with anything but `false` or `null` (a flag it
-/// does not understand counts as set, as the file's projection does).
-fn is_secret(v: &Value) -> bool {
-    truthy(node(v).and_then(|n| at(n, &["verso", "secret"])))
-        || truthy(at(v, &["verso", "secret"]))
-        || truthy(at(v, &["customData", "verso", "secret"]))
-}
-
-/// Whether the element's JSON, read as the file's projection reads it (every
-/// key written twice counted, not only the last), marks a node secret.
-fn secret_as_the_file_reads_it(json: &str) -> bool {
-    use verso_core::canvas::{Canvas, Json};
-    // The flag is a key spelled `secret`, and an imported secret door is
-    // `dashed`: an element that holds neither word, and writes no escape
-    // that could spell one, is neither. The parse below (a copy of the whole
-    // element) is for the rest.
-    if !json.contains("secret") && !json.contains("dashed") && !json.contains('\\') {
-        return false;
-    }
-    let Ok(c) = Canvas::parse(json) else {
-        return false;
-    };
-    if verso_core::canvas_secret::drawn_is_secret(&c.root) {
-        return true;
-    }
-    let each = |of: &Json, key: &str| -> Vec<Json> {
-        match of {
-            Json::Object(e) => e
-                .iter()
-                .filter(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-                .collect(),
-            _ => Vec::new(),
-        }
-    };
-    if verso_core::canvas_secret::node_is_secret(&c.root) {
-        return true;
-    }
-    each(&c.root, "customData").iter().any(|cd| {
-        verso_core::canvas_secret::node_is_secret(cd)
-            || each(cd, "canvas")
-                .iter()
-                .any(verso_core::canvas_secret::node_is_secret)
-    })
-}
-
-/// The ids an element names: the ends of an edge, the container and the
-/// frame, what an arrow is bound to, what a drawn element lies under.
-fn refs(v: &Value) -> Vec<&str> {
-    fn push<'a>(out: &mut Vec<&'a str>, x: Option<&'a Value>) {
-        if let Some(s) = x.and_then(Value::as_str) {
-            out.push(s);
-        }
-    }
-    let mut out = Vec::new();
-    if let Some(n) = node(v) {
-        push(&mut out, n.get("fromNode"));
-        push(&mut out, n.get("toNode"));
-    }
-    push(&mut out, at(v, &["startBinding", "elementId"]));
-    push(&mut out, at(v, &["endBinding", "elementId"]));
-    push(&mut out, v.get("containerId"));
-    push(&mut out, v.get("frameId"));
-    push(&mut out, v.get("under"));
-    out
-}
-
-/// The groups an element is in.
-fn groups(v: &Value) -> Vec<&str> {
-    let mut out = Vec::new();
-    for list in [
-        node(v).and_then(|n| at(n, &["verso", "groups"])),
-        v.get("groupIds"),
-    ] {
-        if let Some(items) = list.and_then(Value::as_array) {
-            out.extend(items.iter().filter_map(Value::as_str));
-        }
-    }
-    out
-}
-
-/// Whether the element is a canvas node (a card, a group), not an edge.
-fn is_node(v: &Value) -> bool {
-    node(v)
-        .is_some_and(|n| n.get("type").is_some_and(Value::is_string) && n.get("fromNode").is_none())
-}
-
-/// The file a card names, if it names one.
-fn file_of(v: &Value) -> Option<&str> {
-    node(v).and_then(|n| n.get("file")).and_then(Value::as_str)
-}
-
-/// An entry's key, taken apart: the element's id, its version, its nonce.
-fn key_of(key: &str) -> Option<(&str, i64, i64)> {
-    crate::collab_board::parse_key(key)
-}
-
-/// The locked card an element is to a player who does not see `file`: the
-/// same id, the same place and size, the words every veiled card has.
-fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
-    let mut m = Map::new();
-    for k in [
-        "id",
-        "x",
-        "y",
-        "width",
-        "height",
-        "angle",
-        "opacity",
-        "seed",
-        "version",
-        "versionNonce",
-        "index",
-        "isDeleted",
-    ] {
-        if let Some(x) = v.get(k) {
-            m.insert(k.to_owned(), x.clone());
-        }
-    }
-    m.insert("type".to_owned(), json!("embeddable"));
-    m.insert("link".to_owned(), json!(LINK));
-    m.insert("locked".to_owned(), json!(true));
-    m.insert("groupIds".to_owned(), json!([]));
-    if let Some(f) = v.get("frameId").and_then(Value::as_str)
-        && !gone.contains(f)
-    {
-        m.insert("frameId".to_owned(), json!(f));
-    }
-    if let Some(b) = bound(v, gone) {
-        m.insert("boundElements".to_owned(), b);
-    }
-    let get = |k: &str| v.get(k).cloned().unwrap_or(Value::Null);
-    m.insert(
-        "customData".to_owned(),
-        json!({ "canvas": {
-            "id": get("id"), "type": "text",
-            "x": get("x"), "y": get("y"), "width": get("width"), "height": get("height"),
-            "text": text,
-        } }),
-    );
-    Value::Object(m)
-}
-
-/// The element's `boundElements` without what the player does not see.
-fn bound(v: &Value, gone: &BTreeSet<String>) -> Option<Value> {
-    let list = v.get("boundElements")?.as_array()?;
-    Some(Value::Array(
-        list.iter()
-            .filter(|b| {
-                !b.get("id")
-                    .and_then(Value::as_str)
-                    .is_some_and(|i| gone.contains(i))
-            })
-            .cloned()
-            .collect(),
-    ))
-}
-
-/// What a player sees of `entries`. `lock` says, of the file a card names,
-/// the words its locked card carries when the player does not see it
-/// (`None`: they do).
-#[must_use]
-pub fn see(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>) -> Sight {
-    see_as(entries, lock, true)
-}
-
-/// [`see`] for the classes alone (`Sight::class`, `Sight::shut`): the
-/// elements' shown text is not made. For a board judged only to say what each
-/// id is to the player, as a file's cards are.
-#[must_use]
-pub fn classes_of(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>) -> Sight {
-    see_as(entries, lock, false)
-}
-
-fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: bool) -> Sight {
-    // Taken apart; an entry that is no element of its key is read as none,
-    // and its id is not shown at all (fails closed).
-    let mut parsed: Vec<(&str, &str, Value)> = Vec::new();
-    let mut gone: BTreeSet<String> = BTreeSet::new();
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    for (key, json) in entries {
-        let Some((id, _, _)) = key_of(key) else {
-            continue;
-        };
-        ids.insert(id.to_owned());
-        match serde_json::from_str::<Value>(json) {
-            Ok(v) if v.is_object() && v.get("id").and_then(Value::as_str) == Some(id) => {
-                parsed.push((key, id, v));
-            }
-            _ => {
-                gone.insert(id.to_owned());
-            }
-        }
-    }
-    // The secret pins, and the groups only they carry.
-    let mut shut: BTreeSet<String> = BTreeSet::new();
-    let mut open: BTreeSet<&str> = BTreeSet::new();
-    for (key, id, v) in &parsed {
-        if is_secret(v) || secret_as_the_file_reads_it(&entries[*key]) {
-            gone.insert((*id).to_owned());
-            // A pin shuts the groups only it holds; a secret drawn element
-            // (a stroke of a drawing, as the import's secret door is) hides
-            // itself, not the strokes it moves with.
-            if is_node(v) {
-                shut.extend(groups(v).into_iter().map(str::to_owned));
-            }
-        }
-    }
-    for (_, id, v) in &parsed {
-        if is_node(v) && !gone.contains(*id) {
-            open.extend(groups(v));
-        }
-    }
-    shut.retain(|g| !open.contains(g.as_str()));
-    // What belongs to them, to a fixed point.
-    loop {
-        let mut grew = false;
-        for (_, id, v) in &parsed {
-            if gone.contains(*id) {
-                continue;
-            }
-            let touches = refs(v).iter().any(|r| gone.contains(*r));
-            let grouped = groups(v).iter().any(|g| shut.contains(*g));
-            if touches || grouped {
-                gone.insert((*id).to_owned());
-                grew = true;
-            }
-        }
-        if !grew {
-            break;
-        }
-    }
-    let mut sight = Sight {
-        shut,
-        ..Sight::default()
-    };
-    for id in &ids {
-        let class = if gone.contains(id) {
-            Class::Gone
-        } else {
-            Class::Open
-        };
-        sight.class.insert(id.clone(), class);
-    }
-    for (key, id, v) in &parsed {
-        if gone.contains(*id) {
-            continue;
-        }
-        let locked = file_of(v).and_then(lock);
-        if locked.is_some() {
-            sight.class.insert((*id).to_owned(), Class::Locked);
-        }
-        if !want_shown {
-            continue;
-        }
-        let shown = match locked {
-            Some(text) => marker(v, &text, &gone),
-            None => {
-                let mut v = v.clone();
-                if let Some(b) = bound(&v, &gone) {
-                    v["boundElements"] = b;
-                }
-                v
-            }
-        };
-        sight.shown.insert((*key).to_owned(), shown.to_string());
-    }
-    sight
-}
-
-/// A pseudo-room of a canvas file: its nodes, edges and drawn elements as
-/// the entries [`see`] reads, so that the file's ids are classed by the same
-/// rules as the room's.
-#[must_use]
-pub fn entries_of_canvas(canvas: &Value) -> Entries {
-    let mut out = Entries::new();
-    let mut put = |v: Value| {
-        if let Some(id) = v.get("id").and_then(Value::as_str) {
-            out.insert(format!("{id}\n0\n0"), v.to_string());
-        }
-    };
-    for n in canvas["nodes"].as_array().into_iter().flatten() {
-        if n.get("id").is_some() {
-            put(json!({ "id": n["id"], "type": "embeddable", "customData": { "canvas": n } }));
-        }
-    }
-    for e in canvas["edges"].as_array().into_iter().flatten() {
-        if e.get("id").is_some() {
-            put(json!({
-                "id": e["id"], "type": "arrow", "customData": { "canvas": e },
-                "startBinding": { "elementId": e["fromNode"] },
-                "endBinding": { "elementId": e["toNode"] },
-            }));
-        }
-    }
-    for d in canvas["verso"]["drawing"].as_array().into_iter().flatten() {
-        if d.is_object() {
-            put(d.clone());
-        }
-    }
-    out
-}
-
-/// `canvas`, a board file, as the player sees it: the secret pins and what
-/// belongs to them left out, a card of a file they do not see a locked text
-/// card. The text of every other node is whole.
-#[must_use]
-pub fn shape_canvas(canvas: &Value, lock: &dyn Fn(&str) -> Option<String>) -> Value {
-    let sight = classes_of(&entries_of_canvas(canvas), lock);
-    shape_canvas_seen(canvas, &sight, lock)
-}
-
-/// [`shape_canvas`] for a `sight` already made of `canvas`'s own entries
-/// (`see(&entries_of_canvas(canvas), lock)`): the board is judged once.
-#[must_use]
-pub fn shape_canvas_seen(
-    canvas: &Value,
-    sight: &Sight,
-    lock: &dyn Fn(&str) -> Option<String>,
-) -> Value {
-    let mut out = canvas.clone();
-    let class = |v: &Value| {
-        v.get("id")
-            .and_then(Value::as_str)
-            .map_or(Class::Gone, |id| {
-                sight.class.get(id).copied().unwrap_or(Class::Gone)
-            })
-    };
-    if let Some(nodes) = out["nodes"].as_array_mut() {
-        let mut kept = Vec::new();
-        for n in nodes.drain(..) {
-            match class(&n) {
-                Class::Gone => {}
-                Class::Open => kept.push(n),
-                Class::Locked => {
-                    let text = n["file"].as_str().and_then(lock).unwrap_or_default();
-                    kept.push(json!({
-                        "id": n["id"], "type": "text",
-                        "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
-                        "text": text, "verso": { "locked": true },
-                    }));
-                }
-            }
-        }
-        *nodes = kept;
-    }
-    if let Some(Value::Array(items)) = out.get_mut("edges") {
-        items.retain(|v| class(v) == Class::Open);
-    }
-    if let Some(Value::Array(items)) = out.pointer_mut("/verso/drawing") {
-        items.retain(|v| class(v) == Class::Open);
-    }
-    keep_public_keys(&mut out);
-    out
-}
-
-/// `canvas` with only the keys a player may be served: an allowlist
-/// (`canvas_secret::PUBLIC_KEYS`, `PUBLIC_VERSO_KEYS`), so that a key it does
-/// not name — `verso.walls`, or one a later Verso or a plugin writes — is
-/// left out (fails closed). A `verso` that is no object is left out too.
-pub fn keep_public_keys(canvas: &mut Value) {
-    use verso_core::canvas_secret::{PUBLIC_KEYS, PUBLIC_VERSO_KEYS};
-    let Some(top) = canvas.as_object_mut() else {
-        return;
-    };
-    top.retain(|k, v| PUBLIC_KEYS.contains(&k.as_str()) && (k != "verso" || v.is_object()));
-    if let Some(verso) = top.get_mut("verso").and_then(Value::as_object_mut) {
-        verso.retain(|k, _| PUBLIC_VERSO_KEYS.contains(&k.as_str()));
-    }
-}
+pub use verso_core::board_sight::*;
 
 /// What a player is served of a board that cannot be cut: nothing.
 const EMPTY: &str = "{\"nodes\":[],\"edges\":[]}\n";
@@ -491,11 +87,27 @@ pub fn writes_a_key_twice(text: &str) -> bool {
 /// ([`player_reads`]) is served as an empty board.
 #[must_use]
 pub fn shaped_text(whole: &str, lock: &dyn Fn(&str) -> Option<String>) -> String {
+    shaped_text_own(whole, lock, &|_| false, None)
+}
+
+/// [`shaped_text`] for a player whose own tokens the fog never hides
+/// (`own`, ADR 0121 T11a), a token's picture whose file is locked to her by
+/// its name when she is a player of `veil`'s table (`faces`).
+#[must_use]
+pub fn shaped_text_own(
+    whole: &str,
+    lock: &dyn Fn(&str) -> Option<String>,
+    own: &dyn Fn(&str) -> bool,
+    veil: Option<&crate::campaign::Veil>,
+) -> String {
     use verso_core::canvas::Canvas;
     let (Ok(canvas), Some(value)) = (Canvas::parse(whole), player_reads(whole)) else {
         return EMPTY.to_owned();
     };
-    laid_over(&canvas, &shape_canvas(&value, lock))
+    let mut shaped = shape_canvas_own(&value, lock, own);
+    let mut told = crate::faces::Told::new();
+    crate::faces::canvas_out(veil, &|f| lock(f).is_some(), &mut shaped, &mut told);
+    laid_over(&canvas, &shaped)
 }
 
 /// [`shaped_text`] for a canvas already shaped: `shaped` is
@@ -602,6 +214,23 @@ pub fn lay_over(
     lock: &dyn Fn(&str) -> Option<String>,
     sees_file: &dyn Fn(&str) -> bool,
 ) -> Option<Value> {
+    lay_over_with(disk, player, lock, sees_file, None)
+}
+
+/// [`lay_over`], with the player's token moves (ADR 0121 T10): a token
+/// whose place the player's file changed takes that place when `moves` says
+/// the account moves it and the judge takes the move from where the room
+/// last accepted it (`board_moves::file_move`); every other change of a
+/// token, and a move refused, is the disk's. With no `moves`, no token
+/// moves.
+#[must_use]
+pub fn lay_over_with(
+    disk: &Value,
+    player: &Value,
+    lock: &dyn Fn(&str) -> Option<String>,
+    sees_file: &dyn Fn(&str) -> bool,
+    moves: Option<&crate::board_moves::FileMoves<'_>>,
+) -> Option<Value> {
     if !disk.is_object() || !player.is_object() {
         return None;
     }
@@ -611,11 +240,22 @@ pub fn lay_over(
     if shared_id_hides(disk, lock) {
         return None;
     }
-    let before = classes_of(&entries_of_canvas(disk), lock);
+    let no_one = |_: &str| false;
+    let own = moves.map_or(&no_one as &dyn Fn(&str) -> bool, |m| m.moves.own);
+    let before = classes_of_own(&entries_of_canvas(disk), lock, own);
     let mut out = disk.clone();
+    // The tokens whose move was taken, and the scenes they were judged in
+    // (read once, only when a move is asked about).
+    let mut moved: BTreeSet<String> = BTreeSet::new();
+    let mut judged_in: Option<Vec<verso_core::board_move::Scene>> = None;
     let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_owned);
-    let lists: [(&str, &str); 3] = [("nodes", ""), ("edges", ""), ("verso", "drawing")];
-    for (top, inner) in lists {
+    use verso_core::canvas_keys::{Kind, brings_unserved, lay_back};
+    let lists: [(&str, &str, Kind); 3] = [
+        ("nodes", "", Kind::Node),
+        ("edges", "", Kind::Edge),
+        ("verso", "drawing", Kind::Drawn),
+    ];
+    for (top, inner, kind) in lists {
         let theirs: Vec<Value> = if inner.is_empty() {
             player[top].as_array().cloned().unwrap_or_default()
         } else {
@@ -639,10 +279,39 @@ pub fn lay_over(
                 continue;
             };
             placed.insert(i.clone());
+            // A scene is the game master's (ADR 0121 Q0), and a token (T4):
+            // the disk's — but for a token's place the player moved it to,
+            // judged (T10).
+            if top == "nodes"
+                && (verso_core::canvas_scene::is_scene_value(v)
+                    || verso_core::canvas_token::is_token_value(v))
+            {
+                let mut kept = v.clone();
+                if let (Some(m), Some(t)) = (moves, by_id.get(&i))
+                    && verso_core::canvas_token::is_token_value(v)
+                {
+                    let scenes =
+                        judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_canvas(disk));
+                    if let Some((x, y)) = crate::board_moves::file_move(scenes, v, t, m) {
+                        kept["x"] = x;
+                        kept["y"] = y;
+                        moved.insert(i.clone());
+                    }
+                }
+                merged.push(kept);
+                continue;
+            }
             match before.class.get(&i) {
                 Some(Class::Open) | None => {
                     if let Some(t) = by_id.get(&i) {
-                        merged.push((*t).clone());
+                        // No key of the game master's brought or changed;
+                        // those they were never shown laid back.
+                        if brings_unserved(kind, Some(v), t) {
+                            return None;
+                        }
+                        let mut t = (*t).clone();
+                        lay_back(kind, v, &mut t);
+                        merged.push(t);
                     }
                 }
                 Some(_) => merged.push(v.clone()),
@@ -651,6 +320,9 @@ pub fn lay_over(
         for v in &theirs {
             let Some(i) = id(v) else { continue };
             if !placed.contains(&i) && placed.insert(i.clone()) {
+                if brings_unserved(kind, None, v) {
+                    return None;
+                }
                 merged.push(v.clone());
             }
         }
@@ -674,9 +346,47 @@ pub fn lay_over(
         }
         _ => {}
     }
+    // No scene of theirs: a node that is not one on the disk is not one now.
+    let scenes = |c: &Value| -> BTreeSet<String> {
+        c["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| verso_core::canvas_scene::is_scene_value(n))
+            .filter_map(id)
+            .collect()
+    };
+    if scenes(&out) != scenes(disk) {
+        return None;
+    }
+    // No token of theirs either (ADR 0121 T4).
+    let tokens = |c: &Value| -> BTreeSet<String> {
+        c["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| verso_core::canvas_token::is_token_value(n))
+            .filter_map(id)
+            .collect()
+    };
+    if tokens(&out) != tokens(disk) {
+        return None;
+    }
+    // Inside a scene a player changes nothing (ADR 0121 T1, N-I4) but
+    // their own tokens' places, judged above (T10), and the annotations the
+    // room took, as the room has them (T10b).
+    let taken = match moves {
+        Some(m) => crate::board_annotate::file_annotations(disk, &mut out, m.room),
+        None => BTreeSet::new(),
+    };
+    stamp_over(disk, &mut out, &before);
+    let unseen = |i: &str| before.class.get(i).is_some_and(|c| *c != Class::Open);
+    if crate::board_scene::changes_inside_but(disk, &out, &moved, &taken, &unseen) {
+        return None;
+    }
     // The net: nothing the window sent changed what an element is to the
     // player, and a file card of theirs names a file they see.
-    let after = classes_of(&entries_of_canvas(&out), lock);
+    let after = classes_of_own(&entries_of_canvas(&out), lock, own);
     for (i, c) in &after.class {
         match before.class.get(i) {
             Some(was) if was != c => return None,
@@ -700,6 +410,39 @@ pub fn lay_over(
         return None;
     }
     Some(out)
+}
+
+/// What her window's file puts or changes over something hidden, stamped as
+/// the room stamps it (`canvas_over`).
+fn stamp_over(disk: &Value, out: &mut Value, before: &Sight) {
+    let hidden = verso_core::canvas_over::hidden_boxes(&entries_of_canvas(disk));
+    if hidden.is_empty() {
+        return;
+    }
+    for (path, of_node) in [("/nodes", true), ("/verso/drawing", false)] {
+        let was = crate::board_scene::by_id(disk.pointer(path));
+        let Some(Value::Array(items)) = out.pointer_mut(path) else {
+            continue;
+        };
+        for v in items {
+            let Some(id) = v.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            if was.get(id).is_some_and(|w| w == v)
+                || before.class.get(id).is_some_and(|c| *c != Class::Open)
+            {
+                continue;
+            }
+            if !of_node {
+                verso_core::canvas_over::stamp(v, &hidden);
+                continue;
+            }
+            let mut el = json!({ "customData": { "canvas": &*v } });
+            if verso_core::canvas_over::stamp(&mut el, &hidden) {
+                *v = el["customData"]["canvas"].take();
+            }
+        }
+    }
 }
 
 /// [`lay_over`] of the board file `disk` as it is on disk: `None` as well
@@ -728,6 +471,17 @@ pub enum Op {
 /// Not the `index`: bringing an element to the front or back is a change.
 const NOISE: [&str; 4] = ["version", "versionNonce", "updated", "seed"];
 
+/// An element without its card's marker (`board_sight::LINK`), which says
+/// nothing: a window drops it once the card is drawn and tells nobody (a
+/// version for it won against the next move of the card), so the room goes
+/// on holding it, and the window's next put of the card has none.
+pub(crate) fn unmarked(element: &mut serde_json::Map<String, Value>) {
+    let says = |l: &Value| !l.is_null() && l != verso_core::board_sight::LINK;
+    if !element.get("link").is_some_and(says) {
+        element.remove("link");
+    }
+}
+
 /// An element's JSON without its noise.
 fn substance(json: &str) -> Option<Value> {
     let mut v: Value = serde_json::from_str(json).ok()?;
@@ -735,6 +489,7 @@ fn substance(json: &str) -> Option<Value> {
     for k in NOISE {
         m.remove(k);
     }
+    unmarked(m);
     Some(v)
 }
 
@@ -748,8 +503,11 @@ fn substance(json: &str) -> Option<Value> {
 pub fn echoes(ops: &[Op], known: &Entries) -> BTreeSet<String> {
     let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
     for (k, e) in known {
+        // The standing one: the higher version, the lower nonce on a tie.
         if let Some((id, v, n)) = key_of(k)
-            && latest.get(id).is_none_or(|(lv, ln, _)| (v, n) > (*lv, *ln))
+            && latest
+                .get(id)
+                .is_none_or(|(lv, ln, _)| (v, -n) > (*lv, -*ln))
         {
             latest.insert(id, (v, n, e));
         }
@@ -772,11 +530,43 @@ pub fn echoes(ops: &[Op], known: &Entries) -> BTreeSet<String> {
         .collect()
 }
 
+/// Why a player's edit of a scene is refused: the scene node and its
+/// `verso.scene` are the game master's (ADR 0121 Q0), whatever the player's
+/// right on the board.
+const SCENE: &str = "a scene is the game master's";
+
+/// Why a player's edit inside a scene is refused (ADR 0121 T1, the second
+/// reading's N-I4): inside a scene a player changes nothing but her own
+/// token's place (T10) and, while the game master lets players annotate
+/// there, what she added (T10b, `board_annotate`). Said too when the switch
+/// is off, and to anyone who is no table player (a share's window).
+pub(crate) const INSIDE: &str = "inside a scene only the game master changes anything";
+
+/// Why a player's edit of a token is refused (ADR 0121 T4): a token is the
+/// game master's to change, move or delete; a player moves only the place
+/// of a token of a note they edit (T10, `MoveToken`).
+pub const TOKEN: &str = "a token is the game master's";
+
+/// Whether some entry of the room for `id` is a node `is` says yes of.
+fn node_in(room: &Entries, id: &str, is: fn(&Value) -> bool) -> bool {
+    room.iter().any(|(k, e)| {
+        key_of(k).is_some_and(|(i, _, _)| i == id)
+            && serde_json::from_str::<Value>(e)
+                .ok()
+                .is_some_and(|e| node(&e).is_some_and(is))
+    })
+}
+
+/// Whether some entry of the room for `id` is a scene node.
+fn is_scene_in(room: &Entries, id: &str) -> bool {
+    node_in(room, id, verso_core::canvas_scene::is_scene_value)
+}
+
 /// An edit of a player's, judged against what they see of the room.
 ///
 /// `room` is the room's entries as they are, `sight` what the player sees
-/// of them, `disk` the classes of the file's own ids (the room may not hold
-/// them all yet), `lock` as for [`see`], and `sees_file` whether the player
+/// of them, `disk` the classes of the file's own ids (asked for those the room
+/// does not hold: `Sight::unseen_over`), `lock` as for [`see`], and `sees_file` whether the player
 /// sees a file (it exists and is not hidden from them). The reason why not,
 /// when it is refused.
 pub fn check(
@@ -787,11 +577,47 @@ pub fn check(
     lock: &dyn Fn(&str) -> Option<String>,
     sees_file: &dyn Fn(&str) -> bool,
 ) -> Result<(), &'static str> {
+    check_with(ops, room, sight, disk, (lock, sees_file), None)
+}
+
+/// What a player's eyes are, to [`check_with`]: the lock of a file they do
+/// not see (as for [`see`]), and whether they see a file.
+pub type Lenses<'a> = (&'a dyn Fn(&str) -> Option<String>, &'a dyn Fn(&str) -> bool);
+
+/// [`check`], with the player's token moves (ADR 0121 item 5, T10): a put
+/// that changes only a token's place (`board_moves::token_move`) of a note
+/// `moves` says the account moves is judged by the one judge
+/// (`verso_core::board_move::judge_move`: the walls, the doors as the table
+/// keeps them, the scene's bounds, the pause) and taken, or refused with
+/// its one answer; any other change of a token is the game master's. With
+/// no `moves`, no token moves. An edit inside a paused scene is refused as
+/// paused (item 20). Any other edit inside a scene is the annotation judge's
+/// (T10b, `board_annotate::judge`) when `moves` names the annotator, and
+/// refused otherwise.
+pub fn check_with(
+    ops: &[Op],
+    room: &Entries,
+    sight: &Sight,
+    disk: &BTreeMap<String, Class>,
+    (lock, sees_file): Lenses<'_>,
+    moves: Option<&crate::board_moves::Moves<'_>>,
+) -> Result<(), &'static str> {
     const NOT_YOURS: &str = "an element you do not see";
-    let unseen =
-        |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
+    let mut judged_in: Option<Vec<std::sync::Arc<verso_core::board_move::Scene>>> = None;
+    let unseen = |id: &str| sight.unseen_over(id, disk);
     let mut touched: BTreeSet<&str> = BTreeSet::new();
+    // The puts taken as a player's annotations: judged below as the room
+    // will keep them, stamped with her account (`board_annotate::stamp_puts`)
+    // — in a drawn scene (no map picture) the drawing is withheld from her
+    // but her annotations (`verso_core::scene_drawing`).
+    let mut annotations: BTreeSet<&str> = BTreeSet::new();
     let mut after = room.clone();
+    let scenes = crate::board_scene::scenes_of_room(room);
+    // A scene she is not shown is none to her: what she sets down over it is
+    // taken as anywhere, and stamped, as the room will keep it
+    // (`canvas_over`): a refusal would tell her that something is there.
+    let known: Vec<_> = scenes.iter().filter(|(s, _)| !unseen(s)).cloned().collect();
+    let hidden = verso_core::canvas_over::hidden_boxes(room);
     for op in ops {
         let key = match op {
             Op::Put(k, _) | Op::Del(k) => k,
@@ -801,6 +627,153 @@ pub fn check(
         };
         if unseen(id) {
             return Err(NOT_YOURS);
+        }
+        if is_scene_in(room, id) {
+            return Err(SCENE);
+        }
+        if node_in(room, id, verso_core::canvas_token::is_token_value) {
+            // Their own token's place, judged (T10); anything else of a
+            // token is the game master's. A move puts the token's new
+            // version and takes the older entries it outranks away: those
+            // go with the put that is judged.
+            let Some(m) = moves else {
+                return Err(TOKEN);
+            };
+            let (k, json) = match op {
+                Op::Put(k, json) => (k, json),
+                Op::Del(k) if crate::board_moves::outranked(ops, k) => {
+                    touched.insert(id);
+                    after.remove(k);
+                    continue;
+                }
+                Op::Del(_) => return Err(TOKEN),
+            };
+            let Some((note, from, to)) = crate::board_moves::token_move(room, k, json) else {
+                return Err(TOKEN);
+            };
+            if !(m.may_move)(&note) {
+                return Err(TOKEN);
+            }
+            let scenes = judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
+            // Her torch, in a paused scene, stays as it is: a put that stays
+            // in place is no move, and the judge below would let it by.
+            if crate::board_moves::torch_turned(room, k, json)
+                && verso_core::board_move::scene_at(scenes, &from)
+                    .is_some_and(|s| (m.play.paused)(&s.id))
+            {
+                return Err(verso_core::board_move::PAUSED);
+            }
+            // Her undo of her last move (decided 2026-11-19, `board_undo`):
+            // judged as a move back, a teleport's across scenes, never
+            // firing a point; refused with a plain move's words.
+            let undo = m.undos.and_then(|u| u.get(id)?.undone_by(&from, &to));
+            if let Some(via) = undo {
+                crate::board_undo::judge(scenes, (&from, &to), via, m.play, &unseen)?;
+            } else {
+                // A new size is judged as a move too (the gate of
+                // 2026-11-19, I2: a token of the wrong size, set down by
+                // her window at its size in cells), then asked below.
+                verso_core::board_move::judge_move_resized(scenes, &from, &to, m.play)
+                    .map_err(verso_core::board_move::Refused::words)?;
+            }
+            // Its size only as the scene it ends in sizes it (2026-11-19),
+            // asked once the move is judged: the judge's plain word. An
+            // undo puts it back at the very box her record says it left,
+            // whatever its size there (a free-sized token's teleport).
+            if undo.is_none() && !crate::board_moves::sized_right(scenes, room, id, (&from, &to)) {
+                return Err(verso_core::board_move::BLOCKED);
+            }
+            // A move onto a teleport point (ADR 0121 item 21, T14) whose
+            // teleport cannot happen (Status 15, decided 2026-11-18): only a
+            // SHOWN point explains a refusal — paused, the scene named
+            // (`collab_players.rs`); no room, so said. A HIDDEN point is a
+            // plain move onto its square, no refusal and no word: any answer
+            // would tell her a point is there (`collab_players_moves::landed`
+            // leaves it). So is a shown one whose far end she does not see
+            // (2026-12-22: "blocked" read as a wall, or as the app broken);
+            // the game master's window says it to him. Taken, the room puts
+            // it at the far end (`collab_players_moves::teleported`).
+            let cells = crate::board_moves::cells_in(room, id);
+            let ground = verso_core::board_landing::Ground {
+                taken: &[],
+                door: m.play.door,
+            };
+            if let Some(l) =
+                verso_core::board_teleport::landing_after(scenes, &from, &to, cells, &ground)
+                && l.shown
+                && undo.is_none()
+                && !unseen(&l.scene)
+            {
+                if (m.play.paused)(&l.scene) {
+                    return Err(verso_core::board_move::PAUSED_THERE);
+                }
+                if l.rect.is_none() {
+                    return Err(verso_core::board_move::NO_ROOM);
+                }
+            }
+            let v: Value = serde_json::from_str(json).map_err(|_| "an element that is no JSON")?;
+            let same = |name: &str, want: i64| {
+                v.get(name)
+                    .and_then(Value::as_f64)
+                    .is_some_and(|x| (x - want as f64).abs() < 0.5)
+            };
+            if !same("version", version) || !same("versionNonce", nonce) {
+                return Err("an element that is not its entry's");
+            }
+            touched.insert(id);
+            after.insert(k.clone(), json.clone());
+            continue;
+        }
+        // Inside a scene a player changes nothing (ADR 0121 T1, N-I4): not
+        // what is there, nor what they put there; while it is paused, said
+        // so (item 20).
+        let put = match op {
+            Op::Put(_, json) => serde_json::from_str::<Value>(json).ok(),
+            Op::Del(_) => None,
+        };
+        let mut touched_scenes = crate::board_scene::scene_touched(room, id, put.as_ref(), &known);
+        // An area is judged by the scene it names wherever its box lies
+        // (Fable 2026-11-21 server I1): what she puts names a scene of the
+        // board, and what was there is judged by its own.
+        for (v, new) in [(put.as_ref(), true), (latest_of(room, id).as_ref(), false)] {
+            let Some(v) = v.filter(|v| verso_core::board_area::is_area(v)) else {
+                continue;
+            };
+            let named = verso_core::board_area::scene_of(v)
+                .and_then(|s| known.iter().find(|(sid, _)| sid == s));
+            match named {
+                Some((sid, _)) => {
+                    let hit = touched_scenes.get_or_insert_with(Vec::new);
+                    if !hit.contains(&sid.as_str()) {
+                        hit.push(sid);
+                    }
+                }
+                None if new => return Err(verso_core::board_area::NOT_AN_AREA),
+                None => {}
+            }
+        }
+        if let Some(inside) = touched_scenes {
+            let paused = moves.is_some_and(|m| inside.iter().any(|s| (m.play.paused)(s)));
+            if paused {
+                return Err(verso_core::board_move::PAUSED);
+            }
+            // A table player's annotation (T10b): what she adds, and any
+            // player's annotation (T10c); the rest of the put is judged
+            // below as anywhere.
+            match moves.and_then(|m| m.annotator) {
+                Some(a) => {
+                    crate::board_annotate::judge(room, id, put.as_ref(), (&inside, &scenes), a)?;
+                    if put.is_some() {
+                        a.taken.borrow_mut().insert(id.to_owned());
+                        annotations.insert(id);
+                    }
+                }
+                None => return Err(INSIDE),
+            }
+        } else if moves.is_some_and(|m| m.annotator.is_some_and(|a| a.own_only)) {
+            // Who only sees the board changes nothing outside a scene she is
+            // shown: the gate says so already (`board_moves::reader_edit`).
+            return Err(crate::collab::players::READS_ONLY);
         }
         touched.insert(id);
         match op {
@@ -822,6 +795,20 @@ pub fn check(
                 if is_secret(&v) {
                     return Err("a secret pin is the game master's");
                 }
+                if node(&v).is_some_and(verso_core::canvas_scene::is_scene_value) {
+                    return Err(SCENE);
+                }
+                // Nobody but the game master makes a token (N-I3).
+                if node(&v).is_some_and(verso_core::canvas_token::is_token_value) {
+                    return Err(GM_KEYS);
+                }
+                // No key they are not served, unless the room's already
+                // holds it as it is (ADR 0121 T0, N-I3): a token, a
+                // teleport point, walls, a key nobody knows are the game
+                // master's to write.
+                if element_brings(latest_of(room, id).as_ref(), &v) {
+                    return Err(GM_KEYS);
+                }
                 // A file card they make or change names a file they see.
                 if let Some(f) = file_of(&v) {
                     let held = room.iter().any(|(k, e)| {
@@ -834,7 +821,22 @@ pub fn check(
                         return Err("a card of a file you do not see");
                     }
                 }
-                after.insert(k.clone(), json.clone());
+                let author = moves.and_then(|m| m.annotator).map(|a| a.account);
+                let mut kept = v;
+                let mut marked = verso_core::canvas_over::stamp(&mut kept, &hidden);
+                if let Some(account) = author
+                    && annotations.contains(id)
+                    && crate::board_annotate::author_of(&kept).is_none()
+                {
+                    crate::board_annotate::stamp(&mut kept, account);
+                    marked = true;
+                }
+                let json = if marked {
+                    kept.to_string()
+                } else {
+                    json.clone()
+                };
+                after.insert(k.clone(), json);
             }
             Op::Del(k) => {
                 after.remove(k);
@@ -843,22 +845,172 @@ pub fn check(
     }
     // What it changes of what anything is to them: the touched elements
     // are open, nothing else moved, no group opened.
-    let now = see(&after, lock);
+    let no_one = |_: &str| false;
+    let own = moves.map_or(&no_one as &dyn Fn(&str) -> bool, |m| m.own);
+    // With the eyes her sight was made with (ADR 0121 T12): a move of
+    // hers changes what she sees once the room has taken it, not here.
+    let now = see_seen(&after, lock, own, &sight.eyes);
+    // What the others changed since her sight was made is not of her edit:
+    // who only sees is told the room a quarter of a second at a time, and a
+    // step of hers was refused because another player's token had come into
+    // that sight, or left it, meanwhile (the review of 2026-12-22: two
+    // players walking at once). Asked only where the two differ.
+    let mut before: Option<Sight> = None;
     for (id, class) in &now.class {
         if touched.contains(id.as_str()) {
+            // Hers, gone for the fog or her sight alone: said as that, so
+            // her window says why (the maintainer's test of 2026-11-18);
+            // nothing of where or what else it touched.
+            if *class == Class::Gone && now.fogged.contains(id.as_str()) {
+                return Err(OUTSIDE_SIGHT);
+            }
             if *class != Class::Open {
                 return Err("an element they would not see");
             }
         } else if sight.class.get(id) != Some(class) {
-            return Err("an element they would not see");
+            let before = before.get_or_insert_with(|| see_seen(room, lock, own, &sight.eyes));
+            if before.class.get(id) != Some(class) {
+                return Err("an element they would not see");
+            }
         }
     }
-    if now.shut != sight.shut {
+    if now.shut != sight.shut
+        && now.shut
+            != before
+                .get_or_insert_with(|| see_seen(room, lock, own, &sight.eyes))
+                .shut
+    {
         return Err("a group that is not theirs");
     }
     Ok(())
 }
 
+/// Why a player's edit is refused when what she drew or moved would lie,
+/// in part, where the fog or her sight hides (ADR 0121 T10b, T11a, T12):
+/// it tells her only what her own view already shows her, never where nor
+/// what is there. Her window words it (`annotateStrings.ts`).
+pub const OUTSIDE_SIGHT: &str = "outside your sight: drawn where you do not see";
+
+/// Why a player's edit that brings a key they are not served is refused.
+pub const GM_KEYS: &str = "a key of the board only the game master writes";
+
+/// The element `json` a player put at `key`, as the room takes it: the keys
+/// they are not served laid back from `was`, the room's latest entry of the
+/// same id (what the game master wrote there, never shown them, is not
+/// theirs to remove). As it is when either is no JSON.
+fn laid_back(was: &Value, json: &str) -> String {
+    use verso_core::canvas_keys::{Kind, lay_back};
+    let Ok(mut now) = serde_json::from_str::<Value>(json) else {
+        return json.to_owned();
+    };
+    lay_back(Kind::Drawn, was, &mut now);
+    let place = |v: &Value| ["x", "y"].map(|k| v.get(k).and_then(Value::as_f64).unwrap_or(0.0));
+    let (from, to) = (place(was), place(&now));
+    let moved = (from[0] - to[0]).abs() >= 0.5 || (from[1] - to[1]).abs() >= 0.5;
+    if let (Some(w), Some(n)) = (
+        was.pointer("/customData/canvas"),
+        now.pointer_mut("/customData/canvas"),
+    ) {
+        let kind = kind_of(w);
+        lay_back(kind, w, n);
+        // A token's own keys she was never served (its sight, its own hit
+        // points, the auras she does not see): the room's stand whole. Her
+        // move dropped them, 2026-11-21 (`tests_board_auras`).
+        verso_core::canvas_token::lay_back(w, n);
+        // Nor does a move say whether its light is lit: her window tells the
+        // two apart (a light turned stays in place), and a step made before
+        // she heard that the game master had put it out lit it again.
+        if moved
+            && let Some(lit) = verso_core::canvas_token::torch_lit(w)
+            && verso_core::canvas_token::torch_lit(n).is_some_and(|l| l != lit)
+        {
+            verso_core::canvas_token::set_torch(n, lit);
+        }
+        // Nor the arrows tied to it whose other end she does not see
+        // (`verso_core::board_sight::bound`): her token was refused every
+        // move, for ever, once the game master drew one (the review of
+        // 2026-12-22). A list that names something new stays hers, for the
+        // judge.
+        if verso_core::canvas_token::is_token_value(w) {
+            lay_back_bound(was, &mut now);
+        }
+    }
+    now.to_string()
+}
+
+/// The room's `boundElements` in the place of hers, when hers name nothing
+/// the room's do not.
+fn lay_back_bound(was: &Value, now: &mut Value) {
+    let ids = |v: &Value| -> Vec<String> {
+        v.get("boundElements")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|b| b.get("id")?.as_str())
+            .map(str::to_owned)
+            .collect()
+    };
+    let room = ids(was);
+    if room.is_empty() || !ids(now).iter().all(|i| room.contains(i)) {
+        return;
+    }
+    if let Some(o) = now.as_object_mut()
+        && let Some(b) = was.get("boundElements")
+    {
+        o.insert("boundElements".to_owned(), b.clone());
+    }
+}
+
+/// [`laid_back`] of one put, from the room's latest entry of its id.
+#[must_use]
+pub fn lay_back_put(key: &str, json: &str, room: &Entries) -> String {
+    match key_of(key).and_then(|(id, _, _)| latest_of(room, id)) {
+        Some(was) => laid_back(&was, json),
+        None => json.to_owned(),
+    }
+}
+
+/// The puts of a player's edit as the room takes them ([`lay_back_put`]):
+/// an element the room holds no entry of yet (a room no window drew the
+/// file into) has its keys laid back from the file the room was made from,
+/// `base`, read only then.
+#[must_use]
+pub fn lay_back_puts(
+    puts: &[(String, String)],
+    room: &Entries,
+    base: &str,
+) -> Vec<(String, String)> {
+    let mut file: Option<Entries> = None;
+    puts.iter()
+        .map(|(k, v)| {
+            let Some((id, _, _)) = key_of(k) else {
+                return (k.clone(), v.clone());
+            };
+            let was = latest_of(room, id).or_else(|| {
+                let disk = file.get_or_insert_with(|| {
+                    player_reads(base)
+                        .map(|c| entries_of_canvas(&c))
+                        .unwrap_or_default()
+                });
+                latest_of(disk, id)
+            });
+            let json = match was {
+                Some(w) => laid_back(&w, v),
+                None => v.clone(),
+            };
+            (k.clone(), json)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "board_sight_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "board_keys_tests.rs"]
+mod keys_tests;
+
+#[cfg(test)]
+#[path = "board_token_tests.rs"]
+mod token_tests;

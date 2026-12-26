@@ -11,8 +11,27 @@
 // clipboard write asks for. No DOM here.
 
 import type { ContractError, ServerSignIn } from "./bindings";
+import { localHost } from "./sanitize";
 
 type Answer<T> = { status: "ok"; data: T } | { status: "error"; error: ContractError };
+
+/** The server's address as a person types it, whole: with no `http://` or
+ *  `https://`, as the app itself shows a server (`192.168.1.9:7340`), a
+ *  machine of this network — a private address, a `.local` or a name with no
+ *  dot — is reached over http, any other over https. One typed is kept.
+ *  `undefined` where the words are no address. */
+export function serverAddress(typed: string): string | undefined {
+  const t = typed.trim();
+  const given = /^([a-z][a-z0-9+.-]*):\/\//i.exec(t);
+  try {
+    if (given) return /^https?$/i.test(given[1] ?? "") && new URL(t).hostname ? t : undefined;
+    if (!t || /[\s@]/.test(t)) return undefined;
+    const host = new URL(`https://${t}`).hostname;
+    return `${localHost(host) || !/[.:]/.test(host) ? "http" : "https"}://${t}`;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The host's commands — ask the server for a code; open its page in the
  *  browser — and the clipboard. */

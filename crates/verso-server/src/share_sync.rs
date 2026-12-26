@@ -141,6 +141,23 @@ async fn run(
             settings_stay(&p)?;
             let full = scope.to_full_write(&p)?;
             args["path"] = json!(full);
+            // The files a new one may come from, in the owner's paths too:
+            // one the share cannot name is a file nobody knows, and what is
+            // said of too many is no file's name.
+            for named in ["of", "like", "waited"] {
+                let all = args[named].as_array_mut().into_iter().flatten();
+                for of in all.filter(|of| of[0] != verso_core::sync::TOO_MANY) {
+                    let there = of[0].as_str().and_then(|p| scope.to_full(p).ok());
+                    *of = json!([there.unwrap_or_default(), of[1]]);
+                }
+            }
+            // And its count of the share's changes in the folder's.
+            if let Some(asked) = args["since"].as_i64()
+                && !crate::readers::reads_only(server, who, client)?
+            {
+                let (at, _) = cursor_at(server, client, scope, (asked, false)).await?;
+                args["since"] = json!(at);
+            }
             if crate::share_sync_board::is_board(&full) {
                 let cx = boards(server, who, client, scope, (&reads, &writes));
                 if cmd == "sync_put" {

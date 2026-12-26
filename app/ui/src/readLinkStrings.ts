@@ -5,6 +5,7 @@
 // What read links say to the owner who makes them (ADR 0105), in both
 // languages (ADR 0035): the panel, the note's menu entry, the tree's mark.
 
+import { phoneAware } from "./screen/phoneWords";
 import { LANG } from "./strings";
 
 const pt = {
@@ -121,4 +122,4 @@ const en: typeof pt = {
   off2: "off",
 };
 
-export const rl = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const rl = phoneAware(LANG.toLowerCase().startsWith("pt") ? pt : en);

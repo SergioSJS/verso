@@ -113,8 +113,9 @@ export function failureText(e: ContractError | unknown, other: Said = (x) => err
 }
 
 /** Say `e` in `where`, an alert the screen reader reads at once, with a
- *  button that runs `retry`; kept as every failure is (`keep`). */
-export function sayFailure(where: HTMLElement, e: ContractError | unknown, retry: (() => void) | null, other?: Said): void {
+ *  button that runs `retry` ("Try again", or `label`); kept as every
+ *  failure is (`keep`). */
+export function sayFailure(where: HTMLElement, e: ContractError | unknown, retry: (() => void) | null, other?: Said, label?: string): void {
   const s = reachStrings();
   const box = document.createElement("div");
   box.className = "reach-failure";
@@ -126,7 +127,7 @@ export function sayFailure(where: HTMLElement, e: ContractError | unknown, retry
     const again = document.createElement("button");
     again.type = "button";
     again.className = "btn quiet reach-retry";
-    again.textContent = s.tryAgain;
+    again.textContent = label ?? s.tryAgain;
     again.addEventListener("click", () => retry());
     box.append(again);
   }
@@ -154,11 +155,12 @@ type Answer<T> = { status: "ok"; data: T } | { status: "error"; error: ContractE
 
 /** Run `call` for the person: `button` busy while it runs, a failure said
  *  in `where` with a button to try again (`retry`, or `call` once more
- *  with the same button), and the answer returned either way. */
+ *  with the same button) — or, for a failure trying again does not mend,
+ *  what `instead` names — and the answer returned either way. */
 export async function attempt<T>(
   where: HTMLElement,
   call: () => Promise<Answer<T>>,
-  opts: { button?: HTMLButtonElement | null; retry?: () => void; other?: Said } = {},
+  opts: { button?: HTMLButtonElement | null; retry?: () => void; other?: Said; instead?: (e: ContractError) => { label: string; run: () => void } | null } = {},
 ): Promise<Answer<T>> {
   const { button = null, other } = opts;
   if (button) busy(button, true);
@@ -169,6 +171,9 @@ export async function attempt<T>(
     if (button) busy(button, false);
   }
   if (r.status === "ok") clearFailure(where);
-  else sayFailure(where, r.error, opts.retry ?? (() => void attempt(where, call, opts)), other);
+  else {
+    const on = opts.instead?.(r.error);
+    sayFailure(where, r.error, on?.run ?? opts.retry ?? (() => void attempt(where, call, opts)), other, on?.label);
+  }
   return r;
 }

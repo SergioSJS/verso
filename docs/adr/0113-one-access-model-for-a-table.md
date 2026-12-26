@@ -1,11 +1,18 @@
 # ADR 0113 — One access model for a table: a seat, per-path access, per-player rights
 
 - Date: 2026-10-24
-- Amended in part by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (Accepted 2026-11-15, not built): section B (a
+- Amended in part by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (Accepted 2026-11-15): section B (a
   `MoveToken` action), H (table players who only see a board follow it
-  live), K.6 (inside a scene a non-game-master writes only the position of
+  live; **built 2026-11-15**, step T2), K.6 (inside a scene a non-game-master writes only the position of
   their own tokens) and the review of S7, (1) (the wall oracle accepted).
   This text is amended when the step that builds each is merged.
+  **Amended 2026-11-17 (0121 T9c):** item 3's "no co-master seat" and the
+  seat table: the game master may mark a player a **co-game-master** at one
+  table, a seat beside player (item 3's "Amended 2026-11-17", the seat table
+  and "As built, T9c" below).
+  **Amended 2026-11-17 (0121 T10):** section B gains the action
+  **`MoveToken`** (a token's place, inside a scene, asked of the token's
+  note: the note's *Edits*), its row in the table, and "As built, T10" below.
 - Source: the maintainer's live test of a table on 2026-10-24 (his report is
   quoted in Context), the read-only audit made the same day at his request
   ([review 2026-10-24](../review/2026-10-24-permissions-audit.md), on
@@ -147,6 +154,13 @@ chose where the maintainer was not asked is marked *chosen in the code*.
    proposal recommended a co-master seat (an editor seeing everything and
    running the rolls); that recommendation **was not taken**. What "edits
    everything" covers was answered the same day: **every file he sees** (K.1).
+   **Amended 2026-11-17 (0121 T9c, the maintainer, decided 2026-11-16):**
+   *a folder editor stays a player at a table*, as above — but the game
+   master may now **mark a player a co-game-master of one table**, a seat
+   beside player and never a consequence of a folder role (the first reading
+   of 0121 item 22, "an editor of the folder", is withdrawn). Only the
+   person marked sees what the game master sees at that table and runs its
+   play; section A's seat table and "As built, T9c" say what exactly.
 
 4. **Boards a player edits: a room by element.** `[DECIDED 2026-10-24]` The
    maintainer: *"Sala por elemento"* (a room by element). A player who edits a
@@ -210,6 +224,8 @@ target = { path, kind: Note | Board | Base | Attachment | OtherFile | Folder | T
 action = See | Edit | Attach | Create | Move | Delete
        | Rename | Say | Roll | RollSecret | SeeSecretRolls | DeleteEntry | Clear | SendFile
        | ManageAccess | ManageTable | Share | Invite
+       | Run | Pause | FogTiles                         // 0121 T9c: the play on a board; the game master's alone: pause, tiles
+       | MoveToken                                      // 0121 T10: a token's place, asked of its note
 ```
 
 **The seat** (`seat(who, table)`), derived from the role, never from the
@@ -220,6 +236,7 @@ credential (item 6):
 | owner | **game master** |
 | editor (of the folder, or of a share covering the table) | **player** who edits every file they see (item 3, K.1) |
 | reader | **player** |
+| a reader or an editor the game master **marked a co-game-master of this table** (2026-11-17, 0121 T9c) | **co-game-master** at that table only: a player in every other, and for the folder's role |
 | the account `link:<id>` of a read link (0105) | **visitor** — a player with no name: only the *Whole table* rows |
 
 Outside any table, the folder role of 0074 and 0081 holds as today; this ADR
@@ -269,6 +286,7 @@ it, or when the table shows it (0110 "Chosen in the code" (5)).
 | Delete an entry, clear the table | — | yes | only their own message or file | no |
 | SendFile (chat) | — | cap Write | image: right *Images*; other: right *Files*; ∧ cap Write (K.6) | no |
 | ManageAccess, ManageTable | — | cap Write ∧ not a phone (as built) | no | no |
+| Move a token (its place only, inside a scene; asked of the token's **note**; amended 2026-11-17, 0121 T10) | = Edit(note) | cap Write | Edit(note) ∧ cap Write (a player who only sees the board included; the room then judges the walls, the scene's bounds and the pause) | no |
 | Share, Invite | owner ∧ cap Write (Invite of a person with no account: the admin, 0081 item 4; *2026-11-14:* or, on a UniVerso, an owner the admin lets make folders, to read — [0117](0117-this-app-is-a-universo-server.md) D7 (e), `access::invites_new`) | owner | no | no |
 
 **Amended 2026-10-31: outside a table, only the folder's owner deletes.**
@@ -580,7 +598,7 @@ projection over the board. So:
 - New elements, and changes to elements they see, are accepted. A text element
   of the board follows 0087 item 5 as a note does: whoever edits sees its
   secret blocks, and the dialog warns.
-- A player who only **sees** a board is served the projection, as today.
+- A player who only **sees** a board is served the projection, as today. *Amended by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) step T2 (built 2026-11-15): that projection is also served live — such a player joins a read-only shadow of the board's room, made by the same function as this section's, with a text card's secret blocks left out (they only read it) and every edit refused (`collab_players.rs`, `collab_players_read.rs`).*
 - Tests: a property "no hidden id or text reaches a player" and "an update to
   an id not seen is refused", in the manner of 0087's.
 
@@ -687,6 +705,319 @@ choice.
    each player, and the whole table, at the lowest level any of them gives
    (`copy_of`). This revises the 2026-11-05 rule above, where a new file of
    the bytes of a file still there was born hidden.
+   *As built 2026-12-25:* **the same two rules for a file that a device or a
+   window sends, or that is made by hand on the server's disk.** Found by the
+   rehearsal of the jump from 0.9.0-beta.4: a hidden note renamed (or moved)
+   and edited on the game master's computer before a pass reaches the server
+   as a deletion and a new file
+   ([0079](0079-sync-a-local-folder-with-a-server.md) item 10), and the new
+   one followed its folder: the players read it. So did a conflict's copy of a
+   hidden file, one deleted on the server that an edit made away from it
+   brought back, and a *Duplicate* of a hidden note.
+
+   **The rule: a new file says which files were touched on its device since
+   both sides last agreed — edited, renamed, deleted or brought back — and if
+   any of them is hidden from someone, or cannot be found, the new one is born
+   with the narrowest access of them all.** Nothing is guessed. Six reviews of
+   a rule that told the hidden file by its name, its kind or its words each
+   found an order of ordinary actions that passed it by. **In doubt, hidden:**
+   a note hidden by mistake is shown with one click, a secret told is told.
+
+   `[DECIDED 2026-12-25]` (the maintainer) **At a table that hides anything,
+   new words from the game master's device are born hidden, whatever the device
+   says.** The shuffled orders kept finding, one by one, an order in which the
+   rule above did not see what a new file was. So a file of words — a note, a
+   board, a data file, a drawing in text — that a synced folder sends as new,
+   or that a device moves into the table from a place of no table, waits with
+   the padlock for the game master to show it, and so does a new folder it
+   makes there; also when the device was never away
+   (`Look::words_brought`, `campaign_came::brought`). A table hides something
+   when any of its files, another table of the same folder, or an entry of the
+   bin is kept from someone. It is not for:
+   - **an edit** of a file already there, or its renaming alone: open, it stays
+     open. Renamed *and* edited in one pass it crosses as a new file, and waits;
+   - what is made **in a window** on the server, a browser's or the app's;
+   - **a picture, a sound, a PDF**: told by their bytes and by what was touched
+     on their pass, as below, so that a map dropped on the board from the app is
+     seen at once;
+   - **a player's device**, for nobody but the game master could show what it
+     makes (iii);
+   - **what is done by hand on the server's disk**, and a new file **outside
+     every table**: the rules below are all there is.
+
+   The rest of this item is what tells a hidden file's access *of its own*, a
+   picture's, a file's made in a window, and what may leave a table.
+
+   What is known for sure counts by itself, whatever was touched:
+   - **what the device says the file is** (`of`,
+     `verso_core::sync::came_of`; the others touched go in `like`): each file
+     by its path **and the bytes it had**, kept in the sync's state until the
+     new one has crossed, which may be passes later (a name the server
+     refuses, no room, a link cut). Past 1,000 touched files, or in a folder
+     just linked with files already in it, it says only that it cannot name
+     them: then the new file is hidden when the table hides anything;
+   - **the file its own name says it was made from**: a conflict's copy, a
+     past version put beside its note, an entry restored beside another, in
+     either language, so one sent by an older app is covered as well; and what
+     a window makes of a file (the board of a drawing, the notes of a PDF);
+   - **the file the bin keeps of that very path**, alone or in a folder
+     deleted whole; and one renamed away from this very name, when the new one
+     reads like it (*Save again* in a window that missed the rename);
+   - **the file a duplicate is of**, by the name it gets, its own or that of a
+     folder above it, or by its bytes;
+   - **the file whose past it is**: a version restored, or copied as a new
+     note, from the history, of a file that is gone too;
+   - **the file that had its very bytes once**, written over since, by the
+     folder's log (`Look::had_once`, `campaign_came::kept_once`): an old copy
+     of a hidden note brought back from a backup; or a secret whose name an
+     open note took, put on the desktop before the pass and back after it. Not
+     counted while a file that everybody at the table reads has those bytes:
+     they are no secret. While only one that its folder hides has them (iv),
+     the ones hidden by their folder do not count, nor does a window's new
+     note.
+
+   Which file a name was is told by the bytes, in the folder's log
+   (`changes`, asked by path since schema 35 and by bytes since 36), followed
+   through its renames to where it is now or to the bin. Where the log does
+   not know the bytes, every file that had the name counts; where it does, and
+   that file is nowhere now, it is one nobody knows. So is one the bin keeps of
+   a table that has another name since, or was taken off: what it kept no longer
+   says who saw it.
+
+   **A file put over another one's name** — a hidden note renamed to an open
+   one's, two names swapped, away from the server — is an edit to the sync.
+   Where its bytes are those of a file that is no longer as it was, or of one
+   that waits to cross, the device names it; the server finds by itself the
+   one whose bytes they are. The one in place takes the narrower access, and
+   the players who saw the name are told it went (`campaign_came::put_over`,
+   `access_cmds::narrowed`). Where both sides had changed the name, the device
+   does **not** merge the two (`verso_core::sync::is_another`): they stay
+   apart, as a conflict. A note made on both sides from one template is still
+   joined, when it holds the whole template.
+
+   **By hand on the server's disk** the same: any new file is hidden when a
+   hidden one was changed, renamed or taken away in the same step of the
+   watcher or in the ten minutes before (`campaign_outside.rs`). One found and
+   hidden so is given its folder's access back only when it was made through
+   Verso, with those bytes. Whoever may not see a file any more leaves its
+   live room before the room hears the new text.
+
+   **A hidden folder renamed on a device, or by hand,** crosses as its files:
+   the new folder is given the access of the one they left
+   (`campaign_folders.rs`), and so are the new ones above it, the lowest of them
+   all when they left several,
+   unless it had files before, more than ten minutes ago, and one of them
+   follows it. An open note put in it meanwhile stays open, by itself. A
+   folder somebody gave an access keeps it. **The old name stays hidden**,
+   however the folder went, in a window too (`campaign_left.rs`): what a
+   computer that was away sends there is hidden with it.
+
+   **The table's own folder** renamed on a device or by hand takes the table
+   along, with its shares and links, as a rename in a window does: left at the
+   old name, every file of it was in no table, and read by whoever reads the
+   server's folder. What a device sends to the old name of a table a window
+   renamed or deleted is refused, and stays on the device.
+
+   **A hidden file does not leave its table** to where someone it is kept from
+   would read it: outside a table nothing is hidden. A window's move is
+   refused, and so is a device's, which keeps the file and says why (*show it
+   first, or leave it at the table*). To a place only the owner reads, it goes,
+   and **what it had waits with it**: moved back it is hidden, and so is a new
+   file that may be it, renamed and written in, or a copy. One written in on
+   its way out is given an access that hides it from everyone, for when it
+   comes back (`campaign_came::Out::Unread`, `Veil::set_aside`); outside, that
+   is nothing to anybody. Whoever is given that folder later reads it there.
+
+   **A new file outside the tables** can only be taken or refused: nothing
+   hides it there. Refusing every one of a pass that touched a hidden note
+   would hold back what has nothing to do with it, so it is refused when it is,
+   or may be, what a table hides:
+   - what counts for sure (above) names a hidden file, or one the server finds
+     nowhere;
+   - of the files touched on its pass, one that is hidden has **its name**, or
+     **reads like it**, or cannot be read to be compared (a picture) and is not
+     seen to be at its place still;
+   - its **folder is new to both sides** — it may be a hidden folder taken out
+     of the table, and this written in it since — and a hidden file was touched
+     on its pass that is not at its place still, as it was or reading alike;
+   - the device can name nothing (a folder just linked with files already in
+     it: a second computer given a copy), and the tables hide anything.
+
+   A file refused stays refused **by every name and every text it had while it
+   waited** on the device: renamed, written in, copied, or put over another
+   file, it does not go out as a new one; put into the table, it is hidden
+   there by the same. **Taken out of the folder** — to the Trash, to the
+   desktop — for however many passes, it is what it was when it comes back
+   under its name, in any folder, or with its bytes (the device remembers the
+   last thousand that went so). One made in a folder where a refused one waited
+   stays refused after that one has gone back to its table. It stays on that
+   computer, listed
+   with its reason (`kept_at_table`), and nothing of it is lost. Put in the
+   table's folder it goes, hidden; shown there to every player, a window takes
+   it out.
+
+   **The past of a file that is gone** is told to a player who edits its
+   folder only if they saw it (`campaign_came::past_told`). A file a player
+   makes there begins a past of its own, unless the one that went was one they
+   saw to the end (`begins_anew`).
+
+   Chosen in the code by the AI, the maintainer's to change:
+   (i) **a new picture of a pass, or a new file of ten minutes by hand, in
+   which a hidden one was touched waits hidden**, and so does a new file at
+   the very name of a hidden one still in the bin, for the game master to
+   show; what comes after follows its folder. So does **a new
+   folder that receives a note taken out of a hidden one**: it cannot be told
+   from the hidden folder renamed;
+   (ii) a file named by the device, or by a name Verso gives a conflict's or a
+   version's copy, that the server finds nowhere hides the new one; a
+   duplicate's name, a restored entry's or the bin's, that may be anyone's,
+   counts only when the file is known;
+   (iii) for a file a **player** makes, only the files that player sees count:
+   the others are as unknown, so that no answer tells there is a hidden one.
+   The player keeps what the folder gives them of their own file. A
+   **co-game-master** sees the table whole: every file of it counts;
+   (iv) an original hidden only by its folder does not count by its bytes
+   under another name — every note made from a template kept in a hidden
+   folder would be hidden —, and a file with no word in it, or none but its
+   own title, is a copy of nothing;
+   (v) an attachment no set covers is seen through the notes that show it
+   (item 3), and is given a set of its own only when that hides it from
+   someone;
+   (vi) **a picture sent to the table's chat is sent to be seen**, whatever
+   file has its bytes;
+   (vii) a file that takes a hidden one's own access keeps it as **its own**,
+   even in a folder that hides it too, for when the folder is shown;
+   (viii) a hidden file taken out of its table is refused, not shown nor
+   hidden: outside a table there is nothing to hide it with;
+   (ix) **in doubt outside a table, refused**: a new file that may be a hidden
+   one waits on the device although it may be nobody's secret. A picture is
+   compared by nothing: one made or changed outside on the pass in which a
+   hidden picture was moved, deleted or changed waits;
+   (x) **an app that names nothing at all** — not even that it touched nothing,
+   which every app since this round says — makes its new pictures and sounds too
+   hidden while the table hides anything: it cannot tell which they are. What it
+   edits stays as open as it was, and a player's app is left as it was: nobody
+   but the game master could show what it makes.
+
+   What stays:
+   - an app of before (0.9.0-beta.4) names no file: (x) hides what it makes at
+     a table; outside one, its renamed and edited file goes out until the app is
+     updated, and so does a player's own at a table, to the other players;
+   - **a secret the server never had**: written away from it in an open note,
+     or in one put in a hidden folder and taken out of it again before the
+     pass;
+   - a hidden note put over an open one's name *and* edited before the pass is
+     an edit of the open one, to every side;
+   - a copy of a hidden note that stays as it is, given a name of its own and
+     written in: it is how a players' version is made, and is a new note;
+   - a **picture** whose deletion had crossed in an earlier pass, brought back
+     later under another name *and* changed; and one the bin no longer has,
+     brought back at all: it is a new file, as open as its folder;
+   - a browser's offline copy does not say when it first saw a file: one made
+     there in the folder of a table a window has renamed since is refused only
+     while no folder has that name;
+   - a table renamed or deleted by a server of before (0.9.0-beta.4) left no
+     mark of its old name: what a computer away since then sends there goes to
+     an ordinary folder;
+   - a hidden note taken out of its table away from the server **into a folder
+     that was there before**, renamed *and* rewritten past recognition; and, by
+     hand, any hidden file taken out of its table, or the table's files moved
+     up into the folder's root;
+   - a hidden file a folder alone hides, copied out of the table under another
+     name with other words in it (iv); and what is written outside the tables
+     in a window, which reads what the server has: a text pasted there is
+     somebody's own act;
+   - a hidden scene or a `[!secret]` block **inside an open file** that is
+     moved out of its table: the file goes, whole;
+   - by hand, the new name of a hidden note found, edited, in a step before
+     the old one goes; and a file put over another, read directly in the
+     moments before the watcher's step (a live room never hears it);
+   - a hidden folder renamed away from the server with an open note put in it,
+     when the pass is cut between the two for more than ten minutes: its files
+     stay hidden, and what a window makes there later is open;
+   - a board made from a hidden data file, whose name the person chooses, and
+     a token's picture or a video's still made from a hidden file.
+
+   **What a file kept goes with it through a place of no table**, where nothing
+   is hidden and only its owner reads, however it comes back (found by the
+   shuffled orders, 2026-12-25; *chosen in the code*, the maintainer's to
+   change):
+   - a file taken out of a table **closed to its players** is hidden from then
+     on, in no table too: it was hidden only when it went straight into another
+     table. Where it is the closed table's own folder that was renamed, its
+     files go with the table and are seen as the table gives
+     (`Db::access_shut`, `Db::access_shut_no_more`);
+   - what waits with a **folder** a window took out goes with each file of it
+     that is put back alone, and with the folder renamed back into a table, so
+     that what is written there later is hidden too (`Veil::set_aside`);
+   - the bin says whether what it keeps had an access **of its own**, or
+     followed its folder (`Db::access_was_own`): a note hidden by itself, in a
+     folder that hides it too, is known by its bytes. An entry from before this
+     says it had one;
+   - the bin knows a file by the name it had **where a table was**, too: put
+     back there, written in, once the table's folder has another name, it waits.
+
+   By hand on the server's disk, a folder renamed is known by the names of its
+   files as well as by their bytes, those that went in the ten minutes before
+   included, so that a hidden one is hidden still when another file had just
+   taken the place of its only one; and a closed table is
+   known by what its files say now, not by what they said minutes before.
+
+   **What is hidden from one player alone** (the whole table sees it, one row
+   gives that player less) **outlives their leaving.** An account that stops
+   reading the folder — taken out of it, its share gone with the folder it
+   named, or made to write in it — lost all its rows, so that it inherits
+   nothing if it is let in again; and a row that kept something *from* it went
+   too, so that it came back to read it. *As built 2026-12-25*, chosen in the
+   code, the maintainer's to change: only the rows that give no less than
+   everyone has are forgotten (`db::campaign::GIVEN`).
+
+   `[PROPOSED]` **After 0.9.0-beta.5: the doubt kept by the server, not worked
+   out again.** The half of this rule about files *outside* the tables compares
+   names, words and folders, on the device and on the server, and most of the
+   ways out found since the sixth review were in it; the half inside a table,
+   which compares nothing and hides, was closed by the rule of 2026-12-25 above. The
+   proposal of the review of the design
+   (2026-12-25): the server keeps, for each folder and account, that something
+   was refused, and while it does every new file is hidden at a table and waits
+   outside one, whatever it says; it ends when the person answers for each file
+   that waits — *send it, it is no secret*, or *forget it*. It would replace
+   most of what a device remembers here. Costs: a new answer in the sync's
+   window, and new files that wait for it. The maintainer's to decide.
+
+   `[OPEN]` **What a note had while it was hidden.** A player who may edit a
+   note is told every version of its past, those of the time it was hidden
+   from them included: a secret written in a hidden note, erased, and the note
+   shown, is in *Version history*. So is the text of a hidden note put over an
+   open one and then mended. It is what was published before this round, and
+   the maintainer's to decide; the author's proposal is that a player is told
+   only the versions from when the note was last shown to them on.
+
+   Tests seen failing first: `app/src-tauri/src/tests_sync_came.rs`,
+   `tests_sync_came_from.rs`, `tests_sync_came_ways.rs`,
+   `tests_sync_came_out.rs` and `tests_sync_came_back.rs`, against a real server; `tests_access_came.rs`, `tests_access_came_from.rs`,
+   `tests_access_taken.rs`, `tests_access_outside.rs`,
+   `tests_access_doubt.rs` and `tests_access_gaps.rs`; the browser's twin by
+   the shared vectors (`app/ui/test/sync-vectors.json`, `came`) and
+   `app/ui/test/offlineSync.test.mjs`.
+
+   Each review found an order of ordinary actions nobody had thought of. So a
+   generator thinks of them (`app/src-tauri/src/tests_sync_hidden.rs`):
+   against a real server, files renamed, edited, swapped, copied, deleted, put
+   over one another and taken out of the bin, folders renamed, a pass cut, on
+   a computer away from the server with a window at the table and another
+   computer meanwhile, and by hand on the server's disk; with the whole folder
+   a table, and with a table, a closed one and common folders in it, which the
+   players read or nobody but its owner does. Two computers in turn, one of them
+   away for longer; files put out of the folder and back; the app opened again;
+   a window that hides an open note and writes a secret in it, closes the table
+   for a while, or empties the bin. Only the
+   hidden files have a word, and no player's device may be told of a file with
+   it; after a few passes the two sides are the same but for what waits, listed
+   with its reason, and no line anybody wrote is lost. It runs
+   a few orders in every check (`VERSO_SEEDS=from..to` runs others), and
+   leaves out what "What stays" lists. An order that fails is kept as a test of
+   its own.
 3. **An attachment with an explicit access and a file that embeds it.** Not
    asked; *chosen in the code*, `[DECIDED 2026-10-31]`: an **explicit access on the
    attachment wins**; with none, it follows the notes and boards that embed or
@@ -818,7 +1149,10 @@ Write`, the same folder only. *SendFile* (chat) is right *Images* for an image,
   maintainer widened it to any file and folder (item 1).
 - **A co-master seat** for a folder editor inside a table (the proposal's
   recommendation for its Q1: sees and edits everything, sees secret rolls,
-  deletes rolls). Not taken: *"Jogador que edita tudo"* (item 3).
+  deletes rolls). Not taken: *"Jogador que edita tudo"* (item 3). (A
+  co-game-master the game master **marks** at one table, never made by a
+  folder role, was decided 2026-11-16 and built as T9c: item 3's "Amended
+  2026-11-17".)
 - **Only boards with nothing hidden may be edited by a player** (the
   proposal's cheaper option B for its Q2). Not taken: *"Sala por elemento"*
   (item 4).
@@ -1039,10 +1373,12 @@ The board a player edits (H). Server side in `board_sight.rs` (pure) and
   the shadow only; the game master's window draws the whole when it comes, and
   the versions merge by rank.
 - **When what an element is to an account changes** — a pin made secret, a
-  card's file released or hidden, the level changed — the account's shadow is
-  closed: its windows are told the room closed (`collab-closed`) and join anew,
-  from the file, as a note's readers do (`veil_changed`; a change inside the
-  room by the game master is seen by `sync`). A game master demoted live leaves
+  card's file released or hidden — the account's shadow stays open and is told
+  that element, or its going (since 2026-12-22: closed and joined anew, the
+  player's whole board went black for one token shown). It is closed, its windows
+  told so (`collab-closed`), only when the account's access to the board itself
+  changes (`veil_changed`; a change inside the room by the game master is seen by
+  `sync`). A game master demoted live leaves
   every room as before (`demoted`).
 - **What else is cut.** The selection in a presence names an element only when
   the receiving account sees it (`presence::keep_selected`); `collab-saved`
@@ -1093,7 +1429,12 @@ The board a player edits (H). Server side in `board_sight.rs` (pure) and
   and is never judged. A refusal does not close the board: the window joins
   once more, takes the room's state in place (view, selection and tool
   kept), keeps what the person did meanwhile, and a second refusal within 3 s
-  with no change of hers stops it with a line. A card of a file that is not
+  with no change of hers stops it with a line. What the refused update
+  carried, and what waited behind it, is never kept as done meanwhile: a
+  later frame of the same element (her drag going on, the board taking in
+  the version it had put) is the same refused change, and goes back to the
+  room's version, or off her board (the battery of 2026-11-26: such a frame
+  went again, and a room that refused only once took it). A card of a file that is not
   there is a locked card, with the one text every locked card has. Left as
   is: a card's id is not hidden from the player (the ids of locked cards are
   random, so an id says nothing of the file), so no oracle is added by it.
@@ -1431,3 +1772,148 @@ a note (`read_note`) through a share is refused — its lines and HTML carried
 the owner's paths as written; and a board that writes `nodes` (or any key)
 twice crosses a share laid anew from the last of each key, never spliced
 from the last list while the first crossed as written.
+
+### As built, T9c: the co-game-master (2026-11-17, `feat/after-beta3`)
+
+`[DECIDED 2026-11-16]` by the maintainer (0121 item 22): a co-game-master is
+**a role the game master marks at a table**, a seat beside player. Built in
+the one model; there is no second permission path.
+
+- **The mark.** A row of `campaign_rights` with the word `co_master`
+  (`Right::CoMaster`; schema **29** widens that table's `CHECK`), kept with
+  the table's other rows, so a renamed, binned, restored or deleted table, or
+  a person who leaves, carries or drops it with no code of its own. It is set
+  by the game master only, through the command of the rights (`table_rights_set`,
+  `right: "co_master"`, an account that plays at the table, audited), shown in
+  the table's players' list as a switch beside the four rights and **never
+  counted among them** (`Right::ALL` stays four). `AccessFacts::seat_at(who,
+  root)` says the seat at one table: the role's, and `CoMaster` for a player
+  marked there; never above the role's (a visitor, a stranger and the game
+  master keep theirs), and `Seat::CoMaster` is told only by the facts, never by
+  `Asker::seat()`, which stays the role's.
+- **What `may()` answers for her.** At the table she is marked at, **while it
+  is open**: level `edit` on every path of it (`Why::CoMaster`; a path no set
+  covers, a hidden note, a board), **`SeeSecretBlocks`** with any credential
+  (as the game master), and the new action **`Run`** — the play on a board:
+  edit inside a scene, move any token, draw and toggle walls and doors,
+  hide and show elements, the initiative, "Bring everyone here" — with a
+  credential that writes and never a phone, as `ManageTable`. A **closed**
+  table shuts her out as it shuts a player out (only the game master
+  reopens it). Everything else she is a player: **`Move` and `Delete` are
+  refused** (no deletion of a note either), a new file, an image in a file
+  or a message to the chat still needs the right it needs (the game master
+  may give her them like any player), **secret rolls and the log's clear
+  are not hers** (the maintainer listed what she sees; secret rolls are not
+  in it), and **`ManageAccess`, `ManageTable`, `Share`, `Invite`,
+  `DeleteFolder`, `Play`, `Broadcast`** answer *not the game master*. Two
+  new actions are recorded for the steps that will ask them: **`Pause`**
+  (T10) and **`FogTiles`** (T11), the game master's alone, so that a
+  co-game-master's refusal is a row of the vectors and not a check of its
+  own.
+- **The vectors** (`access/vectors.rs`, `app/ui/test/access-vectors.json`,
+  regenerated): five new people (`reader-co` behind each of the four
+  credentials, `editor-co`), Ana marked a co-game-master, and the three new
+  actions. Each row's expectation is written by hand in `expected()`: a
+  co-game-master has level `edit` at an open table and none at a closed one;
+  sees the secret blocks at an open table; may `run` at an open table with a
+  credential that writes and no phone; may `move`/`delete`/`pause`/
+  `fog-tiles`/`manage-*` never; and is a player (and her role's) outside
+  any table. The window's test (`access.test.mjs`) reads the same file.
+- **Where she is served what the game master is served.** Through the veil
+  and the rules, not through a second path: the veil's per-account view
+  (`Veil::level`, `serves_whole`, `runs`) serves her the table whole — the
+  file tree, the lists, the notes whole with their secret blocks, a board
+  whole (`judge` gives a co-game-master a board as `Edits`, not the cut
+  `Board`); the board's room (`rpc_collab`) is the **game master's whole
+  room**, not a player's shadow (`Door::co_master_at`); her presence's
+  `bring` is relayed (`may(Run)`); `table_doors` and `table_initiative`
+  (the hidden entries, the order, the "already acted" checks) ask
+  `At::runs`, and her other windows hear what the game master's hear
+  (`may_client`). **Left to the game master**, by `master_only`: the
+  session, the next-session line, *Show to the table*, *See as player* (a
+  token minted for another account) and the secret pins' reveal.
+- **The live session.** Marking and unmarking go through `changed()`, so the
+  veil is made again and `veil_changed` runs: a window in the board's whole
+  room that is no longer admitted (`still_admitted`) is told the room closed
+  and joins again as what it is now — a player's shadow — and her next read
+  is a player's. Her own windows are told to ask again (`campaign-changed`).
+- **What she is told of her role.** `CampaignTable::co_master` (hers, per
+  table) and `co_master_players` (to the game master). The window shows *Co-mestre* /
+  *Co-game master* beside her name in the players' list and a line in the
+  table's dashboard; the board's tools, doors and initiative controls ask
+  `runsAt(path)` (`play/runs.ts`: the game master's seat, or the table's
+  `co_master`), the server deciding every action whatever the window showed.
+- **Guards for T10 and T11.** A co-game-master's board room is the game
+  master's, so T10's single judge in `verso-core` must ask `Run` (not the
+  room's kind) to tell a co-game-master from a player, and `Pause` /
+  `FogTiles` must be asked before the tiles are accepted and the pause is
+  set: the vectors already refuse her both.
+- **Tests** (`tests_co_master.rs`, each seen failing with its check removed;
+  `access::rules`, `access::vectors`).
+
+### As built, T10: a player moves their own token (2026-11-17, `feat/after-beta3`)
+
+The amendment 0121 recorded in this ADR's head (item 5, `[PROPOSED]` *how
+"their own token" is told*, built as proposed): **`MoveToken`**, a new action
+of the one table (section B's new row), answered by `may()`:
+
+- **Asked of the token's note**, it is the note's *Edits* with a credential
+  that writes (`rules.rs`: `Edit | MoveToken => edit(level)`): the account
+  that may edit a character's sheet moves its tokens, whatever its right on
+  the board — a player who only *sees* the board writes the token's place,
+  and nothing else of it. Two players who both edit a note both move its
+  tokens. A capped device counts as capped (a phone paired as a reader, a
+  read token: `Credential`); a visitor never moves; the game master and a
+  co-game-master have *Edits* on every note of an open table.
+- **The vectors** (`access/vectors.rs`, `app/ui/test/access-vectors.json`,
+  regenerated): the action `move-token`, its expectation written by hand in
+  `expected()` as `edit`'s.
+- **Where it is asked**: the board's room, for a table player's shadow, of
+  each token a put moves (`collab_players_moves.rs`, `may_client_id`), then
+  the judge (`verso_core::board_move`: walls, doors, the scene's bounds, the
+  pause; 0121 item 5's "As built (T10)").
+- **Shown in the Access dialog**: a note's dialog says *Whoever edits this
+  note moves its tokens inside scenes, even on a board they only see: only
+  the token's place, never through a wall nor while the scene is paused*
+  (pt-BR and EN, `accessStrings.ts`).
+- **Section H is unchanged for the whole file**: a player's `write_text`,
+  `write_board`, `sync_put` and `history_restore` of a board are refused as
+  before; the only new write of a player who only sees a board is the place
+  of a token of theirs, in the room.
+
+
+### Amended 2026-11-26: a pure hide may name a path the server has not seen
+
+The maintainer's report of 2026-11-26, on the app and a UniVerso: importing a
+Universal VTT map with *Os jogadores ainda não veem esta imagem* ticked always
+failed (*"Não foi possível esconder a pasta dos jogadores, então nada foi
+gravado"*; the log: `window refused: not a path of this folder`). The import
+(0121 item 7) makes its folder on the device's own disk and hides it **before**
+it writes the picture, so that the picture never takes a released folder's
+access on its way in; an empty folder does not sync, and `access_set` refused
+every path the server had no file or folder for. The fix, approved by the
+maintainer the same day:
+
+- **`access_set` takes a pure hide of a path it has not seen.** A pure hide is
+  a `set` whose *Whole table* is `none`, with no row for anyone, no secret name
+  and no *keep the exceptions* (`access_cmds.rs`, `pure_hide`): the most
+  restrictive set there is, which can show nothing to anyone, so taking it on a
+  path that does not exist yet can never release anything. The set is kept as
+  that path's own (item 2) and holds for whatever arrives under it later, by
+  the sync or a window's write: the nearest set above a new file is that hide.
+  A row left below that path by an earlier file of the same name goes with it
+  (the hide replaces everything inside, as on a folder), so nothing under it
+  is shown on arrival.
+- **Every other change of such a path is refused as before** (`not a path of
+  this folder`): showing it, a row for a player (even `none`), *Edits*, the
+  secret name, *keep the exceptions*, *Follow the folder*. The path is still
+  confined, and still refused outside every table (`not inside a table`); only
+  the game master runs `access_set`.
+- **Tests**: `crates/verso-server/src/tests_import_hidden.rs` (a folder the
+  server has not seen, hidden, then a picture synced into it and one written
+  by the window: no player is sent either, by the sync, the file route, the
+  listing or an event, until it is shown; the refusals; outside a table). The
+  harness answers the same (`app/ui/src/harness/campaign.ts`: a synced
+  folder's server has only the folders that hold a file), and
+  `app/ui/e2e/uvtt-import.spec.mjs` imports at a table of a synced folder with
+  the box ticked. The contract is unchanged.

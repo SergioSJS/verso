@@ -38,7 +38,7 @@
   device's name, kept with its session, may be set by the person in
   Settings › Servers, the system's name by default — the maintainer's
   *"Sim para todos"* of that evening, recorded in
-  [0079](0079-sync-a-local-folder-with-a-server.md) (Revisions, item 8). 2026-10-21 — [0104](0104-external-cloud-storage-transports-and-quotas.md) item 14 (C.5): the device token moves from `servers.json` to the system's keychain (to be built). 2026-10-23 — item 4: an account that already exists accepts an invitation with the account it has (signed in, one button; not signed in, the sign-in fields on the invitation's page, then the join; an invitation made for an e-mail serves that account only; what the account already has is never lowered) — the maintainer: *"recebi um convite para entrar numa mesa nova e fui tentar entrar com a Ana e deu que o usuário já existia com esse e-mail... não tem fluxo de usuário igual aceitar convite de mesa diferente?"*. 2026-11-06 — item 6: where a player lands in a server's window (one folder: straight into it; a link's note they cannot open: their folder alone, the note named nowhere; no create action for someone who may not create), closing "F2" — the maintainer's *"bora"* on the findings of the real-app walk as worded.
+  [0079](0079-sync-a-local-folder-with-a-server.md) (Revisions, item 8). 2026-10-21 — [0104](0104-external-cloud-storage-transports-and-quotas.md) item 14 (C.5): the device token moves from `servers.json` to the system's keychain (to be built). 2026-10-23 — item 4: an account that already exists accepts an invitation with the account it has (signed in, one button; not signed in, the sign-in fields on the invitation's page, then the join; an invitation made for an e-mail serves that account only; what the account already has is never lowered) — the maintainer: *"recebi um convite para entrar numa mesa nova e fui tentar entrar com a Ana e deu que o usuário já existia com esse e-mail... não tem fluxo de usuário igual aceitar convite de mesa diferente?"*. 2026-11-06 — item 6: where a player lands in a server's window (one folder: straight into it; a link's note they cannot open: their folder alone, the note named nowhere; no create action for someone who may not create), closing "F2" — the maintainer's *"bora"* on the findings of the real-app walk as worded. 2026-11-15 — a folder's owner and the admin delete a folder, and an account that is a folder's only owner is removed once its folders are deleted or given: [0123](0123-deleting-a-folder-from-the-server.md).
 
 ## Context
 
@@ -108,6 +108,24 @@ Proposed; the maintainer decided the six questions on 2026-10-09
    and the interface says so. With a mail server configured
    (`VERSO_SMTP_URL`, optional) the address is verified by a link, and
    e-mail sign-in links and password resets become available (item 3).
+   - **The display name is one person's at a table** `[DECIDED 2026-12-06]`
+     by the maintainer: no two people of a folder — its members, its game
+     master included, and the members of its shares — go by the same name,
+     case and accents aside (`api::name_free_at`). It is asked on every way
+     in: a rename, an invited sign-up, an account that exists joining by a
+     link, a share's member. On a clash the server answers `name_taken` and
+     the page asks another name right there, then goes on with the join;
+     nobody is refused for good. The name is the account's, the same at
+     every table, so an account joining asks a new name for the account and
+     says why. Canary: `tests_display_names.rs`. A grant the owner gives by
+     e-mail (`folders::grant_whole`, `shares::grant`) to an account that
+     exists `[DECIDED 2026-12-06]` by the maintainer: it goes through, never
+     refused, and its answer carries `name_clash`, the name another person
+     of the folder already has (`api::name_clash`), which the owner's
+     window says right where he granted it ("there is already another
+     <name> at this table"), so he can ask one of them to rename; the
+     share dialog (`FolderShare.name_clash`) and the web page's members
+     alike. Canary: `tests_display_names.rs`.
 3. **Signing in.** In the first version: **password** (Argon2id, the
    OWASP parameters of the day, recorded in the code), and **passkeys**
    (WebAuthn) added from Settings once signed in — which need HTTPS and a

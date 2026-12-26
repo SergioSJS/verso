@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { expect, test as base, webkit } from "@playwright/test";
 
 import { leakFixtures } from "../e2e/leaks.mjs";
+import { pickFolder } from "./access-helpers.mjs";
 
 /** Every test ends with nothing of its own left open (e2e/leaks.mjs). */
 const test = base.extend(leakFixtures);
@@ -89,6 +90,9 @@ async function demoRegistered(page) {
   await expect(adopt.or(listed)).toBeVisible();
   if (await adopt.isVisible()) await adopt.click();
   await expect(listed).toBeVisible();
+  // The list is asked again once the folder is registered: the test goes
+  // elsewhere next.
+  await settled(page);
 }
 
 /** The folder switcher open (ADR 0081 item 5), from the folder button —
@@ -106,7 +110,7 @@ async function openSwitcher(page) {
 async function openDemo(page) {
   await page.goto("/");
   const dialog = await openSwitcher(page);
-  await dialog.getByRole("button", { name: /Demo/ }).click();
+  await pickFolder(dialog, /Demo/);
   await expect(page.locator("#notes li").first()).toBeVisible();
   await expect(page).toHaveURL(/folder=/);
 }
@@ -201,7 +205,9 @@ test("an invited reader reads and cannot write", async ({ page, browser }) => {
   await reader.goto(link);
   await expect(reader.getByRole("heading", { name: "Convite" })).toBeVisible();
   await expect(reader.locator("form", { hasText: "Senha nova" }).getByLabel("E-mail")).toHaveValue(email);
-  await reader.getByLabel("Nome").fill("Leitor");
+  // One name per project: the three share the server's Demo, where a
+  // name is one person's (decided 2026-12-06).
+  await reader.getByLabel("Nome").fill(`Leitor ${test.info().project.name}`);
   await reader.getByLabel("Senha nova").fill("a senha do leitor");
   await reader.getByRole("button", { name: "Criar conta" }).click();
   await expect(reader).not.toHaveURL(/invite/);
@@ -257,8 +263,12 @@ test("two windows edit one note at once and the file follows", async ({ page, br
   await demoRegistered(page);
   await openDemo(page);
   const folder = new URL(page.url()).searchParams.get("folder");
-  // A note of its own for this engine, made in the first window.
-  const name = `Junto ${test.info().project.name}`;
+  // A note of its own for this engine and this run, made in the first
+  // window: the server keeps its folder across runs (--repeat-each), and a
+  // name taken by the run before is refused ("Já existe um arquivo com esse
+  // nome."), leaving the note "Sem título" (2026-11-19).
+  const { project, repeatEachIndex } = test.info();
+  const name = `Junto ${project.name}${repeatEachIndex ? ` ${repeatEachIndex + 1}` : ""}`;
   await page.keyboard.press("ControlOrMeta+n");
   await expect(page.locator("input.title-input")).toBeFocused();
   await page.keyboard.type(name);
@@ -719,8 +729,12 @@ async function showTree(page) {
   const open = page.locator("body.side-open");
   await expect(async () => {
     // The bottom bar's Files, or, over a board whose tools took the bar's
-    // place, the edge's tab (ADR 0076 item 6).
-    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click();
+    // place, the edge's tab (ADR 0076 item 6). Each try's click is bounded:
+    // a click keeps the element it found, and a second window that brings
+    // back the board found the bar's Files before the board's tools took
+    // its place — then hidden for good, the click waited on it past the 30
+    // seconds (phone, under load); the next try finds the edge's tab.
+    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click({ timeout: 2000 });
     await expect(open).toHaveCount(1, { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
 }
@@ -741,6 +755,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   const folder = new URL(page.url()).searchParams.get("folder");
   // The owner's window on the folder again, after the console.
   const backToFolder = async () => {
+    await settled(page);
     await page.goto(`/?folder=${folder}`);
     await expect(page.locator("#folder")).toHaveText("Demo");
   };
@@ -751,6 +766,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   expect(before.bookmarks).toContain("09 - Busca e Navegação.md");
   // A reader of the folder, invited to it.
   const email = `estrela-${test.info().project.name}@verso.test`;
+  await settled(page);
   await page.goto("/admin/invitations");
   const invite = page.locator(".console-content");
   await invite.getByLabel("E-mail (opcional)").fill(email);
@@ -762,7 +778,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   const reader = await other.newPage();
   const readerErrors = watch(reader);
   await reader.goto(link);
-  await reader.getByLabel("Nome").fill("Estrela");
+  await reader.getByLabel("Nome").fill(`Estrela ${test.info().project.name}`);
   await reader.getByLabel("Senha nova").fill("a senha da leitora");
   await reader.getByRole("button", { name: "Criar conta" }).click();
   await expect(reader).not.toHaveURL(/invite/);
@@ -772,13 +788,20 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   // The window knows it only reads before anything is starred.
   await expect(reader.locator("#open .folder-lock")).toBeVisible();
   const NOTE = "07 - Arquivos e Pastas.md";
-  const star = reader.locator(".title-row:visible", { has: reader.locator(".note-title", { hasText: /^07 - Arquivos e Pastas$/ }) }).locator("button.star");
+  // On a phone the title row is the top bar's, its star in the ⋯ sheet's
+  // This note (2026-11-20): the row's own star still says its state.
+  const phone = test.info().project.name === "phone";
+  const star = reader.locator(phone ? ".pane.focused .leaf:not([hidden]) .title-row" : ".title-row:visible", { has: reader.locator(".note-title", { hasText: /^07 - Arquivos e Pastas$/ }) }).locator("button.star");
+  const starThere = () => (phone ? expect(star).toHaveCount(1) : expect(star).toBeVisible());
   await showTree(reader);
   await reader.locator(`#notes li[data-path="${NOTE}"] > button`).click();
-  await expect(star).toBeVisible();
+  await starThere();
   // Not among the folder's bookmarks, nor this browser's yet.
   await expect(star).not.toHaveClass(/\bon\b/);
-  await star.click();
+  if (phone) {
+    await reader.locator(".pane.focused .phone-title").click();
+    await reader.locator('.phone-sheet [data-verb="bookmark"]').click();
+  } else await star.click();
   await expect(star).toHaveClass(/\bon\b/);
   // Settings say where the reader's bookmarks are kept: this browser.
   const line = await bookmarksLine(reader);
@@ -789,12 +812,13 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   await backToFolder();
   expect(await folderSettings(page)).toEqual(before);
   // A reload: the star is still there, kept by this browser.
+  await settled(reader);
   await reader.reload();
   await expect(reader.locator("#folder")).toHaveText("Demo");
   await expect(reader.locator("#open .folder-lock")).toBeVisible();
   await showTree(reader);
   await reader.locator(`#notes li[data-path="${NOTE}"] > button`).click();
-  await expect(star).toBeVisible();
+  await starThere();
   await expect(star).toHaveClass(/\bon\b/);
   const again = await bookmarksLine(reader);
   await expect(again.locator(".setting-scope")).toHaveText("Desta máquina");
@@ -932,8 +956,10 @@ test("two windows on one board: a card moved in one and a text added in the othe
   expect(await noCopies(page, stem)).toEqual([]);
   for (const p of [page, other]) await expect(p.locator(".conflict:visible")).toHaveCount(0);
 
-  // The other window is there: its pointer, with its name, on this one's
-  // board, and its name in words in the tab.
+  // The other window is there: on this one's board, its pointer not drawn
+  // (one's own other window, the same account: ADR 0124, UX 7 of the
+  // real-app test of 2026-11-21), and said in the tab as
+  // his own other window, not as another person (2026-12-22).
   const spot = await onBoard(other, 100, 100);
   await other.mouse.move(spot.x, spot.y);
   await other.mouse.move(spot.x + 20, spot.y + 10, { steps: 3 });
@@ -941,13 +967,13 @@ test("two windows on one board: a card moved in one and a text added in the othe
     .poll(
       () =>
         page.evaluate(() => {
-          const people = [...window.__VERSO_TEST__.board.getAppState().collaborators.values()];
-          return people.some((c) => /admin/i.test(c.username ?? "") && c.pointer && Number.isFinite(c.pointer.x));
+          const mine = [...window.__VERSO_TEST__.board.getAppState().collaborators.values()].filter((c) => /admin/i.test(c.username ?? ""));
+          return { there: mine.length > 0, pointer: mine.some((c) => c.pointer) };
         }),
       { timeout: 20_000 },
     )
-    .toBe(true);
-  await expect(page.locator(".live-mark:visible").first()).toContainText(/ao vivo, com admin/i);
+    .toEqual({ there: true, pointer: false });
+  await expect(page.locator(".live-mark:visible").first()).toContainText("ao vivo, só você (também em outra janela)");
   await other.close();
   expect(errors).toEqual([]);
   expect(otherErrors).toEqual([]);
@@ -1263,8 +1289,11 @@ test("an element another window deletes leaves this window's selection at once, 
   const path = `Mesa selecionada ${test.info().project.name} ${Date.now()}.canvas`;
   await made(page, path, TWO_CARDS);
   await windowOn(page, folder, path);
-  await page.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2 && window.__VERSO_TEST__.boardRoom && window.__VERSO_TEST__.board.getAppState().width > 0);
-  // A rectangle drawn here, in the room, and selected.
+  const other = await page.context().newPage();
+  const otherErrors = watch(other);
+  await windowOn(other, folder, path);
+  for (const p of [page, other]) await p.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2 && window.__VERSO_TEST__.boardRoom && window.__VERSO_TEST__.board.getAppState().width > 0);
+  // A rectangle drawn here, in the room, seen there, and selected here.
   const a = await onBoard(page, 0, 250);
   await page.mouse.click(a.x, a.y);
   await page.keyboard.press("r");
@@ -1275,25 +1304,39 @@ test("an element another window deletes leaves this window's selection at once, 
   await page.keyboard.press("Escape");
   const id = await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.type === "rectangle").id);
   await expect.poll(() => page.evaluate((i) => window.__VERSO_TEST__.boardRoom.resolved().has(i), id), { timeout: 20_000 }).toBe(true);
+  await expect.poll(async () => (await sceneOf(other)).some((e) => e.id === id), { timeout: 20_000 }).toBe(true);
   const r = (await sceneOf(page)).find((e) => e.id === id);
   const at = await onBoard(page, r.x + 4, r.y + r.height / 2);
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(true);
-  // The room hands the board another window's deletion of it; in the same
-  // task, before React renders, a key is pressed: what the board reads then
-  // must not select the deleted element (Excalidraw: "[NONDELETED]
-  // [INVARIANT] getSelectedElements skipping deleted selected element").
-  const seen = await page.evaluate((i) => {
+  // The room hands this board the other window's deletion of it; in the
+  // same task, right after the pane took it in and before React renders, a
+  // key is pressed: what the board reads then must not select the deleted
+  // element (Excalidraw: "[NONDELETED][INVARIANT] getSelectedElements
+  // skipping deleted selected element"). The deletion is the other
+  // window's edit, come through the room as any: the room writes it.
+  await page.evaluate((i) => {
     const b = window.__VERSO_TEST__.board;
-    const room = window.__VERSO_TEST__.boardRoom;
-    const remote = [...room.resolved().values()].map((e) => (e.id === i ? { ...e, isDeleted: true, version: e.version + 1_000_000, versionNonce: 1 } : e));
-    for (const pane of room.panes) pane.apply(remote, undefined);
-    const selected = b.getAppState().selectedElementIds[i] === true;
-    const deleted = b.getSceneElementsIncludingDeleted().find((e) => e.id === i)?.isDeleted === true;
-    document.querySelector(".excalidraw")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", code: "Delete", bubbles: true }));
-    return { selected, deleted };
+    for (const pane of window.__VERSO_TEST__.boardRoom.panes) {
+      const apply = pane.apply;
+      pane.apply = (remote, background, gone) => {
+        const took = apply(remote, background, gone);
+        if (!window.__VERSO_TEST__.seen && remote.some((e) => e.id === i && e.isDeleted)) {
+          const selected = b.getAppState().selectedElementIds[i] === true;
+          const deleted = b.getSceneElementsIncludingDeleted().find((e) => e.id === i)?.isDeleted === true;
+          document.querySelector(".excalidraw")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", code: "Delete", bubbles: true }));
+          window.__VERSO_TEST__.seen = { selected, deleted };
+        }
+        return took;
+      };
+    }
   }, id);
-  expect.soft(seen).toEqual({ selected: false, deleted: true });
+  await other.evaluate((i) => {
+    const b = window.__VERSO_TEST__.board;
+    b.updateScene({ elements: b.getSceneElementsIncludingDeleted().map((e) => (e.id === i ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
+  }, id);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.seen ?? null), { timeout: 20_000 }).not.toBeNull();
+  expect.soft(await page.evaluate(() => window.__VERSO_TEST__.seen)).toEqual({ selected: false, deleted: true });
   await page.waitForTimeout(500);
   expect(await page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(false);
   // The deletion written into the file before the test lets go: a board
@@ -1301,5 +1344,7 @@ test("an element another window deletes leaves this window's selection at once, 
   await page.evaluate(async (p) => window.__TAURI_INTERNALS__.invoke("collab_save", { path: p }), path).catch(() => undefined);
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom.waiting), { timeout: 20_000 }).toBe(false);
   await expect.poll(async () => JSON.stringify(JSON.parse(await onDisk(page, path))).includes(id), { timeout: 20_000 }).toBe(false);
+  await other.close();
   expect(errors).toEqual([]);
+  expect(otherErrors).toEqual([]);
 });

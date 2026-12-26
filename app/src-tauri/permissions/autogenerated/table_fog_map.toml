@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-fog-map"
+description = "Enables the table_fog_map command without any pre-configured scope."
+commands.allow = ["table_fog_map"]
+
+[[permission]]
+identifier = "deny-table-fog-map"
+description = "Denies the table_fog_map command without any pre-configured scope."
+commands.deny = ["table_fog_map"]

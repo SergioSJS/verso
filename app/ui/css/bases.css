@@ -62,7 +62,13 @@
 
 /* Table. */
 .base-table-wrap { overflow-x: auto; }
-.base-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .88rem; }
+.base-table-wrap.more-after { -webkit-mask-image: linear-gradient(to left, transparent, #000 1.6rem); mask-image: linear-gradient(to left, transparent, #000 1.6rem); }
+.base-table-wrap.more-before { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.6rem); mask-image: linear-gradient(to right, transparent, #000 1.6rem); }
+.base-table-wrap.more-before.more-after { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.6rem calc(100% - 1.6rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1.6rem calc(100% - 1.6rem), transparent); }
+/* A column nobody gave a width keeps room for a word (--room, set in
+   table.ts), and the table scrolls sideways in its wrap: equal shares of a
+   pane broke "em_andamento" in two beside empty columns (2026-12-22). */
+.base-table { width: 100%; min-width: var(--room, 0); border-collapse: collapse; table-layout: fixed; font-size: .88rem; }
 .base-table th { position: relative; padding: 0; text-align: left; font-weight: 600; font-size: .78rem; color: var(--ink-2); border-bottom: 1px solid var(--hair); }
 .base-th { width: 100%; padding: .45rem .55rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0; }
 .base-th:hover, .base-th:focus-visible { background: var(--paper-2); color: var(--ink); }
@@ -127,30 +133,6 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
 .base-column-new input { width: 100%; padding: .35rem .5rem; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: .88rem; }
 .base-column-new input:focus { outline: none; }
 
-/* Calendar. */
-.base-cal-head { display: flex; align-items: center; gap: .35rem; margin: .2rem 0 .5rem; }
-.base-cal-title { min-width: 11rem; margin: 0; font-family: var(--display); font-weight: 500; font-size: 1.2rem; text-align: center; }
-.base-cal-today { margin-left: auto; padding: .28rem .6rem; }
-.base-cal-grid { display: grid; grid-template-rows: auto; border-top: 1px solid var(--hair); border-left: 1px solid var(--hair); }
-.base-cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.base-cal-name { padding: .3rem .45rem; font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); border-right: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
-.base-cal-day { min-height: 6.4rem; padding: .25rem .3rem .35rem; border-right: 1px solid var(--hair); border-bottom: 1px solid var(--hair); min-width: 0; }
-.base-cal-day.outside { background: color-mix(in oklch, var(--paper-2) 60%, transparent); }
-.base-cal-day.outside .base-cal-num { color: var(--ink-3); opacity: .6; }
-.base-cal-day.drop { background: var(--brass-wash); outline: 1px solid var(--brass); outline-offset: -1px; }
-.base-cal-day-top { display: flex; align-items: center; justify-content: space-between; }
-.base-cal-num { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; border-radius: 999px; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.base-cal-day.today .base-cal-num { background: var(--seal); color: var(--seal-ink); font-weight: 600; }
-.base-cal-add { opacity: 0; padding: .12rem; }
-.base-cal-day:hover .base-cal-add, .base-cal-add:focus-visible { opacity: 1; }
-.base-cal-items { margin: .15rem 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .15rem; }
-.base-cal-item { display: block; padding: .1rem .35rem; border-radius: 4px; background: var(--paper-3); color: var(--ink); font-size: .78rem; line-height: 1.35; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; }
-.base-cal-item:hover, .base-cal-item:focus-visible { background: var(--seal-wash); color: var(--seal); }
-.base-cal-item.span { background: var(--brass-wash); }
-.base-cal-time { font-variant-numeric: tabular-nums; color: var(--ink-3); }
-.base-cal-more { padding: .05rem .35rem; font-size: .75rem; color: var(--ink-3); }
-.base-cal-more:hover, .base-cal-more:focus-visible { color: var(--seal); }
-
 /* A base inside a note: the reading view and Live Preview. Its links are
  * its own, not the note's. */
 .embed-base a, .cm-lp-base a { border-bottom: 0; }
@@ -164,7 +146,7 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
 .cm-lp-block:hover > .cm-lp-base-source, .cm-lp-base-source:focus-visible { opacity: 1; }
 .cm-lp-base-source:hover { background: var(--paper-3); color: var(--ink); }
 
-/* The month of the daily notes, in the side panel. */
+/* The small month (calendar/mini.ts); what stands on its days, in calendar.css. */
 .daily-cal { padding: .3rem .2rem; font-family: var(--ui); }
 .daily-head { display: flex; align-items: center; gap: .15rem; margin-bottom: .4rem; }
 .daily-title { flex: 1; margin: 0; font-family: var(--display); font-weight: 500; font-size: 1.02rem; text-align: center; }
@@ -174,9 +156,7 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
 .daily-cell { display: grid; place-items: center; padding: .08rem; }
 .daily-day { position: relative; width: 2rem; height: 2rem; border-radius: 999px; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .daily-day:hover, .daily-day:focus-visible { background: var(--paper-3); color: var(--ink); }
-.daily-day.has::after { content: ""; position: absolute; left: 50%; bottom: .2rem; width: 4px; height: 4px; margin-left: -2px; border-radius: 999px; background: var(--brass); }
 .daily-day.today { background: var(--seal); color: var(--seal-ink); font-weight: 600; }
-.daily-day.today.has::after { background: var(--seal-ink); }
 /* Periodic notes (ADR 0093 item 9): the week numbers' column, the
    month's and the year's notes in the title, marked when they exist. */
 .daily-grid.with-weeks .daily-row { grid-template-columns: 1.7rem repeat(7, minmax(0, 1fr)); }
@@ -187,7 +167,7 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
 .daily-period { position: relative; padding: .05rem .25rem .3rem; border-radius: 6px; font: inherit; color: inherit; }
 .daily-period:hover, .daily-period:focus-visible { background: var(--paper-3); }
 @media (prefers-reduced-motion: no-preference) {
-  .base-card, .base-column, .base-cal-day { transition: border-color .15s var(--ease-out), background-color .15s var(--ease-out); }
+  .base-card, .base-column { transition: border-color .15s var(--ease-out), background-color .15s var(--ease-out); }
 }
 
 /* Terminal and agents (ADR 0054): a state, its button, and snippets to copy. */
@@ -217,12 +197,6 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
   position: relative !important;
   z-index: 30 !important;
   margin: 0 !important;
-}
-
-.verso-reading-search {
-  position: sticky !important;
-  top: 0 !important;
-  width: 100% !important;
 }
 
 .verso-search-row,
@@ -390,9 +364,8 @@ tfoot .base-summary td { border-top: 1px solid var(--hair); border-bottom: 0; }
   border-radius: 2px;
 }
 
-/* A narrow screen: each column keeps room for a word, and the table
-   scrolls sideways in its wrap instead of breaking words letter by letter.
-   A wide window keeps the table at its pane's width, as before. */
+/* A narrow screen: every column keeps more of it, a width given by hand on
+   a wide window included. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* 9rem: "em_andamento" broke in two in 7rem on the maintainer's phone (2026-11-10). A word
      is never cut inside on a phone: one longer than its column is clipped at the column's edge. */

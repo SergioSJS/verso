@@ -1323,3 +1323,13 @@ No decision status changes, and item 20's original text stays as written. This s
 - **Linux.** PipeWire or PulseAudio through `pactl`, `parec` and `pacat` (`pulseaudio-utils`; recommended by the .deb and .rpm, installed by hand for the AppImage). A playback stream is taken only from a `WebKitWebProcess` descendant of Verso that holds a `pages-profile` path; each stream is recorded alone, never a whole-sink monitor, and anything not proven is left out (fail closed). Video and iframes inside notes are NOT shared. Without the tools the picker says so.
 - **Naming the playing pages (S10, built on Mac and Linux).** The source list names the sites playing now (`Pages open in Verso: open.spotify.com`), as Windows does. Each page's platform view is reached through `with_webview` and asked on the main thread (`audio_share/pageplay.rs`): macOS `WKWebView.requestMediaPlaybackState` (public, macOS 12 and up; `unsafe` only in `audio_share/macos.rs`), Linux webkit2gtk `is_playing_audio`. The host comes from the page's current address (`winpages::host_of`, the naming `winpages::name_of`). It is for naming only and fails closed: an error or a 2 s timeout means "not playing" and never changes what is captured. Checked by hand (manual-checks, S10).
 - **Not verified on a real machine (S13).** The macOS permission prompt and the tap on a real desktop; that the Windows pages environment's tree carries only the pages' sound, on Windows 11; that the Linux pages' process holds the `pages-profile` marker on a real session; and the listener's real count and rate on a table. The manual checks per system list each item.
+
+**Pointer (2026-11-20):** the *Ambience* channel of Q4 (b) is built for V1
+as a scene's sound — one state per (table, board, scene), heard by the
+windows in that scene — by ADR 0124 item 11 (*As built: Som (R9)*), on this
+record's state, clock, element and gain path. **Pointer (2026-11-21):** the
+"one-shot effects" of item 23 come, for a scene's sound only, as Verso's
+built-in effects played once on that same channel with *Repetir* off (ADR
+0124, *As built: Verso's own sounds*); no one-shot channel was added, and
+the table's music stays the folder's files (item 13's formats: the pack is
+MP3).

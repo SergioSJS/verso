@@ -45,16 +45,42 @@ use verso_index::{Backlink, Block, Heading, Hit, Index, Link, NoteStamp, Unresol
 pub mod agents;
 pub mod bases;
 pub mod board;
+mod dated;
+pub use dated::{Dated, is_day};
+pub mod board_area;
+pub mod board_fog;
+pub mod board_landing;
+pub mod board_light;
+pub mod board_move;
+pub mod board_route;
+pub mod board_sight;
+pub mod board_solo;
+pub mod board_sound;
+pub mod board_teleport;
+pub mod board_teleport_far;
+pub mod board_vision;
+pub mod calendars;
 pub mod canvas;
+pub mod canvas_keys;
+pub mod canvas_over;
+pub mod canvas_scene;
 pub mod canvas_secret;
+pub mod canvas_token;
 pub mod clients;
 pub mod focuses;
 pub mod history;
+pub mod scene_anchor;
+pub mod scene_cache;
+pub mod scene_drawing;
+pub mod secret_scene;
 pub mod servers;
 pub mod session;
 pub mod sync;
+pub mod token_aura;
+pub mod token_number;
 pub mod trash;
 pub mod typed;
+pub mod video_map;
 pub use focuses::{Focus, FocusesSummary, ReadOnlyReasonCode};
 pub use folder_data::{
     DataEntry, DataFile, DataList, FOLDER_BUNDLE_MOST, FOLDER_LAYOUT_MOST, FolderDataKind,
@@ -63,9 +89,12 @@ pub use folder_settings::{FolderLayer, FolderSettings, LayerProblem};
 pub use oracle::{Oracle, OracleSparks};
 pub use periodic::{ObsidianPeriodic, Period, Periodic};
 mod entries;
+pub mod fog_tiles;
+pub mod fog_tiles_store;
 mod folder_data;
 mod folder_settings;
 mod indexing;
+mod installs;
 pub mod maptiles;
 mod mentions;
 mod narrow;
@@ -75,6 +104,7 @@ mod periodic;
 mod reader;
 mod rename;
 mod sidecar;
+pub mod solo_store;
 mod sync_io;
 mod views;
 use entries::*;
@@ -86,6 +116,7 @@ pub use loose::{LOOSE_MAX_BYTES, LOOSE_READ_CAP, Loose, LooseReadOnly};
 pub mod secret {
     pub use verso_dialect::{Secrets, is_secret_kind, project};
 }
+pub use installs::set_installs;
 use rename::*;
 pub use sidecar::Sidecar;
 pub use verso_index::{Backlink as IndexBacklink, Hit as IndexHit, Link as IndexLink};
@@ -295,30 +326,6 @@ pub fn set_host_config_dir(dir: PathBuf) -> bool {
     HOST_CONFIG_DIR.set(dir).is_ok()
 }
 
-/// Where every install of an iOS app keeps its container, and this
-/// install's: the folders opened before under the first and not under the
-/// second were at an earlier install's path (iOS moves the container, the
-/// data with it, at each install; ADR 0119 Phase 0), and are not offered.
-static INSTALLS: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
-
-/// Name the directory every install's container is made in and this
-/// install's container (the iOS app, at its start). Once.
-pub fn set_installs(all: PathBuf, this: PathBuf) -> bool {
-    INSTALLS.set((all, this)).is_ok()
-}
-
-/// Whether `folder` lay in an earlier install's container ([`set_installs`]).
-fn of_an_earlier_install(folder: &Path) -> bool {
-    INSTALLS
-        .get()
-        .is_some_and(|(all, this)| of_an_earlier_install_in(folder, all, this))
-}
-
-/// [`of_an_earlier_install`] as a pure function, for tests.
-fn of_an_earlier_install_in(folder: &Path, all: &Path, this: &Path) -> bool {
-    folder.starts_with(all) && !folder.starts_with(this)
-}
-
 /// [`config_dir`] as a pure function of its inputs, for tests. `None`
 /// when nothing names a directory.
 #[must_use]
@@ -470,6 +477,12 @@ pub struct IndexReport {
     /// outside it (`docs/reference/watcher-decision.md`).
     pub changed: Vec<String>,
     pub gone: Vec<String>,
+    /// The batch's notes and boards this workspace wrote itself since the
+    /// last batch that named them: the index held them already, and the
+    /// watch hears them too. Only what it wrote: a watch may name a file
+    /// nobody touched since it was opened (macOS tells what came just
+    /// before). Said by a narrowed run alone.
+    pub current: Vec<String>,
     /// The listing's shape — which entries, of which kinds — is not what it
     /// was before the run: a tree or a folder view draws it again. Lengths
     /// and times alone do not count: every save changes them, and a note
@@ -748,6 +761,9 @@ pub struct Workspace {
     stamped_focuses: HashMap<String, Vec<Focus>>,
     /// The last read focuses from .space/waypoints.json, for concurrent reapply (ADR 0062 D7).
     last_focuses: Option<Vec<Focus>>,
+    /// The notes and boards this workspace wrote and no batch of the watch
+    /// has named since ([`IndexReport::current`]).
+    own_writes: HashSet<String>,
     /// Whether focuses are synced to .space/waypoints.json for this workspace (ADR 0062 D5, D9).
     sync_focuses: bool,
     /// The computer's history of the folder's files, when kept (ADR 0091
@@ -775,12 +791,18 @@ fn normalized(folder: &Path) -> Result<PathBuf, std::io::Error> {
         .collect())
 }
 
+/// The name of the file of `folder`'s index.
+fn index_file(folder: &Path) -> String {
+    Index::file_name_for(&installs::keyed(folder))
+}
+
 /// The key of a folder: the stem of its index file's name
 /// (`Index::file_name_for`) — the folder's name made of letters, digits
-/// and `-`, then a hash of its absolute path. Letters, digits and `-`
-/// only, so a key is one file name and can never be a path.
+/// and `-`, then a hash of its absolute path (in an iOS app, without the
+/// part an update changes: `installs.rs`). Letters, digits and `-` only,
+/// so a key is one file name and can never be a path.
 fn key_for(folder: &Path) -> String {
-    let file = Index::file_name_for(folder);
+    let file = index_file(folder);
     file.strip_suffix(".sqlite").unwrap_or(&file).to_owned()
 }
 
@@ -873,9 +895,6 @@ pub fn recent_folders(config: Option<&Path>) -> Vec<PathBuf> {
         },
     };
     sidecar::known_folders(&dir.join("index"))
-        .into_iter()
-        .filter(|f| !of_an_earlier_install(f))
-        .collect()
 }
 
 /// The folders inside `folder`, relative and `/`-joined, without opening
@@ -937,7 +956,7 @@ impl Workspace {
             Some(dir) => dir.to_path_buf(),
             None => config_dir()?,
         };
-        let file = config.join("index").join(Index::file_name_for(&folder));
+        let file = config.join("index").join(index_file(&folder));
         let index = Index::open(file).map_err(CoreError::Index)?;
         let mut workspace = Self {
             folder,
@@ -951,6 +970,7 @@ impl Workspace {
             layer: folder_settings::Layer::default(),
             stamped_focuses: HashMap::new(),
             last_focuses: None,
+            own_writes: HashSet::new(),
             sync_focuses: false,
             history: None,
         };
@@ -958,6 +978,24 @@ impl Workspace {
         // walk's rules may be the folder's (ADR 0070). Read only.
         let _ = workspace.refresh_layer();
         Ok(workspace)
+    }
+
+    /// Whether the folder's index was written by a newer Verso than this
+    /// one. Opening it would make it anew in this version's shape, under
+    /// the newer app that is using it — and lose what it alone holds, the
+    /// last text of a note iCloud took away (ADR 0043). The command line and
+    /// an agent's server, which a client may keep running through an
+    /// update, ask before they open; the app does not (a version put back
+    /// on purpose has to work).
+    pub fn index_is_newer(folder: &Path, config: Option<&Path>) -> Result<bool, CoreError> {
+        let folder = normalized(folder).map_err(CoreError::Folder)?;
+        let config = match config {
+            Some(dir) => dir.to_path_buf(),
+            None => config_dir()?,
+        };
+        Ok(Index::is_newer(
+            &config.join("index").join(index_file(&folder)),
+        ))
     }
 
     /// Open again a folder opened (and indexed) before, by its
@@ -968,6 +1006,24 @@ impl Workspace {
     /// issues ([`CoreError::InvalidKey`]), and which names nothing when no
     /// sidecar carries it or its folder is gone ([`CoreError::UnknownFolder`]).
     pub fn reopen(key: &str, config: Option<&Path>) -> Result<Self, CoreError> {
+        let config = match config {
+            Some(dir) => dir.to_path_buf(),
+            None => config_dir()?,
+        };
+        let folder = Self::folder_of(key, Some(&config))?;
+        match Self::open(&folder, Some(&config)) {
+            Err(CoreError::Folder(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(CoreError::UnknownFolder)
+            }
+            other => other,
+        }
+    }
+
+    /// The folder a key names, as its index's sidecar records it — what
+    /// [`Workspace::reopen`] opens — without opening it: for the host,
+    /// which says when the first read of a folder waits on the system's
+    /// permission. It never crosses the contract (rule 4).
+    pub fn folder_of(key: &str, config: Option<&Path>) -> Result<PathBuf, CoreError> {
         if !well_formed_key(key) {
             return Err(CoreError::InvalidKey);
         }
@@ -982,12 +1038,7 @@ impl Workspace {
         if key_for(&sidecar.folder) != key {
             return Err(CoreError::UnknownFolder);
         }
-        match Self::open(&sidecar.folder, Some(&config)) {
-            Err(CoreError::Folder(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(CoreError::UnknownFolder)
-            }
-            other => other,
-        }
+        Ok(sidecar.folder)
     }
 
     /// The folder, absolute and normalized: for the CLI, which prints it
@@ -1250,34 +1301,4 @@ pub fn root_note_candidates(configured: &str, root_name: &str) -> Vec<String> {
         out.push(format!("{root_name}.md"));
     }
     out
-}
-
-#[cfg(test)]
-mod install_tests {
-    use super::of_an_earlier_install_in;
-    use std::path::Path;
-
-    /// An iOS install moves the app's container: a folder at an earlier
-    /// install's path is not offered among the recent folders; one in this
-    /// install's container, or outside every container, is (ADR 0119).
-    #[test]
-    fn a_folder_of_an_earlier_install_is_told_apart() {
-        let all = Path::new("/var/mobile/Containers/Data/Application");
-        let this = all.join("NEW");
-        assert!(of_an_earlier_install_in(
-            &all.join("OLD/Library/Verso"),
-            all,
-            &this
-        ));
-        assert!(!of_an_earlier_install_in(
-            &this.join("Library/Verso"),
-            all,
-            &this
-        ));
-        assert!(!of_an_earlier_install_in(
-            Path::new("/Users/ana/Notas"),
-            all,
-            &this
-        ));
-    }
 }

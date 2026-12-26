@@ -151,6 +151,26 @@ DROP TABLE campaign_rights;
 ALTER TABLE campaign_rights_new RENAME TO campaign_rights;
 "#;
 
+/// Schema 29: a player may be marked a co-game-master at a table (ADR 0121
+/// item 22, T9c). The mark is a row of `campaign_rights` with the word
+/// `co_master`, so it follows the table's lifecycle with no code of its own
+/// (rename, bin, restore, delete, a person who leaves); only the `CHECK`
+/// has to learn the word, and a table's `CHECK` can not be changed: it is
+/// made again.
+pub(super) const CO_MASTER: &str = r#"
+CREATE TABLE campaign_rights_new (
+  folder TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  root TEXT NOT NULL,
+  account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  "right" TEXT NOT NULL CHECK ("right" IN ('images', 'files', 'create_notes', 'create_boards', 'co_master')),
+  PRIMARY KEY (folder, root, account, "right")
+);
+INSERT INTO campaign_rights_new (folder, root, account, "right")
+  SELECT folder, root, account, "right" FROM campaign_rights;
+DROP TABLE campaign_rights;
+ALTER TABLE campaign_rights_new RENAME TO campaign_rights;
+"#;
+
 fn level_of(word: &str) -> Level {
     // A word that is none of the three fails closed.
     Level::parse(word).unwrap_or(Level::None)
@@ -212,12 +232,14 @@ pub(super) fn facts_in(conn: &Connection, folder: &str) -> R<AccessFacts> {
         .map_err(e)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(e)?;
-    facts.sets = std::sync::Arc::new(
-        sets_of(&rows_of(conn, folder)?)
-            .into_iter()
-            .map(|(path, set)| (crate::campaign::key(&path), set))
-            .collect(),
-    );
+    // Of two spellings of one name, each with a set, what both give.
+    let mut sets = HashMap::new();
+    for (path, set) in sets_of(&rows_of(conn, folder)?) {
+        sets.entry(crate::campaign::key(&path))
+            .and_modify(|s| *s = crate::campaign_outside::lowest(s, &set))
+            .or_insert(set);
+    }
+    facts.sets = std::sync::Arc::new(sets);
     // A path whose only rows are the `none` the migration wrote for a note
     // the table had hidden is no exception anyone made.
     let mut st = conn
@@ -280,11 +302,7 @@ fn current(facts: &AccessFacts, path: &str) -> NodeSet {
 /// folder above does not decide for.
 fn put_set(conn: &Connection, folder: &str, path: &str, set: NodeSet) -> R<()> {
     let set = set.normalized();
-    conn.execute(
-        "DELETE FROM campaign_access WHERE folder = ?1 AND path = ?2",
-        params![folder, path],
-    )
-    .map_err(e)?;
+    drop_set(conn, folder, path)?;
     let put = |account: Option<&str>, level: Level| -> R<()> {
         conn.execute(
             "INSERT INTO campaign_access (folder, path, account, level) VALUES (?1, ?2, ?3, ?4)",
@@ -301,6 +319,22 @@ fn put_set(conn: &Connection, folder: &str, path: &str, set: NodeSet) -> R<()> {
     for (account, level) in &set.rows {
         put(Some(account), *level)?;
     }
+    Ok(())
+}
+
+/// The set of `path` deleted, and of its name with the accents written the
+/// other way: one of the two alone would be what nobody can change.
+fn drop_set(conn: &Connection, folder: &str, path: &str) -> R<()> {
+    use unicode_normalization::UnicodeNormalization as _;
+    let (apart, composed): (String, String) = match path.is_ascii() {
+        true => (path.to_owned(), path.to_owned()),
+        false => (path.nfd().collect(), path.nfc().collect()),
+    };
+    conn.execute(
+        "DELETE FROM campaign_access WHERE folder = ?1 AND path IN (?2, ?3, ?4)",
+        params![folder, path, apart, composed],
+    )
+    .map_err(e)?;
     Ok(())
 }
 
@@ -557,6 +591,87 @@ impl Db {
         tx.commit().map_err(e)
     }
 
+    /// The same, of a folder given what the one it may have been hid
+    /// (`campaign_folders`), by nobody's choice: marked so, for another it may
+    /// have been to narrow it more, until someone chooses.
+    pub fn access_give(&self, folder: &str, path: &str, set: NodeSet) -> R<()> {
+        self.access_put(folder, path, set)?;
+        self.conn()
+            .execute(
+                "UPDATE campaign_access SET migrated = 2 WHERE folder = ?1 AND path = ?2",
+                params![folder, path],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// Whether the set kept at `path` was given it so ([`Db::access_give`]).
+    pub fn access_given(&self, folder: &str, path: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_access
+                   WHERE folder = ?1 AND path = ?2 AND migrated = 2)",
+                params![folder, path],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// `set` is what the file the bin has at `bin` followed, and none of its
+    /// own: marked so, for one of its very bytes to be told by those that had.
+    pub fn access_followed(&self, folder: &str, bin: &str, set: NodeSet) -> R<()> {
+        self.access_put(folder, bin, set)?;
+        self.conn()
+            .execute(
+                "UPDATE campaign_access SET migrated = 4 WHERE folder = ?1 AND path = ?2",
+                params![folder, bin],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// Whether what the bin has at `bin` had an access of its own.
+    pub fn access_was_own(&self, folder: &str, bin: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_access
+                   WHERE folder = ?1 AND path = ?2 AND migrated <> 4)",
+                params![folder, bin],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// The set kept at `path` hides what came out of a table closed to its
+    /// players, where it followed its folder: marked so, for the table may
+    /// follow it there ([`Db::access_shut_no_more`]).
+    pub fn access_shut(&self, folder: &str, path: &str) -> R<()> {
+        self.conn()
+            .execute(
+                "UPDATE campaign_access SET migrated = 3 WHERE folder = ?1 AND path = ?2",
+                params![folder, path],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// The table at `root` follows its files to the folder `to`: those that
+    /// came from it, hidden for having left it closed, follow their folder in
+    /// it again.
+    pub fn access_shut_no_more(&self, folder: &str, root: &str, to: &str) -> R<()> {
+        self.conn()
+            .execute(
+                "DELETE FROM campaign_access WHERE folder = ?1 AND migrated = 3
+                   AND substr(path, 1, length(?2) + 1) = ?2 || '/'
+                   AND ?3 || substr(path, length(?2) + 1) = (SELECT c.renamed_from
+                     FROM changes c WHERE c.folder = ?1 AND c.path = campaign_access.path
+                     ORDER BY c.seq DESC LIMIT 1)",
+                params![folder, to, root],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
     /// The accounts the table at `root` gave `right` (K.6).
     pub fn campaign_right_players(&self, folder: &str, root: &str, right: Right) -> R<Vec<String>> {
         let conn = self.reader();
@@ -711,13 +826,62 @@ impl Db {
 
     /// *Follow the folder*: the set of `path` is deleted.
     pub fn access_follow(&self, folder: &str, path: &str) -> R<()> {
-        self.conn()
-            .execute(
-                "DELETE FROM campaign_access WHERE folder = ?1 AND path = ?2",
+        drop_set(&self.conn(), folder, path)
+    }
+
+    /// Nothing is kept of the file at `path` any more: neither a set nor a
+    /// secret name.
+    pub fn access_dropped(&self, folder: &str, path: &str) -> R<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(e)?;
+        for table in ["campaign_access", "campaign_files"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE folder = ?1 AND path = ?2"),
                 params![folder, path],
             )
             .map_err(e)?;
-        Ok(())
+        }
+        tx.commit().map_err(e)
+    }
+
+    /// The set kept at `path` itself, in the bin too.
+    pub fn access_of(&self, folder: &str, path: &str) -> R<Option<NodeSet>> {
+        let conn = self.reader();
+        let mut st = conn
+            .prepare("SELECT account, level FROM campaign_access WHERE folder = ?1 AND path = ?2")
+            .map_err(e)?;
+        let rows = st
+            .query_map(params![folder, path], |r| {
+                Ok((
+                    path.to_owned(),
+                    r.get::<_, Option<String>>(0)?,
+                    level_of(&r.get::<_, String>(1)?),
+                ))
+            })
+            .map_err(e)?
+            .collect::<rusqlite::Result<Rows>>()
+            .map_err(e)?;
+        Ok(sets_of(&rows).remove(path))
+    }
+
+    /// The sets kept at `path` and under it, by path.
+    pub fn access_under(&self, folder: &str, path: &str) -> R<Vec<(String, NodeSet)>> {
+        let within = format!("{path}/");
+        let here = |p: &String| *p == path || p.starts_with(&within);
+        let all = sets_of(&rows_of(&self.reader(), folder)?).into_iter();
+        Ok(all.filter(|(p, _)| here(p)).collect())
+    }
+
+    /// Whether the name of the file at `path` is a secret, in the bin too.
+    pub fn name_is_secret(&self, folder: &str, path: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_files
+                  WHERE folder = ?1 AND path = ?2 AND secret_name = 1)",
+                params![folder, path],
+                |r| r.get(0),
+            )
+            .map_err(e)
     }
 
     /// Whether the file at `path` has a set of its own (not one it follows).

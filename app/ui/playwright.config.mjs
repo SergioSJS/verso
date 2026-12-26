@@ -14,11 +14,27 @@
 // the DOM of each step, which is what is read after a failure; Linux and
 // CI keep the screencast and the screenshots. e2e/preflight.mjs guards the
 // run (globalSetup).
+//
+// The 3D specs (E2E_PHASE, scripts/check-e2e.sh): the tests that draw the
+// 3D dice in WebGL — on Docker's CPU renderers (SwiftShader, llvmpipe),
+// seconds of every core a throw — are every test of a `dice3d*.spec.mjs`
+// file and any other tagged `@gl` (`test(title, { tag: "@gl" }, …)`), and
+// the tests that read frames or timing against the clock, tagged `@alone`
+// (a fade's middle, a drag's steps, a told word in time: under three
+// workers the browser skipped the frames they read, 2026-11-23).
+// E2E_PHASE=parallel leaves them out, E2E_PHASE=gl runs only them (each
+// project still with its own `grep`); unset, everything runs. Playwright
+// matches `grep` against the project, the file, the titles and the tags.
 
 import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.HARNESS_PORT ?? 4173);
 const mac = process.platform === "darwin";
+const GL = /(?:^|\s)dice3d[\w-]*\.spec\.mjs\s|(?:^|\s)@(?:gl|alone)(?:\s|$)/;
+const phase = process.env.E2E_PHASE ?? "";
+if (!["", "parallel", "gl"].includes(phase)) throw new Error(`E2E_PHASE is "parallel", "gl" or unset, not "${phase}"`);
+/** What a project leaves out in this phase. */
+const out = phase === "parallel" ? { grepInvert: GL } : phase === "gl" ? { grepInvert: new RegExp(`^(?![\\s\\S]*(?:${GL.source}))`) } : {};
 
 export default defineConfig({
   testDir: "e2e",
@@ -43,10 +59,11 @@ export default defineConfig({
     screenshot: mac ? "off" : "only-on-failure",
   },
   projects: [
-    { name: "webkit", use: { browserName: "webkit" } },
+    { name: "webkit", ...out, use: { browserName: "webkit" } },
     // Desktop Chrome's device, with the same window and scale as above.
     {
       name: "chromium",
+      ...out,
       use: { ...devices["Desktop Chrome"], browserName: "chromium", viewport: { width: 1500, height: 1000 }, deviceScaleFactor: 1 },
     },
     // The window on every screen (ADR 0076 item 13): the tests of the
@@ -56,17 +73,20 @@ export default defineConfig({
     {
       name: "phone-webkit",
       grep: /@layout/,
+      ...out,
       use: { browserName: "webkit", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 },
     },
     {
       name: "phone-chromium",
       grep: /@layout/,
+      ...out,
       // Desktop Chrome's agent: the keys a test presses are the Mac's, as the window reads its platform.
       use: { ...devices["Desktop Chrome"], browserName: "chromium", viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 },
     },
     {
       name: "tablet-webkit",
       grep: /@layout/,
+      ...out,
       use: { browserName: "webkit", viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 },
     },
   ],

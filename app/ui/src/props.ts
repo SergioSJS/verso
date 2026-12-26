@@ -156,6 +156,8 @@ export class PropertiesView {
   /** Each key's lines as the rows were drawn from them: an edit goes
    *  through only while the editor's text still has exactly these. */
   private drawn = new Map<string, string | null>();
+  /** What the rows were last drawn from (`render`). */
+  private said = "";
   private readOnly = false;
   /** A redraw asked for while an input of the panel has the focus: it
    *  waits for the focus to leave, so nothing typed there is lost. */
@@ -213,12 +215,20 @@ export class PropertiesView {
     });
   }
   /** Draw the rows the core read from `text`; `readOnly` for a note that
-   *  is never edited here. */
-  render(items: Property[], text: string, readOnly = false, type: NoteType | null = null): void {
+   *  is never edited here. `same` false: drawn again even when nothing
+   *  changed (an undo puts the rows back as the file says). */
+  render(items: Property[], text: string, readOnly = false, type: NoteType | null = null, same = true): void {
+    const drawn = items.map((p) => keyText(text, p.key));
+    const said = JSON.stringify([items, drawn, readOnly, type, this.opts.title?.() ?? ""]);
+    // Every save reads the note back: rows that say what they said stay
+    // as they are. Drawn again, they moved the text under the caret of a
+    // person typing at the end of a long note (`swap`).
+    if (same && said === this.said && !this.pending) return;
     const draw = () => {
+      this.said = said;
       this.type = type;
       this.items = items.map((p) => ({ key: p.key, value: p.value }));
-      this.drawn = new Map(this.items.map((p) => [p.key, keyText(text, p.key)]));
+      this.drawn = new Map(this.items.map((p, i) => [p.key, drawn[i] ?? null]));
       this.readOnly = readOnly;
       this.paint();
     };
@@ -324,13 +334,24 @@ export class PropertiesView {
         try { localStorage.setItem("verso.props.collapsed", String(collapsed)); } catch {}
       });
       header.append(toggle);
-      this.el.replaceChildren(header, ...rows, add);
+      this.swap(header, ...rows, add);
     } else {
-      this.el.replaceChildren(...rows, add);
+      this.swap(...rows, add);
     }
     this.el.hidden = false;
     this.el.classList.toggle("empty", empty);
     this.focusRow(focusKey);
+  }
+  /** The rows put in place of the old ones at the height they had. WebKit
+   *  takes the old rows out of the page first, and a sheet scrolled to its
+   *  end has its scroll cut to the shorter page there and then: the text
+   *  under the caret dropped by the panel's height, though the new rows
+   *  are as tall as the old (measured 145 px for four rows, 2026-12-01). */
+  private swap(...nodes: Node[]): void {
+    const held = this.el.isConnected && !this.el.hidden ? this.el.getBoundingClientRect().height : 0;
+    if (held > 0) this.el.style.minHeight = `${held}px`;
+    this.el.replaceChildren(...nodes);
+    if (held > 0) this.el.style.minHeight = "";
   }
   private focusRow(focusKey?: string): void {
     if (focusKey === undefined) return;
@@ -400,7 +421,7 @@ export class PropertiesView {
       });
       parts.push(toggle);
     }
-    this.el.replaceChildren(...parts, ...more);
+    this.swap(...parts, ...more);
     this.el.hidden = false;
     this.focusRow(focusKey);
   }
@@ -792,19 +813,27 @@ export class PropertiesView {
     this.el.classList.remove("empty");
     this.el.classList.add("adding");
     before.before(row);
-    input.focus();
+    input.focus({ preventScroll: true });
+    // Asked for from the middle of the text: in sight under the header row
+    // that stays at the top, where WebKit's own scroll left it covered
+    // (its scroll margin, css/panes.css).
+    row.scrollIntoView({ block: "nearest" });
   }
 }
 
 /* ---------- The text change for one property ---------- */
 
 /** What the panel asks of a key: a new value, one item dropped (by its
- *  place in the list the row shows), items added, the key removed, or an
- *  empty key added. */
+ *  place in the list the row shows), items added, each of its values
+ *  rewritten from its own text (quotes, comment and all; null: not what was
+ *  expected), its lines put as they were, the key removed, or an empty key
+ *  added. */
 export type Edit =
   | { op: "set"; value: PropertyValue }
   | { op: "drop"; index: number }
   | { op: "add"; values: string[] }
+  | { op: "each"; each(raw: string): string | null }
+  | { op: "lines"; lines: string[] }
   | { op: "remove" }
   | { op: "create" };
 
@@ -960,16 +989,59 @@ function shapeOf(lines: string[]): Shape {
   return { kind: "block", items, indent: indent ?? "  " };
 }
 
+/** Every line as it is, and where it starts: a note may end its lines in two
+ *  ways, and each keeps its own. */
+function linesOf(doc: string): { lines: string[]; ends: string[]; at: number[] } {
+  const lines: string[] = [], ends: string[] = [], at: number[] = [0];
+  let from = 0;
+  for (const m of doc.matchAll(/\r?\n/g)) {
+    lines.push(doc.slice(from, m.index));
+    ends.push(m[0]);
+    at.push((from = m.index + m[0].length));
+  }
+  lines.push(doc.slice(from));
+  ends.push("");
+  return { lines, ends, at };
+}
+/** The frontmatter as it is written, its fences too; "" with none. */
+export function headText(doc: string): string {
+  const { lines, at } = linesOf(doc);
+  const end = frontmatterClose((i) => lines[i]);
+  return end < 0 ? "" : doc.slice(0, at[end + 1] ?? doc.length);
+}
+/** The keys of the frontmatter, in its order. */
+export function headKeys(doc: string): string[] {
+  const { lines } = linesOf(doc);
+  const end = frontmatterClose((i) => lines[i]);
+  return end < 0 ? [] : lines.slice(1, end).flatMap((l) => keyOf(l)?.key ?? []);
+}
+
+/** A key's lines with each value rewritten from its own text; null when they
+ *  are of a shape whose values have no text of their own. "changed": `each`
+ *  did not find what it expected. */
+function eachValue(own: readonly string[], head: string, each: (raw: string) => string | null): string[] | "changed" | null {
+  const out: string[] = [];
+  for (const [i, l] of own.entries()) {
+    const lead = i === 0 ? (/^[ \t]*/.exec(l.slice(head.length))?.[0] ?? "") : (/^[ \t]*-[ \t]+/.exec(l)?.[0] ?? null);
+    const from = lead === null ? l.length : (i === 0 ? head.length : 0) + lead.length;
+    const raw = l.slice(from);
+    if (raw === "" || raw.startsWith("#")) { out.push(l); continue; }
+    if (/^[{|>&*!]/.test(raw)) return null;
+    const flow = raw.startsWith("[") ? flowItems(raw) : [raw];
+    if (!flow) return null;
+    const next = flow.map(each);
+    if (next.includes(null)) return "changed";
+    out.push(l.slice(0, from) + (raw.startsWith("[") ? `[${next.join(", ")}]` : next[0]!));
+  }
+  return out;
+}
+
 /** The change to `doc` that makes `edit` to `key` — only that key's
  *  lines change — and the value the row shows afterwards (null: gone). */
 export function propertyChange(doc: string, key: string, edit: Edit): { change: Change; value: PropertyValue | null } | { refused: Refusal } {
-  const eol = doc.includes("\r\n") ? "\r\n" : "\n";
-  const lines = doc.split(/\r?\n/);
-  const offset = (line: number): number => {
-    let n = 0;
-    for (let i = 0; i < line; i++) n += (lines[i]?.length ?? 0) + eol.length;
-    return n;
-  };
+  const { lines, ends, at: starts } = linesOf(doc);
+  const eol = ends[0] || "\n";
+  const offset = (line: number): number => starts[line] ?? doc.length;
   // Where the core finds the block (./frontmatter). A file that opens
   // with a fence the core does not close gets no second block on top.
   const end = frontmatterClose((i) => lines[i]);
@@ -986,10 +1058,16 @@ export function propertyChange(doc: string, key: string, edit: Edit): { change: 
   const at = end < 0 ? null : extent(lines, end, key);
   if (!at) return { refused: "changed" };
   const own = lines.slice(at.start, at.stop);
+  const head = keyOf(own[0] ?? "")?.head ?? `${keyName(key)}:`;
+  // A line written over another ends as that one did.
+  const replace = (from: number, to: number, next: string[]): Change => ({ from: offset(from), to: offset(to), insert: next.map((l, i) => l + (from + i < to ? ends[from + i] || eol : eol)).join("") });
+  if (edit.op === "each") {
+    const next = eachValue(own, head, edit.each);
+    return next === null || next === "changed" ? { refused: next ?? "fixed" } : { change: replace(at.start, at.stop, next), value: { kind: "empty" } };
+  }
+  if (edit.op === "lines") return { change: replace(at.start, at.stop, edit.lines), value: { kind: "empty" } };
   const shape = shapeOf(own);
   if (shape.kind === "fixed") return { refused: "fixed" };
-  const head = keyOf(own[0] ?? "")?.head ?? `${keyName(key)}:`;
-  const replace = (from: number, to: number, next: string[]): Change => ({ from: offset(from), to: offset(to), insert: next.map((l) => l + eol).join("") });
   switch (edit.op) {
     case "remove":
       return { change: replace(at.start, at.stop, []), value: null };
@@ -1017,7 +1095,11 @@ export function propertyChange(doc: string, key: string, edit: Edit): { change: 
       }
       const fresh = edit.values.map((v) => `${shape.kind === "block" ? shape.indent : "  "}- ${scalar(v)}`);
       if (shape.kind === "empty") return { change: replace(at.start, at.start + 1, [head, ...fresh]), value: listValue(edit.values) };
-      if (shape.kind !== "block") return { refused: "fixed" };
+      if (shape.kind !== "block") {
+        // One value becomes the first of the list, as it was written.
+        const one = (own[0] ?? "").slice(head.length).trim();
+        return { change: replace(at.start, at.start + 1, [head, `  - ${one}`, ...fresh]), value: listValue([one, ...edit.values]) };
+      }
       const last = shape.items[shape.items.length - 1] ?? 0;
       const after = at.start + last + 1;
       const all = [...shape.items.map((i) => (own[i] ?? "").replace(/^[ \t]*-[ \t]*/, "")), ...edit.values];

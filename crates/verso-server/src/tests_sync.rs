@@ -892,6 +892,30 @@ fn a_devices_rename_and_deletion_reach_the_folders_windows() {
     });
 }
 
+/// A note given another extension on a device keeps `.md` here (a note is
+/// renamed as one): the server's list has it by the name it got, and not only
+/// once the folder is walked (found by the shuffled orders, 2026-12-25).
+#[test]
+fn a_devices_note_with_another_extension_is_listed_by_the_name_it_got() {
+    block_on(async {
+        let r = start().await;
+        let admin = sign_in(&r, "admin@casa.lan", "senha muito longa").await;
+        let mut device = opened(&r, &admin).await;
+        let state = call(&mut device, 1, "sync_state", json!({})).await;
+        let files = state["ok"]["files"].as_array().unwrap();
+        let note = files.iter().find(|f| f["path"] == "Sessao.md").unwrap();
+        let args = json!({ "from": "Sessao.md", "to": "Sessao.txt", "base": note["hash"] });
+        let renamed = call(&mut device, 2, "sync_rename", args).await;
+        assert_eq!(renamed["ok"]["path"], "Sessao.txt.md", "{renamed}");
+        let state = call(&mut device, 3, "sync_state", json!({})).await;
+        let files = state["ok"]["files"].as_array().unwrap();
+        assert!(
+            files.iter().any(|f| f["path"] == "Sessao.txt.md"),
+            "{state}"
+        );
+    });
+}
+
 /// Two devices of one account told apart (the live campaign, R5,
 /// 2026-10-10): a device's change keeps the device's name in the folder's
 /// log, read back on the console's folder page, and a refusal of its

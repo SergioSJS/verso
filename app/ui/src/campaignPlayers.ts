@@ -7,7 +7,8 @@
 // Jogador (avatar, name, a dot while they are at the table), Vê (how many
 // notes are released to them, opening the list), Edita (how many they edit,
 // the same) and Direitos, how many of the four rights the game master gave
-// them (Imagens, Arquivos, Cria notas, Cria boards), opening four switches.
+// them (Imagens, Arquivos, Cria notas, Cria boards), opening four switches,
+// and Co-mestre, a switch of its own in the row (a seat, not one of the four).
 // Under the table, a switch per right for everyone, mixed when the players
 // differ. A switch saves at once and says so beside itself. On a phone each
 // row becomes a card with the same controls. The rows are kept between the
@@ -17,36 +18,49 @@
 import { segmented } from "./accessControl";
 import { setPlayerLevel } from "./accessDialog";
 import type { CampaignPlayer, CampaignTable } from "./bindings";
-import { campaign, noteAudience, setRight, type RightName } from "./campaign";
+import { campaign, noteAudience, noteState, setCoMaster, setRight, type RightName } from "./campaign";
 import { feedback, follow, hueOf, noteLink, onlineIds, tableAt, under } from "./campaignParts";
 import { cp } from "./campaignStrings";
 import { h, ui } from "./dom";
+import { allNotes } from "./folder";
 import { icon } from "./icons";
 import { LOCALE } from "./strings";
 import { tableSource } from "./table/record";
+import { allFolders } from "./tree/tree";
 
 const byName = (a: string, b: string): number => a.localeCompare(b, LOCALE);
 
+/** The files of the table at `root`: the notes the window lists, and the
+ *  others the server keeps an access of (a picture shown on its own). Never
+ *  a folder: its access is its files'. */
+function filesAt(root: string): string[] {
+  const folders = new Set(allFolders);
+  return [...new Set([...allNotes, ...campaign().notes.map((n) => n.path)])].filter((p) => p !== "" && under(root, p) && !folders.has(p));
+}
+
 /** The notes of the table at `root` that `account` sees: the whole table's
- *  and those released to it (editing a note is seeing it). */
+ *  and those released to it, by an access of their own or their folder's
+ *  (editing a note is seeing it). */
 export function seenBy(root: string, account: string): string[] {
-  return campaign()
-    .notes.filter((n) => under(root, n.path))
-    .filter((n) => {
+  return filesAt(root)
+    .filter((p) => {
       // The server says it per player (ADR 0113); an older one, by audience.
-      if (n.sees) return n.sees.includes(account);
-      const a = noteAudience(n.path);
+      const sees = noteState(p)?.sees;
+      if (sees) return sees.includes(account);
+      const a = noteAudience(p);
       return a.kind === "table" || (a.kind === "players" && a.accounts.includes(account));
     })
-    .map((n) => n.path)
     .sort(byName);
 }
 
 /** The notes of the table at `root` that `account` may edit. */
 export function editedBy(root: string, account: string): string[] {
-  return campaign()
-    .notes.filter((n) => under(root, n.path) && (n.edits ? n.edits.includes(account) : n.grant.kind === "group" || (n.grant.kind === "player" && n.grant.account === account)))
-    .map((n) => n.path)
+  return filesAt(root)
+    .filter((p) => {
+      const n = noteState(p);
+      if (!n) return false;
+      return n.edits ? n.edits.includes(account) : n.grant.kind === "group" || (n.grant.kind === "player" && n.grant.account === account);
+    })
     .sort(byName);
 }
 
@@ -67,13 +81,18 @@ function givenTo(t: CampaignTable | undefined, right: RightName): string[] {
   return (right === "images" ? t.image_players : right === "files" ? t.file_players : right === "create_notes" ? t.note_players : t.board_players) ?? [];
 }
 
+/** The accounts of the table the game master marked co-game-masters (T9c). */
+function coMasters(t: CampaignTable | undefined): string[] {
+  return t?.co_master_players ?? [];
+}
+
 /** One number per block, for the ids that tie a count to its list: a root may hold spaces, which an IDREF cannot. */
 let blocks = 0;
 
 type Row = {
   tr: HTMLTableRowElement;
   detail: HTMLTableRowElement;
-  update(p: CampaignPlayer, online: boolean, granted: ReadonlySet<RightName>): void;
+  update(p: CampaignPlayer, online: boolean, granted: ReadonlySet<RightName>, coMaster: boolean): void;
 };
 
 /** The game master's players table for the table at `root`. */
@@ -102,7 +121,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     c.setAttribute("role", "columnheader");
     return c;
   };
-  hr.append(th(cp.colPlayer, "cd-col-player"), th(cp.colSees, "cd-col-sees", "eye"), th(cp.colEdits, "cd-col-edits", "edit"), th(cp.colRights, "cd-col-rights", "shield"));
+  hr.append(th(cp.colPlayer, "cd-col-player"), th(cp.colSees, "cd-col-sees", "eye"), th(cp.colEdits, "cd-col-edits", "edit"), th(cp.colRights, "cd-col-rights", "shield"), th(cp.coMaster.label, "cd-col-role"));
   head.append(hr);
   const body = h("tbody");
   body.setAttribute("role", "rowgroup");
@@ -158,8 +177,10 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     dot.setAttribute("role", "img");
     dot.setAttribute("aria-label", cp.online);
     dot.hidden = true;
+    const badge = h("span", "cd-role-badge", cp.coMaster.badge);
+    badge.hidden = true;
     const text = h("span", "cd-who-text");
-    text.append(nameLine, dot);
+    text.append(nameLine, badge, dot);
     const whoBox = h("span", "cd-who-box");
     whoBox.append(avatar, text);
     who.append(whoBox);
@@ -168,7 +189,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     detail.setAttribute("role", "row");
     detail.hidden = true;
     const detailCell = h("td");
-    detailCell.colSpan = 4;
+    detailCell.colSpan = 5;
     detailCell.setAttribute("role", "cell");
     detail.append(detailCell);
 
@@ -237,6 +258,41 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
       });
     }
 
+    // The seat, apart from the rights: a switch of its own in the row, in a column of its own (T9c).
+    // Its word is the column's header on a desktop and the switch's own text on a phone, where the header row has no room for it.
+    const roleTd = h("td", "cd-role-cell");
+    roleTd.setAttribute("role", "cell");
+    const roleLab = h("label", "cd-role-label");
+    roleLab.title = cp.coMaster.hint;
+    const roleSw = h("span", "switch");
+    const roleBox = h("input");
+    roleBox.type = "checkbox";
+    roleBox.setAttribute("role", "switch");
+    roleBox.dataset["key"] = `co_master:${p.id}`;
+    roleBox.setAttribute("aria-describedby", `${detailId}-role-hint`);
+    roleSw.append(roleBox, h("span", "switch-track"));
+    const roleFb = feedback();
+    roleLab.append(roleSw, h("span", "cd-role-text", cp.coMaster.label));
+    roleTd.append(roleLab, roleFb.el, h("span", "sr-only", cp.coMaster.hint));
+    roleTd.lastElementChild!.id = `${detailId}-role-hint`;
+    roleBox.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") e.stopPropagation();
+    });
+    roleBox.addEventListener("change", () => {
+      const want = roleBox.checked;
+      roleBox.disabled = true;
+      void setCoMaster(root, p.id, want, want ? cp.coMaster.on(p.name) : cp.coMaster.off(p.name))
+        .then((ok) => {
+          if (ok) return roleFb.say(cp.rightsSaved);
+          roleBox.checked = !want;
+          roleFb.say(ui.status.textContent || cp.failed, true);
+        })
+        .then(() => {
+          roleBox.disabled = false;
+          roleBox.focus();
+        });
+    });
+
     const listFor = (kind: Kind): string[] => (kind === "sees" ? seenBy(root, p.id) : editedBy(root, p.id));
     const lists = { sees: h("div", "cd-detail-list"), edits: h("div", "cd-detail-list") };
     detailCell.append(lists.sees, lists.edits, rightsSec);
@@ -296,13 +352,17 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
       paintDetail();
     };
 
-    tr.append(who, sees.td, edits.td, rightsTd);
+    tr.append(who, sees.td, edits.td, rightsTd, roleTd);
     return {
       tr,
       detail,
-      update(player, online, granted) {
+      update(player, online, granted, coMaster) {
         nameLine.textContent = player.name;
         dot.hidden = !online;
+        roleBox.setAttribute("aria-label", cp.coMaster.one(player.name));
+        if (!roleBox.disabled) roleBox.checked = coMaster;
+        // The seat is named beside the name, to a reader and to the eye.
+        badge.hidden = !coMaster;
         for (const [right, box] of boxes) {
           box.setAttribute("aria-label", cp.rights[right].one(player.name));
           if (!box.disabled) box.checked = granted.has(right);
@@ -335,7 +395,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
         row = make(p);
         rows.set(p.id, row);
       }
-      row.update(p, on.has(p.id), new Set(RIGHTS.filter((r) => given.get(r)?.has(p.id))));
+      row.update(p, on.has(p.id), new Set(RIGHTS.filter((r) => given.get(r)?.has(p.id))), coMasters(tableAt(root)).includes(p.id));
       // In name order, without touching a row that is already in place.
       const at = body.children[i * 2];
       if (at !== row.tr) body.insertBefore(row.tr, at ?? null);

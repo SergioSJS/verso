@@ -16,7 +16,7 @@ use verso_contract::{
 };
 use verso_service::lock;
 
-use super::{ROLLS_KEPT, refused, tell};
+use super::{ROLLS_KEPT, refused, tell, tell_unless};
 use crate::state::Server;
 
 /// What a window adds to a roll (ADR 0107): the random table rolled, as
@@ -55,6 +55,11 @@ pub fn roll(
         .map(|s| crate::table_look::check(&s).map_err(|e| refused(&e)))
         .transpose()?;
     crate::table::pace_roll(server, who.client)?;
+    // What the random table's link reaches: a player who does not see it
+    // is not told it (review of 2026-12-06, finding 3).
+    let reached = source
+        .as_deref()
+        .map(|s| crate::table_source::reached(server, key, Some(path), s));
     let room = server
         .rooms
         .get(key, path)
@@ -84,12 +89,30 @@ pub fn roll(
             path: path.to_owned(),
             roll: rolled.clone(),
         };
-        tell(
+        let kept: std::collections::HashSet<String> = match &reached {
+            Some(at) => r
+                .clients
+                .iter()
+                .filter(|c| {
+                    c.as_str() != who.client
+                        && crate::table_source::kept_from_client(server, key, c, at.as_deref())
+                })
+                .cloned()
+                .collect(),
+            None => std::collections::HashSet::new(),
+        };
+        tell_unless(
             server,
             &r,
-            Some(who.client),
+            &|c| c == who.client || kept.contains(c),
             &json!({ "event": "collab-roll", "payload": heard }),
         );
+        if !kept.is_empty() {
+            let mut cut = heard.clone();
+            cut.roll.source = None;
+            let told = json!({ "event": "collab-roll", "payload": cut });
+            tell_unless(server, &r, &|c| !kept.contains(c), &told);
+        }
         // The readers served the note's projection hear a roll that is not a
         // secret block's (ADR 0087 item 4).
         super::readers::roll(server, &r, who.client, &heard);
@@ -138,6 +161,7 @@ pub fn draw(
         words,
         by: by.to_owned(),
         at: at.to_owned(),
+        table_name: None,
     };
     match ask {
         OracleAsk::Question { odds } => {

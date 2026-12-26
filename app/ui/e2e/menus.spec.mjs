@@ -23,8 +23,8 @@ function tidy(kinds) {
 test("the window's menus: a note, a folder and a tab", async ({ app, page }) => {
   await app.open();
   await app.quickOpen("01 - Guia");
-  for (const target of [page.locator("#notes li[data-path] > button").first(), page.locator("#notes summary[data-folder]").first(), page.locator(".tab").first()]) {
-    await target.click({ button: "right" });
+  for (const open of [() => page.locator("#notes li[data-path] > button").first().click({ button: "right" }), () => page.locator("#notes summary[data-folder]").first().click({ button: "right" }), () => app.tabMenu()]) {
+    await open();
     await expect(page.locator(".menu:not([hidden])")).toBeVisible();
     tidy(await shape(page, ".menu:not([hidden])"));
     await page.keyboard.press("Escape");
@@ -79,6 +79,27 @@ test("a picture card on a board keeps the window's picture menu", async ({ app, 
   const menu = page.locator(".menu:not([hidden])");
   await expect(menu.getByRole("menuitem", { name: "Baixar imagem" })).toBeVisible();
   await expect(page.locator(".context-menu")).toHaveCount(0);
+});
+
+// The real-app retest of 2026-11-22, N4: in the Mac app a right click on a
+// playing video card opened WebKit's own menu (Reload, Inspect Element,
+// AutoFill): the video card was entered as a note's card is, so the click
+// landed on it and nothing answered. A video card is drawn as a picture is
+// and never entered: its right click is the board's menu.
+test("a video card on a board is never entered: its right click is the board's menu", async ({ app, page }) => {
+  await app.open();
+  await page.evaluate(() => window.__harness.core.put("Caverna.mp4", new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32])));
+  await app.writeOutside("Video.canvas", '{"nodes":[{"id":"v","x":0,"y":0,"width":300,"height":200,"type":"file","file":"Caverna.mp4"}],"edges":[]}');
+  await app.folderChanged(["Video.canvas", "Caverna.mp4"], true);
+  await app.quickOpen("Video");
+  await app.boardReady();
+  await expect(page.getByTestId("board-video-map")).toHaveCount(1);
+  const c = await app.centerOf("v");
+  await page.mouse.click(c.x, c.y);
+  await page.waitForTimeout(600);
+  await expect(page.locator(".board-card-slot.is-active")).toHaveCount(0);
+  await page.mouse.click(c.x, c.y, { button: "right" });
+  await expect(page.locator(".context-menu")).toBeVisible();
 });
 
 test("a picture's right click is Verso's menu: open, download, copy, reveal — not WebKit's, whose items did nothing", async ({ app, page }) => {
@@ -190,7 +211,7 @@ test("a submenu stays on the screen near the right edge", async ({ app, page }) 
 const rowsAtRest = (page) =>
   topRows(page).evaluateAll((bs) =>
     bs.map((b) => {
-      const label = b.querySelector(":scope > span:not(.icon):not(.menu-icon-room):not(.menu-check)");
+      const label = b.querySelector(":scope > span:not(.icon):not(.menu-check)");
       return {
         text: (label?.textContent ?? "").trim(),
         danger: b.classList.contains("menu-danger"),
@@ -213,7 +234,7 @@ test("only a row that destroys is in the accent, wherever it falls in its menu",
   // A tab's menu ends with its close rows: the last row is not the accent
   // (every menu's last row was).
   await app.quickOpen("01 - Guia");
-  await page.locator(".pane .tab").first().click({ button: "right" });
+  await app.tabMenu();
   await expect(page.locator(".menu:not([hidden])")).toBeVisible();
   await page.mouse.move(2, 2);
   const tab = await rowsAtRest(page);
@@ -229,7 +250,7 @@ test("every label of a menu starts at the same place, with or without an icon", 
   await app.quickOpen("01 - Guia");
   for (const open of [
     () => page.locator("#notes li[data-path] > button").first().click({ button: "right" }),
-    () => page.locator(".pane .tab").first().click({ button: "right" }),
+    () => app.tabMenu(),
     () => page.locator("#notes summary[data-folder]").first().click({ button: "right" }),
   ]) {
     await open();
@@ -247,7 +268,7 @@ test("the tab's menu duplicates a tab, a folder's page included", async ({ app, 
   await page.getByRole("menuitem", { name: "Abrir a página da pasta" }).click();
   const tabs = page.locator(".pane .tab");
   await expect(tabs).toHaveCount(1);
-  await tabs.first().click({ button: "right" });
+  await app.tabMenu();
   // One row for it: "Abrir em nova aba" was the same row twice.
   await expect(page.getByRole("menuitem", { name: "Abrir em nova aba" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Duplicar aba" }).click();

@@ -42,13 +42,17 @@ async function ids(page) {
 async function noOverlap(page) {
   const controls = await page.locator(".frame-controls").boundingBox();
   const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  // Beside the top row's toggle (2026-12-06) a tab is 32 px, a fixed size
+  // as the phone's 34 (css/panels.css); elsewhere 2.25rem.
+  const beside = await page.locator("#right-tabs.frame-push-r").count();
   const boxes = await shown(page);
   expect(boxes.length).toBeGreaterThan(1);
   for (const b of boxes) {
     expect(b.right).toBeLessThanOrEqual(controls.x + 0.5);
-    // The icons keep their size: 2.25rem.
-    expect(b.width).toBeGreaterThanOrEqual(2.25 * rem - 0.5);
+    // The tabs keep their size, never squeezed, and so do their 15 px icons.
+    expect(b.width).toBeGreaterThanOrEqual((beside ? 32 : 2.25 * rem) - 0.5);
   }
+  for (const w of await page.locator("#right-tabs > button:visible .icon").evaluateAll((s) => s.map((e) => e.getBoundingClientRect().width))) expect(w).toBe(15);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i].left).toBeGreaterThanOrEqual(boxes[i - 1].right + 1);
 }
 

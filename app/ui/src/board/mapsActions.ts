@@ -2,20 +2,20 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// What the board does for maps (ADR 0090): the commands that turn a
-// picture into a map and back, send a card to the back or the front, pin a
-// note, mark a card secret, and move a pin. Each is one change of the
-// scene, one step of the undo history.
+// What the board does for maps (ADR 0090): the commands that send a card
+// to the back or the front, pin a note, mark a card secret, and move a
+// pin. Each is one change of the scene, one step of the undo history. A
+// picture becomes a map by "Fazer uma cena" (sceneEntry.ts, 2026-11-19).
 
 import { moveAllLeft, moveAllRight } from "@excalidraw/element";
 import { CaptureUpdateAction, newElementWith, restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { isBarePicture } from "./cards";
-import { flagged, keptIds, mapAt, mapGroup, mapsOf, pinNode } from "./maps";
+import { flagged, keptIds, mapGroup, pinMapAt, pinMaps, pinNode } from "./maps";
+import { hiddenStrings } from "./hiddenStrings";
 import { mapStrings } from "./mapStrings";
-import { type CanvasDoc, type CanvasNode, type El, fromElements, isMap, isSecret, nodeData, nodeName, parseCanvas, toElements } from "./model";
-import { isTraced, type ShownTracing, tracingLook } from "./tracing";
+import { type CanvasDoc, type CanvasNode, type El, fromElements, isSecret, nodeData, nodeName, parseCanvas, toElements } from "./model";
+import { allHidden, isTraced, type ShownTracing, tracingLook } from "./tracing";
 import { BoardHost } from "./types";
 import { randomId } from "./util";
 import { Api } from "./view";
@@ -72,26 +72,21 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
     const grouped = newElementWith(el, { groupIds: [group] } as never);
     const elements = [...scene().map((e) => (e.id === map.id && !e.groupIds.includes(group) ? newElementWith(e, { groupIds: [...e.groupIds, group] }) : e)), grouped];
     a.updateScene({ elements, appState: { selectedElementIds: { [grouped.id]: true } } as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-    host.status(ms.pinned(nodeName(node, host.strings)));
+    host.status((host.unreleased?.is(path) ? ms.pinnedHidden : ms.pinned)(nodeName(node, host.strings)));
   };
   return {
-    /** A picture card becomes a map: locked, at the bottom, marked. */
-    useAsMap(id: string): void {
-      const e = find(id);
-      const node = e ? nodeData(e as unknown as El) : null;
-      if (!node || !isBarePicture(node, host) || isMap(node)) return;
-      change(id, (x, n) => withNode(newElementWith(x, { locked: true } as never), flagged(n, { map: true })), "back", false);
-    },
-    /** A map is a picture card again: unlocked, unmarked; where it lies in
-     *  the order is left. */
-    stopMap(id: string): void {
-      change(id, (x, n) => withNode(newElementWith(x, { locked: false } as never), flagged(n, { map: false })), undefined, false);
-    },
     toBack: (id: string): void => change(id, (x) => x, "back"),
     toFront: (id: string): void => change(id, (x) => x, "front"),
-    /** A card is secret, or is not (ADR 0090 item 5). */
+    /** A card is secret, or is not (ADR 0090 item 5), and said; a scene's
+     *  frame with everything in it. */
     toggleSecret(id: string): void {
-      change(id, (x, n) => withNode(x, flagged(n, { secret: !isSecret(n) })));
+      const e = find(id);
+      const node = e ? nodeData(e as unknown as El) : null;
+      if (!node) return;
+      const on = !isSecret(node);
+      change(id, (x, n) => withNode(x, flagged(n, { secret: on })));
+      const hs = hiddenStrings(host.lang);
+      host.status(node.type === "group" ? (on ? hs.sceneHidden : hs.sceneShown)(nodeName(node, host.strings)) : (on ? hs.hiddenNow : hs.shownNow)(1));
     },
     pin,
     /** A pin taken off the board, one step of the history. */
@@ -111,15 +106,15 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
     /** "Pin a note here…": a note chosen, pinned in the middle of what is
      *  in view, on the map there (or the first map). */
     async pinHere(): Promise<void> {
-      const maps = mapsOf(scene() as unknown as El[]);
+      const maps = pinMaps(scene() as unknown as El[]);
       if (maps.length === 0) {
         host.status(ms.pinNeedsMap);
         return;
       }
-      const path = await host.pickFile();
+      const path = await host.pickFile("", { title: ms.pinAsk });
       if (!path) return;
       const [cx, cy] = center();
-      const under = mapAt(scene() as unknown as El[], cx, cy);
+      const under = pinMapAt(scene() as unknown as El[], cx, cy);
       const map = under ?? maps[0];
       if (!map) return;
       const at: [number, number] = under ? [cx, cy] : [map.x + map.width / 2, map.y + map.height / 2];
@@ -199,7 +194,8 @@ export function readerActions(d: ReaderDeps) {
   const ms = mapStrings(d.host.lang);
   const projected = async (a: Api): Promise<{ kept: readonly ExcalidrawElement[]; shown: CanvasDoc | null }> => {
     const kept = a.getSceneElementsIncludingDeleted();
-    const json = JSON.stringify(fromElements(kept as unknown as El[], d.doc.current, a.getAppState().viewBackgroundColor));
+    // The tracing as the file holds it, hidden, whatever this window shows.
+    const json = JSON.stringify(fromElements(allHidden(kept) as unknown as El[], d.doc.current, a.getAppState().viewBackgroundColor));
     return { kept, shown: d.host.secret ? parseCanvas(await d.host.secret.project(json)) : null };
   };
   return {

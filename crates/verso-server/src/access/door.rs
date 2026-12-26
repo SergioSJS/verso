@@ -243,6 +243,17 @@ impl Door {
         self.asker.seat()
     }
 
+    /// Whether the asker is a co-game-master at the table that holds `path`,
+    /// and the table is open (ADR 0121 item 22, T9c): served what the game
+    /// master is served there, by the rules' one answer
+    /// ([`AccessFacts::co_master_of`]).
+    #[must_use]
+    pub fn co_master_at(&self, path: &str) -> bool {
+        !self.asker.link
+            && self.asker.role.is_some()
+            && self.facts.co_master_of(&self.asker.account, path)
+    }
+
     /// Whether the folder has a table.
     #[must_use]
     pub fn has_table(&self) -> bool {
@@ -532,37 +543,7 @@ impl Door {
                 let Some(path) = args["path"].as_str().map(|p| self.full(p)) else {
                     return Err(crate::rpc::refused(READS));
                 };
-                let mut verdict = self.write_verdict(&path);
-                // A file that is no note, board or base is a file sent: a
-                // player's device sends none this way (S8).
-                if verdict.allowed()
-                    && self.veiled()
-                    && self.seat() != Seat::Master
-                    && !Kind::of_path(&path).is_note_like()
-                {
-                    verdict = Verdict::Deny(super::Reason::NoRight);
-                }
-                // A board is never put whole by a player, seen or not (H).
-                if self.veiled() && Kind::of_path(&path) == Kind::Board {
-                    verdict = Verdict::Deny(super::Reason::ReadOnly);
-                }
-                // A path the person does not see is a new file to them (the
-                // name is kept off the hidden one): judged like a free name.
-                let unseen = self.veiled() && !self.may_path(Action::See, &path).allowed();
-                if verdict.allowed() && self.veiled() && !unseen {
-                    // Notes and boards are what a device holds projected.
-                    // A note is put only by one who is served it whole: the
-                    // projection written back would erase its secret blocks.
-                    let whole = match Kind::of_path(&path) {
-                        Kind::Board => false,
-                        Kind::Note => self.serves_whole(&path),
-                        _ => true,
-                    };
-                    if !whole {
-                        verdict = Verdict::Deny(super::Reason::ReadOnly);
-                    }
-                }
-                if verdict.allowed() {
+                if self.put_verdict(&path).allowed() {
                     Ok(())
                 } else {
                     Err(crate::rpc::refused(READS))
@@ -571,6 +552,52 @@ impl Door {
             "sync_delete" => self.check_write("delete_entry", args),
             _ => self.check_write("rename_entry", args),
         }
+    }
+
+    /// The judgement of a device's put of `path` (a path of the folder):
+    /// what [`Door::check_sync`] answers a `sync_put`.
+    fn put_verdict(&self, path: &str) -> Verdict {
+        let mut verdict = self.write_verdict(path);
+        // A file that is no note, board or base is a file sent: a player's
+        // device sends none this way (S8).
+        if verdict.allowed()
+            && self.veiled()
+            && self.seat() != Seat::Master
+            && !Kind::of_path(path).is_note_like()
+        {
+            verdict = Verdict::Deny(super::Reason::NoRight);
+        }
+        // A board is never put whole by a player, seen or not (H).
+        if self.veiled() && Kind::of_path(path) == Kind::Board {
+            verdict = Verdict::Deny(super::Reason::ReadOnly);
+        }
+        // A path the person does not see is a new file to them (the name is
+        // kept off the hidden one): judged like a free name.
+        let unseen = self.veiled() && !self.may_path(Action::See, path).allowed();
+        if verdict.allowed() && self.veiled() && !unseen {
+            // Notes and boards are what a device holds projected. A note is
+            // put only by one who is served it whole: the projection written
+            // back would erase its secret blocks.
+            let whole = match Kind::of_path(path) {
+                Kind::Board => false,
+                Kind::Note => self.serves_whole(path),
+                _ => true,
+            };
+            if !whole {
+                verdict = Verdict::Deny(super::Reason::ReadOnly);
+            }
+        }
+        verdict
+    }
+
+    /// Whether a device of the person holds the file at `path` (a path of
+    /// the folder) as it is and may put it back: one it sees, whose put
+    /// [`Door::check_sync`] accepts. The links in any other that a rename
+    /// by the device makes stale are the server's to rewrite (ADR 0113 S8,
+    /// H): the device's put of that rewrite would be refused.
+    #[must_use]
+    pub fn puts_back(&self, path: &str) -> bool {
+        self.may_path(Action::See, path).allowed() && self.put_verdict(path).allowed()
     }
 
     /// A write to `path`: editing it. A player writing to a path they do not
@@ -842,12 +869,17 @@ impl Door {
     /// contar"): the rewrites of those notes are taken out of the answer —
     /// the server writes them itself — and what is left names only what the
     /// person sees. The rewrites to write, still in the folder's own paths.
+    ///
+    /// A board's rewrite is the server's whatever her rights on it (Fable
+    /// 2026-11-22 server B2): its `before` and `after` are the board's whole
+    /// file — walls, secret pins, the game master's keys — and a player is
+    /// served a board only cut, so it never reaches her answer.
     pub fn take_unowned(&self, answer: &mut Value) -> Vec<crate::share_links::Outside> {
         let mut out = Vec::new();
         if let Some(list) = answer["rewrites"].as_array_mut() {
             list.retain(|w| {
                 let path = w["path"].as_str().unwrap_or_default();
-                if self.may_path(Action::Edit, path).allowed() {
+                if !crate::readers::is_board(path) && self.may_path(Action::Edit, path).allowed() {
                     return true;
                 }
                 if let (Some(revision), Some(after)) = (w["revision"].as_str(), w["after"].as_str())
@@ -855,6 +887,7 @@ impl Door {
                     out.push(crate::share_links::Outside {
                         path: path.to_owned(),
                         revision: revision.to_owned(),
+                        before: w["before"].as_str().unwrap_or_default().to_owned(),
                         after: after.to_owned(),
                     });
                 }
@@ -1052,6 +1085,21 @@ pub fn may_client(
     may(&facts, &asker_of(c), action, &Target::new(path, kind)).allowed()
 }
 
+/// [`may_client`] for the window with this id; a window that is not known
+/// may do nothing (fails closed).
+#[must_use]
+pub fn may_client_id(
+    server: &Server,
+    client: &str,
+    action: Action,
+    path: &str,
+    kind: Kind,
+) -> bool {
+    verso_service::lock(&server.clients)
+        .get(client)
+        .is_some_and(|c| may_client(server, c, action, path, kind))
+}
+
 /// The facts of `folder` for `account`: the veil's snapshot of the tables
 /// and the sets (cheap to clone), and the rights of `account` read now — a
 /// right given or taken back holds at the next door, not at the next time
@@ -1079,6 +1127,7 @@ fn why_out(w: &super::Why) -> verso_contract::AccessWhy {
     use verso_contract::AccessWhy as W;
     match w {
         super::Why::Master => W::Master,
+        super::Why::CoMaster => W::CoMaster,
         super::Why::Role => W::Role,
         super::Why::Own => W::Own,
         super::Why::Folder(p) => W::Folder { path: p.clone() },
@@ -1124,7 +1173,10 @@ impl Door {
         verso_contract::FolderAccess {
             seat: match self.seat() {
                 Seat::Master => AccessSeat::Master,
-                Seat::Player => AccessSeat::Player,
+                // The door's seat is the role's: a co-game-master is told by
+                // each table (`CampaignTable::co_master`), the folder has
+                // many tables.
+                Seat::Player | Seat::CoMaster => AccessSeat::Player,
                 Seat::Visitor => AccessSeat::Visitor,
                 Seat::Stranger => AccessSeat::None,
             },

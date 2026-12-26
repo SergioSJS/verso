@@ -54,7 +54,8 @@ test("the window scales itself up and its status bar and empty state are tidy", 
       .filter((r) => r.width > 0 && r.height > 0)
       .map((r) => r.top + r.height / 2),
   );
-  expect(centres.length).toBeGreaterThan(3);
+  // (The side bars' toggles left it for the top row, 2026-12-06: the bell and the bug stay.)
+  expect(centres.length).toBeGreaterThanOrEqual(2);
   expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(2 * m.zoom);
 
   // No lone band above the lesson.

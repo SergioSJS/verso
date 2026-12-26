@@ -54,6 +54,11 @@ pub(crate) struct Win {
 }
 
 impl Win {
+    /// A socket already open (a lens's page), as a window.
+    pub(crate) fn from_socket(ws: Socket) -> Self {
+        Self { ws, n: 10 }
+    }
+
     pub(crate) async fn open(r: &Running, b: &Browser, id: &str) -> (Self, Value) {
         let mut ws = connect(r, Some(&b.cookie), Some(&r.origin()), None)
             .await

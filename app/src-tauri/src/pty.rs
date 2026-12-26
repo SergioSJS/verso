@@ -607,6 +607,55 @@ pub(crate) fn cli_word(cli: AiCli) -> &'static str {
     }
 }
 
+/// What the launcher types to start a tool (item 14): its word, and on
+/// Windows its `.cmd` launcher where npm put one beside a `.ps1`
+/// ([`launcher_word`]).
+#[cfg(windows)]
+pub(crate) fn typed_word(cli: AiCli) -> String {
+    launcher_word(
+        cli_word(cli),
+        std::env::var_os("PATH").as_deref(),
+        std::path::Path::is_file,
+    )
+}
+
+/// What the launcher types to start a tool (item 14): its word.
+#[cfg(not(windows))]
+pub(crate) fn typed_word(cli: AiCli) -> String {
+    cli_word(cli).to_owned()
+}
+
+/// Windows (the Windows round of 2026-11-19, `[PROPOSED]` in ADR 0115): npm
+/// installs a tool as three launchers — `claude`, `claude.ps1`,
+/// `claude.cmd` — and Windows PowerShell 5.1 runs the `.ps1`, which its
+/// default policy (Restricted) refuses: "running scripts is disabled". In
+/// the first directory of `path` that has the tool as a program the shell
+/// would run, a `.cmd` beside a `.ps1` is typed instead, which any policy
+/// runs; anything else (a native `.exe`, a `.cmd` alone) is the plain word.
+/// The policy itself is never changed.
+#[cfg(any(windows, test))]
+pub(crate) fn launcher_word(
+    word: &str,
+    path: Option<&std::ffi::OsStr>,
+    is_file: impl Fn(&std::path::Path) -> bool,
+) -> String {
+    let Some(path) = path else {
+        return word.to_owned();
+    };
+    for dir in std::env::split_paths(path) {
+        let has = |ext: &str| is_file(&dir.join(format!("{word}.{ext}")));
+        let ps1 = has("ps1");
+        let cmd = has("cmd");
+        if ps1 && cmd {
+            return format!("{word}.cmd");
+        }
+        if ps1 || cmd || has("exe") || has("bat") || has("com") {
+            return word.to_owned();
+        }
+    }
+    word.to_owned()
+}
+
 /// Every tool the detection asks about, in the order the window lists them.
 pub(crate) const CLIS: [AiCli; 6] = [
     AiCli::Claude,
@@ -762,21 +811,121 @@ pub(crate) fn after_cursor_query(first: &[u8]) -> Option<&[u8]> {
 /// question, on a terminal of its own (so its startup files run as in a
 /// terminal tab), for at most `within`.
 pub(crate) fn detect(start: &Start, within: Duration) -> Result<Vec<AiCli>, String> {
+    ask(detect_command(start), within).map(|answer| found_in(&answer))
+}
+
+/// The sessions of the detections that run now (Unix): the app's exit ends
+/// them too, as it ends its terminals', before the process goes.
+#[cfg(unix)]
+static ASKING: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+/// A detection's shell, ended whatever comes of the question: the answer
+/// read, the time up, an error, the app quitting. An interactive login
+/// shell whose startup files hang never ends by itself, and one whose
+/// startup files start a helper in the background (a forked `zsh` with the
+/// shell's own command line, in a group of its own and the shell's
+/// session) leaves that helper behind when the shell alone is killed; once
+/// the app is gone it is the system's (48 of them on the maintainer's Mac
+/// after six days, 2026-11-22). So, as a
+/// terminal's close (item 13): a hang-up to the shell's group and the
+/// terminal's foreground group, the shell killed and waited for, then a
+/// kill to those groups and to every process left in its session; on
+/// Windows the job's whole tree.
+struct Asked {
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+    master: Option<Box<dyn MasterPty + Send>>,
+    #[cfg(unix)]
+    session: Option<i32>,
+    #[cfg(windows)]
+    job: Option<win32job::Job>,
+}
+
+impl Asked {
+    fn new(
+        child: Box<dyn portable_pty::Child + Send + Sync>,
+        master: Box<dyn MasterPty + Send>,
+    ) -> Self {
+        #[cfg(unix)]
+        let session = child.process_id().and_then(|p| i32::try_from(p).ok());
+        #[cfg(unix)]
+        if let Some(session) = session {
+            lock(&ASKING).push(session);
+        }
+        #[cfg(windows)]
+        let job = windows_job(child.as_raw_handle());
+        Self {
+            child,
+            master: Some(master),
+            #[cfg(unix)]
+            session,
+            #[cfg(windows)]
+            job,
+        }
+    }
+
+    fn master(&self) -> Result<&(dyn MasterPty + Send), String> {
+        self.master
+            .as_deref()
+            .ok_or_else(|| "the terminal is closed".to_owned())
+    }
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        let groups: Vec<i32> = {
+            let foreground = self.master.as_ref().and_then(|m| m.process_group_leader());
+            let groups: Vec<i32> = self.session.into_iter().chain(foreground).collect();
+            signal_groups(&groups, nix::sys::signal::Signal::SIGHUP);
+            groups
+        };
+        let _ = self.child.kill();
+        #[cfg(windows)]
+        drop(self.job.take());
+        drop(self.master.take());
+        let _ = self.child.wait();
+        #[cfg(unix)]
+        {
+            signal_groups(&groups, nix::sys::signal::Signal::SIGKILL);
+            if let Some(session) = self.session {
+                end_session(session);
+                lock(&ASKING).retain(|s| *s != session);
+            }
+        }
+    }
+}
+
+/// The app exits while a detection runs: what it started is killed with
+/// its session in the exit path itself (the detection's own thread is not
+/// waited for). On Windows the job closes with the process.
+pub(crate) fn end_detections() {
+    #[cfg(unix)]
+    for session in std::mem::take(&mut *lock(&ASKING)) {
+        signal_groups(&[session], nix::sys::signal::Signal::SIGKILL);
+        end_session(session);
+    }
+}
+
+/// Run `cmd` on a terminal of its own and keep what it prints until the end
+/// mark, for at most `within`; whatever comes of it, the program and
+/// everything it started have ended when this returns (`Asked`).
+pub(crate) fn ask(cmd: CommandBuilder, within: Duration) -> Result<String, String> {
     let pair = portable_pty::native_pty_system()
         .openpty(PtySize::default())
         .map_err(|e| format!("could not open a terminal: {e}"))?;
-    let mut child = pair
+    let child = pair
         .slave
-        .spawn_command(detect_command(start))
+        .spawn_command(cmd)
         .map_err(|e| format!("could not start the shell: {e}"))?;
     drop(pair.slave);
-    let mut reader = pair
-        .master
+    let asked = Asked::new(child, pair.master);
+    let mut reader = asked
+        .master()?
         .try_clone_reader()
         .map_err(|e| format!("could not read the terminal: {e}"))?;
     #[cfg(windows)]
-    let mut writer = pair
-        .master
+    let mut writer = asked
+        .master()?
         .take_writer()
         .map_err(|e| format!("could not write to the terminal: {e}"))?;
     let heard = Arc::new(Mutex::new(Vec::<u8>::new()));
@@ -815,8 +964,7 @@ pub(crate) fn detect(start: &Start, within: Duration) -> Result<Vec<AiCli>, Stri
         });
     }
     let _ = at_done.recv_timeout(within);
-    let _ = child.kill();
-    drop(pair.master);
+    drop(asked);
     let answer = String::from_utf8_lossy(&lock(&heard)).into_owned();
-    Ok(found_in(&answer))
+    Ok(answer)
 }

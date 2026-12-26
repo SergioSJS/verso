@@ -594,10 +594,23 @@ fn run(args: &[OsString]) -> Output {
             return out;
         }
     };
-    let opened = match (&folder, &command) {
-        (Some(folder), _) => Workspace::open(folder, None),
-        (None, Command::McpKey { key }) => Workspace::reopen(key, None),
+    let named = match (folder, &command) {
+        (Some(folder), _) => Ok(folder),
+        (None, Command::McpKey { key }) => Workspace::folder_of(key, None),
         (None, _) => Err(CoreError::UnknownFolder),
+    };
+    if named
+        .as_ref()
+        .is_ok_and(|f| Workspace::index_is_newer(f, None).unwrap_or(false))
+    {
+        out.stderr.push(text(&Msg::IndexIsNewer, lang));
+        out.code = 3;
+        return out;
+    }
+    let opened = match (named, &command) {
+        (Ok(_), Command::McpKey { key }) => Workspace::reopen(key, None),
+        (Ok(folder), _) => Workspace::open(&folder, None),
+        (Err(e), _) => Err(e),
     };
     let mut ws = match opened {
         Ok(ws) => ws,
@@ -607,6 +620,21 @@ fn run(args: &[OsString]) -> Output {
             return out;
         }
     };
+    // A question is answered of the folder as it is: one incremental pass
+    // first, as `verso mcp` makes one (2026-12-23). Without it a folder
+    // never indexed had "no note found" for an answer, and a changed one
+    // yesterday's; and which files there are, a link to a picture is
+    // answered by, only the walk knows.
+    if matches!(
+        command,
+        Command::Search { .. } | Command::Backlinks { .. } | Command::Unresolved { .. }
+    ) && let Err(e) = ws.index()
+    {
+        out.stderr
+            .push(text(&Msg::IndexFailed(e.to_string()), lang));
+        out.code = 3;
+        return out;
+    }
     out.code = match command {
         // Answered above, before any folder is opened.
         Command::Help

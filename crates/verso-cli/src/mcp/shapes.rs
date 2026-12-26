@@ -49,6 +49,9 @@ pub struct FolderOut {
 #[schemars(crate = "rmcp::schemars")]
 pub struct FoldersResult {
     pub folders: Vec<FolderOut>,
+    /// What to tell the person when no folder is visible; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -160,9 +163,20 @@ pub struct ReadResult {
     pub properties: Vec<PropertyOut>,
     /// The note's tags, of the frontmatter and the body, without `#`.
     pub tags: Vec<String>,
+    /// The lines, both counted, of the note's secret blocks: only those who
+    /// may edit the note are served them (ADR 0087).
+    pub secrets: Vec<SecretOut>,
     /// The note's type, when its `type:` names a schema of the folder
     /// (ADR 0052); null for plain Markdown.
     pub note_type: Option<TypeOut>,
+}
+
+/// A secret block of a note, by its lines.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct SecretOut {
+    pub first_line: u32,
+    pub last_line: u32,
 }
 
 /// A note's type: `typed` by one schema (with its declared properties),
@@ -364,6 +378,52 @@ pub struct BoardParams {
     pub path: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct DatesParams {
+    /// The folder, by its name or key (`list_folders`): required by the
+    /// server for all of Verso, optional for a folder's own server.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// The first day, `YYYY-MM-DD`.
+    pub from: String,
+    /// The last day, `YYYY-MM-DD`; the same as `from` for one day.
+    pub to: String,
+    /// Only this property (case and accents ignored).
+    pub property: Option<String>,
+}
+
+/// A date of a note.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct DateOut {
+    pub path: String,
+    /// The property that holds it.
+    pub property: String,
+    /// As written: a day, or a day and an hour (the clock's, no zone).
+    pub start: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    /// The rule it comes back by, as written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
+    /// The last day it may come back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    /// The days it does not happen.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(default)]
+    pub except: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct DatesResult {
+    pub dates: Vec<DateOut>,
+    /// More than 500: the first ones were given. Ask for fewer days.
+    pub truncated: bool,
+}
+
 /// A card of a board: a note or a file (`file`), a text (`text`, Markdown),
 /// a web page (`url`) or a group (`label`), with its box on the board and
 /// the group it sits in.
@@ -373,16 +433,190 @@ pub struct CardOut {
     pub id: String,
     /// `text`, `file`, `link` or `group`.
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
+    /// The part of the file it shows: `#Heading`, `#^id`, `#page=3`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subpath: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// `1` to `6`, the canvas's colours, or `#rrggbb`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     pub x: f64,
     pub y: f64,
     pub width: f64,
     pub height: f64,
     /// The id of the smallest group that holds the card, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Kept from the players; absent when they see it (the fog aside).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(default)]
+    pub hidden: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene: Option<SceneOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<TokenOut>,
+}
+
+/// A scene of the virtual tabletop (ADR 0121).
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct SceneOut {
+    /// The id of the card that is its map.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
+    /// `square`, `hex-pointy` or `hex-flat`; absent without a grid.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<String>,
+    /// The side of a cell, in the units of `x` and `y`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell: Option<f64>,
+    /// What a cell measures, in `unit` (`m`, `ft`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// `daylight`, `dim` or `dark`.
+    pub light: String,
+    /// `rain`, `snow` or `mist`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weather: Option<String>,
+    /// How many walls, doors aside.
+    pub walls: usize,
+    /// How many lights are placed in it.
+    pub lights: usize,
+    pub doors: Vec<DoorOut>,
+    pub teleports: Vec<TeleportOut>,
+    /// The sound files it plays.
+    pub sounds: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct DoorOut {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub open: bool,
+    pub locked: bool,
+    /// The players do not know of it.
+    pub secret: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct TeleportOut {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    /// The id of the point it leads to; absent for an arrival only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// The board that point is on, when it is another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+    /// Whether the players see the point.
+    pub shown: bool,
+}
+
+/// A token of the virtual tabletop.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct TokenOut {
+    /// The name the players read, when it was given one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Which one it is, where several share a name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    /// Its side, in cells.
+    pub size: f64,
+    /// The states marked on it: `dead`, `prone`, `asleep`, `stunned`,
+    /// `bound`, `afraid`, `poisoned`, `focus`, `marked`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(default)]
+    pub marks: Vec<String>,
+    /// Its own hit points, `full` or a number; absent when they are its
+    /// note's, in the note's properties.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hp: Option<Value>,
+    /// The light it carries: `lit` or `out`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<String>,
+}
+
+/// A card as the core reads it, said to an agent.
+pub fn card_out(c: verso_core::board::BoardCard) -> CardOut {
+    CardOut {
+        id: c.id,
+        kind: c.kind,
+        text: c.text,
+        file: c.file,
+        subpath: c.subpath,
+        url: c.url,
+        label: c.label,
+        color: c.color,
+        x: c.x,
+        y: c.y,
+        width: c.width,
+        height: c.height,
+        group: c.group,
+        hidden: c.hidden,
+        scene: c.scene.map(|s| SceneOut {
+            map: s.map,
+            grid: s.grid,
+            cell: s.cell,
+            distance: s.distance,
+            unit: s.unit,
+            light: s.light,
+            weather: s.weather,
+            walls: s.walls,
+            lights: s.lights,
+            doors: s
+                .doors
+                .into_iter()
+                .map(|d| DoorOut {
+                    id: d.id,
+                    x: d.x,
+                    y: d.y,
+                    open: d.open,
+                    locked: d.locked,
+                    secret: d.secret,
+                })
+                .collect(),
+            teleports: s
+                .teleports
+                .into_iter()
+                .map(|p| TeleportOut {
+                    id: p.id,
+                    x: p.x,
+                    y: p.y,
+                    to: p.to,
+                    board: p.board,
+                    shown: p.shown,
+                })
+                .collect(),
+            sounds: s.sounds,
+        }),
+        token: c.token.map(|t| TokenOut {
+            name: t.name,
+            number: t.number,
+            size: t.size,
+            marks: t.marks,
+            hp: t
+                .hp
+                .map(|h| h.map_or_else(|| Value::from("full"), Value::from)),
+            light: t
+                .light
+                .map(|lit| if lit { "lit" } else { "out" }.to_owned()),
+        }),
+    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -409,6 +643,10 @@ pub struct BoardResult {
     /// The texts written in the board's drawing, freehand notes that are
     /// not cards.
     pub annotations: Vec<String>,
+    /// Those of them kept from the players.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(default)]
+    pub hidden_annotations: Vec<String>,
     /// The board had more than 2000 cards or drawn texts: the first ones
     /// were given.
     pub truncated: bool,

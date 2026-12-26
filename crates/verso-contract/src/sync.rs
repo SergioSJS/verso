@@ -34,6 +34,11 @@ pub struct SyncStatus {
     pub receiving: u32,
     /// When paused for deletions, how many it would delete (item 9).
     pub deletions: Option<u32>,
+    /// Of those, how many are files of this computer: the server has them
+    /// no more, or this account is not given them any more (another account
+    /// signed in here, a table's access changed). `None` when not said.
+    #[serde(default)]
+    pub deletions_here: Option<u32>,
     /// The conflict copies in the folder (item 8), by path.
     pub conflicts: Vec<String>,
     /// Files not synced, each with its reason (item 13).
@@ -50,7 +55,7 @@ pub struct SyncStatus {
     /// The last error, said (in English, for the log).
     pub message: Option<String>,
     /// What the last error was, for the window to say in its language:
-    /// `not_signed_in`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
+    /// `not_signed_in`, `other_account`, `unknown_account`, `signed_out`, `version`, `folder_gone`, `table_closed`, `table_moved`, `failed`;
     /// with the state `off`, `revoked`.
     pub problem: Option<String>,
     /// With the problem `version`: what each side runs — two builds of one
@@ -154,8 +159,12 @@ pub struct SyncRefused {
     pub path: String,
     /// `reader`, `quota`, `placeholder`, `too_large`, `name_taken`,
     /// `case_twin_there` (two names on the server that differ only in
-    /// case: this computer keeps one, spec Q8), `name_invalid`, `changed`
-    /// or `failed`.
+    /// case: this computer keeps one, spec Q8), `name_invalid`,
+    /// `scene_old_server` (a board with a scene, and a server of a release
+    /// that would show it whole to its players), `table_left` (a new file at
+    /// the old name of a table's folder), `kept_at_table` (hidden there, and
+    /// taken out of it, or copied), `table_name_taken` (in a table's folder
+    /// renamed here to the name of another one there), `changed` or `failed`.
     pub reason: String,
     pub message: String,
 }
@@ -195,4 +204,68 @@ pub struct SyncLogEntry {
     /// share says neither.
     pub by: Option<String>,
     pub device: Option<String>,
+    /// A note, a base or a board merged (`merged`, ADR 0122): the counts,
+    /// and the merge kept for "See what was merged" and "Undo the merge".
+    /// None for two appends joined.
+    #[serde(default)]
+    pub merge: Option<SyncMerged>,
+    /// A conflict's copy of a file that merges by block, made all the same:
+    /// why it was not merged (ADR 0122 item 9) — `no_base`, `too_large`,
+    /// `too_many_blocks`, `too_many_edits`, `not_text`, `line_ends`,
+    /// `frontmatter`, `same_key`, `unsplit`, `same_element` (a board's
+    /// element changed on both sides) or `board` (a board not read element
+    /// by element).
+    #[serde(default)]
+    pub why: Option<String>,
+}
+
+/// The counts of one merge by block, as the log says them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMerged {
+    /// The merge as this device keeps it (30 days); none when it could not
+    /// be kept.
+    pub id: Option<u32>,
+    /// Blocks changed on this device alone.
+    pub here: u32,
+    /// Blocks changed on the server alone.
+    pub there: u32,
+    /// Blocks changed differently on both: each a `> [!conflict]` callout
+    /// in the note.
+    pub conflicts: u32,
+}
+
+/// A merge by block this device made, kept 30 days (ADR 0122 item 9).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMerge {
+    pub id: u32,
+    pub path: String,
+    /// `YYYY-MM-DDTHH:MM:SSZ`.
+    pub at: String,
+    pub here: u32,
+    pub there: u32,
+    pub conflicts: u32,
+    /// Who made the server's version, as its log said.
+    pub by: Option<String>,
+    /// When it was undone, if it was.
+    pub undone: Option<String>,
+}
+
+/// "See what was merged": the base both sides last agreed on, and the
+/// result in pieces, each changed piece marked with where it came from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMergeView {
+    pub merge: SyncMerge,
+    pub base: String,
+    pub pieces: Vec<SyncMergePiece>,
+    /// Whether the note is still as the merge left it: undo is offered only
+    /// then.
+    pub current: bool,
+}
+
+/// A stretch of a merge's result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMergePiece {
+    pub text: String,
+    /// `here`, `there`, `both` or `conflict`; none for the base's own text.
+    pub origin: Option<String>,
 }

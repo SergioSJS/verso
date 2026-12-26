@@ -369,6 +369,86 @@ test("a secret roll: the roller and the owners have it, the others a line withou
   assert.deepEqual(f.calls.at(-1).slice(0, 5), ["roll", "1d6", null, "N.md", null]);
 });
 
+test("the Secret mode chosen holds across a rejoin of the same table, and is not carried to another table", async () => {
+  // A rejoin (the link back, a switch flipped, another table and back) builds the table anew;
+  // the game master's next roll must not go out public because of it.
+  const f = fake({ table: "Campanha" });
+  const t = await m.openServerTable({ ...f.deps, folder: "/f" });
+  t.secret = true;
+  await t.close();
+  const again = await m.openServerTable({ ...f.deps, folder: "/f" });
+  assert.equal(again.secret, true);
+  await again.roll("1d20", { secret: again.secret });
+  assert.deepEqual(f.calls.at(-1).slice(0, 5), ["roll", "1d20", null, null, true]);
+  // Another table, or the same table name in another folder, starts public.
+  const other = await m.openServerTable({ ...fake({ table: "Outra" }).deps, folder: "/f" });
+  assert.equal(other.secret, false);
+  const elsewhere = await m.openServerTable({ ...fake({ table: "Campanha" }).deps, folder: "/g" });
+  assert.equal(elsewhere.secret, false);
+  // Back to public holds too.
+  again.secret = false;
+  const third = await m.openServerTable({ ...f.deps, folder: "/f" });
+  assert.equal(third.secret, false);
+});
+
+test("a roll the server refused says so, apart from one that never reached it (review 2026-12-06)", async () => {
+  const f = fake();
+  const t = await m.openServerTable(f.deps);
+  f.api.roll = () => Promise.resolve({ status: "error", error: { kind: "refused", message: "join the table first" } });
+  assert.deepEqual(await t.roll("1d20", { path: "N.md" }), { error: "E:join the table first", unavailable: false });
+  f.api.roll = () => Promise.resolve({ status: "error", error: { kind: "unavailable", message: "gone" } });
+  assert.deepEqual(await t.roll("1d20", { path: "N.md" }), { error: "E:gone", unavailable: true });
+  f.api.roll = () => Promise.reject(new Error("socket closed"));
+  assert.equal((await t.roll("1d20")).unavailable, true);
+});
+
+test("a note's die refused by the table's server is not rolled here with a false reason (review 2026-12-06)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const card = readFileSync(new URL("../src/dice/card.ts", import.meta.url), "utf8");
+  const atTable = card.slice(card.indexOf("if (isServerTable(table)) {"), card.indexOf("return { roll: rollHere(notation, source), row: null, from: null, note: null };"));
+  assert.match(atTable, /if \("error" in t && !t\.unavailable\) return \{ roll: null, row: null, from: null, note: ds\.refused\(t\.error\) \};/);
+});
+
+test("See earlier keeps bringing older entries once the window holds its most (review 2026-12-06)", async () => {
+  // One second apart, in the order of their numbers.
+  const at = (id) => new Date(Date.UTC(2026, 9, 22, 12) + id * 1000).toISOString().replace(".000Z", "Z");
+  const w = (id) => wire(id, { at: at(id) });
+  const f = fake({ entries: Array.from({ length: m.HELD }, (_, i) => w(2001 + i)), more: true });
+  const asked = [];
+  f.api.history = (before, limit) => {
+    asked.push(before);
+    const top = Number(before);
+    return Promise.resolve({ status: "ok", data: { entries: Array.from({ length: limit }, (_, i) => w(top - limit + i)), more: true } });
+  };
+  const t = await m.openServerTable(f.deps);
+  assert.equal(t.entries().length, m.HELD);
+  assert.equal(await t.loadOlder(), null);
+  assert.equal(t.entries()[0].id, String(2001 - m.PAGE), "the page asked for is shown, not dropped at once");
+  assert.equal(t.entries().length, m.HELD + m.PAGE);
+  assert.equal(t.entries().at(-1).id, String(2000 + m.HELD), "the newest stay");
+  await t.loadOlder();
+  assert.deepEqual(asked, ["2001", String(2001 - m.PAGE)], "each press goes further back");
+  // A live entry still comes in at the end; the log keeps its new size, the oldest going first.
+  f.fire("table-entry", w(9000));
+  assert.equal(t.entries().at(-1).id, "9000");
+  assert.equal(t.entries().length, m.HELD + 2 * m.PAGE);
+});
+
+test("See earlier stops, said by its button going, once the window holds as much as it may page (review 2026-12-06)", async () => {
+  const at = (id) => new Date(Date.UTC(2026, 9, 22, 12) + id * 1000).toISOString().replace(".000Z", "Z");
+  const w = (id) => wire(id, { at: at(id) });
+  const f = fake({ entries: Array.from({ length: m.HELD }, (_, i) => w(100_001 + i)), more: true });
+  f.api.history = (before, limit) => Promise.resolve({ status: "ok", data: { entries: Array.from({ length: limit }, (_, i) => w(Number(before) - limit + i)), more: true } });
+  const t = await m.openServerTable(f.deps);
+  let presses = 0;
+  while (t.more() && presses < 1000) {
+    await t.loadOlder();
+    presses++;
+  }
+  assert.ok(presses < 1000, "the button goes");
+  assert.equal(t.entries().length, m.HELD_PAGED);
+});
+
 test("what each role may do", async () => {
   const mk = async (role) => m.openServerTable(fake({ role, entries: [wire(1, { by_id: "acc-ana", by: "Ana" }), wire(2), rollWire(3, { by_id: "acc-ana", by: "Ana" })] }).deps);
   const owner = await mk("owner");

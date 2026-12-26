@@ -6,6 +6,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { cpuNow } from "./cpu.mjs";
 
 await esbuild.build({
   entryPoints: ["src/datagraph/entry.ts"],
@@ -19,9 +20,9 @@ const D = await import("./.bundles/datagraph.test-bundle.mjs");
 
 const rows = (t, id) => t.nodes[id].rows.map((r) => `${r.key}=${r.text}`);
 const ms = (f) => {
-  const t0 = performance.now();
+  const t0 = cpuNow();
   const r = f();
-  return [r, Math.round(performance.now() - t0)];
+  return [r, Math.round(cpuNow() - t0)];
 };
 
 describe("JSON", () => {

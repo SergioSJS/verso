@@ -55,6 +55,28 @@ test("the game master makes a folder a table, releases and hides notes, and the 
   await expect(cripta.locator(".hidden-mark")).toHaveCount(1);
 });
 
+test("a note the table sees through its folder wears no lock, and says who sees it", async ({ app }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await app.page.evaluate(() => {
+    window.__harness.campaign.tables = [{ root: "", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+  const cripta = row(app, "Mundo/Cripta.md");
+  await expect(cripta.locator(".hidden-mark")).toHaveCount(1);
+  // The folder is shown to the table; its note has no access of its own.
+  await app.page.locator('summary[data-folder="Mundo"]').click({ button: "right" });
+  await app.page.getByRole("menuitem", { name: /^Acesso/ }).click();
+  const folder = app.page.getByRole("dialog", { name: /^Acesso · pasta “Mundo”/ });
+  await folder.getByRole("combobox", { name: "Toda a mesa", exact: true }).selectOption({ label: "Vê" });
+  await folder.getByRole("button", { name: "Aplicar" }).click();
+  await expect.poll(async () => (await app.calls("access_set")).length).toBe(1);
+  await folder.getByRole("button", { name: "Fechar" }).click();
+  await expect(cripta.locator(".hidden-mark")).toHaveCount(0);
+  await expect(row(app, "Barão.md").locator(".hidden-mark")).toHaveCount(1);
+  await cripta.click({ button: "right" });
+  await expect(app.page.getByRole("menuitem", { name: /^Acesso… · 1 vê/ })).toBeVisible();
+});
+
 test("a name made secret, a note given to the group, and the folder's access, all in the one dialog", async ({ app }) => {
   await furnish(app, "?vault=empty&table=owner");
   await app.page.evaluate(() => {

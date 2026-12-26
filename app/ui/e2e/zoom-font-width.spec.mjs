@@ -75,8 +75,8 @@ for (const [zoom, w, h] of [["50", 2800, 1800], ["200", 700, 450]]) {
 test("the font size changes the notes' text only, and the slider stays under the pointer", async ({ app, page }) => {
   await app.open();
   await app.quickOpen("01 - Guia");
-  await expect(page.locator(".preview").first()).toBeVisible();
-  const before = { note: await px(page, ".preview"), root: await px(page, "html"), rail: await px(page, ".status-bar") };
+  await expect(page.locator("div.preview").first()).toBeVisible();
+  const before = { note: await px(page, "div.preview"), root: await px(page, "html"), rail: await px(page, ".status-bar") };
   await settings(app);
   const size = page.locator('.settings-body input[type="range"]').first();
   await size.scrollIntoViewIfNeeded();
@@ -99,7 +99,7 @@ test("the font size changes the notes' text only, and the slider stays under the
   await expect(size).toHaveValue("30");
   expect(await px(page, "html")).toBe(before.root);
   expect(await px(page, ".status-bar")).toBe(before.rail);
-  expect(await px(page, ".preview")).toBeGreaterThan(before.note * 1.8);
+  expect(await px(page, "div.preview")).toBeGreaterThan(before.note * 1.8);
   await shot(page, "font-30");
   // The interface keeps its size: the settings' own text did not grow.
   expect(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".settings-nav-item")).fontSize))).toBeLessThan(20);
@@ -109,10 +109,10 @@ test("the text width: the theme's by default, then the person's own over it", as
   await page.setViewportSize({ width: 2400, height: 1000 });
   await app.open();
   await app.quickOpen("01 - Guia");
-  await expect(page.locator(".preview").first()).toBeVisible();
+  await expect(page.locator("div.preview").first()).toBeVisible();
   const root = (attr) => page.evaluate((a) => document.documentElement.dataset[a] ?? null, attr);
   expect(await root("measure")).toBeNull();
-  const standard = await width(page, ".preview");
+  const standard = await width(page, "div.preview");
   await settings(app);
   const select = page.locator(".settings-body select").filter({ has: page.locator('option[value="medium"]') });
   const rem = 15;
@@ -121,22 +121,22 @@ test("the text width: the theme's by default, then the person's own over it", as
   for (const [v, w] of Object.entries(want)) {
     await select.selectOption(v);
     expect(await root("measure")).toBe(v);
-    seen[v] = [await width(page, ".preview"), w];
+    seen[v] = [await width(page, "div.preview"), w];
   }
   expect(seen).toEqual({ narrow: [600, 600], medium: [720, 720], large: [1080, 1080] });
   await select.selectOption("standard");
-  expect(Math.abs((await width(page, ".preview")) - standard)).toBeLessThan(2);
+  expect(Math.abs((await width(page, "div.preview")) - standard)).toBeLessThan(2);
   await select.selectOption("full");
-  expect(await width(page, ".preview")).toBeGreaterThan(standard + 200);
+  expect(await width(page, "div.preview")).toBeGreaterThan(standard + 200);
   await shot(page, "width-full");
   // The person's choice wins over a theme's "line-width: narrow".
   await select.selectOption("large");
   await page.evaluate(() => { document.documentElement.dataset.lineWidth = "narrow"; });
-  expect(Math.abs((await width(page, ".preview")) - 72 * rem)).toBeLessThan(2);
+  expect(Math.abs((await width(page, "div.preview")) - 72 * rem)).toBeLessThan(2);
   // (A saved setting re-applies the theme's own choices, so the stand-in is set again.)
   await select.selectOption("theme");
   await page.evaluate(() => { document.documentElement.dataset.lineWidth = "narrow"; });
-  expect(Math.abs((await width(page, ".preview")) - 40 * rem)).toBeLessThan(2);
+  expect(Math.abs((await width(page, "div.preview")) - 40 * rem)).toBeLessThan(2);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("verso.settings")).measure)).toBe("theme");
 });
 

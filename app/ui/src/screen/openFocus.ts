@@ -26,9 +26,26 @@ let byKey = false;
 export function fromKeyboard(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "isComposing">): boolean {
   return !e.isComposing && (e.code !== "" || e.ctrlKey || e.metaKey);
 }
-if (typeof addEventListener === "function") {
-  addEventListener("keydown", (e) => { if (fromKeyboard(e)) byKey = true; }, true);
-  addEventListener("pointerdown", () => { byKey = false; }, true);
+/** Whether a line may name keys: not to who only has fingers — unless a real
+ *  keyboard is what they last used. */
+export const keysAtHand = (): boolean => !touch?.matches || byKey;
+
+/** The same for the stylesheet: `fingers-only` on the page while no key is
+ *  at hand. A window that has just loaded has had no press yet, and the
+ *  browser takes the focus given to the board for a keyboard's: a dark frame
+ *  stood around the whole map until the first tap (an iPad's browser,
+ *  2026-12-23). Written only when it changes: a key costs nothing more. */
+function acted(key: boolean): void {
+  if (key === byKey) return;
+  byKey = key;
+  mark();
+}
+const mark = (): void => void document.documentElement.classList.toggle("fingers-only", !keysAtHand());
+if (typeof addEventListener === "function" && typeof document === "object") {
+  addEventListener("keydown", (e) => { if (fromKeyboard(e)) acted(true); }, true);
+  addEventListener("pointerdown", () => acted(false), true);
+  touch?.addEventListener("change", mark);
+  mark();
 }
 
 /** Whether `el` brings up the on-screen keyboard when focused. */
@@ -66,4 +83,47 @@ export function focusOnOpen(el: HTMLElement | null | undefined, opts: { select?:
   el.focus({ preventScroll: opts.preventScroll ?? false });
   if (opts.select && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) el.select();
   return true;
+}
+
+/** `focus` once what `selector` names is drawn in `el` — a board comes in a
+ *  while after its tab —, unless the person put the keyboard elsewhere
+ *  meanwhile. */
+export function focusOnceUp(el: HTMLElement, selector: string, focus: () => void): void {
+  const at = document.activeElement;
+  const up = (): boolean => {
+    if (!el.querySelector(selector)) return false;
+    const now = document.activeElement;
+    if (now === at || now === null || now === document.body) focus();
+    return true;
+  };
+  if (up()) return;
+  const seen = new MutationObserver(() => {
+    if (up() || !el.isConnected) seen.disconnect();
+  });
+  seen.observe(el, { childList: true, subtree: true });
+}
+
+/** Watch, from now, for the person's own key or press on `target` (the
+ *  window). The function returned stops watching and says whether one came.
+ *  A folder that takes a moment to open gives the search its focus at the
+ *  end only if the person did nothing meanwhile: one who opened the
+ *  switcher (⌘P) and typed a name while the folder was still coming in
+ *  kept it, and her Enter is not sent to the search instead, which opens
+ *  the tree's first file (the server suite's share-board spec in WebKit,
+ *  2026-11-19: the board never opened, Livre.md did). */
+export function watchPerson(target: EventTarget = globalThis): () => boolean {
+  let acted = false;
+  const mark = (): void => {
+    acted = true;
+  };
+  // As an object: Node's EventTarget (the unit test) matches a removal by a
+  // bare `true` with no listener.
+  const capture = { capture: true };
+  target.addEventListener("keydown", mark, capture);
+  target.addEventListener("pointerdown", mark, capture);
+  return () => {
+    target.removeEventListener("keydown", mark, capture);
+    target.removeEventListener("pointerdown", mark, capture);
+    return acted;
+  };
 }

@@ -257,6 +257,14 @@ Accepted (2026-10-10, Status).
    *(With [0082](0082-live-co-editing-of-a-synced-folder.md) built, 2026-10-12, Revisions:
    a note live on the device makes no conflict copy of its own text; the
    copy remains for offline edits and for programs outside Verso.)*
+   *(**Merge by block**, [0122](0122-merge-by-block-of-offline-edits.md),
+   accepted and built 2026-11-15: after the append-merge, a note or a
+   `.base` changed on both sides is merged by block over the base's bytes
+   each device now keeps — a block changed on both sides is a
+   `> [!conflict]` callout in the note, not a copy — and the sync's log says
+   "merged" with its counts, or why the copy was made all the same; a board
+   merges by element (its cards and edges by id, B7, built 2026-11-16), a
+   card changed on both sides a copy; every other file stays a copy.)*
 9. **Deletions**: a file deleted on one side and unchanged on the other is
    deleted there (into the folder's `.trash/` on the computer, as every
    deletion in Verso goes — [0080](0080-the-trash-with-expiry-and-restore.md)
@@ -273,6 +281,40 @@ Accepted (2026-10-10, Status).
     local batch are sent as a rename, which the server applies as one;
     otherwise they are a delete and a create. The links a rename in Verso
     rewrites are edits of other notes and sync as such.
+    *2026-12-25 — so that a table's server gives such a create the access the
+    file had ([0113](0113-one-access-model-for-a-table.md) K.2), `sync_put`
+    has two optional arguments, each a list of pairs of a path and the hash it
+    had when both sides last agreed: `of`, the files the new one is by its own
+    name or its very bytes, said also of an upload over another file's name;
+    and `like`, every other file touched on the device since then — edited,
+    renamed, deleted or brought back; said empty too, since an app of before
+    says nothing. They are kept in the sync's state
+    (`from`) until the file has crossed, since it may cross on a later pass
+    than the delete; and once it left the folder without crossing, for when it
+    comes back, the last thousand. Past 200 names in the first or 1,000 in the second, or in
+    a folder just linked with files already in it, a list says only that it
+    cannot name them. A file changed on both sides (item 8) that is another
+    one put at that name is not merged with the server's, and both are kept;
+    one made on both sides from one template is joined, as item 8 says, when
+    it holds the whole template. Four more say of the new file what the
+    server cannot know: `still`, which of `like`, by their places in it, are
+    at their names here as both sides have them, not said of one made where
+    another waited; `waited`, the other names and
+    bytes it had here while it waited to cross; `strange`, that its folder was
+    new to both sides when it was first seen; and `since`, the last change of
+    the server this device had heard of then, by which a file made in a
+    table's folder that has another name since is told from one of a new
+    folder of the old name. `PROTOCOL` stays 2: a server of before
+    ignores the arguments, and an app of before does not send them.*
+    *2026-12-25, also — the folder of a table renamed on the device crosses as
+    a rename of that folder (the window's `rename_entry`), before its files:
+    file by file, the table stayed at the old name and its files were in none.
+    A file the table keeps from someone who would read it outside is refused
+    there (`kept_at_table`), and so is one sent to the old name of a table
+    renamed or deleted on the server (`table_left`): it stays here, with its
+    reason (item 13). A table whose new name is another folder's on the server,
+    with files this device does not have, waits whole (`table_name_taken`) for
+    the person to name one of the two again: nothing is joined.*
 11. **The first sync** of a folder never deletes: a file on one side only
     is copied to the other; a file on both with the same hash is agreed;
     with different hashes it is a conflict (item 8). The space is shown
@@ -453,3 +495,26 @@ log said `renamedFrom`. Built:
   `crates/verso-core/src/sync/tests_moved.rs` (with a seeded property of
   the plan carried out over random pictures) and `sync/remote/tests.rs`,
   and the server's `a_window_move_names_each_files_own_old_path_in_the_log`.
+
+*As built (2026-12-23).* **A copy is the account's that made it**, in the
+app as [ADR 0092](0092-the-phone-offline.md) already had it in a browser
+(*"a person signed in under another account is never handed another
+account's content"*). Found on an iPad where the game master had signed out
+and a player signed in to the same server: *Open here* gave her his copy —
+the whole board, the hidden tokens and notes — until she answered a question
+about 13 files to delete. The folder's saved state keeps the account's
+e-mail (`State::account`, written when it is bound). One bound before the
+account was kept is the account's that is signed in when it next connects;
+when another account signs in first, or that one signs out, it is said at
+that moment to be of the one that was there (`servers::keep`, `forget`),
+and with nobody there, of nobody known: then it is nobody's, its sync says
+so (`unknown_account`) and it crosses nothing until the person turns it on
+again. With another account signed in there the copy is not offered as that account's (`server_copy.rs copy_of`), its sync
+does not connect (`SyncStatus.problem` `other_account`), and *Open here*
+makes a copy of the account's own beside it. The first account signed in
+again finds its copy as it was. Who has the folder open and turns its sync
+off and on again takes it over, with the rules of any pass: a file the
+account does not receive goes to the folder's bin here, asked about when
+they are many (item 9), and one never sent up goes up as that account's,
+where the server lets it. A computer at home names no account and is not told
+apart. The files stay on the device as before: Verso does not lock them.

@@ -51,20 +51,20 @@ Inside a note being edited, `⌘⇧H` is the formatting bar's **Highlight**; to 
 
 ## Back and Forward
 
-Each pane remembers where it has been: **‹** and **›** in the tab bar, `⌘[` and `⌘]`, or the mouse's back and forward buttons.
+Each pane remembers where it has been: **‹** and **›** in the window's top-left corner, beside the files button — they act on the focused pane: with the screen split, click a pane to walk it —, `⌘[` and `⌘]`, or the mouse's back and forward buttons. On a phone, the pane's **⋯** has Back and Forward, and on Android the system's **Back** walks the pane back too, once it has closed whatever is open. When there is nowhere to go, the arrow is dimmed.
 
 ---
 
 ## The Side Panel
 
-`⌘⌥→`, or the button at the right end of the status bar, opens the panel with six tabs:
+`⌘⌥→`, or the button in the window's top-right corner, opens the panel with six tabs:
 
 - **Outline** — the open note's headings;
 - **Links** — who points to it (the **Backlinks**, and the **Unlinked mentions**) and, below, where it points to (the **Outgoing links**);
 - **Tags** — the vault's tags;
 - **Bookmarks** — the notes marked with the star;
 - **Focuses** — the named roots of the file tree;
-- **Calendar** — the daily notes (see [[12 - Daily Notes, Calendar and Templates]]).
+- **Calendar** — the notes with a date, the events and the daily notes (see [[12 - Daily Notes, Calendar and Templates]]).
 
 At a table, the panel also has **Table** and **Music**. A tab is hidden or moved with a right click — see [[10 - Tabs, Panes, Workspaces and Windows]].
 

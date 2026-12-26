@@ -145,7 +145,14 @@ from such a tab fails ("not found"): nothing recreates the note by itself.
 Text files (a `.css`, a `.json`), images and PDFs open in a tab are not read
 again when they change outside: the window checks notes. **Recommendation:**
 leave it for now and record it; a text file's editor has the same conflict
-banner on save.
+banner on save. One case is not a conflict (2026-12-01): a file written
+again outside with the very text the tab last read or saved — git putting it
+back, `touch`, a program saving it unchanged — has a new revision and the
+same text. A save refused as `changed` reads the file; holding that text, its
+revision becomes the tab's and the write goes over it once more
+(`app/ui/src/leaves/overSeen.ts`, for a note's tab too, whose check may meet
+the same file while text waits to be saved). Before, the banner showed the
+same text twice and took the view to the top of the file under the caret.
 
 ### 3.8 A folder the system will not watch
 

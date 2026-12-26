@@ -203,6 +203,21 @@ fn rows<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     local: &LocalServer,
 ) -> Result<Vec<LocalFolder>, String> {
+    rows_of(app, local, None)
+}
+
+/// [`rows`], or only the row of the folder `only` names. The list is made
+/// from what the configuration directory says; only a row's attachments
+/// folder is read from its folder (a ticked folder served in part), so a
+/// row asked alone reads no folder but its own: a window asking for its
+/// folder's row never reads another — at a start, a folder in Downloads
+/// served once made macOS ask for Downloads before anything was opened
+/// (the test of 2026-11-22).
+fn rows_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    local: &LocalServer,
+    only: Option<&str>,
+) -> Result<Vec<LocalFolder>, String> {
     let state = app.state::<App>();
     let config = state.service.config();
     let settings = local.settings()?;
@@ -210,6 +225,7 @@ fn rows<R: tauri::Runtime>(
     let ticked = settings.folders;
     Ok(verso_core::recent_folders(config)
         .into_iter()
+        .filter(|path| only.is_none_or(|key| verso_core::folder_key(path) == key))
         .map(|path| {
             let key = verso_core::folder_key(&path);
             let is_ticked = ticked.iter().any(|t| *t == path.to_string_lossy());
@@ -253,6 +269,16 @@ pub(super) async fn folders<R: tauri::Runtime>(
 ) -> Result<Vec<LocalFolder>, ContractError> {
     let local = server(&app)?;
     blocking(move || rows(&app, &local)).await
+}
+
+/// The row of the folder `key` names alone, or none when this computer
+/// does not know it: no other folder is read ([`rows_of`]).
+pub(super) async fn folder<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    key: String,
+) -> Result<Option<LocalFolder>, ContractError> {
+    let local = server(&app)?;
+    blocking(move || Ok(rows_of(&app, &local, Some(&key))?.into_iter().next())).await
 }
 
 pub(super) async fn tick<R: tauri::Runtime>(

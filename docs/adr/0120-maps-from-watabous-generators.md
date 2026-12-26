@@ -398,12 +398,82 @@ hidden.
 **Columns** (a fix seen over the picture): a column of the JSON stands on
 a corner of the grid, not in a cell; drawn there.
 
+### Into a board that is open (2026-11-21) — the author's reading
+
+**The request** (relayed by the main session on 2026-11-21, for the
+maintainer): an import made a new board every time; *"Importar mapa do
+Watabou…"* inside an open board — the board's insert entry and the
+right-click on the empty board — places the imported scene(s) to the right
+of the existing content without overlap, with unique ids, by the same rules
+as pasting a scene between boards
+([ADR 0121](0121-a-virtual-tabletop-layer-on-the-board.md), "As built (the
+copy and paste of a scene, 2026-11-19)"): fog, grid, teleports and walls
+travel, no fixed id (`wb-scene`, `wb-map`) colliding; two imports into one
+board must coexist.
+
+**As built** (`board/intoBoard.ts`, pure; `board/importPlace.ts`, the
+window's side; `watabou/importMap.ts` and `watabou/dialog.ts` take the open
+board as `into`):
+
+- **Where it is offered**: the board's **Insert** menu
+  (`board-tool-import-map`), Excalidraw's right-click menu when nothing is
+  selected and nothing lies under the pointer (`board-menu-scene`, the
+  menu's first item), and the phone's ⋯ sheet, Board section — to whoever
+  runs the board's scenes (the owner; at a table the game master or a
+  co-game-master), where the window's host can import (`BoardHost.importMap`).
+  The palette's and the folder's **New** entries still make a board of
+  their own.
+- **What is written**: the same dialog, the same folder with the note, the
+  JSON and the pictures, through the same contract commands; **no
+  `.canvas` of its own**. The note's `map` names the open board. The dialog
+  says where the map goes (*O mapa entra no board “Mesa”, à direita do que
+  já está nele, cada cena coberta de névoa.*). A region has no board: its
+  import into a board is a note, as before.
+- **What goes in**: the board the import would have written (the dungeon,
+  the house, the village or city), every id ending in a tag no id of the
+  board ends in (`freshIds`, the tag drawn again while one does), every
+  reference changed with it (a scene's map, a drawn element's frame, the
+  pins); the drawing's **groups** renamed alike (`groupIds`, a node's
+  `verso.groups`: two dungeons would otherwise be one Excalidraw group).
+  Each scene's grid, map, anchor and walls (`verso.scene.walls`, relative
+  to the scene's corner) come as they are; an import has no teleport
+  points.
+- **Where**: right of the box round everything the board holds (a line's
+  points counted, deleted elements not), a gap of 80 px (two of the
+  import's cells), top edges level, moved by whole pixels; on an empty
+  board where the import put it. Added in **one** step of the history and
+  one change sent to the room (Excalidraw's `updateScene`, as a card added
+  from Insert is), the new scenes selected and shown whole.
+- `[PROPOSED]` *Chosen in the code*, for the maintainer to confirm:
+  **each scene arrives covered whole** — a fog item of its own
+  (`["all", "cover"]`) and `verso.scene.fogged: true`, the rule of a scene
+  pasted with no fog of its own (0121) — so a table's players see nothing
+  of a map imported during play until the game master reveals it; the
+  status line says so (*… coberto de névoa: revele o que os jogadores
+  podem ver.*). A new board's import is unchanged (no fog).
+- ~~`[PROPOSED]` *Chosen in the code*~~ **DECIDED 2026-11-21 by the
+  maintainer, as built**: **the import's own top-level record is
+  left out** (`verso.walls` with the generator's numbers, the windows and
+  the turned picture's matrix, in the new board's pixels, read by
+  nothing): the open board's `verso` is never overwritten, and a second
+  import would have replaced the first's. The walls the game master edits
+  are the scenes' own, which come.
+- `[PROPOSED]` *Chosen in the code*: the open board stays in front; the
+  note is revealed in the tree, not opened.
+
+Canaries: `test/intoBoard.test.mjs` (ids, groups, place, the cover, a
+house's floors, two imports into one board; seen failing with the groups'
+renaming and the cover removed); e2e `watabou-into-board.spec.mjs` (written,
+not run in this round).
+
 ## Consequences
 
 - Verso writes Watabou's generated maps into the folder as Markdown, JSON
   Canvas and the original exports: all readable in Obsidian.
 - The board gains a `verso.walls` key that only this import writes: a
   dungeon's, and a house's with its floors and windows.
+- An import into an open board (above) writes no `verso.walls` of its own
+  there: its scenes carry their walls.
 - ADR 0056's sandbox list and its navigation allowance grow by one item
   each; recorded there and in the threat model.
 - What only the real app shows — a download from an iframe reaching the

@@ -135,6 +135,7 @@ const parse = (url: string): URL | null => {
 /** Elements that failed to load with `crossorigin` and play plainly from then on. */
 const plain = new WeakSet<HTMLMediaElement>();
 const nodes = new WeakMap<HTMLMediaElement, GainNode>();
+const sources = new WeakMap<HTMLMediaElement, AudioNode>();
 
 /** Call before giving `el` its `src`: a `verso://` file is asked for with `crossorigin`, so Web Audio may take it. */
 export function prepareMedia(el: HTMLMediaElement, url: string): void {
@@ -178,11 +179,29 @@ export function routeMedia(el: HTMLMediaElement, ctx: AudioContext): GainNode | 
   if (!readable) return null;
   try {
     const gain = ctx.createGain();
-    ctx.createMediaElementSource(el).connect(gain).connect(ownOutput(ctx));
+    const source = ctx.createMediaElementSource(el);
+    source.connect(gain).connect(ownOutput(ctx));
     nodes.set(el, gain);
+    sources.set(el, source);
     return gain;
   } catch {
     return null;
+  }
+}
+
+/** An element that goes for good (a scene's sound out of reach): its nodes
+ *  are taken out of the graph, which would otherwise keep them, and keep
+ *  working on their silence, for the rest of the session. */
+export function unrouteMedia(el: HTMLMediaElement): void {
+  const gain = nodes.get(el);
+  const source = sources.get(el);
+  nodes.delete(el);
+  sources.delete(el);
+  try {
+    source?.disconnect();
+    gain?.disconnect();
+  } catch {
+    // Already out of the graph.
   }
 }
 

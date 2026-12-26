@@ -7,7 +7,8 @@
 // With --web, the page `verso serve` gives a browser (ADR 0073): the same
 // page loading `web.js`, with the contract's version — the first 16 hex
 // digits of the SHA-256 of the generated bindings, as the server computes
-// it (crates/verso-server, `contract_version`) — in a meta tag.
+// it (crates/verso-server, `contract_version`) — in a meta tag, and the
+// contract's number beside it (crates/verso-contract, `compat::VERSION`).
 
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -22,6 +23,8 @@ const page = readFileSync(new URL("index.html", ui), "utf8");
 const stamped = page.replace(/\b(href|src)="(?![a-z]+:|\/\/|#)([^"?]+)"/g, (_, attr, path) => `${attr}="${path}?v=${version}"`);
 if (!stamped.includes(`src="main.js?v=${version}"`)) throw new Error("index.html no longer loads main.js");
 if (web) {
+  const number = /pub const VERSION: u32 = (\d+);/.exec(readFileSync(new URL("../../crates/verso-contract/src/compat.rs", ui), "utf8"))?.[1];
+  if (!number) throw new Error("verso-contract/src/compat.rs no longer says the contract's VERSION");
   const contract = createHash("sha256").update(readFileSync(new URL("src/bindings.ts", ui))).digest("hex").slice(0, 16);
   // Absolute paths: the server answers the page at `/invite/<token>` and
   // the like, where a relative `web.js` would name `/invite/web.js`.
@@ -30,7 +33,7 @@ if (web) {
     .replace(`src="/main.js?v=${version}"`, `src="/web.js?v=${version}"`)
     .replace(
       "<head>",
-      `<head>\n  <meta name="verso-contract" content="${contract}">` +
+      `<head>\n  <meta name="verso-contract" content="${contract}" data-number="${number}">` +
         // Installable on Android and iPadOS (ADR 0073 item 8): the manifest,
         // the icons, and the page full screen once installed.
         `\n  <link rel="manifest" href="/manifest.webmanifest">` +

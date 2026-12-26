@@ -19,6 +19,7 @@
 // import reorders the bundle (seatState.ts says why): the seat hears the
 // host's `local-server` event and sits or leaves by itself.
 
+import { phoneAware } from "./screen/phoneWords";
 import { commands, type ContractError, type LocalServerStatus } from "./bindings";
 import { can } from "./can";
 import { campaign } from "./campaign";
@@ -71,7 +72,7 @@ const en: typeof pt = {
   copiedLan: "Link copied. It opens only on this network: turn the internet link on in Settings › Turn into a server for players elsewhere.",
   noLink: "No address yet: turn the network or the internet link on in Settings › Turn into a server.",
 };
-export const serveWords = (): typeof pt => (document.documentElement.lang.startsWith("pt") ? pt : en);
+export const serveWords = (): typeof pt => phoneAware(document.documentElement.lang.startsWith("pt") ? pt : en);
 
 function say(text: string): void {
   ui.status.textContent = text;

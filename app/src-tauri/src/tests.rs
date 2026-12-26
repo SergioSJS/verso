@@ -1308,52 +1308,6 @@ fn every_command_of_the_bindings_is_allowed() {
     assert!(missing.is_empty(), "{missing:#?}");
 }
 
-/// A server of another release (ADR 0073 item 2, revised 2026-11-02; the
-/// Mac's beta stopped syncing with VM 107 on 2026-11-02 over a hash): the
-/// contract's hash never refuses; its version does, only when the two are
-/// more than one apart, and the refusal names the version, build and
-/// contract version of each side. A release before 0.8.5 says no version
-/// and speaks 0, the one before the first.
-#[test]
-fn only_a_contract_two_versions_apart_is_refused() {
-    use verso_contract::compat::VERSION;
-    let other_hash =
-        json!({ "version": "0.8.4-beta.1", "commit": "160f328", "contract": "890c5268614da763" });
-    assert!(crate::compat::contract_refused(&other_hash).is_none());
-    let same =
-        json!({ "version": "9.0.0", "contract": "0123456789abcdef", "contractVersion": VERSION });
-    assert!(crate::compat::contract_refused(&same).is_none());
-    let next = json!({ "version": "9.0.0", "contractVersion": VERSION + 1 });
-    assert!(crate::compat::contract_refused(&next).is_none());
-    let far = json!({ "version": "9.0.0", "commit": "abc1234", "contractVersion": VERSION + 2 });
-    assert_eq!(
-        crate::compat::contract_refused(&far).unwrap().message,
-        format!(
-            "the server runs Verso 9.0.0 (build abc1234, contract {}), this app {} (build {}, contract {VERSION}): update the one that is behind",
-            VERSION + 2,
-            env!("CARGO_PKG_VERSION"),
-            env!("VERSO_COMMIT"),
-        )
-    );
-}
-
-/// A command a server of an older release does not know yet is said as
-/// that, not as "no such command"; any other error is left as it came.
-#[test]
-fn a_command_the_older_server_lacks_says_update_the_server() {
-    let said = crate::compat::older_server(
-        json!({ "kind": "refused", "message": "no such command: table_wipe" }),
-        "0.8.4-beta.1",
-    );
-    assert_eq!(said["kind"], "refused");
-    assert_eq!(
-        said["message"],
-        "the server runs Verso 0.8.4-beta.1, which does not do this yet: update the server"
-    );
-    let other = json!({ "kind": "not_found", "message": "no such file" });
-    assert_eq!(crate::compat::older_server(other.clone(), "0.8.4"), other);
-}
-
 /// A server's `prove_first` (ADR 0083 item 6) reaches the window as a kind
 /// of its own, for it to ask the person and send the command once more;
 /// every other refusal is said as before.

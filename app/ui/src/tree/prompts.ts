@@ -9,7 +9,7 @@ import { fail } from "../errors";
 import { createNote, renameFolder, renameNote, unlinkable, unportable } from "../files";
 import { icon } from "../icons";
 import { layout, openNote } from "../layout/spaces";
-import { dirOf, name } from "../paths";
+import { dirOf, renameField } from "../paths";
 import { returnFromSide, showSide } from "../side";
 import { t } from "../strings";
 import { guard, guardCreate } from "../readerNotice";
@@ -20,7 +20,8 @@ export function renameInline(li: HTMLElement, path: string, folder = false): voi
   const row = li.querySelector<HTMLElement>(folder ? ".folder-label, button" : "button");
   if (!row) return;
   const input = h("input", "rename");
-  const current = folder ? path.split("/").pop() ?? path : name(path);
+  // A file's own extension is not typed (it is kept, `renamedPath`).
+  const current = folder ? path.split("/").pop() ?? path : renameField(path);
   input.value = current;
   input.setAttribute("aria-label", `${t.rename}: ${current}`);
   row.replaceWith(input);

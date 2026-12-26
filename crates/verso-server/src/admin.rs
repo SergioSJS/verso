@@ -126,19 +126,47 @@ pub async fn set_powers(
     Ok(ok(json!(null)))
 }
 
-pub async fn delete_account(ctx: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
+#[derive(Deserialize, Default)]
+pub struct Removal {
+    /// What becomes of the folders whose only owner the account is (ADR
+    /// 0123): `trash`, or `give` with `to`; none refuses while there is one.
+    folders: Option<String>,
+    /// The account they are given to: an id or an e-mail.
+    to: Option<String>,
+}
+
+pub async fn delete_account(
+    ctx: Ctx,
+    Path(id): Path<String>,
+    axum::extract::Query(removal): axum::extract::Query<Removal>,
+) -> ApiResult<Response> {
     ctx.changes()?;
     let me = ctx.admin()?.account.id.clone();
     ctx.proved()?;
     if id == me {
         return Err(ApiError::bad("last_admin", "another admin removes you"));
     }
+    let given = match (removal.folders.as_deref(), removal.to.as_deref()) {
+        (Some("give"), Some(to)) => Some(crate::folders::named(&ctx, to.trim())?.id),
+        (Some("give"), None) => {
+            return Err(ApiError::bad(
+                "no_account",
+                "name the account they are given to",
+            ));
+        }
+        _ => None,
+    };
+    let folders = match (removal.folders.as_deref(), given.as_deref()) {
+        (Some("trash"), _) if ctx.server.local.is_none() => acts::OwnedFolders::Trash,
+        (Some("give"), Some(to)) => acts::OwnedFolders::Give(to),
+        _ => acts::OwnedFolders::Refuse,
+    };
     let address = ctx.address();
     let by = acts::By {
         actor: Some(&me),
         address: Some(&address),
     };
-    acts::remove_account(&ctx.server.db, Some(&ctx.server), &by, &id)?;
+    acts::remove_account_with(&ctx.server.db, Some(&ctx.server), &by, &id, folders)?;
     Ok(ok(json!(null)))
 }
 

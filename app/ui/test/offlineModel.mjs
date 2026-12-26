@@ -14,7 +14,9 @@ import * as esbuild from "esbuild";
 // files that import this model run in parallel processes, and one of them
 // read a bundle another had not written yet (CI, 2026-11-15).
 const own = `test/.bundles/offline-model-${process.pid}.test-bundle.mjs`;
-await esbuild.build({ entryPoints: ["src/web/offline/index.ts"], bundle: true, format: "esm", platform: "node", outfile: own, logLevel: "error" });
+await esbuild.build({ entryPoints: ["src/web/offline/index.ts"], bundle: true, format: "esm", platform: "node", outfile: own, logLevel: "error",
+  // yaml (the merge by block, ADR 0122) is CommonJS in node: a require of its own.
+  banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' } });
 const { sha256 } = await import(`./.bundles/offline-model-${process.pid}.test-bundle.mjs`);
 
 const enc = new TextEncoder();
@@ -35,6 +37,8 @@ export class FakeServer {
     /** A test makes the next calls refuse as the server does. */
     this.refuse = null;
     this.calls = [];
+    this.came = [];
+    this.like = [];
     this.piece = piece;
   }
 
@@ -104,8 +108,16 @@ export class FakeServer {
     return { size: f.bytes.length, done: offset + bytes.length >= f.bytes.length, hash: offset === 0 ? f.hash : null, bytes };
   }
 
-  async put({ path, offset, size, hash, base }, bytes) {
+  async put({ path, offset, size, hash, base, of, like }, bytes) {
     this.tick("put");
+    // The files a file may come from: said with its first piece alone (ADR
+    // 0113 K.2), each with the hash it had.
+    if (of) this.came.push([path, of.map(([p]) => p)]);
+    // Every other file touched there on its pass.
+    // Said empty too: without it, this is an app from before the rule.
+    if (offset === 0 && !like) throw err("failed", "a file that says nothing of the ones touched beside it");
+    if (like?.length) this.like.push([path, like.map(([p]) => p)]);
+    if ([...(of ?? []), ...(like ?? [])].some(([p, h]) => !(p === "?" && h === "") && !/^[0-9a-f]{64}$/.test(h))) throw err("failed", "a file named without its bytes");
     this.maybeRefuse("put", path);
     if (offset === 0) this.up.set(path, []);
     const parts = this.up.get(path);

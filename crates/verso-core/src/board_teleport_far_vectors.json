@@ -1,0 +1,58 @@
+{
+  "about": "ADR 0121 item 21: a teleport point that leads to another board (the maintainer's \"ambos!\" of 2026-11-19). Read by crates/verso-core/src/board_teleport_far_tests.rs and app/ui/test/teleportFar.test.mjs alike: `here` is the board the move is on, `there` the board its point names (Mesa/Torre.canvas), whose cells are three times bigger.",
+  "here": [
+    { "id": "s-h", "type": "group", "x": 0, "y": 0, "width": 700, "height": 700,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
+        "teleports": [
+          { "id": "tp-f1", "at": [105, 105], "to": "tp-t1", "board": "Mesa/Torre.canvas", "shown": true },
+          { "id": "tp-f2", "at": [315, 105], "to": "tp-same", "board": "../Fora.canvas", "shown": true },
+          { "id": "tp-f3", "at": [525, 105], "to": "tp-same", "board": "Mesa/Torre.canvas" },
+          { "id": "tp-f4", "at": [105, 315], "to": "tp-dup", "board": "Mesa/Torre.canvas", "shown": true },
+          { "id": "tp-f5", "at": [315, 315], "to": "tp-none", "board": "Mesa/Torre.canvas" },
+          { "id": "tp-same", "at": [525, 525] }
+        ] } } }
+  ],
+  "there": [
+    { "id": "s-t", "type": "group", "x": 1000, "y": 0, "width": 1050, "height": 1050,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 210 },
+        "teleports": [
+          { "id": "tp-t1", "at": [315, 315], "to": "tp-f1", "board": "Mapa.canvas" },
+          { "id": "tp-same", "at": [735, 735] },
+          { "id": "tp-dup", "at": [105, 945] },
+          { "id": "tp-dup", "at": [945, 945] }
+        ] } } }
+  ],
+  "paths": {
+    "Mesa/Torre.canvas": true, "Torre.canvas": true, "a b/c.d/Ç.canvas": true,
+    "": false, "Torre.md": false, "/Torre.canvas": false, "../Torre.canvas": false,
+    "Mesa/../Torre.canvas": false, "Mesa//Torre.canvas": false, "./Torre.canvas": false,
+    "Mesa\\Torre.canvas": false, "C:/Torre.canvas": false, "Mesa/\u0007.canvas": false
+  },
+  "cases": [
+    { "name": "a move onto a point of another board asks for its far end",
+      "from": [0, 140, 70, 210], "to": [70, 70, 140, 140],
+      "far": { "point": "tp-f1", "board": "Mesa/Torre.canvas", "to": "tp-t1", "shown": true },
+      "there": { "scene": "s-t", "rect": [1210, 210, 1420, 420] } },
+    { "name": "a token of two cells lands two of the far scene's cells",
+      "from": [0, 140, 140, 280], "to": [70, 70, 210, 210], "cells": 2,
+      "far": { "point": "tp-f1", "board": "Mesa/Torre.canvas", "to": "tp-t1", "shown": true },
+      "there": { "scene": "s-t", "rect": [1210, 210, 1630, 630] } },
+    { "name": "a board that names no board leads nowhere, never to this board",
+      "from": [280, 0, 350, 70], "to": [280, 70, 350, 140], "far": null, "landing": null },
+    { "name": "a hidden point of another board never lands on this one, though this one holds the id",
+      "from": [490, 0, 560, 70], "to": [490, 70, 560, 140],
+      "far": { "point": "tp-f3", "board": "Mesa/Torre.canvas", "to": "tp-same", "shown": false },
+      "landing": null,
+      "there": { "scene": "s-t", "rect": [1630, 630, 1840, 840] } },
+    { "name": "two far points of one id are a guess: none",
+      "from": [70, 210, 140, 280], "to": [70, 280, 140, 350],
+      "far": { "point": "tp-f4", "board": "Mesa/Torre.canvas", "to": "tp-dup", "shown": true },
+      "there": null },
+    { "name": "a far point the other board does not hold: none",
+      "from": [280, 210, 350, 280], "to": [280, 280, 350, 350],
+      "far": { "point": "tp-f5", "board": "Mesa/Torre.canvas", "to": "tp-none", "shown": false },
+      "there": null },
+    { "name": "no move is no move onto a point",
+      "from": [70, 70, 140, 140], "to": [70, 70, 140, 140], "far": null }
+  ]
+}

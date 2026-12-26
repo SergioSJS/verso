@@ -371,7 +371,7 @@ fn a_question_on_a_connection_closed_between_questions_fails_at_once() {
 /// answers pings — it reads, and its WebSocket answers on its own — or
 /// reads nothing more, as a server whose machine went away without
 /// closing the connection.
-fn a_server_that(answers: bool) -> verso_core::servers::ServerLogin {
+pub(super) fn a_server_that(answers: bool) -> verso_core::servers::ServerLogin {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
 
@@ -495,6 +495,8 @@ fn a_readers_capabilities_keep_the_apps_abilities_and_no_write() {
         // This computer's shell, in the home directory (ADR 0115 Q4).
         "terminal",
         "audio_share",
+        // The app reads the address itself, on any folder (ADR 0127 item 8).
+        "calendar_links",
         // This app as a server (ADR 0119 A13): the desktop has all three.
         "link",
         "discover",
@@ -519,7 +521,7 @@ fn a_readers_capabilities_keep_the_apps_abilities_and_no_write() {
     }
     // Asked twice, nothing is added twice.
     remote::with_app_abilities(&mut caps);
-    assert_eq!(caps["can"].as_array().unwrap().len(), 9 + 3 + 11);
+    assert_eq!(caps["can"].as_array().unwrap().len(), 10 + 3 + 11);
 }
 
 /// The words of a server folder's window, as the app of a platform with

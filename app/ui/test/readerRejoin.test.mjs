@@ -126,3 +126,124 @@ test("a writer's visit still works and leaves once", async () => {
   await v.leave();
   assert.equal(calls.filter((x) => x === "collab_leave").length, 1);
 });
+
+// A server that restarted makes the room again from the file (the review of
+// 2026-12-22: what a player typed meanwhile was read over and gone).
+test("typed while the server restarted: it goes over the file as the old room left it", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
+  // Nothing written since it joined.
+  const s = await c.joinCollab("r1.md", hs);
+  s.doc.getText("verso").insert(0, "zero ");
+  epoch = "e2";
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["typed", "um\n"]]);
+  // The room refused the first update for holding this window no more: the
+  // same answer, never "the server refused a change".
+  log.length = 0;
+  epoch = "e1";
+  const plain = globalThis.__invoke;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "refused", message: "join the note first" };
+    return plain(cmd, args);
+  };
+  const s2 = await c.joinCollab("r2.md", hs);
+  epoch = "e2";
+  s2.doc.getText("verso").insert(0, "zero ");
+  await settle();
+  assert.deepEqual(log, [["typed", "um\n"]]);
+});
+
+// The play test of 2026-12-22: a player typing across a restart had seven
+// words twice in her sheet and one lost.
+test("the room gone as the link comes back is asked for by two at once: it closes once", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
+  const plain = globalThis.__invoke;
+  const s = await c.joinCollab("r4.md", hs);
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "refused", message: "join the note first" };
+    // The answers take their time: the edit's asking goes first.
+    if (cmd === "collab_join") for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+    return plain(cmd, args);
+  };
+  epoch = "e2";
+  s.doc.getText("verso").insert(0, "zero ");
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.ok(calls.filter((x) => x === "collab_join").length >= 3, "both asked for the room");
+  assert.deepEqual(log, [["typed", "um\n"]]);
+});
+
+test("the file stopped in the middle of the words being typed: they go over it, no copy", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
+  const plain = globalThis.__invoke;
+  const s = await c.joinCollab("r5.md", hs);
+  const t = s.doc.getText("verso");
+  t.insert(3, "p1 p2");
+  await settle();
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "unavailable", message: "" };
+    if (cmd === "collab_join") return { read_only: false, epoch: "e7", kind: "text", update: state("um\np1"), revision: "r7", rolls: [], user: "Ana" };
+    return plain(cmd, args);
+  };
+  t.insert(8, " p3");
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["typed", "um\np1"]]);
+});
+
+test("typed while the server restarted, the file changed meanwhile elsewhere: it goes over the change", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
+  const s = await c.joinCollab("r8.md", hs);
+  s.doc.getText("verso").insert(0, "zero ");
+  await settle();
+  // Taken by the room, which wrote nothing before it went; then more.
+  globalThis.__down = true;
+  const plain = globalThis.__invoke;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "unavailable", message: "" };
+    if (cmd === "collab_join") return { read_only: false, epoch: "e8", kind: "text", update: state("zero um\noutro\n"), revision: "r8", rolls: [], user: "Ana" };
+    return plain(cmd, args);
+  };
+  s.doc.getText("verso").insert(0, "mais ");
+  // The update given up on its way, long before the link is back: what it
+  // held is still what the room never had.
+  await settle();
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["typed", "zero um\n"]]);
+});
+
+test("typed while the server restarted, the same words changed meanwhile: what the old room had is said with it", async () => {
+  readOnly = false;
+  const log = [];
+  const hs = { ...handlers(log), closed: (why, held) => log.push([why, held?.base]) };
+  const s = await c.joinCollab("r3.md", hs);
+  s.doc.getText("verso").insert(0, "zero ");
+  await settle();
+  // Taken by the room, which wrote nothing before it went; then more.
+  globalThis.__down = true;
+  const plain = globalThis.__invoke;
+  globalThis.__invoke = async (cmd, args) => {
+    if (cmd === "collab_update") throw { kind: "unavailable", message: "" };
+    if (cmd === "collab_join") return { read_only: false, epoch: "e9", kind: "text", update: state("outro\n"), revision: "r9", rolls: [], user: "Ana" };
+    return plain(cmd, args);
+  };
+  s.doc.getText("verso").delete(0, 5);
+  s.doc.getText("verso").insert(0, "mais ");
+  // The update given up on its way, long before the link is back: what it
+  // held is still what the room never had.
+  await settle();
+  dispatchEvent(new CustomEvent("verso:reconnected"));
+  await settle();
+  assert.deepEqual(log, [["lost", "zero um\n"]]);
+});

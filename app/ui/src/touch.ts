@@ -53,7 +53,10 @@ export function installLongPress(): void {
     const native = (): void => done();
     const up = (e: PointerEvent): void => {
       if (e.pointerId !== down.pointerId) return;
-      const open = held && !over;
+      // Held by the clock of the events, not only by the timer: a busy
+      // page runs the timer late, after the lift it should have come
+      // before, and a finger held well past HOLD_MS lost its menu.
+      const open = !over && (held || e.timeStamp - down.timeStamp >= HOLD_MS);
       done();
       if (!open) return;
       // The lift is followed by the mouse events a browser makes of the

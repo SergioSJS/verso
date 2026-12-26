@@ -286,6 +286,9 @@ pub async fn daily(server: Arc<Server>) {
     loop {
         let s = Arc::clone(&server);
         let _ = tokio::task::spawn_blocking(move || {
+            // The folder trash first (ADR 0123): a folder past its days is
+            // purged, not swept.
+            crate::folder_bin::sweep(&s, crate::db::now());
             for f in s.db.folders().unwrap_or_default() {
                 sweep(&s, &f.id);
             }
@@ -464,6 +467,7 @@ pub async fn command(
                         Ok(_) => {}
                         Err(e) => crate::log::warn(&format!("restoring a table's access: {e}")),
                     }
+                    crate::campaign_came::restored(&s, &folder, &original, &done.path);
                     to_value(done).map_err(OpError::Contract)
                 })?;
                 let landed = done["path"].as_str().unwrap_or_default().to_owned();

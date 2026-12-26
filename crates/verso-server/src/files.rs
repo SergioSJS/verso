@@ -38,17 +38,28 @@ pub const PIECE: usize = 256 * 1024;
 
 pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> ApiResult<Response> {
     let who = ctx.who()?;
+    // A scene's video map, by the scene's own address: never a file's
+    // path (ADR 0121 item 9; `scene_video`).
+    if let Some(token) = path.strip_prefix(crate::scene_video::PREFIX) {
+        return crate::scene_video::serve(&ctx, who, &folder, token).await;
+    }
     // A share's file, by its path in the shared folder, behind the same
     // check (ADR 0081 item 2).
     let (found, path, role, scope) = match crate::shares::opening(&ctx.server, who, &folder)? {
         crate::shares::Opening::Folder(found, role) => (found, path, role, None),
         crate::shares::Opening::Share(found, scope, role) => {
-            let full = scope.to_full(&path).map_err(|_| ApiError::not_found())?;
+            // The name a token's picture is told by is of no share (`faces`).
+            let full = if path.starts_with(crate::faces::PREFIX) {
+                path
+            } else {
+                scope.to_full(&path).map_err(|_| ApiError::not_found())?
+            };
             (found, full, role, Some(scope))
         }
     };
     let owner =
         scope.is_none() && crate::campaign::is_master(&ctx.server, &found.id, &who.account.id);
+    let share = scope.clone();
     let door = crate::access::Door::build(
         &ctx.server,
         who,
@@ -63,6 +74,12 @@ pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> Api
     // see) and a note veiled, which the bytes on disk are not (fix of
     // 2026-11-15: a folder's editor at a table was sent a board whole).
     let reads_only = door.projects() || door.veiled();
+    // The picture a token wears, by the name a player was told it by.
+    if door.veiled() && path.starts_with(crate::faces::PREFIX) {
+        let path =
+            crate::faces::real(&ctx.server, &found, &who.account.id, share.as_ref(), path).await?;
+        return send(&ctx.server, &ctx.headers, found, path, reads_only).await;
+    }
     // A file a table's game master has not released is not there to a
     // player: not found, as a file that does not exist (ADR 0110 item 4).
     if door.veiled() {
@@ -184,50 +201,11 @@ fn put(response: &mut Response, name: header::HeaderName, value: &str) {
 /// (another unit, several ranges) — the whole file is sent then, as RFC
 /// 9110 allows; `Err` for a range past the end (416).
 fn ranged(headers: &HeaderMap, len: u64) -> Result<Option<(u64, u64)>, ()> {
-    let Some(asked) = headers
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().strip_prefix("bytes="))
-    else {
-        return Ok(None);
-    };
-    if asked.contains(',') {
-        return Ok(None);
-    }
-    let Some((from, to)) = asked.split_once('-') else {
-        return Ok(None);
-    };
-    let (from, to) = (from.trim(), to.trim());
-    let number = |s: &str| s.parse::<u64>().ok();
-    let (start, last) = match (from.is_empty(), to.is_empty()) {
-        // The last `to` bytes.
-        (true, false) => {
-            let Some(n) = number(to) else { return Ok(None) };
-            if n == 0 {
-                return Err(());
-            }
-            (len.saturating_sub(n), len.saturating_sub(1))
-        }
-        (false, _) => {
-            let Some(start) = number(from) else {
-                return Ok(None);
-            };
-            let last = if to.is_empty() {
-                len.saturating_sub(1)
-            } else {
-                match number(to) {
-                    Some(last) if last >= start => last.min(len.saturating_sub(1)),
-                    _ => return Ok(None),
-                }
-            };
-            (start, last)
-        }
-        (true, true) => return Ok(None),
-    };
-    if start >= len {
-        return Err(());
-    }
-    Ok(Some((start, last + 1)))
+    verso_service::files::byte_range(
+        headers.get(header::RANGE).and_then(|v| v.to_str().ok()),
+        len,
+    )
+    .map_err(|_| ())
 }
 
 /// A file's bytes as the connection takes them, each piece read from the

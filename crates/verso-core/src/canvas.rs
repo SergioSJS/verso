@@ -22,6 +22,14 @@ use std::fmt::Write as _;
 /// freehand stroke's points four or five; the parser recurses per level.
 const MAX_DEPTH: usize = 64;
 
+/// The key of a scene's ambience under `verso.scene` (`board_sound::SOUND`
+/// is this one: the file compiles alone in the fuzz harness, so the name
+/// lives here and not in `board_sound`).
+pub const SCENE_SOUND: &str = "sound";
+/// The key of a scene's positional sources under `verso.scene`
+/// (`board_sound::SOUNDS`).
+pub const SCENE_SOUNDS: &str = "sounds";
+
 /// A JSON value as read, in document order.
 #[derive(Debug, Clone)]
 pub enum Json {
@@ -292,6 +300,136 @@ impl Canvas {
         }
     }
 
+    /// The other boards this canvas's teleport points lead to (ADR 0121
+    /// item 21, *across boards*: a point's `"board"`, the far board's path
+    /// from the folder's root, in its scene's `verso.scene.teleports`):
+    /// each with its scene node's and its point's places. A move of that
+    /// board follows them as it follows every link (DECIDED 2026-11-21).
+    #[must_use]
+    pub fn teleport_boards(&self) -> Vec<TeleportBoard> {
+        let mut out = Vec::new();
+        for (node, n) in self.nodes().iter().enumerate() {
+            let Some(Json::Array(points)) = n
+                .get("verso")
+                .and_then(|v| v.get("scene"))
+                .and_then(|s| s.get("teleports"))
+            else {
+                continue;
+            };
+            for (point, p) in points.iter().enumerate() {
+                if let Some(target) = p.get("board").and_then(Json::as_str) {
+                    out.push(TeleportBoard {
+                        node,
+                        point,
+                        target: target.to_owned(),
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Point the teleport point `point` of the scene node `node` at the
+    /// board `value` (its `"board"`, the rest of the file keeping its
+    /// bytes); false when there is no such string there.
+    pub fn set_teleport_board(&mut self, node: usize, point: usize, value: String) -> bool {
+        let Json::Object(root) = &mut self.root else {
+            return false;
+        };
+        let Some((_, Json::Array(nodes))) = root.iter_mut().rev().find(|(k, _)| k == "nodes")
+        else {
+            return false;
+        };
+        let Some(n) = nodes.get_mut(node) else {
+            return false;
+        };
+        let Some(Json::Array(points)) = field(n, "verso")
+            .and_then(|v| field(v, "scene"))
+            .and_then(|s| field(s, "teleports"))
+        else {
+            return false;
+        };
+        match points.get_mut(point).and_then(|p| field(p, "board")) {
+            Some(slot @ Json::String(_)) => {
+                *slot = Json::String(Str::new(value));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The sound files a scene plays (ADR 0124 item 11,
+    /// `board_sound`): its ambience's `src` (`verso.scene.sound`, a file or
+    /// a playlist note) and each positional source's (`verso.scene.sounds`),
+    /// paths from the folder's root as written. A rename or a move of what
+    /// they name follows them, as a teleport point's far board.
+    #[must_use]
+    pub fn scene_sounds(&self) -> Vec<SceneSound> {
+        let mut out = Vec::new();
+        for (node, n) in self.nodes().iter().enumerate() {
+            let Some(scene) = n.get("verso").and_then(|v| v.get("scene")) else {
+                continue;
+            };
+            if let Some(target) = scene
+                .get(SCENE_SOUND)
+                .and_then(|a| a.get("src"))
+                .and_then(Json::as_str)
+            {
+                out.push(SceneSound {
+                    node,
+                    source: None,
+                    target: target.to_owned(),
+                });
+            }
+            if let Some(Json::Array(sources)) = scene.get(SCENE_SOUNDS) {
+                for (i, p) in sources.iter().enumerate() {
+                    if let Some(target) = p.get("src").and_then(Json::as_str) {
+                        out.push(SceneSound {
+                            node,
+                            source: Some(i),
+                            target: target.to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Point a scene's sound (`source`: `None` its ambience, else that
+    /// positional source) at `value` (its `"src"`, the rest of the file
+    /// keeping its bytes); false when there is no such string there.
+    pub fn set_scene_sound(&mut self, node: usize, source: Option<usize>, value: String) -> bool {
+        let Json::Object(root) = &mut self.root else {
+            return false;
+        };
+        let Some((_, Json::Array(nodes))) = root.iter_mut().rev().find(|(k, _)| k == "nodes")
+        else {
+            return false;
+        };
+        let Some(scene) = nodes
+            .get_mut(node)
+            .and_then(|n| field(n, "verso"))
+            .and_then(|v| field(v, "scene"))
+        else {
+            return false;
+        };
+        let slot = match source {
+            None => field(scene, SCENE_SOUND),
+            Some(i) => match field(scene, SCENE_SOUNDS) {
+                Some(Json::Array(sources)) => sources.get_mut(i),
+                _ => None,
+            },
+        };
+        match slot.and_then(|o| field(o, "src")) {
+            Some(slot @ Json::String(_)) => {
+                *slot = Json::String(Str::new(value));
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The canvas the window sends on save, laid over this one: every
     /// value equal to the one read keeps its token and every object its key
     /// order, so a save changes only what changed (ADR 0057 point 2). The
@@ -318,6 +456,38 @@ pub enum Place {
     /// Inside the `text` field of a text node, at this byte range of the
     /// field's decoded text.
     Text { start: usize, end: usize },
+}
+
+/// A teleport point leading to another board (`Canvas::teleport_boards`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeleportBoard {
+    /// The scene node's position in `nodes`.
+    pub node: usize,
+    /// The point's position in its scene's `teleports`.
+    pub point: usize,
+    /// The other board's path from the folder's root, as written.
+    pub target: String,
+}
+
+/// A scene's sound file, as [`Canvas::scene_sounds`] lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneSound {
+    /// The scene node's position in `nodes`.
+    pub node: usize,
+    /// `None`: the scene's ambience; else the positional source's position
+    /// in its scene's `sounds`.
+    pub source: Option<usize>,
+    /// The file's path from the folder's root, as written.
+    pub target: String,
+}
+
+/// The value under `key` of an object, to change: of a key written twice,
+/// the last (as [`Json::get`] reads it).
+fn field<'a>(o: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+    match o {
+        Json::Object(e) => e.iter_mut().rev().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
 }
 
 /// A link of a canvas.
@@ -502,6 +672,31 @@ fn layout(value: &Json, depth: usize, out: &mut String) {
             }
         }
     }
+}
+
+/// A value as [`Canvas::write`] lays it out at `depth` inside the file:
+/// the pieces of a file, for whoever writes it in parts (the merge by
+/// element of a board, ADR 0122 B7).
+#[must_use]
+pub fn write_value(value: &Json, depth: usize) -> String {
+    let mut out = String::new();
+    layout(value, depth, &mut out);
+    out
+}
+
+/// A key or a new string as the file writes it ([`quote`]).
+#[must_use]
+pub fn quoted(s: &str) -> String {
+    let mut out = String::new();
+    quote(s, &mut out);
+    out
+}
+
+/// Whether the value is written on one line wherever it sits: neither an
+/// array nor an object.
+#[must_use]
+pub fn is_scalar(value: &Json) -> bool {
+    value.is_scalar()
 }
 
 fn indent(depth: usize, out: &mut String) {

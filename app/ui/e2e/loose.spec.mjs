@@ -13,7 +13,7 @@ import { test, expect, modeOn } from "./fixtures.mjs";
 test("the loose window shows the file alone, with no tree and no folder tools", async ({ app, page }) => {
   await app.open("?loose=1");
   await expect(page.locator("html")).toHaveClass(/loose/);
-  await expect(page.locator(".tab", { hasText: "Lista de compras" })).toBeVisible();
+  await expect(page.locator(".tab", { hasText: "Lista de compras" })).toHaveCount(1);
   await expect(page.locator(".loose-bar .loose-name")).toHaveText("Lista de compras.md");
   await expect(page.locator(".loose-bar .loose-place")).toHaveText("em Downloads");
   // No tree, no ribbon, no search box, no "new note" key.
@@ -112,7 +112,9 @@ function barLayout(page) {
     const box = bar.getBoundingClientRect();
     const parts = [...bar.querySelectorAll(".loose-id, .loose-name, button")].filter((e) => e.checkVisibility());
     const first = bar.querySelector(".loose-id").getBoundingClientRect();
-    const tabs = document.querySelector(".pane .tabs").getBoundingClientRect();
+    // The row under the bar: the tab bar, or with one tab its header row (2026-11-20).
+    const bar0 = document.querySelector(".pane .tabs");
+    const tabs = (bar0.checkVisibility() ? bar0 : document.querySelector(".pane .leaf:not([hidden]) .leaf-head") ?? bar0).getBoundingClientRect();
     return {
       top: box.top,
       height: box.height,

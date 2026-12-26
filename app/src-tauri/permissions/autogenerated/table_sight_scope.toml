@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-sight-scope"
+description = "Enables the table_sight_scope command without any pre-configured scope."
+commands.allow = ["table_sight_scope"]
+
+[[permission]]
+identifier = "deny-table-sight-scope"
+description = "Denies the table_sight_scope command without any pre-configured scope."
+commands.deny = ["table_sight_scope"]

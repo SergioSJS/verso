@@ -19,6 +19,7 @@ import { button, h, ui } from "./dom";
 import { isTableClosed, isTableMoved } from "./errorKinds";
 import { fail } from "./errors";
 import { currentFolder, setCurrentFolder, setFolderName } from "./folder";
+import { openingAnswered, refusedJustNow } from "./folderPermission";
 import { icon } from "./icons";
 import { layout, newSpace, openNote, paneToOpenIn, setCurrent, spaces } from "./layout/spaces";
 import { hasCapability } from "./capabilities";
@@ -66,7 +67,10 @@ export async function openOpened(
   run: () => Promise<{ status: "ok"; data: Opened | null } | { status: "error"; error: ContractError }>,
 ): Promise<boolean> {
   const r = await run();
+  openingAnswered();
   if (r.status !== "ok") {
+    // macOS refused the folder handed (folderPermission.ts): said already.
+    if (refusedJustNow()) return false;
     // A closed table is waited out where the folder would be, as a folder
     // opened any other way (open.ts), asking again by this same way.
     if (isTableClosed(r.error)) {

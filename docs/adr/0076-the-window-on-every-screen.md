@@ -34,6 +34,8 @@
   that day with 0027's acceptance (*"Ajuste tudo que precisar. Está aprovado os ADRs"*).
   2026-11-14 — one top bar on a phone (item 6). 2026-11-15 — the side
   panels follow a sideways swipe on a phone (item 6, at the end).
+  2026-11-20 — the chrome gives the room back (the space audit's ten
+  items, at the end).
 
 ## Context
 
@@ -130,7 +132,8 @@ maintainer chooses.)*
    verbs and a status bar of index counts; line numbers in Source mode.
    - (a) Under 760 px the ribbon and the status bar leave; a bar at the
      bottom carries four or five verbs — the drawer, search, new note,
-     back, the palette — above the phone's safe area; what the status bar
+     the palette, the right panel (back was one until the bar became a
+     pill, 2026-12-07, below) — above the phone's safe area; what the status bar
      says that matters on a phone (the connection to the server, a save
      that failed) moves to the top of the pane. Line numbers off under
      760 px unless the person turned them on.
@@ -304,7 +307,7 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
 - The count and the name open a **sheet** under the bar
   (`app/ui/src/screen/phoneSheet.ts`): the open tabs (to the front, ×
   closes), the folder path as links, the three modes by name (and *View as a
-  reader* when the note offers it), the bottom bar's six verbs, and a switch
+  reader* when the note offers it), the bottom bar's five verbs, and a switch
   *Bottom bar always shown*. A tap outside, Escape and Android's Back close
   it.
 - The **bottom bar of (a) stays, on by default** (`phoneBottomBar`, a
@@ -314,6 +317,27 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
   back. With it off,
   the top bar stays even with no tab open — the way to the verbs — showing
   the folder's name.
+- **The bottom bar floats** (the maintainer, 2026-12-07, variant B of three
+  mockups): one pill over the page (`app/ui/css/pill.css`,
+  `app/ui/src/screen/pill.ts`) with **five marks and no words** — *Arquivos,
+  Buscar, Nova nota, Comandos, Painel*, the bar's order — each named by its
+  word (its name and tip; the right panel's by what a press does), targets of
+  70 × 46 px at 390 px. Light glass (`--paper-2` at 80 %, 84 % dark, blurred),
+  the page's hairline, a warm soft shadow; solid paper under *reduced
+  transparency* or with no blur. It stands 16 px above the foot, 12 px inside
+  iOS's safe area when that is larger, and at least 24 px (never inside the
+  inset) on Android, clear of the gesture handle. The page runs under it to
+  the screen's foot; what scrolls keeps one measure of room under its end
+  (`--pill-room`) so its last line reads above it, and the toasts stand on
+  it. The Table's unread count sits on *Painel*'s mark. It steps aside while
+  the keyboard or its bar is up, while a drawer is out (the drawers and the
+  Table's and Music's sheets reach the foot, and close from the page beside
+  them, a swipe or Back), and while a board's tools hold the foot (below).
+  No hiding on scroll. *Voltar* left the bar: **Android's Back**, once it has
+  closed a menu, a dialog and a drawer, steps back through the focused
+  pane's history before it leaves the app (`screen/backStep.ts`); back and
+  forward stay in the pane's ⋯. iOS has no back gesture: there the ⋯ (and
+  the palette) are the way back.
 - Default chosen in the code (the maintainer's to change): the mode button
   goes between Reading and Edit only (Source is in the sheet).
 - Tried in `e2e/phone-top-bar.spec.mjs`, and on the maintainer's phone
@@ -434,7 +458,8 @@ two by orientation); he chose the third, with one column sideways. Built
   while a board that draws is in front it **takes the bottom bar's place**,
   even with *Bottom bar always shown* on — the switch says so beneath it
   (*On a board, the drawing tools take its place*); the bar's verbs are in
-  the sheet. A board that only reads keeps the bottom bar. About 89 % of the
+  the sheet. A scene's rail of modes at the foot takes its place too; a board
+  that only reads, with no rail, keeps the bottom bar floating over it. About 89 % of the
   screen is canvas.
 - **Sideways**: one column at the right edge, the thumb's, clear of the
   right safe area, all eight tools sharing the height under the top bar;
@@ -499,3 +524,99 @@ world wizard's actions stack top to bottom in their desktop order (they were
 reversed). The phone's top bar keeps its own order (the tabs' button at the
 right end, under the thumb): it has no single desktop row to follow, and the
 maintainer kept it.
+
+**Amended on 2026-11-20 — the chrome gives the room back** (as built). The
+maintainer, after a space audit of the window (*"muito espaço, pouca
+utilidade na tela, quando redimensionar a tela"*; the audit measured, at six
+window sizes, what share of the window is the work — a board's map, a
+note's text — and what share is the frame around it), approved every item
+of its proposal on 2026-11-20. What was built, item by item:
+
+1. **The status bar is one line of 26 px**, 24 inside its hairline (the
+   click areas of 24 px fit), at every width (it was 31 px,
+   and between about 1150 and 1300 px it wrapped to 173 px). Nothing in it
+   wraps; by the work area's width the keys' hints go first, then the
+   words' count and the live mark, then the index's label and the palette's
+   key (their verbs are all in the palette). A tablet keeps its own sizes
+   (touch.css). `[PROPOSED]` (chosen in the code): the approved proposal
+   said one line of 24 px; the build's 26 px (24 inside the hairline) is
+   his to accept or bring back to 24.
+2. **Up to 1100 px the file list is a drawer**, the phone's: over the page,
+   opened by the top row's toggle (at the window's top-left since
+   2026-12-06, the status bar's until then; ADR 0072 item 1), its keys and
+   the palette, closed by a click beside it, Escape, or opening a file. The
+   toggle stays over the drawer, in the same corner, to close it. The
+   drawer ends above the status bar, which stays over its veil, as a
+   phone's bottom bar. The right panel stays a
+   column. `DRAWER_MEDIA` (screen/phone.ts) is the CSS's `max-width: 1100px`
+   with a phone's query.
+3. **The ribbon is a row of the drawer** there, inside it, under the
+   drawer's top row where its toggle sits (2026-12-06; its first row until
+   then) — it wraps with the drawer's width —, the same icons in the same order. A phone keeps its bottom bar and the drawer's foot.
+4. **A pane with one tab keeps its tab bar; hiding it is a choice.** With
+   *Settings › Editor › Hide the tab bar with a single tab* on
+   (`[PROPOSED]`, chosen in the code), its tools end the tab's own
+   header row; a second tab in the pane brings the bar back with them
+   (each pane of a split decides for itself). Off by default (corrected
+   2026-12-10 on the maintainer's report: a tab dragged to the other side
+   left one tab in each pane, both bars went, and the window read as
+   broken until a second tab was opened). A pane's tools are, at every
+   width, the new note's "+" and one ⋯ (the maintainer, 2026-12-06, "too
+   many icons"; until then back, forward, the tabs' ⋯, vertical tabs, new
+   note, maximize and close, folded into a ⋯ under 700 px): the ⋯'s menu
+   lists the pane's tabs, then *Tab actions…*, the tabs' side, *Hide tab
+   bar*, maximize or restore (two panes or more), and closing the pane
+   last, apart, as a row that destroys, each row with its keys; a
+   maximized pane shows *Restore panes* beside its "+". Back and forward
+   are the window's top row's, one pair for the focused pane
+   ([0072](0072-window-controls-in-the-app.md) item 1); a phone's ⋯ keeps
+   them, with the new note and its bottom bar, as before. A right click
+   on the row, and the ⋯'s *Tab actions…*, open the tab's menu. Not on a phone (its top bar is the tabs' row), not with
+   vertical tabs, not for a view with no header row (an image, a terminal).
+   *Hide the tab bar* is unchanged. In a window without the system's title bar
+   ([0072](0072-window-controls-in-the-app.md)) a header row of the top
+   row is pushed clear of the window's buttons as the tab bar was, or
+   starts below the top row where beside it the row would wrap again or a
+   part of it would not fit.
+   A drawing or a web page shown in a note's place keeps the row above it.
+5. **A note's header is one row** at the top of its sheet: the title and
+   its tools, the modes, and, with the bar of a single tab hidden (item 4),
+   the pane's tools. The folder's
+   path is shown above it only for a note in a subfolder. The row stays at
+   the top while the text scrolls under it, its title smaller then. A
+   note with no properties has no row for them: *Add property* is one of
+   the title's tools, and the palette's *Add property* (and a phone's ⋯)
+   adds one anywhere. Nothing under the header moves for a pointer over it
+   (corrected 2026-12-10 on the maintainer's report: the empty row folded
+   back in under the pointer, and pushed the text down, also in the middle
+   of a scrolled note).
+6. **A phone shows the note's title once**, in its top bar; the title row's
+   tools — sticker, rename, cover, bookmark, who sees it, *Add property* —
+   are a *This note* section of the ⋯ sheet, in the row's order. The row
+   shows only for an unsaved note's Save, or while the name is renamed.
+7. **Focus mode**, asked for, never the default: ⌘⇧F (Ctrl+Shift+F; free
+   in Verso, the hosts' menus and Excalidraw; `[PROPOSED]`, chosen in the
+   code among the proposal's "F11 or Ctrl+Shift+F") hides the ribbon, the file
+   list, the workspaces' and the tabs' bars and the status bar; a toast
+   says so and how to come back. The ways back: the same keys, a small
+   button in the window's bottom-right corner, and the palette's command.
+   Kept per folder window, as its tabs are.
+8. **The board's foot** no longer repeats the screen: Excalidraw's undo
+   and redo are hidden on a board with a scene (its row has Desfazer; the
+   phone's top bar still presses them), and its "?" on every board (its
+   help stays in the ☰ menu). The foot's line of what to do shows for 6 s
+   (`[PROPOSED]`, the 6 s chosen in the code) when a mode or its words change, then leaves; a question, a chip and the
+   rail's note stay.
+9. **The plain-HTTP notice is a toast** shown once for the server, gone by
+   itself after a few seconds; the status bar's *no HTTPS* mark, with *How
+   to turn on HTTPS*, and the settings' lines keep saying it.
+10. **A wide pane centres the note's column** — the header row, the
+    properties and the text — at the width the text already had
+    (note/head.ts). None with the full measure or an infobox.
+
+Checked by `e2e/chrome-space.spec.mjs` (the audit's measure: a point every
+8 px and what is on top there, at 1920, 1440, 1180, 900, 768 and 390 px,
+light and dark, a split at 1440; and every chrome button found on the
+painted pixels) and `e2e/chrome-polish.spec.mjs` (each item's way back).
+The audit itself: `~/.cache/verso-kit/space-audit-1120/proposal.md` on the
+maintainer's machine.

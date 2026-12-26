@@ -1,6 +1,6 @@
-# Verso dialect spec — v0.53
+# Verso dialect spec — v0.56
 
-- Version: v0.53 · 2026-11-15
+- Version: v0.56 · 2026-11-16
 - Source: `docs/BRIEFING.md` §11, §5.2, §4
 - ADRs: [0030](../adr/0030-base-dialect-obsidian-compatible.md) (compatible base),
   [0031](../adr/0031-fixtures-as-contract.md) (fixtures),
@@ -511,7 +511,23 @@ How Verso extends JSON Canvas and persists the board: `DECIDED` on
    - a node's own `verso`: `background`, `fill`, `corners`, `strokeWidth`,
      `roughness`, `angle`, `strokeStyle`, `opacity`, `locked`, `groups`,
      and, for maps ([ADR 0090](../adr/0090-maps-on-the-board.md)), `map`,
-     `pin`, `secret` (item 6);
+     `pin`, `secret` (item 6), and, on a group, `scene` (a scene of
+     [ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T1:
+     `version`, `grid` — `type` `square` / `hex-pointy` / `hex-flat`,
+     `size`, `origin`, `unit`, `distance`, `diagonals`, `numbers`, `snap`,
+     `shown`, `color`, `opacity`, `width` —, `map`, the id of its map node,
+     and `anchor`, what it was aligned on: `size`, `box`, `hash`; a
+     player is served only `version` and `grid`), and, on a note's file
+     node, `token` (a token of ADR 0121 T4: `size` in cells, its public
+     face `name` and `image` — a picture's path from the root —, `bar`,
+     whether players who do not see the note are shown its bar, and
+     `state`, the bar's coarse state `unhurt` / `hurt` / `badly` / `down`,
+     written only with `bar`; a player is served only these keys, each of
+     its own type, and a player who does not see the note only the face,
+     as a locked text node, or nothing when it has neither name nor
+     picture). The note's frontmatter property `token-image` (a wikilink
+     or a path) names its token's picture for whoever sees the note; Verso
+     reads it and never writes it in T4;
    - an edge's own `verso`: `relation`, `line` (`curved` or `elbow`),
      `strokeWidth`, `roughness`, `startHead`, `endHead`, `bends`,
      `labelSize`, `labelFont`, `strokeStyle`, `opacity`, `locked`,
@@ -538,7 +554,12 @@ How Verso extends JSON Canvas and persists the board: `DECIDED` on
      lays over the generator's picture, hidden (`opacity` 0, `locked`)
      until a writer shows it. Its `customData.verso.secret`, when set, is
      the import's secret door, left out of what a reader or a player is
-     served.
+     served; the same flag is what "Hide from players" writes on any drawn
+     element (and "New items hidden" writes on what the game master
+     places, [ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md)
+     T5), taken off when the element is shown again — a card, a pin or an
+     edge keeps it in its own `verso.secret`. The mode itself is never
+     written to the file.
    - A node marked `"verso": {"secret": true}` is not served to those who
      may only read the board on a UniVerso (ADR 0087's rule, applied to a
      board): the reader is served the board without that node, the edges
@@ -1860,3 +1881,6 @@ the parser was chosen.
 | v0.51 | 2026-10-31 | The maintainer's answers to the list of 2026-10-31 (*"O restante ta aprovado"*). **Confirmed, nothing changed**, since each was already decided and the list had read sentences that are history: Q5's limit of 32 levels of nesting (decided 2026-10-21), Q9's per-block visibility by `[!secret]` (decided 2026-10-14), Q8's case-only rename as it is (ADR 0070 item 3), and Q3's four provisional facts of v0.30 (replaced by the observation of v0.31, closed in v0.32). **Kept `[OPEN]` until a real case**: Q6's embedded HTML beyond its decision (options B and C), Q17's limits, and §5.1's accepted forms of `tags` and `aliases`. **Q17, one ceiling `DECIDED`** (his B7 = a): a note above 16 MiB stays out of the index, syncing as a file, and shows a notice (to be built). No fixture added or changed; a fixture of the ceiling would be approved separately. The header's version, left at v0.48 by v0.49 and v0.50, catches up |
 | v0.52 | 2026-11-01 | §5.6: an embed of a sound file is rendered as a player ([ADR 0116](../adr/0116-music-and-sound-at-the-table-heard-by-everyone.md), amendment of 2026-11-01, the maintainer's request), as Obsidian renders it; `![](…)` of a sound file too, by Q20. Rendering only: the parser does not change. No fixture added or changed; no question closed |
 | v0.53 | 2026-11-15 | §5.11 item 6: a pin's `key` and a drawn element's `customData.verso.traced` (and `secret`), for the Watabou import's picture, numbered pins and hidden tracing ([ADR 0120](../adr/0120-maps-from-watabous-generators.md), item 2 revised 2026-11-15). No fixture (a canvas is not parsed by the dialect). No question closed |
+| v0.54 | 2026-11-15 | §5.11 item 5: a group's `verso.scene` — its grid, the map node it names and what it was aligned on ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T1); a player is served only its `version` and `grid`. No fixture (a canvas is not parsed by the dialect); the guardrail is the core's test of the projection (`canvas_scene`, `canvas_secret`). No question closed |
+| v0.55 | 2026-11-16 | §5.11 item 6: a drawn element's `customData.verso.secret` is also written and taken off by the window ("Hide from players", and the game master's "New items hidden" mode, which is the window's and is not in the file) ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T5, item 6 decided 2026-11-16). No fixture (a canvas is not parsed by the dialect); the guardrail is the core's and the server's projection tests. No question closed |
+| v0.56 | 2026-11-16 | §5.11 item 5: a note's file node's `verso.token` (`size`, `name`, `image`, `bar`, `state`) and the note's `token-image` property ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T4); a player is served only the token's face, and none of it of a note they do not see but the face. No fixture (a canvas is not parsed by the dialect; the property is an ordinary property); the guardrail is the core's projection tests (`canvas_token`, `canvas_secret`, `board_sight`) and the server's canaries. No question closed |

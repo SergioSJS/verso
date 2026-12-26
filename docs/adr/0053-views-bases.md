@@ -18,6 +18,9 @@
   (*"Sim, todas"*): regular expressions, the map layout, `html()` drawn
   through the sanitizer and a base embedded from another file edited in
   place, all in V1; pictures as maps not in V1.
+  2026-12-23 — [0127](0127-the-calendar.md): the side panel's
+  month and the `calendar` layout become one view over every dated note, and a
+  click on a day picks it instead of making its note (item 3).
 
 ## Context
 

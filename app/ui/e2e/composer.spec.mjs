@@ -71,7 +71,8 @@ test("the row is one line, the toolbar of the box has the paperclip, the bookmar
   const view = await setup(app, page, { server: true });
   const row = view.locator(".tray-row");
   const box = await row.boundingBox();
-  expect(box.height).toBeLessThan(48);
+  // One line: of a finger's dice on a tablet (css/touch.css).
+  expect(box.height).toBeLessThan(phone(page) || !(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) ? 48 : 56);
   for (const d of ["d4", "d6", "d8", "d10", "d12", "d20"]) await expect(die(view, d)).toBeVisible();
   await expect(view.getByRole("button", { name: "Mais dados", exact: true })).toBeVisible();
   await expect(send(view)).toBeDisabled();
@@ -142,6 +143,16 @@ for (const [w, h, narrow] of [[1280, 800, null], [1280, 800, 230], [390, 844, nu
         expect(inside(await c.boundingBox(), rowBox), "in the row's box once the row is scrolled to it").toBe(true);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // The row says it goes on past the edge (2026-12-22): KH and KL lay off
+      // the screen with nothing to tell of them.
+      const row = view.locator(".tray-row");
+      await view.locator(".tray-scroll").evaluate((el) => (el.scrollLeft = 0));
+      await expect(row).toHaveClass(/more-after/);
+      await expect(row).not.toHaveClass(/more-before/);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-tray-${w}-${test.info().project.name}.png` });
+      await view.locator(".tray-scroll").evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      await expect(row).not.toHaveClass(/more-after/);
+      await expect(row).toHaveClass(/more-before/);
       return;
     }
     expect(inside(await more.boundingBox(), rowBox)).toBe(true);
@@ -233,6 +244,11 @@ test("typing in the field changes the badges; what the row cannot show is left a
   await field(view).fill("Olá, mesa");
   await die(view, "d6").click();
   await expect(field(view)).toHaveValue("Olá, mesa");
+  // And says why; typing on takes the line away.
+  const why = view.getByRole("alert").filter({ hasText: "Há uma mensagem escrita: envie ou apague para pôr dados aqui." });
+  await expect(why).toBeVisible();
+  await field(view).fill("");
+  await expect(why).toBeHidden();
   // Lines after the roll are kept.
   await field(view).fill("/r 1d6\nnota");
   await die(view, "d6").click();
@@ -324,6 +340,8 @@ test("KH / KL as Foundry's: one more die and keep one; again undoes; the other s
   await expect(field(view)).toHaveValue("/r 2d20kh1+2");
   await send(view).click();
   await expect(log(view)).toHaveCount(1);
+  // Pressed with the other dice open: sent at once, and they close with the press.
+  await expect(view.locator(".tray-more")).toBeHidden();
   await expect(log(view).first().locator(".table-notation")).toHaveText("2d20kh1+2");
   await expect(log(view).first().locator(".table-die.dropped")).toHaveCount(1);
 });
@@ -377,6 +395,12 @@ test("at a server's table the roll is the server's, once, with the Secreta toggl
   await expect(log(view)).toHaveCount(2);
   expect((await app.calls("table_roll"))[1]).toMatchObject({ notation: "4d6kh3", secret: true });
   await expect(log(view).nth(1).locator(".table-secret")).toHaveText("Secreta");
+  // The line that says so does not outlive the choice (the iPad at a table,
+  // 2026-12-23: public again, and the bar still said the roll was secret).
+  await expect(page.locator("#status")).toHaveText("Rolagem secreta: só você e os donos da pasta veem o resultado.");
+  await modeButton(view).click();
+  await page.getByRole("menuitem", { name: /^Pública/ }).click();
+  await expect(page.locator("#status")).toHaveText("");
   // The server's refusal is said beside the field.
   await page.evaluate(() => (window.__harness.table.refuseNext = "too fast: wait 2 s"));
   await die(view, "d4").click();
@@ -494,3 +518,23 @@ for (const [w, h, narrow] of [[1280, 800, 260], [390, 844, null]]) {
     await shot(page, `${tag(page)}-mode-${narrow ?? w}`);
   });
 }
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // Triangle, square, two diamonds: with no tooltip a new player could not
+  // tell a d8 from a d10 (2026-12-22).
+  test("each die has its name under its shape, inside its button", async ({ app, page }) => {
+    const view = await setup(app, page);
+    for (const d of ["d4", "d6", "d8", "d10", "d12", "d20"]) {
+      const name = die(view, d).locator(".tray-die-name");
+      await expect(name).toHaveText(d);
+      await expect(name).toBeVisible();
+      const [b, n] = [await die(view, d).boundingBox(), await name.boundingBox()];
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(n.y).toBeGreaterThan(b.y + 20);
+      expect(n.y + n.height).toBeLessThanOrEqual(b.y + b.height);
+    }
+    await die(view, "d8").tap();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/E-tray-touch.png` });
+  });
+});

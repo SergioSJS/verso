@@ -71,6 +71,34 @@ test("a site that refuses framing keeps the child web view", async ({ app, page 
   expect(await app.calls("embed_frameable")).toEqual([{ url: "https://frames-no.example/p" }]);
 });
 
+// The maintainer, 2026-12-10: with a page in the note, Reading, Edit and
+// Source could be reached only at the top of it — the page's view, over the
+// whole window, was drawn over the header that stays there.
+test("a child web view scrolled under the note's header is drawn only below it, and not at all once behind it", async ({ app, page }) => {
+  await open(app, page, `${FILLER}\n\n<iframe src="https://frames-no.example/p" width="500" height="400"></iframe>\n\n${FILLER}\n`);
+  const box = page.locator(".preview .embed-web");
+  await box.scrollIntoViewIfNeeded();
+  await expect.poll(() => app.calls("web_open").then((c) => c.length)).toBe(1);
+  /** Scroll until the box's top is `dy` from the sheet's, and read back. */
+  const put = (dy) => page.evaluate((y) => {
+    const s = document.querySelector(".preview .embed-web").closest(".note-sheet");
+    s.scrollTop += document.querySelector(".preview .embed-web").getBoundingClientRect().top - s.getBoundingClientRect().top - y;
+  }, dy);
+  const places = () => page.evaluate(() => {
+    const b = document.querySelector(".preview .embed-web").getBoundingClientRect();
+    const head = document.querySelector(".pane.focused .leaf:not([hidden]) .note-head");
+    return { head: head.checkVisibility() ? head.getBoundingClientRect().bottom : 0, bottom: b.bottom };
+  });
+  await put(-150);
+  const drawn = async () => (await app.calls("web_bounds")).at(-1)?.place.visible;
+  await expect.poll(async () => {
+    const [v, p] = [await drawn(), await places()];
+    return v ? Math.abs(v.y - p.head) < 1.5 || (p.head === 0 && v.y >= 0) : false;
+  }).toBe(true);
+  const v = await drawn();
+  expect(Math.abs(v.y + v.h - (await places()).bottom), "the rest of it is still drawn").toBeLessThan(1.5);
+});
+
 test("the approval warns before it is given when the site forbids framing", async ({ app, page }) => {
   await app.open();
   await app.writeOutside(NOTE, `<iframe src="https://frames-no.example/p" width="500" height="300"></iframe>\n`);
