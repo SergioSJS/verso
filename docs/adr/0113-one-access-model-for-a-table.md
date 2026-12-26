@@ -958,8 +958,9 @@ choice.
      back there, written in, once the table's folder has another name, it waits.
 
    By hand on the server's disk, a folder renamed is known by the names of its
-   files as well as by their bytes, so that a hidden one is hidden still when
-   another file had just taken the place of its only one; and a closed table is
+   files as well as by their bytes, those that went in the ten minutes before
+   included, so that a hidden one is hidden still when another file had just
+   taken the place of its only one; and a closed table is
    known by what its files say now, not by what they said minutes before.
 
    **What is hidden from one player alone** (the whole table sees it, one row

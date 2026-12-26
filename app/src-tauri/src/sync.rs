@@ -362,9 +362,12 @@ impl Syncer {
         let _one = lock(&self.disk);
         // The live notes leave their rooms (ADR 0082 item 10).
         live::out(self);
+        // Written first: the task that ends asks whether the folder syncs
+        // still, and a seat at its table would hold it for good.
+        let marked = marked_off(config, &self.key, revoked);
         self.stop();
         self.no_seat();
-        marked_off(config, &self.key, revoked)
+        marked
     }
 
     /// The folder's owner revoked the share this folder syncs (ADR 0081

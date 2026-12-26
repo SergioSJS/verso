@@ -561,28 +561,36 @@ fn a_closed_table_renamed_by_hand_is_known_by_what_it_has_now() {
 }
 
 /// A hidden folder renamed by hand, another file having taken the place of
-/// its only one in the same step: what is made in it from then on is hidden
-/// (order 6074).
+/// its only one: what is made in it from then on is hidden (order 6074),
+/// whichever of the three the watcher's steps find apart from the others.
 #[test]
 fn a_hidden_folder_renamed_by_hand_with_another_file_in_it_is_hidden() {
-    let (r, owner) = served(&[
-        ("Mesa/a.md", "a\n"),
-        ("Mesa/Conde.md", "# Conde\n\noutro vampiro\n"),
-        ("Mesa/Segredos/Lorde.md", "# Lorde\n\no vampiro da torre\n"),
-    ]);
-    let sets = [
-        ("Mesa", "see"),
-        ("Mesa/Segredos", "none"),
-        ("Mesa/Conde.md", "none"),
-    ];
-    tabled(&owner, "Mesa", true, &sets);
-    let mut d = Disk::of(r._dirs.1.path().join("Campanha"), &[]);
-    d.delete("Mesa/Segredos/Lorde.md", false);
-    d.rename("Mesa/Conde.md", "Mesa/Segredos/Lorde.md");
-    d.rename("Mesa/Segredos", "Mesa/Cripta");
-    walked(&r, &owner);
-    assert_eq!(leaks(&r), [""; 0]);
-    let args = json!({ "name": "Mesa/Cripta/Tumba", "text": "# Tumba\n\num vampiro dorme\n" });
-    owner.call("create_note", args).unwrap();
-    assert_eq!(leaks(&r), [""; 0]);
+    for cut in 0..4u8 {
+        let (r, owner) = served(&[
+            ("Mesa/a.md", "a\n"),
+            ("Mesa/Conde.md", "# Conde\n\noutro vampiro\n"),
+            ("Mesa/Segredos/Lorde.md", "# Lorde\n\no vampiro da torre\n"),
+        ]);
+        let sets = [
+            ("Mesa", "see"),
+            ("Mesa/Segredos", "none"),
+            ("Mesa/Conde.md", "none"),
+        ];
+        tabled(&owner, "Mesa", true, &sets);
+        let mut d = Disk::of(r._dirs.1.path().join("Campanha"), &[]);
+        d.delete("Mesa/Segredos/Lorde.md", false);
+        if cut & 1 != 0 {
+            walked(&r, &owner);
+        }
+        d.rename("Mesa/Conde.md", "Mesa/Segredos/Lorde.md");
+        if cut & 2 != 0 {
+            walked(&r, &owner);
+        }
+        d.rename("Mesa/Segredos", "Mesa/Cripta");
+        walked(&r, &owner);
+        assert_eq!(leaks(&r), [""; 0], "{cut}");
+        let args = json!({ "name": "Mesa/Cripta/Tumba", "text": "# Tumba\n\num vampiro dorme\n" });
+        owner.call("create_note", args).unwrap();
+        assert_eq!(leaks(&r), [""; 0], "{cut}");
+    }
 }

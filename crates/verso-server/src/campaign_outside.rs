@@ -465,6 +465,10 @@ pub fn followed(
     for path in went.iter().filter(|p| !written.contains(*p)) {
         named.entry(leaf(path)).or_default().push(path);
     }
+    // Nor is it said that the folder was renamed in the step its file went.
+    for ((path, _), _) in remembered.iter().filter(|((p, _), _)| !p.is_empty()) {
+        named.entry(leaf(path)).or_default().push(path);
+    }
     for (path, hash, from) in &new {
         if !veil.in_table(path) {
             continue;
