@@ -12,6 +12,10 @@ versão de teste.
 
 ## Não lançado
 
+Nada ainda.
+
+## 0.9.0-beta.5 — 2026-12-26
+
 ### Destaques
 
 - **Se você tem um servidor seu, atualize-o antes dos apps, e faça um backup primeiro.** Peça a quem está com ele aberto no navegador que pare de escrever nesse minuto: a janela da versão anterior perdia o que era digitado com o servidor fora. A partir desta versão ela guarda.

@@ -12,6 +12,10 @@ test release.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.9.0-beta.5 — 2026-12-26
+
 ### Highlights
 
 - **With a server of your own, update it before the apps, and take a backup first.** Ask who has it open in a browser to stop writing for that minute: the window of the version before lost what was typed while the server was away. From this version on it keeps it.
