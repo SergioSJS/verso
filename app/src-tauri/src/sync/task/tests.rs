@@ -101,8 +101,10 @@ fn a_link_whose_pass_fails_on_the_connection_waits_its_turn() {
     let n = links.load(Ordering::Relaxed);
     // At 0, 0.2, 0.6 and 1.4 s, give or take a link's own time.
     assert!((2..=5).contains(&n), "{n} links in 1.7 s");
-    let last = lock(&d.shown).last().cloned().unwrap();
-    assert_eq!(last.state, "offline", "{last:?}");
+    // What the last try came to. A new one may have begun as the time ran
+    // out ("syncing"): on a slow machine it had, one time in some.
+    let came = lock(&d.shown).iter().rev().find(|s| s.state != "syncing").cloned().unwrap();
+    assert_eq!(came.state, "offline", "{came:?}");
 }
 
 /// A proxy's 502 (its server down) is the server out of reach, by its

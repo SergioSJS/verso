@@ -154,7 +154,8 @@ test.describe("held upright", () => {
     await expect(page.locator(".board-canvas .disable-view-mode")).toBeHidden();
     await sheet(page);
     await expect(page.locator(".phone-sheet-board [data-verb]")).toHaveText([/Exportar, fundo e ajuda/, /Buscar no board/, /Sumário/]);
-    await expect(page.locator(".phone-sheet-switch-note")).toHaveCount(0);
+    // The bar's own note, not the one of a board whose tools take its place.
+    await expect(page.locator(".phone-sheet-switch-note")).toHaveText(["Desligada, some ao rolar para baixo e volta ao rolar para cima."]);
   });
 });
 
