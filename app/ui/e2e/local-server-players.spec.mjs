@@ -22,6 +22,11 @@ test("the owner gives a new password, ends sessions and removes a person, each s
   await app.open();
   await page.evaluate(() => window.__harness.core.localServer.addPlayer("Bia", "bia@casa.example", [{ name: "Vault", role: "editor" }]));
   await section(app);
+  // What is said at the top grows and shrinks by a line, and WebKit's scroll
+  // anchoring puts the scroll right only at the next frame that something
+  // asks for: a click's own, whose place it moves by 23 px (measured
+  // 2026-12-26). Off here, for what is tested is the list.
+  await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
   const body = page.locator(".settings-body");
   const people = body.getByRole("list", { name: "Pessoas convidadas" });
   await expect(people).toContainText("Bia");
