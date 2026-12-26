@@ -19,7 +19,7 @@ Nada ainda.
 ### Corrigido
 
 - **No celular, a barra de baixo some enquanto você lê e sobe de volta quando você rola para cima.** Com *Barra inferior sempre visível* desligada, ela sumia de vez. Agora ela sai quando você rola para baixo e volta, subindo do pé da tela, quando você rola um pouco para cima ou toca na página. O **⋯** do painel tem a mesma escolha: *Esconder a barra ao rolar* ou *Barra inferior sempre visível*.
-- **Num servidor, uma nota escondida podia chegar a um jogador por um instante: atualize o seu também.** Era preciso pôr à mão, no disco do servidor, uma nota por cima de uma que o jogador tinha aberta, e o arquivo mudar duas vezes seguidas. Agora o jogador sai da nota antes, sempre.
+- **Num servidor, uma nota escondida podia chegar a um jogador por um instante: atualize o seu também.** Era preciso pôr à mão, no disco do servidor, uma nota por cima de uma que o jogador tinha aberta, e a pasta mudar duas vezes quase ao mesmo tempo. Agora o jogador sai da nota antes, sempre.
 - **O UniVerso no Docker de um NAS guarda o histórico de versões.** Quando a pasta de dados era do root e aberta a todos, como o painel de um NAS a cria, o histórico ficava só na memória e se perdia a cada reinício. Agora a pasta passa ao usuário do servidor ao iniciar, e o histórico fica no disco.
 - **A lista de links que não levam a lugar nenhum gasta um quarto da memória numa pasta grande.** O `verso unresolved`, e a mesma pergunta feita por um agente: 17 MB numa pasta de 50.000 notas, onde a 0.9.0-beta.5 gastava 55.
 

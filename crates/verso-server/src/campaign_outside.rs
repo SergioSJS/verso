@@ -743,6 +743,8 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) -> Judge
             continue;
         }
         campaign::forget(server, &folder);
+        #[cfg(test)]
+        crate::pause::at("outside-narrowed", &folder);
         crate::access_cmds::narrowed(server, (&folder, key), Some(Arc::clone(&veil)), path);
     }
     // And what another step found while these were read.
@@ -757,6 +759,8 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) -> Judge
 pub fn tell(server: &Server, folder: &str, key: &str) {
     let all = lock(&server.campaigns.gone_outside.over).remove(folder);
     for (path, before) in all.into_iter().flatten() {
+        #[cfg(test)]
+        crate::pause::at("outside-narrowed", folder);
         crate::access_cmds::narrowed(server, (folder, key), Some(before), &path);
     }
 }

@@ -1213,26 +1213,8 @@ pub fn resolve(
                 close(server, key, path);
                 return Ok(note.revision);
             };
-            if let Some(update) = apply_text(&r.doc, &text) {
-                readers::guard(server, &mut r);
-                tell(
-                    server,
-                    &r,
-                    None,
-                    &event("collab-update", path, "update", &json!(b64(&update))),
-                );
-            }
-            r.crlf = crlf;
-            r.saved = text;
-            readers::written(server, &mut r);
-            r.revision = note.revision;
             r.conflict = false;
-            tell(
-                server,
-                &r,
-                None,
-                &event("collab-saved", path, "revision", &json!(r.revision)),
-            );
+            from_disk(server, &mut r, (text, crlf), note.revision);
             Ok(r.revision.clone())
         }
         "mine" => {
@@ -1372,27 +1354,37 @@ fn taken_in(server: &Server, key: &str, changed: &[String], judged: &Judged) -> 
             );
             continue;
         }
-        if let Some(update) = apply_text(&r.doc, &text) {
-            readers::guard(server, &mut r);
-            tell(
-                server,
-                &r,
-                None,
-                &event("collab-update", path, "update", &json!(b64(&update))),
-            );
-        }
-        r.crlf = crlf;
-        r.saved = text;
-        readers::written(server, &mut r);
-        r.revision = note.revision;
-        tell(
-            server,
-            &r,
-            None,
-            &event("collab-saved", path, "revision", &json!(r.revision)),
-        );
+        from_disk(server, &mut r, (text, crlf), note.revision);
     }
     again
+}
+
+/// The note's room takes in the disk's text, as one edit, and tells it —
+/// to those who may see the note now: another step may have written that
+/// one may not, and not have sent them out yet.
+fn from_disk(server: &Server, r: &mut Room, (text, crlf): (String, bool), revision: String) {
+    readers::let_go(server, r);
+    if let Some(update) = apply_text(&r.doc, &text) {
+        readers::guard(server, r);
+        let update = json!(b64(&update));
+        tell(
+            server,
+            r,
+            None,
+            &event("collab-update", &r.path, "update", &update),
+        );
+    }
+    r.crlf = crlf;
+    r.saved = text;
+    readers::written(server, r);
+    r.revision = revision;
+    let revision = json!(r.revision);
+    tell(
+        server,
+        r,
+        None,
+        &event("collab-saved", &r.path, "revision", &revision),
+    );
 }
 
 /// A `write_note` that reaches a shared note from elsewhere: over the

@@ -227,6 +227,41 @@ fn a_note_that_changes_again_before_its_room_reads_it_is_judged_again() {
     });
 }
 
+/// Two steps at once find the hidden note put over the open one, and the
+/// first has written who may see it but not yet sent anyone out: the second,
+/// with nothing left to narrow, sends the room none of its words (the Mac's
+/// checks, 2026-12-26). The first, the watcher's or a window's own.
+#[test]
+fn a_step_that_finds_it_narrowed_already_sends_its_room_nothing_of_it() {
+    block_on(async {
+        for watcher in [true, false] {
+            let mut m = mesa().await;
+            praca(&mut m).await;
+            new_note(&mut m.owner, "Segredos/Barão", WORDS).await;
+            give(&mut m, "Segredos", "none").await;
+            let open = new_note(&mut m.owner, "Praça/Aviso", OTHERS).await;
+            live(&mut m, &open).await;
+            let (stopped, go) = crate::pause::hold("outside-narrowed", &m.id);
+            laid(&m, &open, WORDS.as_bytes());
+            let (server, key) = (std::sync::Arc::clone(&m.r.server), key_of(&m));
+            let paths = [open.clone()];
+            let first = std::thread::spawn(move || {
+                if watcher {
+                    crate::state::changed_by_hand(&server, &key, (&paths, &[]));
+                } else {
+                    crate::sync::reconcile_key(&server, &key, None, &paths);
+                }
+            });
+            crate::pause::arrived(stopped).await;
+            by_hand(&m, &[&open], &[]);
+            heard_only_that_it_closed(&mut m).await;
+            go.send(()).unwrap();
+            first.join().unwrap();
+            kept_from_ana(&mut m, &open).await;
+        }
+    });
+}
+
 /// And a window's own step finds it before the watcher does.
 #[test]
 fn a_live_room_hears_nothing_of_one_put_over_that_a_windows_step_found() {
