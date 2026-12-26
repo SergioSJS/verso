@@ -12,7 +12,11 @@ test release.
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- `verso unresolved`, and an agent's question for the links that lead
+  nowhere, no longer take four times the memory in a large folder: 17 MB in
+  one of 50,000 notes, where 0.9.0-beta.5 took 55.
 
 ## 0.9.0-beta.5 — 2026-12-26
 

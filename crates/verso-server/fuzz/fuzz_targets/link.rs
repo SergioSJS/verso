@@ -35,7 +35,8 @@ fuzz_target!(|data: &[u8]| {
     assert!(!(allowed && writes), "a visitor may call a command that writes: {text}");
     let (route, file) = fuzz_api::link_path(&text);
     assert!(!file || route, "a file under a link is under a link: {text}");
+    // A read link's, or a lens's (ADR 0110 item 13).
     if route {
-        assert!(text.starts_with("/r/"), "{text}");
+        assert!(text.starts_with("/r/") || text.starts_with("/v/"), "{text}");
     }
 });

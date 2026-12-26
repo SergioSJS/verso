@@ -525,25 +525,22 @@ impl Workspace {
     pub fn unresolved(&self) -> Result<Vec<Unresolved>, CoreError> {
         let mut by_key: std::collections::BTreeMap<String, Unresolved> = Default::default();
         let file = self.file_resolver();
-        for l in self.index.all_links().map_err(CoreError::Index)? {
-            let key = verso_index::target_key(&l.target);
-            if l.resolved.is_some()
-                || key.as_deref() == Some("")
-                || file(&l.from, &l.target).is_some()
-            {
-                continue;
+        let each = |from: &str, target: &str| {
+            if file(from, target).is_some() {
+                return;
             }
-            let row = by_key
-                .entry(key.unwrap_or_else(|| l.target.clone()))
-                .or_insert_with(|| Unresolved {
-                    target: l.target.clone(),
-                    count: 0,
-                });
-            row.count += 1;
-            if l.target < row.target {
-                row.target = l.target;
+            let key = verso_index::target_key(target).unwrap_or_else(|| target.to_owned());
+            if let Some(row) = by_key.get_mut(&key) {
+                row.count += 1;
+                if target < row.target.as_str() {
+                    target.clone_into(&mut row.target);
+                }
+            } else {
+                let target = target.to_owned();
+                by_key.insert(key, Unresolved { target, count: 1 });
             }
-        }
+        };
+        self.index.each_unresolved(each).map_err(CoreError::Index)?;
         let mut rows: Vec<Unresolved> = by_key.into_values().collect();
         rows.sort_by(|a, b| a.target.cmp(&b.target));
         Ok(rows)
