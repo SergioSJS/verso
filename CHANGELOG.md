@@ -17,6 +17,9 @@ test release.
 - `verso unresolved`, and an agent's question for the links that lead
   nowhere, no longer take four times the memory in a large folder: 17 MB in
   one of 50,000 notes, where 0.9.0-beta.5 took 55.
+- On a server, a hidden note put by hand, on its disk, over one that a player
+  has open could reach that player for a moment, when the file changed twice in
+  a row: the player now leaves the note first, always.
 
 ## 0.9.0-beta.5 — 2026-12-26
 

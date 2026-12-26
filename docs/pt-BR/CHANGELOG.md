@@ -17,6 +17,10 @@ versão de teste.
 - O `verso unresolved`, e a pergunta de um agente pelos links que não levam a
   lugar nenhum, não gastam mais quatro vezes a memória numa pasta grande: 17 MB
   numa de 50.000 notas, onde a 0.9.0-beta.5 gastava 55.
+- Num servidor, uma nota escondida posta à mão, no disco dele, por cima de uma
+  que um jogador tem aberta podia chegar a esse jogador por um instante, quando
+  o arquivo mudava duas vezes seguidas: agora o jogador sai da nota antes,
+  sempre.
 
 ## 0.9.0-beta.5 — 2026-12-26
 

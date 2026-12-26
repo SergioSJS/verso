@@ -18,7 +18,7 @@ use crate::tests_access_came::{
 use crate::tests_access_came_from::{EDITED, OTHERS, WORDS, diary, sent};
 use crate::tests_access_gaps::praca;
 use crate::tests_access_review::{editor, let_create};
-use crate::tests_access_taken::{key_of, laid, moved, taken};
+use crate::tests_access_taken::{key_of, laid, moved, put, taken};
 use crate::tests_campaign::{Mesa, PNG, Win, mesa};
 
 /// The watcher's step for one batch of what changed by hand.
@@ -201,6 +201,29 @@ fn a_hidden_note_put_over_an_open_one_in_two_batches_is_hidden() {
             heard_only_that_it_closed(&mut m).await;
             kept_from_ana(&mut m, &open).await;
         }
+    });
+}
+
+/// The open note changes, and changes again, into the hidden one, after the
+/// first change was judged and before its room reads it: what the room reads
+/// is judged too (GitHub's Windows, 2026-12-26).
+#[test]
+fn a_note_that_changes_again_before_its_room_reads_it_is_judged_again() {
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        new_note(&mut m.owner, "Segredos/Barão", WORDS).await;
+        give(&mut m, "Segredos", "none").await;
+        let open = new_note(&mut m.owner, "Praça/Aviso", OTHERS).await;
+        live(&mut m, &open).await;
+        let (dir, at) = (m.r.campanha(), m.r.campanha().join(&open));
+        crate::pause::set("outside-judged", &m.id, move || {
+            put(&dir, &at, WORDS.as_bytes());
+        });
+        laid(&m, &open, EDITED.as_bytes());
+        by_hand(&m, &[&open], &[]);
+        heard_only_that_it_closed(&mut m).await;
+        kept_from_ana(&mut m, &open).await;
     });
 }
 
@@ -420,6 +443,8 @@ fn a_large_hidden_note_put_over_an_open_one_by_hand_is_hidden() {
         laid(&m, hid, big.as_bytes());
         laid(&m, open, OTHERS.as_bytes());
         by_hand(&m, &[hid, open], &[]);
+        // Listed, however slow the watcher is.
+        m.owner.call("reindex", json!({})).await;
         give(&mut m, hid, "none").await;
         live(&mut m, open).await;
         laid(&m, open, big.as_bytes());
