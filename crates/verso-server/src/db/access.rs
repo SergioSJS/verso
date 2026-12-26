@@ -617,6 +617,61 @@ impl Db {
             .map_err(e)
     }
 
+    /// `set` is what the file the bin has at `bin` followed, and none of its
+    /// own: marked so, for one of its very bytes to be told by those that had.
+    pub fn access_followed(&self, folder: &str, bin: &str, set: NodeSet) -> R<()> {
+        self.access_put(folder, bin, set)?;
+        self.conn()
+            .execute(
+                "UPDATE campaign_access SET migrated = 4 WHERE folder = ?1 AND path = ?2",
+                params![folder, bin],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// Whether what the bin has at `bin` had an access of its own.
+    pub fn access_was_own(&self, folder: &str, bin: &str) -> R<bool> {
+        self.reader()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM campaign_access
+                   WHERE folder = ?1 AND path = ?2 AND migrated <> 4)",
+                params![folder, bin],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// The set kept at `path` hides what came out of a table closed to its
+    /// players, where it followed its folder: marked so, for the table may
+    /// follow it there ([`Db::access_shut_no_more`]).
+    pub fn access_shut(&self, folder: &str, path: &str) -> R<()> {
+        self.conn()
+            .execute(
+                "UPDATE campaign_access SET migrated = 3 WHERE folder = ?1 AND path = ?2",
+                params![folder, path],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// The table at `root` follows its files to the folder `to`: those that
+    /// came from it, hidden for having left it closed, follow their folder in
+    /// it again.
+    pub fn access_shut_no_more(&self, folder: &str, root: &str, to: &str) -> R<()> {
+        self.conn()
+            .execute(
+                "DELETE FROM campaign_access WHERE folder = ?1 AND migrated = 3
+                   AND substr(path, 1, length(?2) + 1) = ?2 || '/'
+                   AND ?3 || substr(path, length(?2) + 1) = (SELECT c.renamed_from
+                     FROM changes c WHERE c.folder = ?1 AND c.path = campaign_access.path
+                     ORDER BY c.seq DESC LIMIT 1)",
+                params![folder, to, root],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
     /// The accounts the table at `root` gave `right` (K.6).
     pub fn campaign_right_players(&self, folder: &str, root: &str, right: Right) -> R<Vec<String>> {
         let conn = self.reader();

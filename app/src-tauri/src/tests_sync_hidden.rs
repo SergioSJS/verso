@@ -120,6 +120,8 @@ struct Table {
     out: Vec<Out>,
     /// Some of it came back in this absence.
     back: bool,
+    /// The bin was short of room once: it may have let some of it go since.
+    short: bool,
     /// The table a window closed for this absence, and the one that was
     /// closed already.
     closed: Option<Vec<String>>,
@@ -237,6 +239,7 @@ impl Table {
             second: false,
             out: Vec::new(),
             back: false,
+            short: false,
             closed: None,
             lost: false,
             over: BTreeSet::new(),
@@ -712,6 +715,7 @@ impl Table {
         let kept = self.binned();
         let went = |b: &Vec<u8>| binned.contains(b) && !kept.contains(b);
         self.out.retain(|out| !went(&out.text.clone().into_bytes()));
+        self.short = true;
         let room = |bytes| {
             let server = self.r.server.upgrade().unwrap();
             server.db.set_quota(&self.r.folder, bytes).unwrap();
@@ -940,6 +944,11 @@ impl Table {
     /// What was put out of the folder in an absence before is put back: at its
     /// name, written in there maybe, or as it was anywhere.
     fn comes_back(&mut self, here: &mut BTreeMap<String, File>) {
+        if self.short {
+            let kept = self.binned();
+            let there = |out: &Out| kept.iter().any(|b| b == out.text.as_bytes());
+            self.out.retain(there);
+        }
         if self.out.is_empty() || self.rng.one_in(2) {
             return;
         }
@@ -1078,7 +1087,9 @@ impl Table {
     }
 
     fn in_table(&self, path: &str) -> bool {
-        path.starts_with(&self.root) || path.starts_with("Cofre/")
+        let closed = self.closed_ones();
+        let within = |root: &String| path.starts_with(&format!("{root}/"));
+        path.starts_with(&self.root) || closed.iter().any(within)
     }
 
     /// By hand nobody asks the server: what is put out of its table is out in
@@ -1262,7 +1273,12 @@ impl Table {
                 // What was put out of the folder may be known by the bin alone.
                 if self.out.is_empty() && !self.back {
                     self.say("window: the bin is emptied");
+                    let [_, before] = self.lines();
                     self.owner.call("trash_empty", json!({})).unwrap();
+                    // Deleted twice on purpose: a computer away for longer
+                    // has it still.
+                    let [_, now] = self.lines();
+                    self.over.extend(before.difference(&now).cloned());
                 }
             }
             // A folder, or one above it.
@@ -1345,6 +1361,15 @@ impl Table {
     /// Later, at the table: a secret written in a folder that hides it.
     fn later(&mut self) {
         let mut dirs: Vec<String> = self.secret.iter().cloned().collect();
+        // One the server has: a name given here to a folder a window renamed
+        // meanwhile may be none.
+        let there = self.server_has();
+        let hidden = self.owner.call("campaign_status", json!({})).unwrap();
+        let hidden = hidden["notes"].as_array().unwrap();
+        dirs.retain(|d| {
+            hidden.iter().any(|n| n["path"] == json!(d))
+                || there.keys().any(|p| p.starts_with(&format!("{d}/")))
+        });
         if self.world != World::Whole {
             // At a table, as the window sees it.
             let table = self.table_there();

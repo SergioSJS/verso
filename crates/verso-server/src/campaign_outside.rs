@@ -459,9 +459,19 @@ pub fn followed(
     // (`campaign_folders`).
     let mut moves: Vec<(Option<&str>, &str)> = Vec::new();
     let mut carried: Vec<&str> = Vec::new();
+    // Its files keep their names in it, whatever each says now.
+    let leaf = |p: &str| p.rsplit_once('/').map_or(p, |(_, name)| name).to_owned();
+    let mut named: HashMap<String, Vec<&str>> = HashMap::new();
+    for path in went.iter().filter(|p| !written.contains(*p)) {
+        named.entry(leaf(path)).or_default().push(path);
+    }
     for (path, hash, from) in &new {
         if !veil.in_table(path) {
             continue;
+        }
+        if !written.contains(path) {
+            let olds = named.get(&leaf(path)).into_iter().flatten();
+            moves.extend(olds.map(|old| (Some(*old), *path)));
         }
         let olds = gone_of.get(hash).map_or(&[][..], Vec::as_slice);
         if let (true, Some(from)) = (sure(hash), from) {
@@ -735,8 +745,13 @@ pub fn tell(server: &Server, folder: &str, key: &str) {
 /// its own or the one it followed, unless `to` has a set of its own already
 /// (a change through the server carried it). Whether anything was written.
 fn carry(server: &Server, folder: &str, veil: &campaign::Veil, (from, to): (&str, &str)) -> bool {
-    if veil.own_set(to).is_some() || !veil.in_table(from) {
+    if veil.own_set(to).is_some() {
         return false;
+    }
+    // Taken out of a table before, what it had waited with it.
+    if !veil.in_table(from) {
+        let waited = veil.set_aside(from).filter(|_| veil.in_table(to));
+        return waited.is_some_and(|set| server.db.access_put(folder, to, set).is_ok());
     }
     // Out of a closed table, where nobody saw it.
     if veil.shut_from(from, to) {

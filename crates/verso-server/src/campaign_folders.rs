@@ -124,15 +124,23 @@ pub fn follow_but<'a>(
                 veil.table(p)
                     .is_some_and(|t| campaign::key(&t.root) == campaign::key(p))
             };
-            if old.is_some_and(|old| !veil.in_table(old))
-                || !veil.in_table(new)
+            // Taken out of its table by a window, a folder has what waits
+            // with it, where nobody reads it.
+            let had = match old {
+                Some(old) if veil.in_table(old) => Some(veil.seen_from(old, new)),
+                Some(old) => veil.set_aside(old),
+                None => Some(NodeSet::default()),
+            };
+            let Some(had) = had else {
+                continue;
+            };
+            if !veil.in_table(new)
                 || root(new)
                 || veil.own_set(new).is_some()
                     && !server.db.access_given(folder, new).unwrap_or(false)
             {
                 continue;
             }
-            let had = old.map_or_else(NodeSet::default, |old| veil.seen_from(old, new));
             let would = veil.effective_set(new);
             if !hides(&had) || !narrower(&had, &would) {
                 continue;

@@ -324,3 +324,254 @@ fn a_hidden_note_that_takes_by_hand_the_name_of_one_that_went_is_hidden() {
         }
     }
 }
+
+/// Nobody has seen what is in a table closed to its players: taken out where
+/// nobody reads it, it is hidden there still, for the day that folder is in
+/// the open table (found by the shuffled orders, 2026-12-25, order 4903).
+#[test]
+fn a_note_of_a_closed_table_taken_out_where_nobody_reads_is_not_shown_later() {
+    for way in ["a device", "a window"] {
+        for back in ["its folder", "alone", "alone, by a window"] {
+            let (r, owner, gm, bia) = alone();
+            write(&gm, "Cofre/Barao.md", b"# Barao\n\no vampiro do cofre\n");
+            write(&gm, "Cofre/b.md", b"b\n");
+            pass(&gm);
+            owner.call("reindex", json!({})).unwrap();
+            tabled(&owner, "Cofre", false, &[("Cofre", "see")]);
+            if way == "a window" {
+                let args = json!({ "from": "Cofre/Barao.md", "to": "Fora/N5" });
+                owner.call("rename_entry", args).unwrap();
+            } else {
+                renamed(&gm, "Cofre/Barao.md", "Fora/N5.md");
+            }
+            pass(&gm);
+            assert_eq!(waits(&gm), [], "nobody reads it there");
+            match back {
+                "its folder" => renamed(&gm, "Fora", "Mesa/Nova"),
+                "alone" => renamed(&gm, "Fora/N5.md", "Mesa/Nova/N5.md"),
+                _ => {
+                    let args = json!({ "from": "Fora/N5.md", "to": "Mesa/Nova/N5" });
+                    owner.call("rename_entry", args).unwrap();
+                }
+            }
+            for _ in 0..2 {
+                pass(&gm);
+                assert_eq!(at_the_table(&r, &bia), [""; 0], "{way} {back}");
+            }
+            assert!(read(&gm, "Mesa/Nova/N5.md").is_some(), "{way} {back}");
+            owner.call("reindex", json!({})).unwrap();
+            give(&owner, "Mesa/Nova/N5.md", "see", &[]);
+            assert_eq!(at_the_table(&r, &bia), ["Mesa/Nova/N5.md"], "{way} {back}");
+        }
+    }
+}
+
+/// The folder of a closed table renamed on the computer: the table goes with
+/// it, and opened there it shows what it would have.
+#[test]
+fn a_closed_table_whose_folder_was_renamed_shows_what_it_would_once_open() {
+    let (r, owner, gm, bia) = alone();
+    write(&gm, "Cofre/Barao.md", b"# Barao\n\no vampiro do cofre\n");
+    write(
+        &gm,
+        "Cofre/Conde.md",
+        b"# Conde\n\num vampiro de quem todos falam\n",
+    );
+    write(
+        &gm,
+        "Cofre/Cap/Duque.md",
+        b"# Duque\n\noutro vampiro falado\n",
+    );
+    pass(&gm);
+    owner.call("reindex", json!({})).unwrap();
+    let sets = [("Cofre", "see"), ("Cofre/Barao.md", "none")];
+    tabled(&owner, "Cofre", false, &sets);
+    // One that went out of it before is not the table's any more.
+    renamed(&gm, "Cofre/Cap/Duque.md", "Fora/Duque.md");
+    pass(&gm);
+    renamed(&gm, "Cofre", "Arca");
+    pass(&gm);
+    pass(&gm);
+    let open = json!({ "root": "Arca", "open": true });
+    owner.call("campaign_settings", open).unwrap();
+    let server = r.server.upgrade().unwrap();
+    server.db.grant(&r.folder, &bia, Role::Reader).unwrap();
+    let (_, with) = told(&r);
+    let of_it = with.iter().filter(|p| p.starts_with("Arca/"));
+    assert_eq!(of_it.collect::<Vec<_>>(), ["Arca/Conde.md"]);
+}
+
+/// A hidden folder taken out of the table by a window, whose access waits on
+/// the folder: a note of it put back alone takes it along (orders 3237, 4844
+/// and 4861).
+#[test]
+fn a_note_of_a_hidden_folder_taken_out_comes_back_alone_hidden() {
+    for back in ["a device", "a window", "a folder of it", "by hand"] {
+        let (r, owner, gm, bia) = alone();
+        write(
+            &gm,
+            "Mesa/Segredos/Cripta/Tumba.md",
+            b"# Tumba\n\num vampiro dorme\n",
+        );
+        pass(&gm);
+        let args = json!({ "from": "Mesa/Segredos", "to": "QR9" });
+        owner.call("rename_entry", args).unwrap();
+        pass(&gm);
+        assert_eq!(at_the_table(&r, &bia), [""; 0]);
+        let to = match back {
+            "a device" => {
+                renamed(&gm, "QR9/Porao.md", "Mesa/Nova/Adega.md");
+                "Mesa/Nova/Adega.md"
+            }
+            "a window" => {
+                let args = json!({ "from": "QR9/Porao.md", "to": "Mesa/Adega" });
+                owner.call("rename_entry", args).unwrap();
+                "Mesa/Adega.md"
+            }
+            "a folder of it" => {
+                renamed(&gm, "QR9/Cripta", "Mesa/Nova");
+                "Mesa/Nova/Tumba.md"
+            }
+            _ => {
+                let campaign = r._dirs.1.path().join("Campanha");
+                let mut d = Disk::of(campaign, &[]);
+                d.rename("QR9/Porao.md", "Mesa/Nova/Adega.md");
+                walked(&r, &owner);
+                "Mesa/Nova/Adega.md"
+            }
+        };
+        for _ in 0..2 {
+            pass(&gm);
+            assert_eq!(at_the_table(&r, &bia), [""; 0], "{back}");
+        }
+        assert!(read(&gm, to).is_some(), "{back}");
+        give(&owner, to, "see", &[]);
+        assert_eq!(at_the_table(&r, &bia), [to], "{back}");
+    }
+}
+
+/// The same folder renamed on the computer into the table: what is written in
+/// it from then on is hidden too (order 3326).
+#[test]
+fn a_hidden_folder_taken_out_hides_what_is_put_in_it_once_back() {
+    let (r, owner, gm, bia) = alone();
+    let args = json!({ "from": "Mesa/Segredos", "to": "QR9" });
+    owner.call("rename_entry", args).unwrap();
+    pass(&gm);
+    renamed(&gm, "QR9", "Mesa/Nova");
+    pass(&gm);
+    write(&gm, "Mesa/Nova/Tumba.md", b"# Tumba\n\num vampiro dorme\n");
+    pass(&gm);
+    assert_eq!(at_the_table(&r, &bia), [""; 0]);
+    let args = json!({ "name": "Mesa/Nova/Torre", "text": "# Torre\n\noutro vampiro\n" });
+    owner.call("create_note", args).unwrap();
+    assert_eq!(at_the_table(&r, &bia), [""; 0]);
+}
+
+/// A note the game master hid by itself, in a folder that hides it too, put
+/// in the bin: its words are told by their bytes, with another note of them
+/// there that only its folder hides (order 3320).
+#[test]
+fn a_note_hidden_by_itself_in_a_hidden_folder_is_known_out_of_the_bin() {
+    for own in [true, false] {
+        let (r, owner, gm) = mesa();
+        let porao = "Mesa/Segredos/Porao.md";
+        let secret = read(&gm, porao).unwrap();
+        write(&gm, "Mesa/Segredos/Modelo.md", &secret);
+        pass(&gm);
+        if own {
+            give(&owner, porao, "none", &[]);
+        }
+        deleted(&gm, porao);
+        pass(&gm);
+        pass(&gm);
+        write(&gm, "fora2.md", &secret);
+        pass(&gm);
+        pass(&gm);
+        // A template in a hidden folder makes new notes ("What stays").
+        let there = if own { vec![] } else { vec!["fora2.md"] };
+        assert_eq!(leaks(&r), there, "{own}");
+    }
+}
+
+/// A hidden note in the bin, put back by hand at its old name and written in,
+/// once the table's folder has another: the bin knows it by that name, out of
+/// every table too (order 3427).
+#[test]
+fn a_hidden_note_put_back_where_its_table_was_waits() {
+    let (r, owner, gm) = mesa();
+    let porao = "Mesa/Segredos/Porao.md";
+    let secret = read(&gm, porao).unwrap();
+    deleted(&gm, porao);
+    pass(&gm);
+    renamed(&gm, "Mesa", "Taverna");
+    pass(&gm);
+    // The computer has heard of the new name, and of what came after.
+    let args = json!({ "name": "Taverna/Placa", "text": "uma placa\n" });
+    owner.call("create_note", args).unwrap();
+    pass(&gm);
+    let words = "# Porao\n\num dragao dorme, disse o vampiro, e nada mais resta do que havia\n";
+    assert_ne!(secret, words.as_bytes());
+    write(&gm, porao, words.as_bytes());
+    for _ in 0..2 {
+        pass(&gm);
+        assert_eq!(leaks(&r), [""; 0]);
+    }
+    assert_eq!(waits(&gm), [(porao.to_owned(), "kept_at_table".to_owned())]);
+}
+
+/// The folder of a closed table renamed by hand on the server, soon after
+/// another file took the name of its only one: the table goes with it (order
+/// 3456).
+#[test]
+fn a_closed_table_renamed_by_hand_is_known_by_what_it_has_now() {
+    let secret = "# Lorde\n\no vampiro da torre\n";
+    let (r, owner) = served(&[
+        ("Mesa/a.md", "a\n"),
+        ("Mesa/Segredos/Lorde.md", secret),
+        ("Cofre/C1.md", "# C1\n\num anel e uma corda\n"),
+    ]);
+    tabled(
+        &owner,
+        "Mesa",
+        true,
+        &[("Mesa", "see"), ("Mesa/Segredos", "none")],
+    );
+    tabled(&owner, "Cofre", false, &[("Cofre", "see")]);
+    let mut d = Disk::of(r._dirs.1.path().join("Campanha"), &[]);
+    d.delete("Cofre/C1.md", false);
+    walked(&r, &owner);
+    d.rename("Mesa/Segredos/Lorde.md", "Cofre/C1.md");
+    walked(&r, &owner);
+    assert_eq!(leaks(&r), [""; 0]);
+    d.rename("Cofre", "Arca");
+    walked(&r, &owner);
+    assert_eq!(leaks(&r), [""; 0]);
+}
+
+/// A hidden folder renamed by hand, another file having taken the place of
+/// its only one in the same step: what is made in it from then on is hidden
+/// (order 6074).
+#[test]
+fn a_hidden_folder_renamed_by_hand_with_another_file_in_it_is_hidden() {
+    let (r, owner) = served(&[
+        ("Mesa/a.md", "a\n"),
+        ("Mesa/Conde.md", "# Conde\n\noutro vampiro\n"),
+        ("Mesa/Segredos/Lorde.md", "# Lorde\n\no vampiro da torre\n"),
+    ]);
+    let sets = [
+        ("Mesa", "see"),
+        ("Mesa/Segredos", "none"),
+        ("Mesa/Conde.md", "none"),
+    ];
+    tabled(&owner, "Mesa", true, &sets);
+    let mut d = Disk::of(r._dirs.1.path().join("Campanha"), &[]);
+    d.delete("Mesa/Segredos/Lorde.md", false);
+    d.rename("Mesa/Conde.md", "Mesa/Segredos/Lorde.md");
+    d.rename("Mesa/Segredos", "Mesa/Cripta");
+    walked(&r, &owner);
+    assert_eq!(leaks(&r), [""; 0]);
+    let args = json!({ "name": "Mesa/Cripta/Tumba", "text": "# Tumba\n\num vampiro dorme\n" });
+    owner.call("create_note", args).unwrap();
+    assert_eq!(leaks(&r), [""; 0]);
+}

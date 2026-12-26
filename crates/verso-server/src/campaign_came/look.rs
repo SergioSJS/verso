@@ -795,10 +795,11 @@ pub(super) fn of_bin(
         None if rest.is_empty() => Kept::Outside,
         None => Kept::Set(NodeSet::default()),
     };
-    // One deleted by itself took along what it followed: not its own,
-    // where that is what its folder gives still.
+    // One deleted by itself took along what it followed: not its own, where
+    // that is what its folder gives still.
     let own = matches!(&access, Kept::Set(set)
-        if veil.inherited_set(path).as_ref() != Some(&set.clone().normalized()));
+        if veil.inherited_set(path).as_ref() != Some(&set.clone().normalized())
+            || db.access_was_own(folder, &whole)?);
     Ok(Had {
         at: path.to_owned(),
         access,

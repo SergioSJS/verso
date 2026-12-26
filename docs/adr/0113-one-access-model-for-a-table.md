@@ -916,6 +916,30 @@ choice.
    - a board made from a hidden data file, whose name the person chooses, and
      a token's picture or a video's still made from a hidden file.
 
+   **What a file kept goes with it through a place of no table**, where nothing
+   is hidden and only its owner reads, however it comes back (found by the
+   shuffled orders, 2026-12-25; *chosen in the code*, the maintainer's to
+   change):
+   - a file taken out of a table **closed to its players** is hidden from then
+     on, in no table too: it was hidden only when it went straight into another
+     table. Where it is the closed table's own folder that was renamed, its
+     files go with the table and are seen as the table gives
+     (`Db::access_shut`, `Db::access_shut_no_more`);
+   - what waits with a **folder** a window took out goes with each file of it
+     that is put back alone, and with the folder renamed back into a table, so
+     that what is written there later is hidden too (`Veil::set_aside`);
+   - the bin says whether what it keeps had an access **of its own**, or
+     followed its folder (`Db::access_was_own`): a note hidden by itself, in a
+     folder that hides it too, is known by its bytes. An entry from before this
+     says it had one;
+   - the bin knows a file by the name it had **where a table was**, too: put
+     back there, written in, once the table's folder has another name, it waits.
+
+   By hand on the server's disk, a folder renamed is known by the names of its
+   files as well as by their bytes, so that a hidden one is hidden still when
+   another file had just taken the place of its only one; and a closed table is
+   known by what its files say now, not by what they said minutes before.
+
    **What is hidden from one player alone** (the whole table sees it, one row
    gives that player less) **outlives their leaving.** An account that stops
    reading the folder — taken out of it, its share gone with the folder it

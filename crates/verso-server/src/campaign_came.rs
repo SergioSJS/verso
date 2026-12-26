@@ -404,6 +404,10 @@ fn is_kept(look: &Look<'_>, veil: &Veil, new: &New<'_>, readers: &[Option<String
         if i > 0 && look.was_a_tables(at) {
             return true;
         }
+        // The bin keeps one of that very name, of when a table was there.
+        if look.binned(at).is_none_or(|had| had.iter().any(keeps)) {
+            return true;
+        }
         let dir = at.rsplit_once('/').map(|(dir, _)| dir);
         strange |= dir.is_some_and(|dir| !look.has_folder(dir));
     }

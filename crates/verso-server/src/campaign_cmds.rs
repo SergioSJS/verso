@@ -1324,7 +1324,7 @@ pub fn after_write(server: &Server, folder: &str, cmd: &str, args: &Value, answe
                         .inherited_set(path)
                         .filter(|_| campaign::note_like(path) || before.inherits(path))
                     {
-                        match server.db.access_put(folder, bin, set) {
+                        match server.db.access_followed(folder, bin, set) {
                             Ok(()) => touched = true,
                             Err(e) => {
                                 crate::log::warn(&format!("keeping a deleted file's access: {e}"))

@@ -130,7 +130,14 @@ pub fn moved(server: &Server, folder: &str, before: &Veil, moves: &[(String, Str
     };
     for (from, to) in moves {
         let done = if out_of_a_closed_table(before, &after, from, to) {
-            db.access_replace_under(folder, to, NodeSet::default(), false)
+            let done = db.access_replace_under(folder, to, NodeSet::default(), false);
+            // Where it is the table that follows, what followed its folder
+            // does still (`emptied`).
+            let waits = !after.in_table(to) && before.own_set(from).is_none();
+            done.and_then(|()| match waits {
+                true => db.access_shut(folder, to),
+                false => Ok(()),
+            })
         } else {
             // Out of every table nothing is hidden, and the set waits: the
             // table may follow (`emptied`), or the file be brought back.
@@ -138,7 +145,9 @@ pub fn moved(server: &Server, folder: &str, before: &Veil, moves: &[(String, Str
                 true => after.effective_set(to) != *set,
                 false => hides(set),
             };
-            match before.inherited_set(from).filter(differs) {
+            // One that waited so in a folder takes along what that one keeps.
+            let had = before.inherited_set(from);
+            match had.or_else(|| before.set_aside(from)).filter(differs) {
                 Some(set) => db.access_put(folder, to, set),
                 None => continue,
             }
@@ -152,14 +161,14 @@ pub fn moved(server: &Server, folder: &str, before: &Veil, moves: &[(String, Str
 }
 
 /// Whether what moved from `from` to `to` went out of a table closed to its
-/// players and into another one: nobody saw it there, and a move never
+/// players, into another one or none: nobody saw it there, and a move never
 /// changes who sees a file.
 fn out_of_a_closed_table(before: &Veil, after: &Veil, from: &str, to: &str) -> bool {
-    let (Some(old), Some(new)) = (before.table(from), after.table(to)) else {
-        return false;
-    };
     // The table's own folder moved is the same table.
-    !old.open && old.root != new.root && !campaign::covers(from, &old.root)
+    before.table(from).is_some_and(|old| {
+        let same = after.table(to).is_some_and(|new| old.root == new.root);
+        !old.open && !same && !campaign::covers(from, &old.root)
+    })
 }
 
 /// Who reads what is at `path`, in no table: the folder's readers and
@@ -273,7 +282,8 @@ pub fn emptied(
         && came_whole(server, folder, root, new)
     {
         // What each file brought there goes with the table's own.
-        let gathered = server.db.campaign_gathered(folder, root, new);
+        let gathered = (server.db.access_shut_no_more(folder, root, new))
+            .and_then(|()| server.db.campaign_gathered(folder, root, new));
         follows(server, folder, root, new);
         let known = gathered.and_then(|()| server.db.table_left_by_now(folder, root));
         if let Err(e) = known {
@@ -344,7 +354,8 @@ pub fn renamed_by_hand(
     for table in veil.facts().tables.iter().filter(|t| !t.root.is_empty()) {
         let root = table.root.as_str();
         let of_it = |p: &str| Some(p.get(root.len() + 1..)?.to_owned());
-        let olds = gone_now.iter().chain(went);
+        // What each has now, over what was there a while ago.
+        let olds = went.iter().chain(gone_now);
         let olds = olds.filter(|(p, _)| campaign::covers(root, p));
         let olds: HashMap<String, &str> = olds
             .filter_map(|(p, hash)| Some((of_it(p)?, hash.as_str())))
