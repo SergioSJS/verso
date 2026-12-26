@@ -127,7 +127,12 @@ describe("the pill's layout (css/pill.css)", () => {
     assert.match(readFileSync("css/screen.css", "utf8"), /\.sheet \{ padding-bottom: calc\(max\(6rem, var\(--pill-room, 0px\) \+ 1rem\) \+ var\(--keyboard, 0px\)\); \}/);
   });
   test("it steps aside with the keyboard and with a drawer out", () => {
-    assert.match(phone, /html\.keyboard-up \.bottom-bar, body\.side-open \.bottom-bar, body\.right-open \.bottom-bar, html\.bar-away:not\(\.phone-bar-on\) \.bottom-bar \{\s*opacity: 0;[^}]*visibility: hidden;/);
+    assert.match(phone, /html\.keyboard-up \.bottom-bar, body\.side-open \.bottom-bar, body\.right-open \.bottom-bar \{\s*opacity: 0;[^}]*visibility: hidden;/);
+  });
+  test("read on, it sinks under the screen's foot, and takes no finger meanwhile; still where motion is reduced", () => {
+    assert.match(phone, /html\.bar-away:not\(\.phone-bar-on\) \.bottom-bar \{\s*opacity: 0; translate: 0 calc\(var\(--pill-top\) \+ 8px\); visibility: hidden; pointer-events: none;/);
+    const still = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    assert.match(still, /html\.bar-away:not\(\.phone-bar-on\) \.bottom-bar-item \.icon \{ transition: none; translate: none; \}/);
   });
   test("not always there is not never: no rule leaves it undrawn for the switch alone", () => {
     for (const f of ["css/phonehead.css", "css/pill.css", "css/screen.css"]) assert.doesNotMatch(readFileSync(f, "utf8"), /html:not\(\.phone-bar-on\) \.bottom-bar \{ display: none/, f);

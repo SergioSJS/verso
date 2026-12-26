@@ -22,7 +22,8 @@ test release.
   a row: the player now leaves the note first, always.
 - On a phone, turning off **Bottom bar always shown** made the bar disappear
   for good. Now it goes as you scroll down, reading, and comes back when you
-  scroll up a little or tap the page. The pane's **⋯** has the same choice:
+  scroll up a little or tap the page, rising from the foot of the screen. The
+  pane's **⋯** has the same choice:
   *Hide the bar on scroll* or *Bottom bar always shown*.
 - UniVerso in Docker: when the data folder belongs to root and is open to
   everyone (what the panel of a NAS makes), the version history was kept only

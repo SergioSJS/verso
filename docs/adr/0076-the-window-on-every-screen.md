@@ -324,7 +324,9 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
   (`rolled` in `app/ui/src/screen/pill.ts`; `app/ui/src/screen/pillScroll.ts`,
   the page): 24 px read on and it goes; 10 px back up, from anywhere in the
   page, and it comes; at the top, on another note and in a view that does not
-  scroll it is there. Only a finger's or a wheel's scroll counts, and its
+  scroll it is there. It comes up from under the screen's foot and sinks back
+  there (*"os elementos vem de baixo"*, the same day), the marks one after the
+  other; still with reduced motion. Only a finger's or a wheel's scroll counts, and its
   glide. The room under the page's end is the same with the bar there or
   away, so nothing moves as it comes. Chosen in the code, the maintainer's to
   change: a tap on the page that hits no link or button brings it too, as

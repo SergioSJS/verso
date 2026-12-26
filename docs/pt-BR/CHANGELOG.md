@@ -23,7 +23,7 @@ versão de teste.
   sempre.
 - No celular, desligar **Barra inferior sempre visível** fazia a barra sumir de
   vez. Agora ela some quando você rola para baixo, lendo, e volta quando rola
-  um pouco para cima ou toca na página. O **⋯** do painel tem a mesma escolha:
+  um pouco para cima ou toca na página, subindo do pé da tela. O **⋯** do painel tem a mesma escolha:
   *Esconder a barra ao rolar* ou *Barra inferior sempre visível*.
 - UniVerso no Docker: quando a pasta de dados é do root e aberta a todos (como
   o painel de um NAS a cria), o histórico de versões ficava só na memória e se

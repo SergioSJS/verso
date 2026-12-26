@@ -44,14 +44,22 @@
       inset 0 1px 0 light-dark(oklch(100% 0 0 / .7), oklch(100% 0 0 / .06)),
       0 1px 2px light-dark(oklch(35% .05 60 / .10), oklch(5% .02 60 / .5)),
       0 10px 26px -8px light-dark(oklch(35% .06 60 / .30), oklch(5% .02 60 / .75));
-    transition: opacity .16s var(--ease-out), translate .16s var(--ease-out), visibility 0s;
+    /* Coming: up from under the screen's foot, a hair past its place and
+       back. A finger can press it from the first frame. */
+    transition: opacity .2s var(--ease-out), translate .38s cubic-bezier(.3, 1.35, .5, 1), visibility 0s;
   }
   .bottom-bar-item {
     position: relative; flex: 1 1 0; min-width: 44px; min-height: 44px;
     display: grid; place-items: center; padding: 0; border-radius: 24px;
     color: var(--ink-2);
   }
-  .bottom-bar-item .icon { width: 22px; height: 22px; }
+  .bottom-bar-item .icon { width: 22px; height: 22px; transition: opacity .2s var(--ease-out) var(--rise), translate .36s cubic-bezier(.3, 1.5, .5, 1) var(--rise); }
+  /* The marks rise one after the other, left to right. */
+  .bottom-bar-item { --rise: 0s; }
+  .bottom-bar-item:nth-child(2) { --rise: .03s; }
+  .bottom-bar-item:nth-child(3) { --rise: .06s; }
+  .bottom-bar-item:nth-child(4) { --rise: .09s; }
+  .bottom-bar-item:nth-child(5) { --rise: .12s; }
   .bottom-bar-item .icon path { stroke-width: 1.45; }
   .bottom-bar-item:disabled { opacity: .35; }
   /* Pressed: a wash of the seal, the mark in the seal. */
@@ -74,12 +82,19 @@
   /* It steps aside — never under a finger meanwhile — while the keyboard
      or its bar owns the foot (src/screen/keyboard.ts, the Table's composer
      too), and while a drawer is out: the file list and the right panel
-     reach the foot and close from the page beside them, Back or a swipe.
-     And while the page is read on, when the person does not keep it. */
-  html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar, html.bar-away:not(.phone-bar-on) .bottom-bar {
+     reach the foot and close from the page beside them, Back or a swipe. */
+  html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar {
     opacity: 0; translate: 0 12px; visibility: hidden; pointer-events: none;
     transition: opacity .16s var(--ease-out), translate .16s var(--ease-out), visibility 0s .16s;
   }
+  /* And while the page is read on, when the person does not keep it
+     (src/screen/pillScroll.ts): it sinks under the screen's foot, as it
+     comes from there. Only what the compositor moves by itself. */
+  html.bar-away:not(.phone-bar-on) .bottom-bar {
+    opacity: 0; translate: 0 calc(var(--pill-top) + 8px); visibility: hidden; pointer-events: none;
+    transition: opacity .2s ease-in .06s, translate .26s cubic-bezier(.5, 0, .8, .4), visibility 0s .26s;
+  }
+  html.bar-away:not(.phone-bar-on) .bottom-bar-item .icon { opacity: 0; translate: 0 18px; transition: opacity 0s .26s, translate 0s .26s; }
 
   /* A file opened without its folder: Comandos and Painel alone, the pill
      as wide as they are, in the middle. */
@@ -107,7 +122,8 @@
   .bottom-bar { background: var(--paper-2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bottom-bar, html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar, html.bar-away:not(.phone-bar-on) .bottom-bar { transition: none; translate: none; }
+  .bottom-bar, html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar, html.bar-away:not(.phone-bar-on) .bottom-bar,
+  .bottom-bar-item .icon, html.bar-away:not(.phone-bar-on) .bottom-bar-item .icon { transition: none; translate: none; }
 }
 @media (forced-colors: active) {
   .bottom-bar { border: 1px solid CanvasText; }
