@@ -63,8 +63,13 @@ async function underPill(page, view) {
 }
 
 test("nothing a finger presses lies under the pill, in any view a phone opens @layout", async ({ app, page }) => {
-  // Each view on its own: one that fails leaves the walk going.
-  const check = async (view) => expect.soft(await underPill(page, view)).toEqual([]);
+  // Some twenty views, one after the other.
+  test.slow();
+  // Each view on its own: one that fails leaves the walk going. Asked again
+  // for a while: a note whose PDF or picture comes in after it was scrolled
+  // is no longer at its end (2026-12-26).
+  const softly = expect.configure({ soft: true });
+  const check = (view) => softly.poll(() => underPill(page, view), { timeout: 5000 }).toEqual([]);
   await app.open();
 
   // A long note in reading, and in editing with the keyboard down.
