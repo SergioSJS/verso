@@ -282,6 +282,7 @@ fn born_as(server: &Server, folder: &str, ws: &mut Workspace, new: &New<'_>) -> 
     }
     look.waited(&mut from);
     look.touched(&mut from);
+    from.unknown |= look.words_brought();
     if new.hash.is_some() {
         for (at, _) in look.all_it_was() {
             from.maybe(look.binned(at));
@@ -437,6 +438,34 @@ fn is_kept(look: &Look<'_>, veil: &Veil, new: &New<'_>, readers: &[Option<String
     let mut same = From::default();
     look.same_bytes(&mut same, &all);
     same.unknown || same.sets.iter().any(|set| keeps(&Had::with(set))) || same.followed
+}
+
+/// A device moved the file at `from`, in no table, to `to`, in one that hides
+/// something: words brought in from outside are hidden, as new ones are, for
+/// the game master to show. In the move's own session.
+pub fn brought(server: &Server, folder: &str, (from, to): (&str, &str), player: Option<&str>) {
+    let Some(veil) = campaign::veil_of(server, folder) else {
+        return;
+    };
+    if veil.effective_set(to) == NodeSet::default()
+        || !gives(server, folder, to, player)
+        || !brings(server, folder, &veil, (from, to))
+    {
+        return;
+    }
+    match server.db.access_put(folder, to, NodeSet::default()) {
+        Ok(()) => campaign::forget(server, folder),
+        Err(e) => crate::log::warn(&format!("the access of a file brought to a table: {e}")),
+    }
+}
+
+/// Whether words moved from `from` to `to` come from no table to one that
+/// hides something ([`brought`]).
+pub(crate) fn brings(server: &Server, folder: &str, veil: &Veil, (from, to): (&str, &str)) -> bool {
+    !veil.in_table(from)
+        && veil.in_table(to)
+        && says_words(to)
+        && look::hides_something((server, folder), veil, to)
 }
 
 /// Whether who moved a file to `path` may give an access there: anyone but a

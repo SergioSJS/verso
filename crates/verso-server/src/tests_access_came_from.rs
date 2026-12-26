@@ -117,8 +117,7 @@ fn a_hidden_note_nowhere_to_be_found_is_not_another_of_its_name() {
 }
 
 /// Its bytes come back under another name on a later pass, nothing named:
-/// the bin has it still. A file open to all does not come back hidden, nor a
-/// note of the bytes of one that is there.
+/// the bin has it still. A file that was open to all waits hidden with it.
 #[test]
 fn a_hidden_notes_bytes_back_under_another_name_are_hidden() {
     block_on(async {
@@ -131,11 +130,13 @@ fn a_hidden_notes_bytes_back_under_another_name_are_hidden() {
         sent(&mut m.owner, ("Praça/Caderno.md", WORDS), &[], &[]).await;
         sent(&mut m.owner, ("Praça/Recado.md", OTHERS), &[], &[]).await;
         kept_from_ana(&mut m, "Praça/Caderno.md").await;
-        ana_reads(&mut m, "Praça/Recado.md").await;
-        // Shown now: another of its bytes is a copy of the one there.
+        kept_from_ana(&mut m, "Praça/Recado.md").await;
+        // Shown now, it stays shown when another of its bytes comes, which
+        // waits for the game master as every new note of a device.
         give(&mut m, "Praça/Caderno.md", "see").await;
         sent(&mut m.owner, ("Praça/Caderno 2.md", WORDS), &[], &[]).await;
-        ana_reads(&mut m, "Praça/Caderno 2.md").await;
+        ana_reads(&mut m, "Praça/Caderno.md").await;
+        kept_from_ana(&mut m, "Praça/Caderno 2.md").await;
     });
 }
 
@@ -154,7 +155,7 @@ fn a_new_file_of_a_pass_that_touched_a_hidden_one_is_hidden() {
         // The game master writes in a hidden note, and makes one for all.
         sent(&mut m.owner, ("Praça/Aviso.md", OTHERS), &[], &like).await;
         kept_from_ana(&mut m, "Praça/Aviso.md").await;
-        // Where only open ones were touched, it follows its folder.
+        // Where only open ones were touched too: the table hides something.
         let open = bytes_of(&mut m, "Praça/Fonte.md").await;
         let open = String::from_utf8(open).unwrap();
         let open = [("Praça/Fonte.md", open.as_str())];
@@ -165,7 +166,7 @@ fn a_new_file_of_a_pass_that_touched_a_hidden_one_is_hidden() {
             &open,
         )
         .await;
-        ana_reads(&mut m, "Praça/Aberto.md").await;
+        kept_from_ana(&mut m, "Praça/Aberto.md").await;
         // Its other bytes on the server already: the history has them.
         let was = bytes_of(&mut m, &path).await;
         let over = put_over(&mut m.owner, (&path, Some(&was)), OTHERS.as_bytes(), &[]).await;
@@ -275,14 +276,9 @@ fn a_copy_of_what_a_hidden_folder_holds_is_hidden() {
             sent(&mut m.owner, (at, text), &[], &[]).await;
             kept_from_ana(&mut m, at).await;
         }
-        sent(
-            &mut m.owner,
-            ("Praça/Sessão 3.md", "modelo de sessão\n"),
-            &[],
-            &[],
-        )
-        .await;
-        ana_reads(&mut m, "Praça/Sessão 3.md").await;
+        // By a window, a note made of a hidden template is a new note.
+        new_note(&mut m.owner, "Sessões/Sessão 3", "modelo de sessão\n").await;
+        ana_reads(&mut m, "Sessões/Sessão 3.md").await;
     });
 }
 

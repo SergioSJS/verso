@@ -260,6 +260,16 @@ impl<'a> Look<'a> {
         }
     }
 
+    /// Whether the new one is words of the game master's, made away from the
+    /// server, where something is hidden: nothing tells for sure that they are
+    /// not of a hidden file, so it is hidden, whatever it says (ADR 0113 K.2,
+    /// the maintainer, 2026-12-25). A picture or a sound is told by its bytes,
+    /// and by what was touched on its pass.
+    pub(super) fn words_brought(&self) -> bool {
+        let brought = self.new.away && self.player.is_none() && says_words(self.new.path);
+        brought && self.hides_something()
+    }
+
     /// The files touched where the new one was made, on its pass: those that
     /// would keep it from someone do, and so does one nobody finds. Where the
     /// device can name none — they are too many, or it was just given a copy
@@ -286,16 +296,7 @@ impl<'a> Look<'a> {
     /// Whether any file of the folder's tables, or of its bin, may be kept
     /// from someone.
     pub(super) fn hides_something(&self) -> bool {
-        let facts = self.veil.facts();
-        let here = |root: &str| {
-            self.veil
-                .table(self.new.path)
-                .is_some_and(|t| t.root == root)
-        };
-        facts.sets.values().any(hides)
-            || (facts.tables.iter())
-                .any(|t| !t.open && !here(&t.root) || self.veil.own_set(&t.root).is_none())
-            || self.server.db.bin_has_access(self.folder).unwrap_or(true)
+        hides_something((self.server, self.folder), self.veil, self.new.path)
     }
 
     /// What the file is given of all it may be.
@@ -751,6 +752,18 @@ impl<'a> Look<'a> {
             Kept::Set(set) => set.of(who) >= Level::See,
         }
     }
+}
+
+/// Whether any file of the folder's tables, or of its bin, may be kept from
+/// someone who sees what is at `path`.
+pub(super) fn hides_something((server, folder): (&Server, &str), veil: &Veil, path: &str) -> bool {
+    let facts = veil.facts();
+    let here = |root: &str| veil.table(path).is_some_and(|t| t.root == root);
+    facts.sets.values().any(hides)
+        || (facts.tables.iter())
+            .any(|t| !t.open && !here(&t.root) || veil.own_set(&t.root).is_none())
+        || (server.db.access_under(folder, ".trash"))
+            .map_or(true, |all| all.iter().any(|(_, set)| hides(set)))
 }
 
 /// Whether a table was in the folder of the file at `path`, or above it, that

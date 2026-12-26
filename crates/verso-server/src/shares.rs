@@ -960,6 +960,11 @@ pub fn synced_rename(
 ) {
     if crate::campaign_came::gives(server, &folder.id, to, player) {
         crate::campaign_folders::follow(server, &folder.id, [(Some(from), to)]);
+        // A new folder it made at the table is one nobody knows, as it is.
+        let veil = crate::campaign::veil_of(server, &folder.id);
+        if veil.is_some_and(|v| crate::campaign_came::brings(server, &folder.id, &v, (from, to))) {
+            crate::campaign_folders::follow(server, &folder.id, [(None, to)]);
+        }
     }
     let there = |root: &str| exists_folder(server, folder, root).unwrap_or(true);
     crate::campaign_left::emptied(server, &folder.id, (from, to), there);

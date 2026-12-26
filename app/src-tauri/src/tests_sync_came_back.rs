@@ -177,10 +177,10 @@ fn the_words_a_hidden_note_had_once_come_back_hidden() {
     }
 }
 
-/// With a note there that everybody reads, of those very words, they are no
-/// secret.
+/// Of the very words of a note that everybody reads, it is a new note as any
+/// other: for the game master to show.
 #[test]
-fn the_words_of_a_note_everybody_reads_are_as_open_as_where_they_go() {
+fn a_new_note_of_words_everybody_reads_waits_as_any_other() {
     let (r, owner, gm) = mesa();
     let porao = "Mesa/Segredos/Porao.md";
     let secret = read(&gm, porao).unwrap();
@@ -192,28 +192,38 @@ fn the_words_of_a_note_everybody_reads_are_as_open_as_where_they_go() {
     pass(&gm);
     write(&gm, "Mesa/Adega.md", &secret);
     pass(&gm);
+    assert_eq!(leaks(&r), ["Mesa/Placa.md"]);
+    give(&owner, "Mesa/Adega.md", "see", &[]);
     assert_eq!(leaks(&r), ["Mesa/Adega.md", "Mesa/Placa.md"]);
 }
 
-/// A note of its own, made where nobody reads, follows the folder it is put
-/// in at the table.
+/// A note made where nobody reads and put in a folder of the table is new to
+/// the table: for the game master to show, on a computer. In a window, who
+/// moves it sees where it goes, and it follows the folder.
 #[test]
-fn a_note_made_outside_the_table_is_as_open_as_where_it_goes() {
-    let (r, _owner, gm, bia) = alone();
+fn a_note_brought_to_the_table_from_outside_waits_for_the_game_master() {
+    let (r, owner, gm, bia) = alone();
     write(
         &gm,
         "Planos/novo.md",
         b"# Novo\n\num vampiro que todos conhecem\n",
     );
     pass(&gm);
+    write(&gm, "Planos/outro.md", b"# Outro\n\nmais um vampiro\n");
+    pass(&gm);
     renamed(&gm, "Planos/novo.md", "Mesa/novo.md");
     pass(&gm);
-    assert_eq!(at_the_table(&r, &bia), ["Mesa/novo.md"]);
+    assert_eq!(at_the_table(&r, &bia), [""; 0]);
+    give(&owner, "Mesa/novo.md", "see", &[]);
+    let args = json!({ "from": "Planos/outro.md", "to": "Mesa/outro" });
+    owner.call("rename_entry", args).unwrap();
+    assert_eq!(at_the_table(&r, &bia), ["Mesa/novo.md", "Mesa/outro.md"]);
 }
 
 /// An app from before the rule names no file touched beside a new one, and
 /// cannot: at a table that hides something, what it makes is for the game
-/// master to show. What it edits stays as it is.
+/// master to show, as it is of an app that says there was none. What it edits
+/// stays as it is.
 #[test]
 fn a_new_note_of_an_app_that_says_nothing_is_hidden() {
     for hides in [true, false] {
@@ -248,7 +258,8 @@ fn a_new_note_of_an_app_that_says_nothing_is_hidden() {
         let mut with = leaks(&r);
         with.retain(|p| !p.starts_with("Mesa/Segredos/"));
         let mut all = vec!["Mesa/a.md", "Mesa/novo.md", "Mesa/velho.md", "fora2.md"];
-        all.retain(|p| !hides || *p != "Mesa/velho.md");
+        let new = ["Mesa/novo.md", "Mesa/velho.md"];
+        all.retain(|p| !hides || !new.contains(p));
         assert_eq!(with, all, "{hides}");
     }
 }

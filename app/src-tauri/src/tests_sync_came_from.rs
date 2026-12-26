@@ -135,8 +135,8 @@ fn a_hidden_note_renamed_and_edited_whose_name_is_taken_is_hidden() {
 }
 
 /// The game master writes in a hidden note, and makes one for the players,
-/// in one pass: that one may have the other's words, and waits hidden. The
-/// next one is open.
+/// in one pass: that one may have the other's words, and waits hidden, as the
+/// next one does.
 #[test]
 fn a_new_note_made_while_a_hidden_one_is_written_waits_hidden() {
     let (r, owner, gm) = notes();
@@ -149,9 +149,10 @@ fn a_new_note_made_while_a_hidden_one_is_written_waits_hidden() {
     on(&gm, &mut link);
     let there = |path: &str| told(&r).iter().any(|(p, _)| p == path);
     assert!(leaks(&r).is_empty());
-    assert!(!there("Notas/Feira.md") && there("Notas/Fonte.md"));
-    let read = json!({ "path": "Notas/Feira.md" });
-    assert!(owner.call("read_text", read).is_ok());
+    for path in ["Notas/Feira.md", "Notas/Fonte.md"] {
+        assert!(!there(path), "{path}");
+        assert!(owner.call("read_text", json!({ "path": path })).is_ok());
+    }
 }
 
 /// Copied over an open one, the hidden one staying where it is; and taken
@@ -202,11 +203,11 @@ fn a_hidden_folder_copied_or_renamed_on_a_computer_is_hidden() {
     server.db.an_hour_later_for_tests(&r.folder).unwrap();
     renamed(&gm, "Segredos/Barao.md", "Notas/Barao.md");
     sync(&gm);
-    write(&gm, "Notas/Feira.md", b"# Feira\n");
+    write(&gm, "Notas/Feira.png", b"PNG feira");
     sync(&gm);
     assert!(leaks(&r).is_empty(), "{:?}", leaks(&r));
     let told = told(&r);
-    assert!(told.iter().any(|(p, _)| p == "Notas/Feira.md"), "{told:?}");
+    assert!(told.iter().any(|(p, _)| p == "Notas/Feira.png"), "{told:?}");
 }
 
 /// One note taken out of a hidden folder, its last, to a new one: neither is

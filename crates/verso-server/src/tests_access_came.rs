@@ -220,14 +220,13 @@ fn a_file_put_back_where_a_hidden_one_was_deleted_is_hidden() {
         deleted(&mut m, &path).await;
         put(&mut m.owner, &path, b"zq de volta\n", &[]).await;
         still_hidden(&mut m, &path).await;
-        // One everyone saw comes back as its folder shows it.
+        // One everyone saw is a new note of a device too: at a table that
+        // hides something it waits for the game master to show it.
         deleted(&mut m, "Praça/Fonte.md").await;
         put(&mut m.owner, "Praça/Fonte.md", "água\n".as_bytes(), &[]).await;
-        let seen = m
-            .ana
-            .call("read_note", json!({ "path": "Praça/Fonte.md" }))
-            .await;
-        assert!(seen.get("ok").is_some(), "{seen}");
+        kept_from_ana(&mut m, "Praça/Fonte.md").await;
+        give(&mut m, "Praça/Fonte.md", "see").await;
+        ana_reads(&mut m, "Praça/Fonte.md").await;
     });
 }
 
@@ -544,7 +543,13 @@ fn a_copy_named_by_verso_is_as_hidden_as_what_it_is_of() {
             put(&mut m.owner, name, b"zq de antes\n", &[]).await;
             still_hidden(&mut m, name).await;
         }
-        // One of a note everyone sees; and a name of the reader's own.
+    });
+    // Where the table hides nothing, one of a note everyone sees and a name
+    // of the reader's own are as open as any other.
+    block_on(async {
+        let mut m = mesa().await;
+        praca(&mut m).await;
+        give(&mut m, "", "see").await;
         for name in [
             "Praça/Fonte (versão 2026-12-25 11h40).md",
             "Praça/Fonte (restaurado 2026-12-25).md",
@@ -603,17 +608,15 @@ fn a_name_used_again_is_told_by_the_bytes_each_file_had() {
             give(&mut m, &path, "see").await;
             ana_reads(&mut m, &path).await;
             let open = bytes_of(&mut m, &path).await;
-            for (n, (was, hidden)) in [(&zq, true), (&open, false)].iter().enumerate() {
+            // Of either, it is a new note of a device: the game master's to
+            // show.
+            for (n, was) in [&zq, &open].iter().enumerate() {
                 let to = format!("Praça/Mudada {n}.md");
                 let text = format!("mudada {n}\n");
                 let of = [(path.as_str(), was.as_slice())];
                 let done = put_over(&mut m.owner, (&to, None), text.as_bytes(), &of).await;
                 assert_eq!(done["ok"]["done"], true, "{done}");
-                if *hidden {
-                    kept_from_ana(&mut m, &to).await;
-                } else {
-                    ana_reads(&mut m, &to).await;
-                }
+                kept_from_ana(&mut m, &to).await;
             }
             // Of bytes nobody knows: it may be either.
             put(&mut m.owner, "Praça/Mudada Zq.md", b"zq qual\n", &[&path]).await;
@@ -671,6 +674,7 @@ fn a_hidden_note_put_over_an_open_one_hides_the_name() {
         assert!(last.is_some_and(|c| c["hash"].is_null()), "{told:?}");
         // An edit of an open note that names nothing leaves it open.
         put(&mut m.owner, "Praça/Placa.md", b"um\n", &[]).await;
+        give(&mut m, "Praça/Placa.md", "see").await;
         let edit = put_over(
             &mut m.owner,
             ("Praça/Placa.md", Some(b"um\n")),

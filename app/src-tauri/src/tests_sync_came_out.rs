@@ -715,9 +715,9 @@ fn a_table_given_the_name_of_another_folder_waits_whole() {
 }
 
 /// Findings 12 and 13: neither a picture every player sees nor the folder's
-/// settings hide a new note.
+/// settings hide a new picture.
 #[test]
-fn a_picture_the_players_see_and_the_settings_hide_no_new_note() {
+fn a_picture_the_players_see_and_the_settings_hide_no_new_one() {
     let all = [
         ("Notas/a.md", "![[mapa.png]]\n"),
         ("Notas/b.md", "b\n"),
@@ -738,9 +738,9 @@ fn a_picture_the_players_see_and_the_settings_hide_no_new_note() {
             b"PNG cortada"
         };
         write(&gm, touched, now);
-        write(&gm, "Notas/nova.md", b"uma nota nova\n");
+        write(&gm, "Notas/nova.png", b"PNG nova");
         pass(&gm);
-        assert_eq!(!has(&told(&r).0, "Notas/nova.md"), hides, "{touched}");
+        assert_eq!(!has(&told(&r).0, "Notas/nova.png"), hides, "{touched}");
     }
 }
 
@@ -905,10 +905,10 @@ fn a_hidden_note_is_not_taken_for_its_copy_that_waits() {
     owner
         .call("read_note", json!({ "path": "Mesa/y.md" }))
         .unwrap();
-    // What is made after it follows its folder.
-    write(&gm, "Mesa/nova.md", b"# Nova\n\numa taverna clara\n");
+    // A picture made after it follows its folder.
+    write(&gm, "Mesa/nova.png", b"PNG taverna");
     pass(&gm);
-    assert!(has(&told(&r).0, "Mesa/nova.md"));
+    assert!(has(&told(&r).0, "Mesa/nova.png"));
 }
 
 /// A hidden note put two new folders down: neither is known, and what a window

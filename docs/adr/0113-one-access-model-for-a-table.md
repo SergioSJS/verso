@@ -723,6 +723,31 @@ choice.
    found an order of ordinary actions that passed it by. **In doubt, hidden:**
    a note hidden by mistake is shown with one click, a secret told is told.
 
+   `[DECIDED 2026-12-25]` (the maintainer) **At a table that hides anything,
+   new words from the game master's device are born hidden, whatever the device
+   says.** The shuffled orders kept finding, one by one, an order in which the
+   rule above did not see what a new file was. So a file of words — a note, a
+   board, a data file, a drawing in text — that a synced folder sends as new,
+   or that a device moves into the table from a place of no table, waits with
+   the padlock for the game master to show it, and so does a new folder it
+   makes there; also when the device was never away
+   (`Look::words_brought`, `campaign_came::brought`). A table hides something
+   when any of its files, another table of the same folder, or an entry of the
+   bin is kept from someone. It is not for:
+   - **an edit** of a file already there, or its renaming alone: open, it stays
+     open. Renamed *and* edited in one pass it crosses as a new file, and waits;
+   - what is made **in a window** on the server, a browser's or the app's;
+   - **a picture, a sound, a PDF**: told by their bytes and by what was touched
+     on their pass, as below, so that a map dropped on the board from the app is
+     seen at once;
+   - **a player's device**, for nobody but the game master could show what it
+     makes (iii);
+   - **what is done by hand on the server's disk**, and a new file **outside
+     every table**: the rules below are all there is.
+
+   The rest of this item is what tells a hidden file's access *of its own*, a
+   picture's, a file's made in a window, and what may leave a table.
+
    What is known for sure counts by itself, whatever was touched:
    - **what the device says the file is** (`of`,
      `verso_core::sync::came_of`; the others touched go in `like`): each file
@@ -837,10 +862,10 @@ choice.
    saw to the end (`begins_anew`).
 
    Chosen in the code by the AI, the maintainer's to change:
-   (i) **a new file of a pass, or of ten minutes by hand, in which a hidden
-   one was touched waits hidden**, a picture too, and so does a new file at
+   (i) **a new picture of a pass, or a new file of ten minutes by hand, in
+   which a hidden one was touched waits hidden**, and so does a new file at
    the very name of a hidden one still in the bin, for the game master to
-   show; what is made after that pass follows its folder. So does **a new
+   show; what comes after follows its folder. So does **a new
    folder that receives a note taken out of a hidden one**: it cannot be told
    from the hidden folder renamed;
    (ii) a file named by the device, or by a name Verso gives a conflict's or a
@@ -869,10 +894,10 @@ choice.
    compared by nothing: one made or changed outside on the pass in which a
    hidden picture was moved, deleted or changed waits;
    (x) **an app that names nothing at all** — not even that it touched nothing,
-   which every app since this round says — makes its new files at a table hidden
-   while the table hides anything: it cannot tell which it is. What it edits
-   stays as open as it was, and a player's app is left as it was: nobody but the
-   game master could show what it makes.
+   which every app since this round says — makes its new pictures and sounds too
+   hidden while the table hides anything: it cannot tell which they are. What it
+   edits stays as open as it was, and a player's app is left as it was: nobody
+   but the game master could show what it makes.
 
    What stays:
    - an app of before (0.9.0-beta.4) names no file: (x) hides what it makes at
@@ -885,12 +910,9 @@ choice.
      an edit of the open one, to every side;
    - a copy of a hidden note that stays as it is, given a name of its own and
      written in: it is how a players' version is made, and is a new note;
-   - a file whose deletion had crossed in an earlier pass, brought back later
-     under another name *and* edited; and one the bin no longer has, brought back
-     at all: it is a new file, as open as its folder;
-   - a hidden note given a new name by a program that writes the new one and
-     takes the old one away later, with a pass between the two and other words
-     in it: the first is a new file while the old one is still there;
+   - a **picture** whose deletion had crossed in an earlier pass, brought back
+     later under another name *and* changed; and one the bin no longer has,
+     brought back at all: it is a new file, as open as its folder;
    - a browser's offline copy does not say when it first saw a file: one made
      there in the folder of a table a window has renamed since is refused only
      while no folder has that name;
@@ -912,7 +934,7 @@ choice.
      moments before the watcher's step (a live room never hears it);
    - a hidden folder renamed away from the server with an open note put in it,
      when the pass is cut between the two for more than ten minutes: its files
-     stay hidden, and what is put there later is open;
+     stay hidden, and what a window makes there later is open;
    - a board made from a hidden data file, whose name the person chooses, and
      a token's picture or a video's still made from a hidden file.
 
@@ -953,7 +975,7 @@ choice.
    out again.** The half of this rule about files *outside* the tables compares
    names, words and folders, on the device and on the server, and most of the
    ways out found since the sixth review were in it; the half inside a table,
-   which compares nothing and hides, had one, of bytes from before the pass. The
+   which compares nothing and hides, was closed by the rule of 2026-12-25 above. The
    proposal of the review of the design
    (2026-12-25): the server keeps, for each folder and account, that something
    was refused, and while it does every new file is hidden at a table and waits
@@ -993,8 +1015,8 @@ choice.
    it; after a few passes the two sides are the same but for what waits, listed
    with its reason, and no line anybody wrote is lost. It runs
    a few orders in every check (`VERSO_SEEDS=from..to` runs others), and
-   leaves out what "What stays" lists. **A change to this rule is run against
-   some hundreds of orders before it is committed.**
+   leaves out what "What stays" lists. An order that fails is kept as a test of
+   its own.
 3. **An attachment with an explicit access and a file that embeds it.** Not
    asked; *chosen in the code*, `[DECIDED 2026-10-31]`: an **explicit access on the
    attachment wins**; with none, it follows the notes and boards that embed or

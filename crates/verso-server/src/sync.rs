@@ -1162,7 +1162,7 @@ pub(crate) async fn command_in(
                     before = crate::window_moves::before_of(&s, &key, std::slice::from_ref(&from));
                 }
                 let (f, t) = (from.clone(), to.clone());
-                let (sd, fd) = (Arc::clone(&s), folder.clone());
+                let (sd, fd, mover) = (Arc::clone(&s), folder.clone(), player.clone());
                 // The notes the device may write itself; the links of the
                 // others — a player's hidden or read-only ones — are
                 // corrected by the server, without telling (ADR 0113). A
@@ -1198,6 +1198,7 @@ pub(crate) async fn command_in(
                     // included, finds it under its new folder's access first
                     // (ADR 0113 K.2; the audit of 2026-11-05).
                     cc::device_did(&sd, &fd, ("rename_entry", "from"), (&f, &done.path));
+                    crate::campaign_came::brought(&sd, &fd, (&f, &done.path), mover.as_deref());
                     // Through a share, the owner's notes outside it that link
                     // to what moved: the server rewrites them (ADR 0081 item
                     // 11); the device rewrites the ones it has itself.

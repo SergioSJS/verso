@@ -128,7 +128,7 @@ fn a_hidden_note_renamed_and_edited_before_a_pass_stays_hidden() {
 }
 
 #[test]
-fn a_hidden_note_moved_and_edited_keeps_who_saw_it() {
+fn a_hidden_note_moved_and_edited_is_for_the_game_master_to_show() {
     let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
     let bia = r
         .server
@@ -143,8 +143,8 @@ fn a_hidden_note_moved_and_edited_keeps_who_saw_it() {
     renamed(&gm, "Notas/Barao.md", "Notas/Vilões/Barao.md");
     write(&gm, "Notas/Vilões/Barao.md", b"# Barao\n\nmorreu\n");
     sync(&gm);
-    // Bia saw it, and sees it; the rest of the table still does not.
-    assert!(told(&r).iter().any(|p| p == "Notas/Vilões/Barao.md"));
+    // Bia saw it: as it is now, a new file, it is shown to her again.
+    assert_eq!(told(&r), OPEN);
     let kept = owner
         .call("access_get", json!({ "paths": ["Notas/Vilões/Barao.md"] }))
         .unwrap();
@@ -230,24 +230,48 @@ fn a_copy_of_a_hidden_note_made_here_is_hidden() {
     assert_eq!(told(&r), OPEN);
 }
 
-/// What everyone sees stays so: a rename and an edit of an open note, and a
-/// new note where nothing hidden went, follow the folder.
+/// What everyone sees stays so where it is one file still: renamed, or written
+/// in. Words that come as a new file, at a table that hides something, are for
+/// the game master to show, and a picture is not (the maintainer, 2026-12-25).
+/// At one that hides nothing they follow the folder.
 #[test]
-fn what_was_open_stays_open() {
-    let (r, _owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
-    renamed(&gm, "Notas/Aberta.md", "Notas/Publica.md");
-    write(&gm, "Notas/Publica.md", b"# Publica\n\ntodos leem ainda\n");
-    write(&gm, "Notas/Nova.md", b"# Nova\n");
-    sync(&gm);
-    assert_eq!(
-        told(&r),
-        ["Notas/Mapa.txt", "Notas/Nova.md", "Notas/Publica.md"]
-    );
+fn what_was_open_stays_open_and_new_words_wait_for_the_game_master() {
+    for hides in [true, false] {
+        let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\num nobre\n");
+        give(&owner, "", "see", &[]);
+        if !hides {
+            give(&owner, "Notas/Barao.md", "see", &[]);
+        }
+        renamed(&gm, "Notas/Aberta.md", "Notas/Publica.md");
+        write(&gm, "Notas/Mapa.txt", b"o mapa, com a ponte\n");
+        write(&gm, "Notas/Nova.md", b"# Nova\n\numa taverna\n");
+        write(&gm, "Notas/Foto.png", b"uma foto");
+        write(&gm, "Lugares/Cais.md", b"# Cais\n\num navio\n");
+        sync(&gm);
+        let mut open = told(&r);
+        open.sort();
+        let mut all = vec![
+            "Lugares/Cais.md",
+            "Notas/Barao.md",
+            "Notas/Foto.png",
+            "Notas/Mapa.txt",
+            "Notas/Nova.md",
+            "Notas/Publica.md",
+        ];
+        let new = ["Lugares/Cais.md", "Notas/Barao.md", "Notas/Nova.md"];
+        all.retain(|p| !hides || !new.contains(p));
+        assert_eq!(open, all, "{hides}");
+        // Shown, it is seen.
+        if hides {
+            give(&owner, "Notas/Nova.md", "see", &[]);
+            assert!(told(&r).iter().any(|p| p == "Notas/Nova.md"));
+        }
+    }
 }
 
 /// A hidden note deleted and new files made in one pass: any may be it, or
 /// have its words, whatever its kind, so each is hidden, for the game master
-/// to show. What is made after that pass is open.
+/// to show. A picture made after that pass is open.
 #[test]
 fn the_new_files_of_the_pass_a_hidden_note_went_on_wait_hidden() {
     let (r, owner, gm) = table("Notas/Barao.md", "# Barao\n\nele e o vampiro\n");
@@ -260,11 +284,11 @@ fn the_new_files_of_the_pass_a_hidden_note_went_on_wait_hidden() {
     assert!(held(&owner, "Notas/Nova.md"));
     // The deletion crossed too.
     assert!(!held(&owner, "Notas/Barao.md"));
-    write(&gm, "Notas/Outra.md", b"# Outra\n");
+    write(&gm, "Notas/Outra.png", b"outra foto");
     on(&gm, &mut link);
     let mut open = told(&r);
     open.sort();
-    assert_eq!(open, [OPEN[0], OPEN[1], "Notas/Outra.md"]);
+    assert_eq!(open, [OPEN[0], OPEN[1], "Notas/Outra.png"]);
 }
 
 /// The new name was one the server refuses: the deletion crossed at once

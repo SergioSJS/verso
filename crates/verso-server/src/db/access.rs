@@ -872,18 +872,6 @@ impl Db {
         Ok(all.filter(|(p, _)| here(p)).collect())
     }
 
-    /// Whether the bin keeps the access of any file.
-    pub fn bin_has_access(&self, folder: &str) -> R<bool> {
-        self.reader()
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM campaign_access
-                  WHERE folder = ?1 AND substr(path, 1, 7) = '.trash/')",
-                [folder],
-                |r| r.get(0),
-            )
-            .map_err(e)
-    }
-
     /// Whether the name of the file at `path` is a secret, in the bin too.
     pub fn name_is_secret(&self, folder: &str, path: &str) -> R<bool> {
         self.reader()

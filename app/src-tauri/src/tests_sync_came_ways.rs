@@ -411,11 +411,11 @@ fn a_large_hidden_board_renamed_with_another_at_its_name_is_hidden() {
     assert_eq!(leaks(&r), [""; 0]);
 }
 
-/// Nothing hidden touched: whatever is new is the players' at once.
+/// At a table that hides nothing, whatever is new is the players' at once.
 #[test]
-fn open_work_done_away_comes_out_open() {
-    let all = [BARON, COUNT, ("Notas/a.md", "a\n"), ("Notas/d.md", "d\n")];
-    let (r, _owner, gm) = table(&all, &SECRETS);
+fn work_done_away_comes_out_open_where_nothing_is_hidden() {
+    let all = [COUNT, ("Notas/a.md", "a\n"), ("Notas/d.md", "d\n")];
+    let (r, _owner, gm) = table(&all, &[("", "see")]);
     more(&gm, "Notas/a.md");
     renamed(&gm, COUNT.0, "Notas/Duque.md");
     more(&gm, "Notas/Duque.md");
