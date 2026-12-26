@@ -103,7 +103,12 @@ fn a_link_whose_pass_fails_on_the_connection_waits_its_turn() {
     assert!((2..=5).contains(&n), "{n} links in 1.7 s");
     // What the last try came to. A new one may have begun as the time ran
     // out ("syncing"): on a slow machine it had, one time in some.
-    let came = lock(&d.shown).iter().rev().find(|s| s.state != "syncing").cloned().unwrap();
+    let came = lock(&d.shown)
+        .iter()
+        .rev()
+        .find(|s| s.state != "syncing")
+        .cloned()
+        .unwrap();
     assert_eq!(came.state, "offline", "{came:?}");
 }
 
