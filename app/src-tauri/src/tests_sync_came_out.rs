@@ -54,7 +54,13 @@ fn later(r: &Running) {
 /// takes a table along.
 fn one_by_one(gm: &Device, owner: &Browser, (from, to): (&str, &str)) {
     let within = format!("{from}/");
-    for path in files(gm).iter().filter(|p| p.starts_with(&within)) {
+    // The list as the disk has it now: what a pass wrote enters it by the
+    // watcher's word, which on a slow machine comes after this is asked.
+    changed(gm, &[]);
+    let all = files(gm);
+    let all: Vec<&String> = all.iter().filter(|p| p.starts_with(&within)).collect();
+    assert!(!all.is_empty(), "no file of {from} here to send");
+    for path in all {
         let base = verso_core::history::sha256(&read(gm, path).unwrap());
         let new = format!("{to}/{}", &path[within.len()..]);
         let args = json!({ "from": path, "to": new, "base": base });
