@@ -158,14 +158,15 @@ fn each_window_hears_the_ambience_of_its_own_scene_and_no_other() {
         assert_eq!(ana[0]["board"], BOARD);
         assert_eq!(bia.len(), 1, "{bia:?}");
         assert_eq!(bia[0]["source"]["path"], RIVER);
+        // In quotes: an account's id is drawn at random, and may have "s2".
         let ana_text = serde_json::to_string(&ana).unwrap();
         let bia_text = serde_json::to_string(&bia).unwrap();
         assert!(
-            !ana_text.contains("rio") && !ana_text.contains("s2"),
+            !ana_text.contains(RIVER) && !ana_text.contains("\"s2\""),
             "{ana_text}"
         );
         assert!(
-            !bia_text.contains("taverna") && !bia_text.contains("s1"),
+            !bia_text.contains(TAVERN) && !bia_text.contains("\"s1\""),
             "{bia_text}"
         );
         // The master is told both, to run them.
