@@ -12,6 +12,10 @@ test release.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.9.0-beta.6 — 2026-12-26
+
 ### Fixed
 
 - **On a phone, the bottom bar hides as you read and rises back when you scroll up.** With *Bottom bar always shown* off, it used to disappear for good. Now it goes as you scroll down and comes back, rising from the foot of the screen, when you scroll up a little or tap the page. The pane's **⋯** has the same choice: *Hide the bar on scroll* or *Bottom bar always shown*.

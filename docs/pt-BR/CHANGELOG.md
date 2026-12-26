@@ -12,6 +12,10 @@ versão de teste.
 
 ## Não lançado
 
+Nada ainda.
+
+## 0.9.0-beta.6 — 2026-12-26
+
 ### Corrigido
 
 - **No celular, a barra de baixo some enquanto você lê e sobe de volta quando você rola para cima.** Com *Barra inferior sempre visível* desligada, ela sumia de vez. Agora ela sai quando você rola para baixo e volta, subindo do pé da tela, quando você rola um pouco para cima ou toca na página. O **⋯** do painel tem a mesma escolha: *Esconder a barra ao rolar* ou *Barra inferior sempre visível*.
