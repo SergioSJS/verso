@@ -20,6 +20,14 @@ test release.
 - On a server, a hidden note put by hand, on its disk, over one that a player
   has open could reach that player for a moment, when the file changed twice in
   a row: the player now leaves the note first, always.
+- On a phone, turning off **Bottom bar always shown** made the bar disappear
+  for good. Now it goes as you scroll down, reading, and comes back when you
+  scroll up a little or tap the page. The pane's **⋯** has the same choice:
+  *Hide the bar on scroll* or *Bottom bar always shown*.
+- UniVerso in Docker: when the data folder belongs to root and is open to
+  everyone (what the panel of a NAS makes), the version history was kept only
+  in memory and lost at each restart. The folder is now given to the server's
+  user at start, and the history stays on the disk.
 
 ## 0.9.0-beta.5 — 2026-12-26
 

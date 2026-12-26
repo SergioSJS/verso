@@ -4,9 +4,10 @@
    Painel, the bar's order with Voltar out. Light glass, a hairline, a warm
    soft shadow; the page runs under it to the screen's foot, and what
    scrolls keeps `--pill-room` at its end so its last line can be read above
-   it. Only on a phone, and only while the person keeps the bar
-   (`html.phone-bar-on`, the ⋯ sheet's switch): the tablet and the desktop
-   have none. */
+   it. Only on a phone: the tablet and the desktop have none. Always there
+   while the person keeps it so (`html.phone-bar-on`, the ⋯ sheet's switch);
+   else it goes as the page is read on and comes back as it is scrolled back
+   up (`html.bar-away`, src/screen/pillScroll.ts). */
 .bottom-bar { display: none; }
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
@@ -17,17 +18,14 @@
   :root {
     --pill-h: 56px;
     --pill-bottom: max(16px, calc(env(safe-area-inset-bottom) - 12px));
-    /* What stands at the foot of the page: the pill's top with it, the
-       safe area without it. */
-    --pill-top: env(safe-area-inset-bottom);
-    /* The room a page that scrolls keeps under its last line. */
-    --pill-room: 0px;
-  }
-  html.android { --pill-bottom: max(24px, env(safe-area-inset-bottom)); }
-  html.phone-bar-on {
+    /* What stands at the foot of the page: the pill's top. The same while
+       the pill is away: it can come back at any moment, and nothing on the
+       page moves when it does. */
     --pill-top: calc(var(--pill-bottom) + var(--pill-h));
+    /* The room a page that scrolls keeps under its last line. */
     --pill-room: calc(var(--pill-top) + .75rem);
   }
+  html.android { --pill-bottom: max(24px, env(safe-area-inset-bottom)); }
 
   .bottom-bar {
     position: fixed; z-index: 9;
@@ -76,8 +74,9 @@
   /* It steps aside — never under a finger meanwhile — while the keyboard
      or its bar owns the foot (src/screen/keyboard.ts, the Table's composer
      too), and while a drawer is out: the file list and the right panel
-     reach the foot and close from the page beside them, Back or a swipe. */
-  html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar {
+     reach the foot and close from the page beside them, Back or a swipe.
+     And while the page is read on, when the person does not keep it. */
+  html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar, html.bar-away:not(.phone-bar-on) .bottom-bar {
     opacity: 0; translate: 0 12px; visibility: hidden; pointer-events: none;
     transition: opacity .16s var(--ease-out), translate .16s var(--ease-out), visibility 0s .16s;
   }
@@ -108,7 +107,7 @@
   .bottom-bar { background: var(--paper-2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bottom-bar, html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar { transition: none; translate: none; }
+  .bottom-bar, html.keyboard-up .bottom-bar, body.side-open .bottom-bar, body.right-open .bottom-bar, html.bar-away:not(.phone-bar-on) .bottom-bar { transition: none; translate: none; }
 }
 @media (forced-colors: active) {
   .bottom-bar { border: 1px solid CanvasText; }

@@ -30,6 +30,7 @@ import { installKeyboard } from "./keyboard";
 import { installRowMore } from "./rowMore";
 import { installDrawerGone } from "./drawerGone";
 import { installEdgeHandles } from "./edgeHandles";
+import { installPillScroll } from "./pillScroll";
 import { installSwipe } from "./swipe";
 import { installTableChip } from "../tableChip";
 import { st } from "./strings";
@@ -237,6 +238,7 @@ export function installScreen(): void {
   installSelectBar();
   installKeyboard();
   installSwipe();
+  installPillScroll();
   installEdgeHandles();
   installDrawerGone();
   onCan(applyCan);

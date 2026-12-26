@@ -62,11 +62,9 @@
   .note-sheet { padding-top: calc(.2rem + var(--head-gave, 0px)); }
   .note-head .title-input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
 
-  /* The bar of verbs at the bottom unless the person hid it; without it
-     the top bar stays even with no tab open, the way to the verbs. */
+  /* With the bar of verbs not always there (css/pill.css), the top bar
+     stays even with no tab open: its sheet has the verbs, and the switch. */
   html:not(.phone-bar-on) .panes:not(.many) .pane:not(:has(.tab)) > .tabs { display: flex; }
-  html:not(.phone-bar-on) .bottom-bar { display: none; }
-  html:not(.phone-bar-on) main.work { padding-bottom: env(safe-area-inset-bottom); }
 
   /* The sheet: from under the bar, over a veil. */
   .phone-sheet-veil { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: oklch(20% .02 60 / .38); }

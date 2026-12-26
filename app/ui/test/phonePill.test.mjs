@@ -64,6 +64,37 @@ describe("the keyboard up: the pill steps aside", () => {
   });
 });
 
+describe("the bar not always there: a scroll takes it away and brings it back", () => {
+  /** The bar after each place of a scroll that starts at `from`. */
+  function walk(from, tops, max = 2000) {
+    const roll = { at: from, turn: from };
+    let says = null;
+    return tops.map((top) => (says = m.rolled(roll, top, max) ?? says));
+  }
+  test("read on: it goes, once past a small move", () => {
+    assert.deepEqual(walk(300, [310, 320, 324, 400]), [null, null, "away", "away"]);
+  });
+  test("scrolled back up a little, wherever the page is: it comes", () => {
+    assert.deepEqual(walk(300, [900, 895, 890, 700]), ["away", "away", "back", "back"]);
+  });
+  test("counted from where the page turned, not from where the finger came down", () => {
+    assert.deepEqual(walk(300, [900, 880, 890, 903, 904]), ["away", "back", "back", "back", "away"]);
+  });
+  test("a finger's tremble says nothing", () => {
+    assert.deepEqual(walk(300, [304, 299, 303, 298]), [null, null, null, null]);
+  });
+  test("at the top it is there", () => {
+    assert.deepEqual(walk(40, [100, 0]), ["away", "back"]);
+  });
+  test("iOS's spring past the end is no turn, and past the top no reading on", () => {
+    assert.deepEqual(walk(1900, [2000, 2060, 2030, 2000]), ["away", "away", "away", "away"]);
+    assert.deepEqual(walk(5, [-60, -30, 0]), ["back", "back", "back"]);
+  });
+  test("a page that is all but in sight keeps it", () => {
+    assert.deepEqual(walk(0, [30, 60], 60), ["back", "back"]);
+  });
+});
+
 describe("Android's Back, in its order", () => {
   const all = { closed: true, layer: true, drawer: true, history: true };
   test("what Escape closed comes first", () => {
@@ -96,7 +127,10 @@ describe("the pill's layout (css/pill.css)", () => {
     assert.match(readFileSync("css/screen.css", "utf8"), /\.sheet \{ padding-bottom: calc\(max\(6rem, var\(--pill-room, 0px\) \+ 1rem\) \+ var\(--keyboard, 0px\)\); \}/);
   });
   test("it steps aside with the keyboard and with a drawer out", () => {
-    assert.match(phone, /html\.keyboard-up \.bottom-bar, body\.side-open \.bottom-bar, body\.right-open \.bottom-bar \{\s*opacity: 0;[^}]*visibility: hidden;/);
+    assert.match(phone, /html\.keyboard-up \.bottom-bar, body\.side-open \.bottom-bar, body\.right-open \.bottom-bar, html\.bar-away:not\(\.phone-bar-on\) \.bottom-bar \{\s*opacity: 0;[^}]*visibility: hidden;/);
+  });
+  test("not always there is not never: no rule leaves it undrawn for the switch alone", () => {
+    for (const f of ["css/phonehead.css", "css/pill.css", "css/screen.css"]) assert.doesNotMatch(readFileSync(f, "utf8"), /html:not\(\.phone-bar-on\) \.bottom-bar \{ display: none/, f);
   });
   test("solid paper where less transparency is asked", () => {
     assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.bottom-bar \{ background: var\(--paper-2\); -webkit-backdrop-filter: none; backdrop-filter: none; \}/);

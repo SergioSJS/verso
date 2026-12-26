@@ -21,6 +21,14 @@ versão de teste.
   que um jogador tem aberta podia chegar a esse jogador por um instante, quando
   o arquivo mudava duas vezes seguidas: agora o jogador sai da nota antes,
   sempre.
+- No celular, desligar **Barra inferior sempre visível** fazia a barra sumir de
+  vez. Agora ela some quando você rola para baixo, lendo, e volta quando rola
+  um pouco para cima ou toca na página. O **⋯** do painel tem a mesma escolha:
+  *Esconder a barra ao rolar* ou *Barra inferior sempre visível*.
+- UniVerso no Docker: quando a pasta de dados é do root e aberta a todos (como
+  o painel de um NAS a cria), o histórico de versões ficava só na memória e se
+  perdia a cada reinício. Agora a pasta passa ao usuário do servidor ao iniciar,
+  e o histórico fica no disco.
 
 ## 0.9.0-beta.5 — 2026-12-26
 

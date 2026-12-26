@@ -58,3 +58,32 @@ export function takesTyping(at: Focused): boolean {
 export function keyboardUp(at: Focused, touch: boolean, covered: number): boolean {
   return covered > 0 || (touch && takesTyping(at));
 }
+
+/* With the bar not always there (pillScroll.ts): when a scroll takes it
+ * away and when it brings it back. */
+
+/** Read on this far, in CSS pixels, and the bar goes. */
+export const AWAY_PX = 24;
+/** Scrolled back up this far, and it comes. */
+export const BACK_PX = 10;
+/** A page that hides less than this under its end is all but in sight: the
+ *  bar stays (its own height and room). */
+export const SHORT_PX = 90;
+
+/** Where a scroller was, and where it last turned. */
+export type Roll = { at: number; turn: number };
+
+/** What a scroll to `top` (of `max` at most) says of the bar: `"away"`,
+ *  `"back"`, or `null` when it says nothing yet. `roll` follows it. */
+export function rolled(roll: Roll, top: number, max: number): "away" | "back" | null {
+  // iOS scrolls past both ends and springs back: that is no turn.
+  const at = Math.min(Math.max(top, 0), Math.max(max, 0));
+  const was = roll.at;
+  // The turn is the furthest point before the way it goes now.
+  if ((at > was && was < roll.turn) || (at < was && was > roll.turn)) roll.turn = was;
+  roll.at = at;
+  if (max < SHORT_PX || at <= 0) return "back";
+  if (at - roll.turn >= AWAY_PX) return "away";
+  if (roll.turn - at >= BACK_PX) return "back";
+  return null;
+}
