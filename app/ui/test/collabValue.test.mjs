@@ -1,11 +1,16 @@
 // Two people write one value of a shared note at the same moment
 // (src/collabValue.ts; the review of 2026-12-22: "hp_current: 1515").
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import * as Y from "yjs";
 import { settled, ValueWrites } from "../src/collabValue.ts";
 
-const later = (ms) => new Promise((r) => setTimeout(r, ms));
+// The clock is the test's own: with the real one, a busy computer ran the
+// windows' waits after the test had looked (2026-12-26).
+mock.timers.enable({ apis: ["setTimeout"] });
+const later = (ms) => {
+  for (let i = 0; i < ms; i++) mock.timers.tick(1);
+};
 
 test("what two values written at once make together", () => {
   assert.equal(settled("16", ["15", "15"]), "14", "both blows count");
@@ -51,7 +56,7 @@ function room(text, ids, wait) {
   return { wins, mix, write, close: () => wins.forEach((w) => w.values.close()) };
 }
 
-test("two blows at the same moment: one number in every window, both counted, said once", async () => {
+test("two blows at the same moment: one number in every window, both counted, said once", () => {
   for (const ids of [[1, 2], [2, 1]]) {
     const r = room("hp: 16\nhp_current: 16\n", ids, 40);
     const [a, b] = r.wins;
@@ -67,9 +72,9 @@ test("two blows at the same moment: one number in every window, both counted, sa
     cut(b);
     r.mix();
     assert.match(a.t.toString(), /hp_current: 1515/);
-    await later(10);
+    later(10);
     r.mix();
-    await later(80);
+    later(80);
     r.mix();
     for (const w of r.wins) assert.equal(w.t.toString(), "hp: 16\nhp_current: 14\n");
     assert.equal(a.said.length + b.said.length, 1);
@@ -77,32 +82,32 @@ test("two blows at the same moment: one number in every window, both counted, sa
   }
 });
 
-test("the first window gone, the other settles it", async () => {
+test("the first window gone, the other settles it", () => {
   const r = room("hp_current: 16\n", [1, 2], 40);
   const [a, b] = r.wins;
   r.write(a, "16", "15");
   r.write(b, "16", "13");
   a.values.close();
   r.mix();
-  await later(80);
+  later(80);
   r.mix();
   for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 12\n");
   r.close();
 });
 
-test("one after the other, and a digit typed beside it, are no conflict", async () => {
+test("one after the other, and a digit typed beside it, are no conflict", () => {
   const r = room("hp_current: 16\n", [1, 2], 20);
   const [a, b] = r.wins;
   r.write(a, "16", "15");
   r.mix();
   r.write(b, "15", "14");
   r.mix();
-  await later(50);
+  later(50);
   r.mix();
   assert.equal(a.t.toString(), "hp_current: 14\n");
   b.t.insert("hp_current: 14".length, "0");
   r.mix();
-  await later(50);
+  later(50);
   r.mix();
   for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 140\n");
   r.close();
@@ -111,7 +116,7 @@ test("one after the other, and a digit typed beside it, are no conflict", async 
 // One person's −1 pressed twice before the other's −1 is heard: her second
 // value stands where her first did, which stood where the other's does. It
 // was taken for text of its own, and the sheet kept "1415" (2026-12-22).
-test("two blows of one person against one of another: all three counted, whoever the room puts first", async () => {
+test("two blows of one person against one of another: all three counted, whoever the room puts first", () => {
   for (const ids of [[1, 2], [2, 1]]) {
     const r = room("hp_current: 16\n", ids, 40);
     const [a, b] = r.wins;
@@ -119,9 +124,9 @@ test("two blows of one person against one of another: all three counted, whoever
     r.write(a, "15", "14");
     r.write(b, "16", "15");
     r.mix();
-    await later(10);
+    later(10);
     r.mix();
-    await later(80);
+    later(80);
     r.mix();
     for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 13\n", `ids ${ids}`);
     assert.equal(a.said.length + b.said.length, 1);
@@ -129,7 +134,7 @@ test("two blows of one person against one of another: all three counted, whoever
   }
 });
 
-test("three blows against two, and one over a value the other had seen", async () => {
+test("three blows against two, and one over a value the other had seen", () => {
   for (const ids of [[1, 2], [2, 1]]) {
     const r = room("hp_current: 16\n", ids, 40);
     const [a, b] = r.wins;
@@ -141,16 +146,16 @@ test("three blows against two, and one over a value the other had seen", async (
     r.write(b, "15", "14");
     r.write(b, "14", "13");
     r.mix();
-    await later(10);
+    later(10);
     r.mix();
-    await later(80);
+    later(80);
     r.mix();
     for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 10\n", `ids ${ids}`);
     r.close();
   }
 });
 
-test("the window that wrote twice is gone: the other settles it all the same", async () => {
+test("the window that wrote twice is gone: the other settles it all the same", () => {
   const r = room("hp_current: 16\n", [1, 2], 40);
   const [a, b] = r.wins;
   r.write(a, "16", "15");
@@ -158,7 +163,7 @@ test("the window that wrote twice is gone: the other settles it all the same", a
   r.write(b, "16", "15");
   a.values.close();
   r.mix();
-  await later(80);
+  later(80);
   r.mix();
   for (const w of r.wins) assert.equal(w.t.toString(), "hp_current: 13\n");
   r.close();

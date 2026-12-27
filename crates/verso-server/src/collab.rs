@@ -36,6 +36,7 @@ use verso_service::{lock, ops};
 use yrs::updates::decoder::Decode;
 use yrs::{Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, Transact, Update};
 
+use crate::campaign_outside::{Judged, before_the_rooms};
 use crate::state::Server;
 
 /// How long a room waits after the last edit before it writes.
@@ -1212,26 +1213,8 @@ pub fn resolve(
                 close(server, key, path);
                 return Ok(note.revision);
             };
-            if let Some(update) = apply_text(&r.doc, &text) {
-                readers::guard(server, &mut r);
-                tell(
-                    server,
-                    &r,
-                    None,
-                    &event("collab-update", path, "update", &json!(b64(&update))),
-                );
-            }
-            r.crlf = crlf;
-            r.saved = text;
-            readers::written(server, &mut r);
-            r.revision = note.revision;
             r.conflict = false;
-            tell(
-                server,
-                &r,
-                None,
-                &event("collab-saved", path, "revision", &json!(r.revision)),
-            );
+            from_disk(server, &mut r, (text, crlf), note.revision);
             Ok(r.revision.clone())
         }
         "mine" => {
@@ -1292,11 +1275,29 @@ pub fn write_every_room(server: &Server) {
 
 /// The folder changed outside: a shared note that changed enters its room
 /// as one edit when nothing waits to be written, or stops the room for the
-/// people in it to choose (ADR 0073 item 7).
+/// people in it to choose (ADR 0073 item 7). First, who may not see what a
+/// file of a table became leaves its room (ADR 0113 K.2).
 pub fn changed_outside(server: &Server, key: &str, changed: &[String], removed: &[String]) {
+    let mut judged = before_the_rooms(server, key, changed);
     for path in removed {
         close(server, key, path);
     }
+    let mut again = taken_in(server, key, changed, &judged);
+    // One that keeps changing is left to the watcher, which tells of the
+    // last change too.
+    for _ in 0..5 {
+        if again.is_empty() {
+            return;
+        }
+        judged = before_the_rooms(server, key, &again);
+        again = taken_in(server, key, &again, &judged);
+    }
+}
+
+/// The rooms of `changed` take in what the disk has now. The files that are
+/// no longer what was `judged` are taken in by none, and returned.
+fn taken_in(server: &Server, key: &str, changed: &[String], judged: &Judged) -> Vec<String> {
+    let mut again = Vec::new();
     for path in changed {
         let Some(room) = server.rooms.get(key, path) else {
             continue;
@@ -1309,6 +1310,11 @@ pub fn changed_outside(server: &Server, key: &str, changed: &[String], removed: 
             continue;
         };
         if note.revision == r.revision {
+            continue;
+        }
+        let seen = judged.get(path);
+        if seen.is_some_and(|s| s.as_ref() != Some(&note.revision)) {
+            again.push(path.clone());
             continue;
         }
         // A board the server cannot draw: with nothing waiting, the room
@@ -1348,26 +1354,37 @@ pub fn changed_outside(server: &Server, key: &str, changed: &[String], removed: 
             );
             continue;
         }
-        if let Some(update) = apply_text(&r.doc, &text) {
-            readers::guard(server, &mut r);
-            tell(
-                server,
-                &r,
-                None,
-                &event("collab-update", path, "update", &json!(b64(&update))),
-            );
-        }
-        r.crlf = crlf;
-        r.saved = text;
-        readers::written(server, &mut r);
-        r.revision = note.revision;
+        from_disk(server, &mut r, (text, crlf), note.revision);
+    }
+    again
+}
+
+/// The note's room takes in the disk's text, as one edit, and tells it —
+/// to those who may see the note now: another step may have written that
+/// one may not, and not have sent them out yet.
+fn from_disk(server: &Server, r: &mut Room, (text, crlf): (String, bool), revision: String) {
+    readers::let_go(server, r);
+    if let Some(update) = apply_text(&r.doc, &text) {
+        readers::guard(server, r);
+        let update = json!(b64(&update));
         tell(
             server,
-            &r,
+            r,
             None,
-            &event("collab-saved", path, "revision", &json!(r.revision)),
+            &event("collab-update", &r.path, "update", &update),
         );
     }
+    r.crlf = crlf;
+    r.saved = text;
+    readers::written(server, r);
+    r.revision = revision;
+    let revision = json!(r.revision);
+    tell(
+        server,
+        r,
+        None,
+        &event("collab-saved", &r.path, "revision", &revision),
+    );
 }
 
 /// A `write_note` that reaches a shared note from elsewhere: over the

@@ -691,25 +691,32 @@ fn put_over(
     Some(set)
 }
 
+/// The files of a table that were judged before a room reads them, each with
+/// the revision it had then; `None`, one that was not there to be judged.
+pub type Judged = HashMap<String, Option<String>>;
+
 /// Before anyone in a room hears of what changed on the disk (`changed`):
 /// a hidden file put over an open one takes that one from who may not see
-/// it, who leaves its room.
-pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
+/// it, who leaves its room. What was judged: a room takes in no other
+/// (`collab::changed_outside`), for a file may change again meanwhile.
+pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) -> Judged {
+    let mut judged = Judged::new();
     let folder = verso_service::lock(&server.keys).get(key).cloned();
     let Some(folder) = folder else {
-        return;
+        return judged;
     };
     // What a window's own step found already, before the watcher came.
     tell(server, &folder, key);
     let Some(veil) = campaign::veil_of(server, &folder) else {
-        return;
+        return judged;
     };
-    // The others are told apart by the folder's step, which reads them once.
-    let in_a_room = |p: &&String| veil.in_table(p) && server.rooms.get(key, p).is_some();
-    for path in changed.iter().filter(in_a_room) {
-        let Ok(Some(known)) = server.db.known(&folder, path) else {
+    for path in changed.iter().filter(|p| veil.in_table(p)) {
+        judged.insert(path.clone(), None);
+        // The others are told apart by the folder's step, which reads them
+        // once.
+        if server.rooms.get(key, path).is_none() {
             continue;
-        };
+        }
         let at = path.clone();
         let read = move |ws: &mut verso_core::Workspace| Ok(ws.hash_with_revision(&at)?);
         // One that is gone, or cannot be read: the room does not read it
@@ -717,7 +724,11 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
         let Ok(now) = server.service.with_key(key, read) else {
             continue;
         };
+        judged.insert(path.clone(), Some(now.revision));
         let hash = now.hash;
+        let Ok(Some(known)) = server.db.known(&folder, path) else {
+            continue;
+        };
         if hash == known.hash {
             continue;
         }
@@ -732,8 +743,15 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
             continue;
         }
         campaign::forget(server, &folder);
+        #[cfg(test)]
+        crate::pause::at("outside-narrowed", &folder);
         crate::access_cmds::narrowed(server, (&folder, key), Some(Arc::clone(&veil)), path);
     }
+    // And what another step found while these were read.
+    tell(server, &folder, key);
+    #[cfg(test)]
+    crate::pause::at("outside-judged", &folder);
+    judged
 }
 
 /// Who lost a file another was put over is told, the step that found it over
@@ -741,6 +759,8 @@ pub fn before_the_rooms(server: &Server, key: &str, changed: &[String]) {
 pub fn tell(server: &Server, folder: &str, key: &str) {
     let all = lock(&server.campaigns.gone_outside.over).remove(folder);
     for (path, before) in all.into_iter().flatten() {
+        #[cfg(test)]
+        crate::pause::at("outside-narrowed", folder);
         crate::access_cmds::narrowed(server, (folder, key), Some(before), &path);
     }
 }

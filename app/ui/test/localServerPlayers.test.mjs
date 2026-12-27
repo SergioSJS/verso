@@ -195,3 +195,28 @@ test("while serving is off, a link made before is no longer shown", async () => 
   await block.draw({ serving: false });
   assert.equal(made.hidden, true);
 });
+
+test("a question asked while the list was being read stays, and keeps the focus", async () => {
+  answers.local_server_accounts = [ANA, RUI];
+  const { block, el } = await drawn();
+  // The host is slow to answer the screen's own redraw; meanwhile the
+  // person presses Remove (2026-12-26: the question went as it opened).
+  let answer;
+  answers.local_server_accounts = () => new Promise((r) => (answer = r));
+  const redrawn = block.draw(STATUS);
+  await settle();
+  byLabel(el, "Remover a conta de Ana").click();
+  assert.ok(el.querySelector('[role="alertdialog"]'), "asked");
+  answer([ANA, RUI]);
+  await redrawn;
+  assert.ok(el.querySelector('[role="alertdialog"]'), "still asked");
+  assert.equal(document.activeElement?.textContent, "Cancelar");
+  // And after ending another person's sessions, whose list comes later.
+  answers.local_server_accounts = [ANA, RUI];
+  answers.local_server_account_end_sessions = null;
+  byLabel(el, "Encerrar as sessões de Rui").click();
+  await settle();
+  await settle();
+  assert.ok(el.querySelector('[role="alertdialog"]'), "asked all the same");
+  assert.equal(document.activeElement?.textContent, "Cancelar");
+});

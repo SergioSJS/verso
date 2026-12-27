@@ -22,6 +22,7 @@ import { dirOf } from "../paths";
 import { saveSettings, settings } from "../settings";
 import { t } from "../strings";
 import { st } from "./strings";
+import { barAway } from "./pillScroll";
 import { barVerbs } from "./verbs";
 
 /** A path's folders, the open folder first: "RPG / Campanhas". */
@@ -32,9 +33,11 @@ export function folderLine(path: string): string {
 
 let open: { veil: HTMLElement; sheet: HTMLElement } | null = null;
 
-/** The bottom bar shown or not, kept for the next start. */
+/** The bottom bar always there, or gone while the page is read on
+ *  (pillScroll.ts); kept for the next start. */
 export function setBottomBar(on: boolean): void {
   settings.phoneBottomBar = on;
+  barAway(false);
   document.documentElement.classList.toggle("phone-bar-on", on);
   saveSettings();
 }
@@ -195,7 +198,7 @@ export function openSheet(pane: Pane, from: HTMLElement): void {
   if (own) sheet.append(own);
   // A board that draws puts its tools where the bottom bar was: the
   // switch says so, or the bar's going would look like a fault.
-  sheet.append(heading(st.sheetVerbs), verbGrid(), ...barSwitches(leaf?.phoneHistory() ? st.barBoardNote : ""));
+  sheet.append(heading(st.sheetVerbs), verbGrid(), ...barSwitches(leaf?.phoneHistory() ? st.barBoardNote : st.barAutoNote));
   veil.addEventListener("click", () => closeSheet());
   sheet.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !isTop(sheet)) return;

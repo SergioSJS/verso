@@ -6,14 +6,15 @@
 // folder and modes and the bottom bar of verbs gave way to one bar — the
 // tabs behind their count, the note's name over its folder, a mode button —
 // and a sheet under it with the tabs, the folder, the three modes, the verbs
-// and whether the bottom bar stays. The bottom bar is on by default.
+// and whether the bottom bar is always there. It is by default; off, it goes
+// as the page is read on and comes back (e2e/phone-pill-scroll.spec.mjs).
 
 import { expect, test } from "./fixtures.mjs";
 
 const PHONE = "(max-width: 760px), (pointer: coarse) and (max-height: 500px)";
 
-/** The bottom bar hidden, as a person may keep it: the top bar and its sheet
- *  are then the way to the verbs. Once per tab, so that a reload keeps what
+/** The bottom bar not always there, as a person may keep it: the top bar then
+ *  stays with no tab open, and its sheet has the verbs. Once per tab, so that a reload keeps what
  *  the test chose. */
 async function barOff(page) {
   await page.addInitScript(() => {
@@ -29,9 +30,7 @@ test("one top bar on a phone: the text gets the room, the sheet has the rest @la
   await barOff(page);
   await app.open();
   test.skip(!(await page.evaluate((m) => matchMedia(m).matches, PHONE)), "a phone's frame");
-  const bar = page.locator(".bottom-bar");
-  await expect(bar).toBeHidden();
-  // No tab open: the bar stays, with the folder's name — the way to the verbs.
+  // No tab open: the top bar stays, with the folder's name — the way to the verbs.
   const count = page.locator(".pane.focused .phone-tabs, .pane .phone-tabs").first();
   await expect(count).toBeVisible();
   await expect(count).toHaveAttribute("aria-label", "0 abas abertas");
@@ -103,7 +102,7 @@ test("one top bar on a phone: the text gets the room, the sheet has the rest @la
   await expect(page.locator("body")).toHaveClass(/side-open/);
 });
 
-test("the bottom bar is on by default; the sheet's switch hides it, ⋯ brings it back, and each stays @layout", async ({ app, page }) => {
+test("the bottom bar is always there by default; the sheet's switch and ⋯ change it, and each stays @layout", async ({ app, page }) => {
   await app.open();
   test.skip(!(await page.evaluate((m) => matchMedia(m).matches, PHONE)), "a phone's frame");
   await app.quickOpen("04 - Escrevendo no Editor");
@@ -114,20 +113,29 @@ test("the bottom bar is on by default; the sheet's switch hides it, ⋯ brings i
   const sheet = page.getByRole("dialog", { name: "Abas e opções" });
   const toggle = sheet.getByRole("switch", { name: "Barra inferior sempre visível" });
   await expect(toggle).toBeChecked();
+  await expect(sheet.locator(".phone-sheet-switch-note").first()).toHaveText("Desligada, some ao rolar para baixo e volta ao rolar para cima.");
   await toggle.click();
-  await expect(bar).toBeHidden();
+  await expect(toggle).not.toBeChecked();
   await page.keyboard.press("Escape");
+  // Off is not "never": it is there until the page is read on.
+  const always = page.locator("html.phone-bar-on");
+  await expect(always).toHaveCount(0);
+  await expect(bar).toBeVisible();
   // Kept for the next start.
   await page.reload();
   await page.waitForFunction(() => window.__harness?.ready === true);
-  await expect(bar).toBeHidden();
-  // And back from the pane's ⋯, kept too.
-  await page.locator(".pane .pane-fold").first().click();
-  await page.getByRole("menuitem", { name: "Mostrar a barra inferior" }).click();
+  await expect(always).toHaveCount(0);
   await expect(bar).toBeVisible();
+  // And always there again from the pane's ⋯, kept too.
+  await page.locator(".pane .pane-fold").first().click();
+  await page.getByRole("menuitem", { name: "Barra inferior sempre visível" }).click();
+  await expect(always).toHaveCount(1);
   await page.reload();
   await page.waitForFunction(() => window.__harness?.ready === true);
+  await expect(always).toHaveCount(1);
   await expect(bar).toBeVisible();
+  await page.locator(".pane .pane-fold").first().click();
+  await expect(page.getByRole("menuitem", { name: "Esconder a barra ao rolar" })).toBeVisible();
 });
 
 test("a desktop window keeps its tabs and the note's own row @layout", async ({ app, page }) => {

@@ -801,7 +801,6 @@ pub(crate) fn changed_by_hand(
     key: &str,
     (changed, removed): (&[String], &[String]),
 ) {
-    crate::campaign_outside::before_the_rooms(server, key, changed);
     crate::collab::changed_outside(server, key, changed, removed);
     let paths: Vec<String> = changed.iter().chain(removed).cloned().collect();
     crate::sync::reconcile_key(server, key, None, &paths);

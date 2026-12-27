@@ -1114,6 +1114,25 @@ impl Index {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Each link no note answers to, the note it is in and what it names,
+    /// one at a time to `each`: a folder of 50,000 notes has hundreds of
+    /// thousands of links, and who asks for the few that lead nowhere does
+    /// not hold them all. The ones [`Self::unresolved`] counts.
+    pub fn each_unresolved(&self, mut each: impl FnMut(&str, &str)) -> Result<(), IndexError> {
+        let sql = format!(
+            "SELECT n.path, l.target FROM links l JOIN notes n ON n.id = l.note
+             WHERE l.target_key IS NULL OR (l.target_key <> '' AND {RESOLVE} IS NULL)"
+        );
+        let mut st = self.conn.prepare(&sql)?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let (from, target) = (r.get_ref(0)?, r.get_ref(1)?);
+            let text = |v: rusqlite::types::FromSqlResult<_>| v.map_err(rusqlite::Error::from);
+            each(text(from.as_str())?, text(target.as_str())?);
+        }
+        Ok(())
+    }
+
     /// Every label (sticker, color, first alias, order, pinned) known to the index.
     pub fn labels(&self) -> Result<std::collections::HashMap<String, EntryLabel>, IndexError> {
         let mut st = self.conn.prepare(

@@ -106,7 +106,7 @@ export function playersBlock(say: (text: string) => void): { el: HTMLElement; dr
           return void drawList();
         }
         say(w.ended(p.name));
-        void drawList().then(() => title.focus());
+        void drawList().then((drawn) => drawn && title.focus());
       });
     });
     remove.addEventListener("click", () =>
@@ -119,7 +119,7 @@ export function playersBlock(say: (text: string) => void): { el: HTMLElement; dr
             return void drawList();
           }
           say(w.removed(p.name));
-          void drawList().then(() => title.focus());
+          void drawList().then((drawn) => drawn && title.focus());
         });
       }),
     );
@@ -128,20 +128,25 @@ export function playersBlock(say: (text: string) => void): { el: HTMLElement; dr
     return li;
   };
 
-  /** The list as the server has it now. */
-  const drawList = async () => {
+  /** The list as the server has it now; whether it was drawn. A row asking
+   *  "Remover?" is not replaced under the person, who may have asked while
+   *  the server answered. */
+  const drawList = async (): Promise<boolean> => {
     const r = await commands.localServerAccounts();
-    if (r.status !== "ok") return say(whyOf(r.error));
+    if (r.status !== "ok") {
+      say(whyOf(r.error));
+      return false;
+    }
+    if (list.querySelector(".ls-confirm")) return false;
     list.replaceChildren();
     if (r.data.length === 0) list.append(h("li", "ls-help", w.none));
     for (const p of r.data) list.append(row(p));
+    return true;
   };
 
   const draw = async (s: LocalServerStatus) => {
     // A link of a server that stopped would open nothing at that address.
     if (!s.serving) made.hidden = true;
-    // A row asking "Remover?" is not replaced under the person.
-    if (list.querySelector(".ls-confirm")) return;
     await drawList();
   };
   return { el, draw };

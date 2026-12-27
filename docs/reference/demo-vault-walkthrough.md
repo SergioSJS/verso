@@ -1078,18 +1078,21 @@ hand, on a phone and an iPad, the server's window in the browser.
    ⋯ › Voltar and Avançar do the same everywhere. Level: H; U:
    `phonePill.test.mjs`; E: `phone-pill.spec.mjs`, `phone-pill-reach.spec.mjs`.
 1a. One top bar (ADR 0076 item 6, revised 2026-11-14): with the bottom bar
-   hidden (⋯ › *Ocultar a barra inferior*; it is on by default), open note
-   04: the pane's top is one row of 44 px —
+   not always there (⋯ › *Esconder a barra ao rolar*; it is always there by
+   default), open note 04: the pane's top is one row of 44 px —
    "04 - Escrevendo no Editor" over "demo-vault", the book (*Leitura. Tocar
    para editar*), ⋯, a box "1" (*1 aba aberta*) and the bell — and the text
-   starts under it: no tab row, no row of folder and modes, no bottom bar.
+   starts under it: no tab row, no row of folder and modes. The bottom bar
+   goes as the note is scrolled down and comes back as it is scrolled up a
+   little, from the middle of the note too, or with a tap on the text; a new
+   note opens with it (E: `phone-pill-scroll.spec.mjs`, Chromium only).
    The book turns the note to Editar (a pencil now) and back. A tap on "1"
    or on the name drops the sheet: the tab (×closes it), the path's
    folders, Leitura / Editar / Fonte, Arquivos, Buscar, Nova nota,
    Comandos, Painel, and *Barra inferior sempre visível*; a tap outside,
    Escape or Android's Back closes it; Arquivos opens the drawer. The switch
-   brings the bottom bar back and it stays after a reload; ⋯ hides it
-   again. With no tab open the row stays with the
+   keeps the bottom bar always there, after a reload too; ⋯ has the same
+   choice. With no tab open the row stays with the
    folder's name. On a wide window, the tabs and the note's row as before.
    Level: H; E: `phone-top-bar.spec.mjs` (three tests).
 1b. The sideways swipe (2026-11-15, `app/ui/src/screen/swipe.ts`): at

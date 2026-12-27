@@ -385,19 +385,36 @@ pub fn veil_changed(server: &Server, key: &str) {
             .cloned()
             .collect();
         out.extend(rest);
-        if out.is_empty() {
-            continue;
-        }
-        for c in &out {
-            r.clients.remove(c);
-            r.readers.forget(c);
-        }
-        let path = r.path.clone();
-        server.push(
-            &out,
-            &event("collab-closed", &path, "revision", &json!(null)),
-        );
+        send_out(server, &mut r, &out);
     }
+}
+
+/// The windows `out` leave `r`, each told it closed.
+fn send_out(server: &Server, r: &mut Room, out: &[String]) {
+    if out.is_empty() {
+        return;
+    }
+    for c in out {
+        r.clients.remove(c);
+        r.readers.forget(c);
+    }
+    server.push(
+        out,
+        &event("collab-closed", &r.path, "revision", &json!(null)),
+    );
+}
+
+/// Whoever may not be in the note's room any more leaves it, before it is
+/// told a text it did not have: the change of who sees it is written
+/// already, and the step that wrote it comes to [`veil_changed`] later.
+pub fn let_go(server: &Server, r: &mut Room) {
+    let out: Vec<String> = r
+        .clients
+        .iter()
+        .filter(|c| !still_admitted(server, c, &r.key, &r.path, !r.readers.clients.contains(*c)))
+        .cloned()
+        .collect();
+    send_out(server, r, &out);
 }
 
 /// Whether the window `client` may be in the document of the room of

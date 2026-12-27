@@ -14,6 +14,16 @@ test release.
 
 Nothing yet.
 
+## 0.9.0-beta.6 — 2026-12-26
+
+### Fixed
+
+- **On a phone, the bottom bar hides as you read and rises back when you scroll up.** With *Bottom bar always shown* off, it used to disappear for good. Now it goes as you scroll down and comes back, rising from the foot of the screen, when you scroll up a little or tap the page. The pane's **⋯** has the same choice: *Hide the bar on scroll* or *Bottom bar always shown*.
+- **On a server, a hidden note could reach a player for a moment: update yours too.** It took a note put by hand, on the server's disk, over one that the player had open, and two changes of the folder close together. The player now leaves the note first, always.
+- **UniVerso in Docker on a NAS keeps the version history.** When the data folder belonged to root and was open to everyone, as the panel of a NAS makes it, the history was kept only in memory and lost at each restart. The folder is now given to the server's user at start, and the history stays on the disk.
+- **The list of links that lead nowhere takes a quarter of the memory in a large folder.** `verso unresolved`, and the same question from an agent: 17 MB in a folder of 50,000 notes, where 0.9.0-beta.5 took 55.
+- **With your computer as a server, the question before removing a person no longer closes by itself.** It went away when the list was read again as you pressed *Remove*; nothing was removed, and you had to press it again.
+
 ## 0.9.0-beta.5 — 2026-12-26
 
 ### Highlights

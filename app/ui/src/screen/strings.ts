@@ -41,6 +41,8 @@ export type ScreenStrings = {
   barAlways: string;
   /** Under the bar's switch while a board that draws is open: its tools take the bar's place. */
   barBoardNote: string;
+  /** Under the bar's switch otherwise: what the bar does with it off (screen/pillScroll.ts). */
+  barAutoNote: string;
   /** Whether a sideways swipe brings the side panels (screen/swipe.ts). */
   swipePanels: string;
   /** Settings › Appearance, under the phone group: what the swipe does and
@@ -170,12 +172,13 @@ const pt: ScreenStrings = {
   closeTab: (name) => `Fechar ${name}`,
   barAlways: "Barra inferior sempre visível",
   barBoardNote: "Num board, as ferramentas de desenho ficam no lugar dela.",
+  barAutoNote: "Desligada, some ao rolar para baixo e volta ao rolar para cima.",
   swipePanels: "Deslizar para o lado abre os painéis",
   swipePanelsDesc: "Arraste da direita para a esquerda para o painel da direita e da esquerda para a direita para os arquivos, começando longe da borda. Desligue se o gesto se confunde com o Voltar do celular.",
-  barAlwaysDesc: "Arquivos, Buscar, Nova nota e o resto ficam embaixo. Desligada, eles ficam no ⋯ da barra de cima.",
+  barAlwaysDesc: "Arquivos, Buscar, Nova nota e o resto ficam embaixo. Desligada, a barra some quando você rola para baixo, lendo, e volta quando rola um pouco para cima ou toca na página.",
   phoneGroup: "Celular",
-  showBar: "Mostrar a barra inferior",
-  hideBar: "Ocultar a barra inferior",
+  showBar: "Barra inferior sempre visível",
+  hideBar: "Esconder a barra ao rolar",
   paneSwitch: (i, n) => `Painel ${i} de ${n}`,
   paneItem: (i, name) => `Painel ${i}: ${name}`,
   paneEmpty: "vazio",
@@ -274,12 +277,13 @@ const en: ScreenStrings = {
   closeTab: (name) => `Close ${name}`,
   barAlways: "Bottom bar always shown",
   barBoardNote: "On a board, the drawing tools take its place.",
+  barAutoNote: "Off, it goes as you scroll down and comes back as you scroll up.",
   swipePanels: "Swipe sideways to open the panels",
   swipePanelsDesc: "Swipe right to left for the right panel and left to right for the files, starting away from the edge. Turn it off if the gesture gets mixed up with the phone's Back.",
-  barAlwaysDesc: "Files, Search, New note and the rest stay at the bottom. Off, they are in the top bar's ⋯.",
+  barAlwaysDesc: "Files, Search, New note and the rest stay at the bottom. Off, the bar goes as you scroll down, reading, and comes back when you scroll up a little or tap the page.",
   phoneGroup: "Phone",
-  showBar: "Show the bottom bar",
-  hideBar: "Hide the bottom bar",
+  showBar: "Bottom bar always shown",
+  hideBar: "Hide the bar on scroll",
   paneSwitch: (i, n) => `Pane ${i} of ${n}`,
   paneItem: (i, name) => `Pane ${i}: ${name}`,
   paneEmpty: "empty",

@@ -22,10 +22,16 @@ use crate::tests_campaign::{Mesa, PNG, Win, mesa};
 /// `bytes` laid at `path` by another program on the server's disk, over
 /// whatever is there.
 pub(crate) fn laid(m: &Mesa, path: &str, bytes: &[u8]) {
+    let dir = m.r.campanha();
+    put(&dir, &dir.join(path), bytes);
+}
+
+/// The file `at`, in `dir`, replaced whole, as another program saves.
+pub(crate) fn put(dir: &std::path::Path, at: &std::path::Path, bytes: &[u8]) {
     use std::io::Write;
-    let mut f = tempfile::NamedTempFile::new_in(m.r.campanha()).unwrap();
+    let mut f = tempfile::NamedTempFile::new_in(dir).unwrap();
     f.write_all(bytes).unwrap();
-    f.persist(m.r.campanha().join(path)).unwrap();
+    f.persist(at).unwrap();
 }
 
 /// Taken from `path` by another program.

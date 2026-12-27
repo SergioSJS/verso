@@ -111,7 +111,7 @@
     background: var(--paper-2); border-top: 1px solid var(--hair);
   }
   /* Where the app's bar was, the board's reaches the screen's foot. */
-  html.phone-bar-on .board-canvas .excalidraw--mobile .App-bottom-bar { padding-bottom: calc(3px + env(safe-area-inset-bottom)) !important; }
+  .board-canvas .excalidraw--mobile .App-bottom-bar { padding-bottom: calc(3px + env(safe-area-inset-bottom)) !important; }
   .board-canvas .excalidraw--mobile .App-bottom-bar > .App-toolbar { width: 100% !important; }
   .board-canvas .excalidraw--mobile .mobile-toolbar { width: 100% !important; max-width: 560px; margin: 0 auto !important; justify-content: space-between !important; }
   .board-canvas .excalidraw--mobile .App-bottom-bar > .mobile-shape-actions { position: absolute !important; right: max(8px, env(safe-area-inset-right)); bottom: calc(100% + 8px); width: auto !important; margin: 0 !important; }

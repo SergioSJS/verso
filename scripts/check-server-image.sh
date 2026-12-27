@@ -202,6 +202,28 @@ mlog="$(docker logs "$mend" 2>&1)"
 grep -q 'root-owned entr(ies) of /folders handed to 1000:1000' <<<"$mlog" || { echo "the mend did not say how many entries it handed over: $mlog"; exit 1; }
 grep -q 'device node(s), FIFO(s) or socket(s) of /folders were left alone' <<<"$mlog" || { echo "the special files left alone were not said: $mlog"; exit 1; }
 docker rm -f "$mend" >/dev/null
+# A data folder that is root's and open to all (the 0777 a NAS panel makes):
+# the server could write in it but not close it to itself, and the version
+# history stayed in memory, lost at each restart (ZimaOS, 2026-11-15). The
+# entrypoint gives it the folder, and nothing under it.
+docker run --rm -v /tmp:/h alpine:3.24.2 sh -c '
+  rm -rf /h/universo-open && mkdir -p /h/universo-open/data /h/universo-open/folders
+  echo theirs > /h/universo-open/data/kept && chown -R 0:0 /h/universo-open && chmod 777 /h/universo-open/data /h/universo-open/folders'
+docker run -d --name "$mend" \
+  --read-only --tmpfs /tmp --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+  -v /tmp/universo-open/data:/data -v /tmp/universo-open/folders:/folders \
+  -e VERSO_UPDATE_CHECK=off universo:check >/dev/null
+opened=""
+for _ in $(seq 1 30); do
+  opened="$(docker run --rm -v /tmp:/h alpine:3.24.2 stat -c '%u %a' /h/universo-open/data /h/universo-open/data/kept | tr '\n' ' ')"
+  [ "$opened" = "1000 700 0 644 " ] && break
+  sleep 1
+done
+olog="$(docker logs "$mend" 2>&1)"
+docker rm -f "$mend" >/dev/null
+docker run --rm -v /tmp:/h alpine:3.24.2 rm -rf /h/universo-open
+[ "$opened" = "1000 700 0 644 " ] || { echo "an open data folder of root's was not given to the server (owner and mode: $opened): $olog"; exit 1; }
+! grep -qE 'version history could not be opened|kept in memory' <<<"$olog" || { echo "the version history is in memory only: $olog"; exit 1; }
 # Root without the capabilities (an older compose file): refused with the
 # line that says what to add, never run as root.
 nocaps="$(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \

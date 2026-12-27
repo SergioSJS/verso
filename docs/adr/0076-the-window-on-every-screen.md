@@ -313,10 +313,27 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
 - The **bottom bar of (a) stays, on by default** (`phoneBottomBar`, a
   setting kept by the window; the maintainer, 2026-11-14: *"o padrao da
   barra inferior deve ser habilitado"*); the sheet's switch and the pane's
-  **⋯ › Hide the bottom bar / Show the bottom bar** take it away and bring it
-  back. With it off,
-  the top bar stays even with no tab open — the way to the verbs — showing
-  the folder's name.
+  **⋯ › Hide the bar on scroll / Bottom bar always shown** change it.
+- **Off is not "never": the bar goes as the page is read on and comes back as
+  it is scrolled back up** (the maintainer, 2026-12-26, on his phone with
+  0.9.0-beta.5, where the switch off took the bar away for good: *"a gente
+  tem uma opção de colocar sempre visível. Se eu desmarco ela, não quer dizer
+  que ela é sempre invisível"*; *"se você arrasta pra baixo ele não aparece,
+  igual Obsidian, igual outros aplicativos"*). He says it had been decided
+  before; no record of it was found, and this is the record. The rule
+  (`rolled` in `app/ui/src/screen/pill.ts`; `app/ui/src/screen/pillScroll.ts`,
+  the page): 24 px read on and it goes; 10 px back up, from anywhere in the
+  page, and it comes; at the top, on another note and in a view that does not
+  scroll it is there. It comes up from under the screen's foot and sinks back
+  there (*"os elementos vem de baixo"*, the same day), the marks one after the
+  other; still with reduced motion. Only a finger's or a wheel's scroll counts, and its
+  glide. The room under the page's end is the same with the bar there or
+  away, so nothing moves as it comes. Chosen in the code, the maintainer's to
+  change: a tap on the page that hits no link or button brings it too, as
+  Obsidian's public changelog says of its own (*"Tap or scroll back up
+  slightly to reveal the navigation again"*); the top bar stays where it is.
+  With the switch off the top bar stays even with no tab open, showing the
+  folder's name: its sheet has the verbs and the switch.
 - **The bottom bar floats** (the maintainer, 2026-12-07, variant B of three
   mockups): one pill over the page (`app/ui/css/pill.css`,
   `app/ui/src/screen/pill.ts`) with **five marks and no words** — *Arquivos,
@@ -333,7 +350,7 @@ left to the text); he chose the one top bar: *"gostei muito do A"*. Under
   the keyboard or its bar is up, while a drawer is out (the drawers and the
   Table's and Music's sheets reach the foot, and close from the page beside
   them, a swipe or Back), and while a board's tools hold the foot (below).
-  No hiding on scroll. *Voltar* left the bar: **Android's Back**, once it has
+  With *Bottom bar always shown* on, no scroll hides it. *Voltar* left the bar: **Android's Back**, once it has
   closed a menu, a dialog and a drawer, steps back through the focused
   pane's history before it leaves the app (`screen/backStep.ts`); back and
   forward stay in the pane's ⋯. iOS has no back gesture: there the ⋯ (and

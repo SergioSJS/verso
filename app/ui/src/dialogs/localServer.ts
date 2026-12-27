@@ -456,6 +456,8 @@ export function localServerBody(_item: Item): HTMLElement {
   };
 
   const drawDanger = () => {
+    // A question open is not replaced under the person.
+    if (danger.querySelector(".ls-confirm")) return;
     danger.replaceChildren();
     const forget = h("button", "btn", w.forgetAll);
     forget.type = "button";

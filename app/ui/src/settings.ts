@@ -124,8 +124,9 @@ export type Settings = {
    *  name on purpose: `oneTabBar: false`, the default until then, is in
    *  everyone's stored settings and was nobody's choice. */
   hideOneTab: boolean;
-  /** On a phone, the bar of verbs at the bottom is shown (the default);
-   *  off, its verbs are in the top bar's sheet alone (2026-11-14). */
+  /** On a phone, the bar of verbs at the bottom is always there (the
+   *  default); off, it goes as the page is read on and comes back as it is
+   *  scrolled back up (2026-12-26, screen/pillScroll.ts). */
   phoneBottomBar: boolean;
   /** On a phone, a sideways swipe brings the side panels (2026-11-15,
    *  screen/swipe.ts); off, only their buttons do. */
